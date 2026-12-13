@@ -20,8 +20,9 @@ public sealed class FolderStoreProviderTests : IDisposable
         var options = new DocumentStoreOptions { MaxFileBytes = Limit };
         options.Roots.Add(new DocumentStoreRootOptions { Name = "Docs", Path = Path.Join(_base, "root") });
         options.Roots.Add(new DocumentStoreRootOptions { Name = "Share", Path = Path.Join(_base, "share"), Network = true });
-        var roots = new DocumentStoreRoots(Options.Create(new StorageOptions { DataDirectory = Path.Join(_base, "data") }), Options.Create(options));
-        _provider = new FolderStoreProvider(roots, Options.Create(options));
+        var storage = Options.Create(new StorageOptions { DataDirectory = Path.Join(_base, "data") });
+        var roots = new DocumentStoreRoots(storage, Options.Create(options));
+        _provider = new FolderStoreProvider(roots, Options.Create(options), storage);
         Write("root/top.md", "top");
         Write("root/top.txt", "text");
         Write("root/image.png", "png");
@@ -326,6 +327,83 @@ public sealed class FolderStoreProviderTests : IDisposable
         await Assert.ThrowsAsync<ArgumentNullException>(() => _provider.OpenReadAsync(null!, "a.md", Ct));
         await Assert.ThrowsAsync<ArgumentNullException>(() => _provider.AddAsync(Store(canAdd: true), "a.md", null!, Ct));
     }
+
+    [Fact]
+    public async Task Upload_UploadedStore_LandsInItsOwnFolderUnderTheDataDirectory()
+    {
+        var store = Uploaded();
+
+        await _provider.UploadAsync(store, "brief.md", Text("hello"), Ct);
+
+        var folder = _provider.UploadsFolderOf(store);
+        Assert.StartsWith(Path.Join(_base, "data", "store-files"), folder, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Join(folder, "brief.md"), Ct));
+        Assert.Equal(["brief.md"], (await _provider.BrowseAsync(store, null, Ct)).Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public async Task Upload_ExistingFile_NeverOverwrites()
+    {
+        var store = Uploaded();
+        await _provider.UploadAsync(store, "brief.md", Text("one"), Ct);
+
+        var exception = await Assert.ThrowsAsync<DocumentStoreException>(() => _provider.UploadAsync(store, "brief.md", Text("two"), Ct));
+
+        Assert.Equal(DocumentStoreError.AlreadyExists, exception.Error);
+    }
+
+    [Theory]
+    [InlineData("../escape.md", DocumentStoreError.InvalidPath)]
+    [InlineData("tool.exe", DocumentStoreError.NotAllowed)]
+    public async Task Upload_BadPathOrType_IsRefused(string path, DocumentStoreError error)
+    {
+        var exception = await Assert.ThrowsAsync<DocumentStoreException>(() => _provider.UploadAsync(Uploaded(), path, Text("x"), Ct));
+
+        Assert.Equal(error, exception.Error);
+    }
+
+    [Fact]
+    public async Task Upload_OtherKindOfStore_IsRefused()
+    {
+        var exception = await Assert.ThrowsAsync<DocumentStoreException>(() => _provider.UploadAsync(Store(canAdd: true), "brief.md", Text("x"), Ct));
+
+        Assert.Equal(DocumentStoreError.NotAllowed, exception.Error);
+    }
+
+    [Fact]
+    public async Task DeleteUpload_ExistingAndMissing()
+    {
+        var store = Uploaded();
+        await _provider.UploadAsync(store, "brief.md", Text("one"), Ct);
+
+        _provider.DeleteUpload(store, "brief.md");
+
+        Assert.Empty(await _provider.BrowseAsync(store, null, Ct));
+        Assert.Equal(DocumentStoreError.NotFound, Assert.Throws<DocumentStoreException>(() => _provider.DeleteUpload(store, "brief.md")).Error);
+        Assert.Equal(DocumentStoreError.NotAllowed, Assert.Throws<DocumentStoreException>(() => _provider.DeleteUpload(Store(), "offer.md")).Error);
+    }
+
+    [Fact]
+    public async Task DeleteUploadsFolder_RemovesTheFiles_AndLeavesOtherStores()
+    {
+        var store = Uploaded();
+        await _provider.UploadAsync(store, "brief.md", Text("one"), Ct);
+        var folder = _provider.UploadsFolderOf(store);
+
+        _provider.DeleteUploadsFolder(store);
+        _provider.DeleteUploadsFolder(Store());
+
+        Assert.False(Directory.Exists(folder));
+        Assert.True(File.Exists(Path.Join(_base, "root", "top.md")));
+    }
+
+    private static DocumentStore Uploaded() => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Uploads",
+        Kind = DocumentStoreKind.Uploaded,
+        Folder = string.Empty,
+    };
 
     private static MemoryStream Text(string text) => new(System.Text.Encoding.UTF8.GetBytes(text));
 

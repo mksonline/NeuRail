@@ -87,6 +87,11 @@ public static class TestWidgets
             Property("roleDials", "Role dials", Editors.RoleDials, "dictionary"),
         ]);
 
+    public static WidgetDescriptor RunTool { get; } = Widget("flowchemy.run-tool", "Run Tool", "Tools", "Terminal",
+        inputs: [Port("inputs", "Inputs", "text", required: false, multiple: true)],
+        outputs: [Port("result", "Result", "text")],
+        properties: [Property("tool", "Tool", Editors.Tool, "tool", required: true), Property("output", "Output", Editors.Text)]);
+
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 
     private static WidgetDescriptor Widget(

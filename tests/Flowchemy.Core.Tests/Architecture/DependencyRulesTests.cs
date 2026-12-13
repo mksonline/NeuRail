@@ -29,7 +29,10 @@ public sealed class DependencyRulesTests
             || name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal)
             || name.StartsWith("Microsoft.AspNetCore.Identity", StringComparison.Ordinal)
             || name.StartsWith("Microsoft.AspNetCore.DataProtection", StringComparison.Ordinal)
-            || name is "OllamaSharp" or "OpenAI" or "System.ClientModel",
+            || name is "OllamaSharp" or "OpenAI" or "System.ClientModel"
+            || name is "UglyToad.PdfPig" || name.StartsWith("UglyToad.PdfPig.", StringComparison.Ordinal)
+            || name.StartsWith("DocumentFormat.OpenXml", StringComparison.Ordinal) || name == "System.IO.Packaging"
+            || name == "Microsoft.Win32.Primitives",
 
         // The WebAssembly client runs in the browser: Core, Blazor and MudBlazor only; never the server, EF Core, Identity,
         // Data Protection or provider SDKs, so nothing secret or server-only can reach the browser.

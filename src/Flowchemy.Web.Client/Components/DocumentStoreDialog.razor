@@ -20,10 +20,12 @@
                 <MudRadioGroup T="DocumentStoreKind" Value="Kind" ValueChanged="SetKind" Disabled="@(Existing is not null)" id="store-kind">
                     <MudRadio T="DocumentStoreKind" Value="DocumentStoreKind.Local" Color="Color.Primary" Disabled="@(!HasRoots(DocumentStoreKind.Local))" id="store-local">Local folder</MudRadio>
                     <MudRadio T="DocumentStoreKind" Value="DocumentStoreKind.Network" Color="Color.Primary" Disabled="@(!HasRoots(DocumentStoreKind.Network))" id="store-network">Network share</MudRadio>
+                    <MudRadio T="DocumentStoreKind" Value="DocumentStoreKind.Uploaded" Color="Color.Primary" id="store-uploaded">Uploaded files</MudRadio>
                     <MudRadio T="DocumentStoreKind" Value="DocumentStoreKind.OneDrive" Color="Color.Primary" Disabled="@(!Setup.OneDrive && Existing is null)" id="store-onedrive">OneDrive</MudRadio>
+                    <MudRadio T="DocumentStoreKind" Value="DocumentStoreKind.GoogleDrive" Color="Color.Primary" Disabled="@(!Setup.GoogleDrive && Existing is null)" id="store-googledrive">Google Drive</MudRadio>
                 </MudRadioGroup>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary" id="store-kind-help">@KindHelp</MudText>
-                @if (Kind != DocumentStoreKind.OneDrive)
+                @if (UsesRoot)
                 {
                     <MudSelect T="string" @bind-Value="Root" Label="Root" Required="true" HelperText="A folder the administrator allows. Its path stays on the server."
                                Error="@(ProblemText("root") is not null)" ErrorText="@ProblemText("root")" id="store-root">
@@ -33,14 +35,23 @@
                         }
                     </MudSelect>
                 }
-                <MudTextField @bind-Value="Folder" Immediate="true" Label="Folder (optional)" MaxLength="1024" HelperText="@FolderHelp"
-                              Error="@(ProblemText("folder") is not null)" ErrorText="@ProblemText("folder")" autocomplete="off" spellcheck="false" id="store-folder" />
+                @if (Kind != DocumentStoreKind.Uploaded)
+                {
+                    <MudTextField @bind-Value="Folder" Immediate="true" Label="Folder (optional)" MaxLength="1024" HelperText="@FolderHelp"
+                                  Error="@(ProblemText("folder") is not null)" ErrorText="@ProblemText("folder")" autocomplete="off" spellcheck="false" id="store-folder" />
+                }
                 <MudSwitch T="bool" @bind-Value="IncludeSubfolders" Color="Color.Primary" id="store-subfolders">
                     Include subfolders (off: only the files directly in the folder)
                 </MudSwitch>
                 <MudSwitch T="bool" @bind-Value="CanAdd" Color="Color.Primary" id="store-can-add">
                     Let widgets add new files (never overwrite or delete)
                 </MudSwitch>
+                <MudSelect T="StoreSensitivity" @bind-Value="Sensitivity" Label="Sensitivity" HelperText="@SensitivityHelp"
+                           Error="@(ProblemText("sensitivity") is not null)" ErrorText="@ProblemText("sensitivity")" id="store-sensitivity">
+                    <MudSelectItem Value="StoreSensitivity.Public">Public</MudSelectItem>
+                    <MudSelectItem Value="StoreSensitivity.Internal">Internal</MudSelectItem>
+                    <MudSelectItem Value="StoreSensitivity.Confidential">Confidential</MudSelectItem>
+                </MudSelect>
                 <MudTextField @bind-Value="FileTypes" Immediate="true" Label="File types" MaxLength="200"
                               HelperText="@($"Separated by commas. Empty means {string.Join(", ", Setup.DefaultFileTypes)}.")"
                               Error="@(ProblemText("fileTypes") is not null)" ErrorText="@ProblemText("fileTypes")" autocomplete="off" spellcheck="false" id="store-file-types" />
@@ -50,10 +61,10 @@
                         Widgets that use @ReferenceSyntax.Store.Reference(Existing!.Name) keep that name: change them to @ReferenceSyntax.Store.Reference(Name.Trim()).
                     </MudAlert>
                 }
-                @if (Existing?.Kind == DocumentStoreKind.OneDrive && CanAdd && !Existing.CanAdd && Existing.Connected == true)
+                @if (Existing?.Kind is DocumentStoreKind.OneDrive or DocumentStoreKind.GoogleDrive && CanAdd && !Existing.CanAdd && Existing.Connected == true)
                 {
                     <MudAlert Severity="Severity.Info" Dense="true" id="store-reconnect">
-                        Adding files needs a new OneDrive permission: press Connect again after saving.
+                        Adding files needs a new drive permission: press Connect again after saving.
                     </MudAlert>
                 }
             }

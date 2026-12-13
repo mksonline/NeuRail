@@ -58,6 +58,12 @@ public sealed class DocumentStore : IWorkspaceOwned
     /// <summary>Whether the OneDrive connection was granted adding files (<c>Files.ReadWrite</c>).</summary>
     public bool TokenAllowsAdding { get; set; }
 
+    /// <summary>
+    /// How sensitive the store's content is (R1.55, DEC-048): content from a Confidential store goes only to local
+    /// credentials, assistants and hosts, and the run checks every branch before it starts.
+    /// </summary>
+    public StoreSensitivity Sensitivity { get; set; } = StoreSensitivity.Internal;
+
     /// <summary>When the store was created (UTC).</summary>
     public DateTime CreatedAt { get; set; }
 
@@ -79,4 +85,23 @@ public enum DocumentStoreKind
 
     /// <summary>A folder in a OneDrive, through Microsoft Graph.</summary>
     OneDrive,
+
+    /// <summary>Files uploaded to the store on the Document Stores page, kept in a folder of the data directory (M7).</summary>
+    Uploaded,
+
+    /// <summary>A folder of the signed-in account's Google Drive, over plain HTTPS (Q15, M7).</summary>
+    GoogleDrive,
+}
+
+/// <summary>How sensitive a document store's content is (R1.55, DEC-048).</summary>
+public enum StoreSensitivity
+{
+    /// <summary>Content anyone may see.</summary>
+    Public,
+
+    /// <summary>Content for the workspace; the default.</summary>
+    Internal,
+
+    /// <summary>Content that must stay on this machine or network: it goes only to local models and hosts.</summary>
+    Confidential,
 }

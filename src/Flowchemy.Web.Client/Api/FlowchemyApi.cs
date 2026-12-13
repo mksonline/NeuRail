@@ -191,6 +191,59 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         SendAsync<StoreTestDto>(HttpMethod.Post, $"document-stores/{id}/test", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<StoreEntryDto> UploadStoreFileAsync(Guid id, string? folder, string fileName, Stream content, CancellationToken cancellationToken)
+    {
+        var form = new MultipartFormDataContent { { new StreamContent(content), "file", fileName } };
+        var path = string.IsNullOrEmpty(folder) ? $"document-stores/{id}/files" : $"document-stores/{id}/files?folder={Uri.EscapeDataString(folder)}";
+        return SendAsync<StoreEntryDto>(HttpMethod.Post, path, form, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteStoreFileAsync(Guid id, string path, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"document-stores/{id}/files?path={Uri.EscapeDataString(path)}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ToolDto>> GetToolsAsync(CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<ToolDto>>(HttpMethod.Get, "tools", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ToolsStatusDto> GetToolsStatusAsync(CancellationToken cancellationToken) =>
+        SendAsync<ToolsStatusDto>(HttpMethod.Get, "tools/status", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ToolDto> CreateToolAsync(ToolInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<ToolDto>(HttpMethod.Post, "tools", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ToolDto> UpdateToolAsync(Guid id, ToolInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<ToolDto>(HttpMethod.Put, $"tools/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteToolAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"tools/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<UsageDto> GetToolUsageAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<UsageDto>(HttpMethod.Get, $"tools/{id}/usage", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ToolTestResultDto> TestToolAsync(Guid id, ToolTestDto input, CancellationToken cancellationToken) =>
+        SendAsync<ToolTestResultDto>(HttpMethod.Post, $"tools/{id}/test", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ToolDto>> GetPendingToolsAsync(Guid projectId, IReadOnlyList<string> names, CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<ToolDto>>(
+            HttpMethod.Post, $"projects/{projectId}/tool-confirmations/pending", JsonContent.Create(new ToolPendingDto(names), options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task ConfirmToolsAsync(Guid projectId, IReadOnlyList<ToolConfirmationItemDto> tools, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, $"projects/{projectId}/tool-confirmations", JsonContent.Create(new ToolConfirmationDto(tools), options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<EnvironmentDto> GetEnvironmentAsync(bool refresh, CancellationToken cancellationToken) =>
+        SendAsync<EnvironmentDto>(HttpMethod.Get, refresh ? "environment?refresh=true" : "environment", null, cancellationToken);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<StoredFileDto>>(HttpMethod.Get, $"projects/{projectId}/files", null, cancellationToken);
 

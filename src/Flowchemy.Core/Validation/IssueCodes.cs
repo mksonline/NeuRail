@@ -105,6 +105,24 @@ public static class IssueCodes
     /// <summary>FCH5007: the project's Configuration doesn't allow a credential, assistant or store the workflow uses (an error on a run).</summary>
     public const string NotAllowedInProject = "FCH5007";
 
+    /// <summary>FCH5008: a widget needs an external component (<see cref="Widgets.RequiresAttribute"/>) that this server lacks; its branch is skipped (runs only, R1.54).</summary>
+    public const string RequirementMissing = "FCH5008";
+
+    /// <summary>FCH5009: content from a Confidential document store would reach an external model or host (an error on a run, R1.55).</summary>
+    public const string ConfidentialToExternal = "FCH5009";
+
+    /// <summary>FCH5010: the workflow runs a tool this project hasn't confirmed yet, or whose script changed since (runs only, DEC-033).</summary>
+    public const string ToolNotConfirmed = "FCH5010";
+
+    /// <summary>FCH5011: the workflow runs a tool, but the administrator hasn't turned tools on (runs only, DEC-033).</summary>
+    public const string ToolsDisabled = "FCH5011";
+
+    /// <summary>FCH5012: a tool the workflow names doesn't exist in this workspace (an error on a run).</summary>
+    public const string ToolNotFound = "FCH5012";
+
+    /// <summary>FCH5013: a document store the workflow refers to (<c>$store:</c>) doesn't exist in this workspace (an error on a run).</summary>
+    public const string StoreNotFound = "FCH5013";
+
     /// <summary>FCH6001: a recommendation after a step: it took long.</summary>
     public const string SlowStep = "FCH6001";
 

@@ -54,7 +54,7 @@ public sealed class FileApiTests : IAsyncLifetime
         var limits = (await _client.GetFromJsonAsync<LimitsDto>("api/v1/limits", TestContext.Current.CancellationToken))!;
 
         Assert.Equal(_factory.UploadBytes, limits.UploadBytes);
-        Assert.Equal([".md", ".txt"], limits.UploadExtensions.Order(StringComparer.Ordinal));
+        Assert.Equal([".csv", ".docx", ".md", ".pdf", ".pptx", ".tsv", ".txt", ".xlsx"], limits.UploadExtensions.Order(StringComparer.Ordinal));
     }
 
     [Theory]

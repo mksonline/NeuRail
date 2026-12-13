@@ -32,4 +32,10 @@ public sealed class FlowchemyUser : IdentityUser
     /// logs, audit entries or exports (DEC-038).
     /// </summary>
     public DateOnly? DateOfBirth { get; set; }
+
+    /// <summary>
+    /// Whether the account is the administrator: the account created at first-run setup (DEC-033). Only the
+    /// administrator adds, edits or test-runs tools and sees the Environment page.
+    /// </summary>
+    public bool IsAdministrator { get; set; }
 }

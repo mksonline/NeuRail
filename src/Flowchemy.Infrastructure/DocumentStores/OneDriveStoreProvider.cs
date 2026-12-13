@@ -16,19 +16,13 @@ namespace Flowchemy.Infrastructure.DocumentStores;
 /// <param name="db">Saves a renewed token.</param>
 /// <param name="options">The document store settings.</param>
 public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVault vault, FlowchemyDbContext db, IOptions<DocumentStoreOptions> options)
-    : DocumentStoreProvider(options)
+    : CloudStoreProvider(client, vault, db, options)
 {
-    /// <summary>The largest file OneDrive's simple upload takes, so the largest file a OneDrive store adds.</summary>
-    public const long MaxAddBytes = 4 * 1024 * 1024;
-
-    /// <inheritdoc />
-    public override bool Handles(DocumentStoreKind kind) => kind == DocumentStoreKind.OneDrive;
-
     /// <inheritdoc />
     protected override async Task<StoreTestResult> TestCoreAsync(DocumentStore store, CancellationToken cancellationToken)
     {
         var token = await AccessTokenAsync(store, cancellationToken).ConfigureAwait(false);
-        using var response = await client.SendAsync(HttpMethod.Get, Item(store.Folder) + "?$select=name,folder", token, null, cancellationToken).ConfigureAwait(false);
+        using var response = await Client.SendAsync(HttpMethod.Get, Item(store.Folder) + "?$select=name,folder", token, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return new StoreTestResult(false, $"The folder {Shown(store.Folder)} doesn't exist in this OneDrive.");
@@ -53,7 +47,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
     protected override async Task<IReadOnlyList<StoreEntry>> BrowseCoreAsync(DocumentStore store, string folder, CancellationToken cancellationToken)
     {
         var token = await AccessTokenAsync(store, cancellationToken).ConfigureAwait(false);
-        using var response = await client.SendAsync(
+        using var response = await Client.SendAsync(
             HttpMethod.Get, Item(folder) + $"/children?$select=name,size,file,folder,lastModifiedDateTime&$top={MaxEntries * 2}", token, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
@@ -86,7 +80,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
     protected override async Task<Stream> OpenReadCoreAsync(DocumentStore store, string path, CancellationToken cancellationToken)
     {
         var token = await AccessTokenAsync(store, cancellationToken).ConfigureAwait(false);
-        using (var metadata = await client.SendAsync(HttpMethod.Get, Item(path) + "?$select=size,file", token, null, cancellationToken).ConfigureAwait(false))
+        using (var metadata = await Client.SendAsync(HttpMethod.Get, Item(path) + "?$select=size,file", token, null, cancellationToken).ConfigureAwait(false))
         {
             if (metadata.StatusCode == HttpStatusCode.NotFound)
             {
@@ -108,7 +102,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
 
         // Graph answers with a redirect to a download address that carries its own authorization; HttpClient drops
         // the Authorization header when it follows it.
-        using var content = await client.SendAsync(HttpMethod.Get, Item(path) + "/content", token, null, cancellationToken).ConfigureAwait(false);
+        using var content = await Client.SendAsync(HttpMethod.Get, Item(path) + "/content", token, null, cancellationToken).ConfigureAwait(false);
         Check(content);
         await using var stream = await content.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         return await BufferAsync(stream, MaxFileBytes, cancellationToken).ConfigureAwait(false);
@@ -126,7 +120,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
 
         // Graph would create missing folders on upload; stores don't, so the folder must exist first.
         var parent = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : string.Empty;
-        using (var folder = await client.SendAsync(HttpMethod.Get, Item(parent) + "?$select=folder", token, null, cancellationToken).ConfigureAwait(false))
+        using (var folder = await Client.SendAsync(HttpMethod.Get, Item(parent) + "?$select=folder", token, null, cancellationToken).ConfigureAwait(false))
         {
             if (folder.StatusCode == HttpStatusCode.NotFound)
             {
@@ -138,7 +132,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
 
         await using var buffered = await BufferAsync(content, Math.Min(MaxFileBytes, MaxAddBytes), cancellationToken).ConfigureAwait(false);
         using var body = new StreamContent(buffered);
-        using var response = await client.SendAsync(HttpMethod.Put, Item(path) + "/content?@microsoft.graph.conflictBehavior=fail", token, body, cancellationToken).ConfigureAwait(false);
+        using var response = await Client.SendAsync(HttpMethod.Put, Item(path) + "/content?@microsoft.graph.conflictBehavior=fail", token, body, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             throw new DocumentStoreException(DocumentStoreError.AlreadyExists, $"{Shown(path)} already exists; stores never overwrite a file.");
@@ -150,49 +144,4 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
     // me/drive/root, or me/drive/root:/a/b: with each name escaped.
     private static string Item(string path) =>
         path.Length == 0 ? "me/drive/root" : $"me/drive/root:/{string.Join('/', StorePaths.Names(path).Select(Uri.EscapeDataString))}:";
-
-    private static void Check(HttpResponseMessage response)
-    {
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-        {
-            throw new DocumentStoreException(DocumentStoreError.NotConnected, "OneDrive refused the connection: connect this store again.");
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new DocumentStoreException(DocumentStoreError.Unavailable, $"OneDrive answered {(int)response.StatusCode}.");
-        }
-    }
-
-    private static Task<JsonDocument> JsonAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
-        OneDriveClient.ReadJsonAsync(response, cancellationToken);
-
-    private async Task<string> AccessTokenAsync(DocumentStore store, CancellationToken cancellationToken)
-    {
-        if (store.ProtectedToken is null)
-        {
-            throw new DocumentStoreException(DocumentStoreError.NotConnected, "Connect this store to OneDrive first.");
-        }
-
-        string refreshToken;
-        try
-        {
-            refreshToken = vault.Unprotect(store.ProtectedToken);
-        }
-        catch (System.Security.Cryptography.CryptographicException)
-        {
-            throw new DocumentStoreException(DocumentStoreError.NotConnected, "This server can't read the store's connection (its key ring changed): connect again.");
-        }
-
-        var tokens = await client.RefreshAsync(refreshToken, store.CanAdd && store.TokenAllowsAdding, cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(tokens.RefreshToken, refreshToken, StringComparison.Ordinal))
-        {
-            store.ProtectedToken = vault.Protect(tokens.RefreshToken);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        return tokens.AccessToken;
-    }
-
-    private static string Shown(string path) => path.Length == 0 ? "/" : path;
 }

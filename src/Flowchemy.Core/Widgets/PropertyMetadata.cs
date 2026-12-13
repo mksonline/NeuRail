@@ -28,7 +28,7 @@ internal sealed record PropertyMetadata(
         var valueType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         var kind = KindOf(valueType)
             ?? throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has the unsupported type {property.PropertyType.Name}");
-        if (attribute.Editor is Editors.Expression or Editors.Store or Editors.Role && kind != PropertyKind.String)
+        if (attribute.Editor is Editors.Expression or Editors.Store or Editors.Path or Editors.Role && kind != PropertyKind.String)
         {
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} uses the {attribute.Editor} editor, which needs a string property");
         }
@@ -60,6 +60,7 @@ internal sealed record PropertyMetadata(
         _ when type.IsEnum => PropertyKind.Enum,
         _ when type == typeof(CredentialRef) => PropertyKind.Credential,
         _ when type == typeof(AssistantRef) => PropertyKind.Assistant,
+        _ when type == typeof(ToolRef) => PropertyKind.Tool,
         _ when type == typeof(FileRef) => PropertyKind.File,
         _ when type == typeof(Dictionary<string, string>)
             || type == typeof(IDictionary<string, string>)
@@ -75,6 +76,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.Enum => Editors.Select,
         PropertyKind.Credential => Editors.Credential,
         PropertyKind.Assistant => Editors.Assistant,
+        PropertyKind.Tool => Editors.Tool,
         PropertyKind.File => Editors.File,
         _ => Editors.KeyValue,
     };
@@ -103,6 +105,9 @@ internal enum PropertyKind
 
     /// <summary>An <see cref="AssistantRef"/>.</summary>
     Assistant,
+
+    /// <summary>A <see cref="ToolRef"/>, stored as the tool name.</summary>
+    Tool,
 
     /// <summary>A <see cref="FileRef"/>, stored as <c>{ "id": …, "name": … }</c>.</summary>
     File,

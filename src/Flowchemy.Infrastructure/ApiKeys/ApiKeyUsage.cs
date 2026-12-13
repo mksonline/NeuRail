@@ -51,6 +51,41 @@ public sealed class ApiKeyUsage(FlowchemyDbContext db, ApiKeyVault vault, AuditL
                     $"Use a key bound to {host}, or add {host} to the key's hosts on the API Keys page.");
         }
 
+        return await CountAsync(key, use, host, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asks for a key's value for a tool's environment variable (R1.37). A tool is a program, so Flowchemy can't see
+    /// where it sends the value: the key still needs hosts (a key without hosts goes nowhere), its limits still count,
+    /// and the administrator who declared the variable on the tool decided the rest. Refusals are audited.
+    /// </summary>
+    /// <param name="name">The key's name, ignoring case.</param>
+    /// <param name="use">What uses it, for the audit log, such as <c>tool Summarize.OPENAI_KEY</c>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The value, or the refusal.</returns>
+    public async Task<ApiKeyUseResult> UseForToolAsync(string name, string use, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(use);
+        var key = await db.ApiKeys.AsNoTracking().FirstOrDefaultAsync(row => row.Name == name, cancellationToken).ConfigureAwait(false);
+        if (key is null)
+        {
+            return ApiKeyUseResult.Missing;
+        }
+
+        if (ApiKeyHosts.Read(key.Hosts).Count == 0)
+        {
+            await RefuseAsync(key, use, null, "no-hosts", cancellationToken).ConfigureAwait(false);
+            return ApiKeyUseResult.Refused(
+                $"the key {key.Name} isn't bound to any host, so Flowchemy doesn't know where it may go.",
+                "Add the hosts the key may go to on the API Keys page.");
+        }
+
+        return await CountAsync(key, use, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ApiKeyUseResult> CountAsync(ApiKey key, string use, string? host, CancellationToken cancellationToken)
+    {
         var now = time.GetUtcNow().UtcDateTime;
         var minute = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, DateTimeKind.Utc);
         var month = now.ToString("yyyy-MM", CultureInfo.InvariantCulture);

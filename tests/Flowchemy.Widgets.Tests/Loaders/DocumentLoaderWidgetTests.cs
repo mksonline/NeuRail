@@ -1,8 +1,10 @@
 using Flowchemy.Core.Data;
 using Flowchemy.Core.Descriptors;
+using Flowchemy.Core.Services;
 using Flowchemy.Core.Widgets;
 using Flowchemy.TestKit;
 using Flowchemy.Widgets.Loaders;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowchemy.Widgets.Tests.Loaders;
 
@@ -44,11 +46,11 @@ public sealed class DocumentLoaderWidgetTests
     }
 
     [Fact]
-    public async Task Execute_NoFile_FailsAsRequired()
+    public async Task Execute_NoFileNorStore_AsksForOne()
     {
         var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<DocumentLoaderWidget>().RunAsync(Token));
 
-        Assert.Equal("\"File\" is required.", exception.Message);
+        Assert.Equal("Choose an uploaded file, or a store.", exception.Message);
     }
 
     [Fact]
@@ -72,7 +74,66 @@ public sealed class DocumentLoaderWidgetTests
         Assert.Equal(("flowchemy.document-loader", "Document Loader", "Loaders", "Description"), (descriptor.TypeId, descriptor.Name, descriptor.Category, descriptor.Icon));
         Assert.Empty(descriptor.Inputs);
         Assert.Equal(("documents", "documents"), (descriptor.Outputs[0].Id, descriptor.Outputs[0].DataType));
-        var file = Assert.Single(descriptor.Properties);
-        Assert.Equal(("file", Editors.File, true), (file.Id, file.Editor, file.Required));
+        Assert.Equal(
+            [("file", Editors.File, false), ("store", Editors.Store, false), ("path", Editors.Path, false)],
+            descriptor.Properties.Select(property => (property.Id, property.Editor, property.Required)));
+        Assert.Equal(("ocr", true), (descriptor.Requirements.Single().Component, descriptor.Requirements.Single().Optional));
     }
+
+    [Fact]
+    public async Task Execute_StoreFile_ParsesIt()
+    {
+        var stores = new FakeDocumentStores { Files = { ["reports/q3.md"] = "# Q3" } };
+        var harness = FromStore(stores, "reports/q3.md");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(new Document("reports/q3.md", "# Q3"), Assert.Single(harness.Output(w => w.Documents)!));
+    }
+
+    [Fact]
+    public async Task Execute_StoreFolder_LoadsEveryReadableFile()
+    {
+        var stores = new FakeDocumentStores { Files = { ["a.md"] = "A", ["b.txt"] = "B", ["c.exe"] = "C", ["sub/d.md"] = "D" } };
+        var harness = FromStore(stores, null);
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["a.md", "b.txt"], harness.Output(w => w.Documents)!.Select(document => document.Name));
+    }
+
+    [Fact]
+    public async Task Execute_StorePathMissing_SaysToBrowse()
+    {
+        var harness = FromStore(new FakeDocumentStores { Files = { ["a.md"] = "A" } }, "nope.md");
+
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal("The store \"Docs\" has no file or folder \"nope.md\" that it offers.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Execute_StoreFolderWithoutReadableFiles_SaysWhichTypes()
+    {
+        var harness = FromStore(new FakeDocumentStores { Files = { ["c.exe"] = "C" } }, string.Empty);
+
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal("The folder \"/\" of \"Docs\" has no file Flowchemy can read.", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_FileAndStore_AsksForOne()
+    {
+        var issue = Assert.Single(new DocumentLoaderWidget { File = new FileRef("f", "a.md"), Store = "$store:Docs" }.Validate());
+
+        Assert.Equal("Choose an uploaded file or a store, not both.", issue.Message);
+    }
+
+    private static WidgetTestHarness<DocumentLoaderWidget> FromStore(FakeDocumentStores stores, string? path) =>
+        new(w =>
+        {
+            w.Store = "$store:Docs";
+            w.Path = path;
+        }, services => services.AddSingleton<IDocumentStores>(stores));
 }

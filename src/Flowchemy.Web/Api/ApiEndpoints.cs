@@ -34,10 +34,12 @@ internal static class ApiEndpoints
         api.MapApiKeyEndpoints();
         api.MapAssistantEndpoints();
         api.MapDocumentStoreEndpoints();
+        api.MapToolEndpoints();
+        api.MapEnvironmentEndpoints();
         api.MapLimitsEndpoints();
         api.MapPreferencesEndpoints();
         api.MapAccountApiEndpoints();
-        app.MapOneDriveCallback();
+        app.MapDriveCallbacks();
     }
 
     /// <summary>Maps sign-out: a form post with its antiforgery token.</summary>

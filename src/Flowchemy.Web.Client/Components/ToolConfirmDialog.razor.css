@@ -1,0 +1,11 @@
+.script {
+    max-height: 18rem;
+    overflow: auto;
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    background: var(--mud-palette-background-gray);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    white-space: pre;
+}

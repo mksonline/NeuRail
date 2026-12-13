@@ -23,7 +23,9 @@
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="MudBlazor" Version="9.14.0" />
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="OllamaSharp" Version="5.5.2" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
   <!-- Tests and the test kit (DEC-010). -->
   <ItemGroup>

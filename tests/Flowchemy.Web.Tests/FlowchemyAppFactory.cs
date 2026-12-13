@@ -57,6 +57,15 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <summary>Whether the OneDrive app is configured, against a fake authority that is never called.</summary>
     public bool OneDriveConfigured { get; init; }
 
+    /// <summary>Gets whether tools are turned on (Flowchemy:Tools:Enabled).</summary>
+    public bool ToolsEnabled { get; init; }
+
+    /// <summary>
+    /// Gets what the environment detector reports, so tests never depend on the machine: Python found, PowerShell
+    /// missing, and network isolation as set here.
+    /// </summary>
+    public bool NetworkIsolation { get; init; } = true;
+
     /// <summary>The default document store root, <c>&lt;data&gt;/documents</c>.</summary>
     public string DocumentsDirectory => Path.Join(_dataDirectory, "documents");
 
@@ -74,15 +83,16 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <param name="password">The password.</param>
     /// <param name="userName">The username; by default the email, as accounts from before usernames have.</param>
     /// <param name="emailConfirmed">Whether a code confirmed the email; setup leaves it unconfirmed.</param>
+    /// <param name="administrator">Whether the account is the server's administrator, as the setup account is.</param>
     /// <returns>The account.</returns>
-    public async Task<FlowchemyUser> AddUserAsync(string email, string password, string? userName = null, bool emailConfirmed = false)
+    public async Task<FlowchemyUser> AddUserAsync(string email, string password, string? userName = null, bool emailConfirmed = false, bool administrator = true)
     {
         await using var scope = Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
         var workspace = new Workspace { Id = Guid.NewGuid(), Name = email, CreatedAt = DateTime.UnixEpoch };
         db.Workspaces.Add(workspace);
         await db.SaveChangesAsync();
-        var user = new FlowchemyUser { UserName = userName ?? email, Email = email, EmailConfirmed = emailConfirmed, WorkspaceId = workspace.Id };
+        var user = new FlowchemyUser { UserName = userName ?? email, Email = email, EmailConfirmed = emailConfirmed, WorkspaceId = workspace.Id, IsAdministrator = administrator };
         var result = await scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>().CreateAsync(user, password);
         Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
         return user;
@@ -210,10 +220,12 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
             builder.UseSetting("Flowchemy:DocumentStores:OneDrive:AuthorityHost", "https://login.test/");
         }
 
+        builder.UseSetting("Flowchemy:Tools:Enabled", ToolsEnabled ? "true" : "false");
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IMailSender>(Mail);
+            services.AddSingleton(PinnedEnvironment(NetworkIsolation));
             if (Time is { } time)
             {
                 services.AddSingleton(time);
@@ -230,6 +242,26 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
         {
             Directory.Delete(_dataDirectory, recursive: true);
         }
+    }
+
+    private static Infrastructure.Readiness.EnvironmentDetector PinnedEnvironment(bool isolation)
+    {
+        static Infrastructure.Readiness.ComponentStatus Status(string id, bool found) => new(
+            Infrastructure.Readiness.EnvironmentDetector.Components.Single(component => component.Id == id),
+            found,
+            found ? "3.12.6" : null,
+            found ? id : null,
+            found ? id : null);
+        var detector = new Infrastructure.Readiness.EnvironmentDetector(TimeProvider.System);
+        detector.Pin(
+        [
+            Status(Infrastructure.Readiness.EnvironmentDetector.Python, true),
+            Status(Infrastructure.Readiness.EnvironmentDetector.PowerShell, false),
+            Status(Infrastructure.Readiness.EnvironmentDetector.Ocr, false),
+            Status(Infrastructure.Readiness.EnvironmentDetector.LibreOffice, false),
+            Status(Infrastructure.Readiness.EnvironmentDetector.NetworkIsolation, isolation),
+        ]);
+        return detector;
     }
 
     [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]

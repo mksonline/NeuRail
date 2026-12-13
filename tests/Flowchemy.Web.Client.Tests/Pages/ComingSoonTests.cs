@@ -28,7 +28,7 @@ public sealed class ComingSoonTests : ClientTestContext
     [Fact]
     public void Navigate_ToAnotherLaterSection_ShowsItAndFocusesItsTitle()
     {
-        Navigation.NavigateTo("tools");
+        Navigation.NavigateTo("executions");
         var cut = Render<ComingSoon>();
         var title = cut.Find("h1#title").GetAttribute("blazor:elementreference");
 
@@ -42,30 +42,30 @@ public sealed class ComingSoonTests : ClientTestContext
     }
 
     [Theory]
-    [InlineData("tools?view=all")]
+    [InlineData("executions?view=all")]
     [InlineData("projects")]
     [InlineData("projects/elsewhere")]
     public void Navigate_ToTheSameSectionOrAnotherPage_KeepsThePageAsItIs(string address)
     {
-        Navigation.NavigateTo("tools");
+        Navigation.NavigateTo("executions");
         var cut = Render<ComingSoon>();
 
         Navigation.NavigateTo(address);
 
-        Assert.Equal("Tools", cut.Find("h1#title").TextContent);
+        Assert.Equal("Executions", cut.Find("h1#title").TextContent);
         Assert.Empty(JSInterop.Invocations);
     }
 
     [Fact]
     public void Dispose_Page_StopsFollowingTheAddress()
     {
-        Navigation.NavigateTo("tools");
+        Navigation.NavigateTo("executions");
         var cut = Render<ComingSoon>();
 
         cut.Instance.Dispose();
         Navigation.NavigateTo("marketplace");
 
-        Assert.Equal("Tools", cut.Find("h1#title").TextContent);
+        Assert.Equal("Executions", cut.Find("h1#title").TextContent);
     }
 
     [Fact]
@@ -85,6 +85,6 @@ public sealed class ComingSoonTests : ClientTestContext
             .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(route => route.Template.TrimStart('/'));
 
         Assert.Equal(LaterSections.Select(row => row.Data).Order(), routes.Order());
-        Assert.Equal(3, routes.Count());
+        Assert.Equal(2, routes.Count());
     }
 }

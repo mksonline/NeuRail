@@ -1,4 +1,5 @@
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Flowchemy.Infrastructure.DocumentStores;
@@ -10,7 +11,8 @@ namespace Flowchemy.Infrastructure.DocumentStores;
 /// </summary>
 /// <param name="roots">The roots the administrator allows.</param>
 /// <param name="options">The document store settings.</param>
-public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<DocumentStoreOptions> options) : DocumentStoreProvider(options)
+/// <param name="storage">The storage settings, for the data directory that holds uploaded-files stores.</param>
+public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<DocumentStoreOptions> options, IOptions<StorageOptions> storage) : DocumentStoreProvider(options)
 {
     private static readonly EnumerationOptions Listing = new()
     {
@@ -29,7 +31,7 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
     };
 
     /// <inheritdoc />
-    public override bool Handles(DocumentStoreKind kind) => kind is DocumentStoreKind.Local or DocumentStoreKind.Network;
+    public override bool Handles(DocumentStoreKind kind) => kind is DocumentStoreKind.Local or DocumentStoreKind.Network or DocumentStoreKind.Uploaded;
 
     /// <inheritdoc />
     protected override Task<StoreTestResult> TestCoreAsync(DocumentStore store, CancellationToken cancellationToken)
@@ -37,7 +39,7 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
         var directory = new DirectoryInfo(Resolve(store, store.Folder));
         if (!directory.Exists)
         {
-            return Task.FromResult(new StoreTestResult(false, $"The folder {Shown(store.Folder)} doesn't exist in {store.Root}."));
+            return Task.FromResult(new StoreTestResult(false, $"The folder {Shown(store.Folder)} doesn't exist in {store.Root ?? "the store"}."));
         }
 
         try
@@ -151,14 +153,8 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
     // link, needs write access to the folder itself (SECURITY.md).
     private string Resolve(DocumentStore store, string relative)
     {
-        var root = roots.Find(store.Root)
-            ?? throw new DocumentStoreException(DocumentStoreError.Unavailable, $"The root \"{store.Root}\" is no longer allowed. Ask the administrator.");
-        if (root.IsNetwork != (store.Kind == DocumentStoreKind.Network))
-        {
-            throw new DocumentStoreException(DocumentStoreError.Unavailable, $"The root \"{root.Name}\" no longer matches this kind of store. Ask the administrator.");
-        }
-
-        var current = root.FullPath;
+        var rootPath = RootOf(store);
+        var current = rootPath;
         foreach (var name in StorePaths.Names(relative))
         {
             var parent = current;
@@ -186,11 +182,75 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
         }
 
         var full = Path.GetFullPath(current);
-        var rootPath = Path.TrimEndingDirectorySeparator(root.FullPath);
+        rootPath = Path.TrimEndingDirectorySeparator(rootPath);
         var prefix = Path.EndsInDirectorySeparator(rootPath) ? rootPath : rootPath + Path.DirectorySeparatorChar;
         return string.Equals(full, rootPath, StringComparison.Ordinal) || full.StartsWith(prefix, StringComparison.Ordinal)
             ? full
             : throw new DocumentStoreException(DocumentStoreError.NotAllowed, "The path leaves the store.");
+    }
+
+    /// <summary>
+    /// The folder of an uploaded-files store: <c>&lt;uploads&gt;/&lt;store id&gt;</c> under the data directory, made
+    /// on first use. Flowchemy owns it, so it is the store's root.
+    /// </summary>
+    /// <param name="store">The uploaded-files store.</param>
+    /// <returns>The folder's full path.</returns>
+    public string UploadsFolderOf(DocumentStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var uploads = Path.IsPathFullyQualified(Options.UploadsFolder) ? Options.UploadsFolder : Path.Join(storage.Value.DataDirectory, Options.UploadsFolder);
+        var folder = Path.GetFullPath(Path.Join(uploads, store.Id.ToString("N")));
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    /// <summary>Deletes a file of an uploaded-files store, for the Document Stores page; widgets never delete.</summary>
+    /// <param name="store">The uploaded-files store.</param>
+    /// <param name="path">The file's path inside the store.</param>
+    /// <exception cref="DocumentStoreException">The store isn't an uploaded-files store, or the file doesn't exist.</exception>
+    public void DeleteUpload(DocumentStore store, string path)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (store.Kind != DocumentStoreKind.Uploaded)
+        {
+            throw new DocumentStoreException(DocumentStoreError.NotAllowed, "Only files of uploaded-files stores can be deleted here.");
+        }
+
+        var file = new FileInfo(Resolve(store, CheckFile(store, path)));
+        if (!file.Exists)
+        {
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {Shown(path)} doesn't exist.");
+        }
+
+        file.Delete();
+    }
+
+    /// <summary>Deletes an uploaded-files store's folder with its files, when the store is deleted.</summary>
+    /// <param name="store">The deleted store.</param>
+    public void DeleteUploadsFolder(DocumentStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (store.Kind == DocumentStoreKind.Uploaded)
+        {
+            Directory.Delete(UploadsFolderOf(store), recursive: true);
+        }
+    }
+
+    private DocumentStoreOptions Options { get; } = options.Value;
+
+    // A local or network store's root from the administrator's list; an uploaded-files store's own folder.
+    private string RootOf(DocumentStore store)
+    {
+        if (store.Kind == DocumentStoreKind.Uploaded)
+        {
+            return UploadsFolderOf(store);
+        }
+
+        var root = roots.Find(store.Root)
+            ?? throw new DocumentStoreException(DocumentStoreError.Unavailable, $"The root \"{store.Root}\" is no longer allowed. Ask the administrator.");
+        return root.IsNetwork == (store.Kind == DocumentStoreKind.Network)
+            ? root.FullPath
+            : throw new DocumentStoreException(DocumentStoreError.Unavailable, $"The root \"{root.Name}\" no longer matches this kind of store. Ask the administrator.");
     }
 
     private static DocumentStoreException Exists(string path) =>

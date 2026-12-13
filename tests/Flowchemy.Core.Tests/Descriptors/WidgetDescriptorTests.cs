@@ -43,7 +43,8 @@ public sealed class WidgetDescriptorTests
                   "group": "basic",
                   "default": "World"
                 }
-              ]
+              ],
+              "requirements": []
             }
             """;
         Assert.Equal(expected.ReplaceLineEndings("\n"), json.ReplaceLineEndings("\n"));

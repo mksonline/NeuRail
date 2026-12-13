@@ -40,6 +40,7 @@ internal static class FlowchemyHost
         services.Configure<StorageOptions>(options => options.DataDirectory = dataDirectory);
         services.Configure<NetworkOptions>(configuration.GetSection("Flowchemy:Network"));
         services.Configure<DocumentStoreOptions>(configuration.GetSection("Flowchemy:DocumentStores"));
+        services.Configure<Flowchemy.Infrastructure.Tools.ToolOptions>(configuration.GetSection("Flowchemy:Tools"));
 
         // Mail (Q17, DEC-036): an SMTP server from configuration; in Development without one, the mail folder in the
         // data directory. A relative pickup folder is resolved against the data directory, like every other data path.
@@ -121,7 +122,9 @@ internal static class FlowchemyHost
             options.Events.OnRedirectToLogin = context => ApiAwareRedirect(context, StatusCodes.Status401Unauthorized);
             options.Events.OnRedirectToAccessDenied = context => ApiAwareRedirect(context, StatusCodes.Status403Forbidden);
         });
-        services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+        services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .AddPolicy(WorkspaceClaimsPrincipalFactory.AdministratorPolicy, policy => policy.RequireAuthenticatedUser().RequireClaim(WorkspaceClaimsPrincipalFactory.AdministratorClaim, "true"));
         services.AddAntiforgery(options =>
         {
             options.HeaderName = FlowchemyApi.AntiforgeryHeader;
@@ -151,6 +154,7 @@ internal static class FlowchemyHost
         services.AddScoped<UserPreferences>();
         services.AddScoped<AccountService>();
         services.AddScoped<Flowchemy.Engine.IWorkspaceReferences, Runs.WorkspaceReferences>();
+        services.AddScoped<Flowchemy.Engine.IRequirementChecker, Runs.RequirementChecker>();
         services.AddSingleton<AccountMailQueue>();
         services.AddHostedService<AccountMailWorker>();
         return builder;

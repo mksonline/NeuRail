@@ -47,11 +47,16 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton<DocumentStoreVault>();
         services.AddOptions<DocumentStoreOptions>();
         services.TryAddSingleton<DocumentStoreRoots>();
-        services.TryAddSingleton<OneDriveSignIns>();
+        services.TryAddSingleton<CloudSignIns>();
         services.AddHttpClient<OneDriveClient>(OneDriveClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
-        services.TryAddScoped<OneDriveConnector>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<DocumentStoreProvider, FolderStoreProvider>());
+        services.AddHttpClient<GoogleDriveClient>(GoogleDriveClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.TryAddEnumerable(ServiceDescriptor.Transient<CloudDriveClient, OneDriveClient>(provider => provider.GetRequiredService<OneDriveClient>()));
+        services.TryAddEnumerable(ServiceDescriptor.Transient<CloudDriveClient, GoogleDriveClient>(provider => provider.GetRequiredService<GoogleDriveClient>()));
+        services.TryAddScoped<CloudDriveConnector>();
+        services.TryAddScoped<FolderStoreProvider>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<DocumentStoreProvider, FolderStoreProvider>(provider => provider.GetRequiredService<FolderStoreProvider>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<DocumentStoreProvider, OneDriveStoreProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<DocumentStoreProvider, GoogleDriveStoreProvider>());
         services.TryAddScoped<DocumentStoreProviders>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
@@ -66,6 +71,18 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<ApiKeys.ApiKeyUsage>();
         services.TryAddScoped<IAssistantProvider, Assistants.AssistantProvider>();
         services.TryAddScoped<IWidgetHttp, Http.WidgetHttpClient>();
+        services.TryAddScoped<IDocumentStores, WorkspaceDocumentStores>();
+        services.AddOptions<Tools.ToolOptions>();
+        services.TryAddSingleton<Readiness.EnvironmentDetector>();
+        services.TryAddScoped<Tools.ToolRunGate>();
+        services.TryAddScoped<IToolRunner, Tools.ToolRunner>();
+
+        // Document parsers beyond plain text (R1.56); the host adds the plain-text one from Core.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.PdfDocumentParser>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.WordDocumentParser>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.PresentationDocumentParser>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.SpreadsheetDocumentParser>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.CsvDocumentParser>());
         services.AddOptions<MailOptions>()
             .Validate(options => MailAddress.TryCreate(options.From, out _), "Flowchemy:Mail:From must be an email address, such as Flowchemy <no-reply@example.com>.")
             .Validate(options => options.Port is > 0 and <= 65535, "Flowchemy:Mail:Port must be between 1 and 65535.")

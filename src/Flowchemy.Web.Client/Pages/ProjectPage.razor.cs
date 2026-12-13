@@ -1,4 +1,7 @@
 using Flowchemy.Core.Model;
+using Flowchemy.Core.Runs;
+using Flowchemy.Core.Validation;
+using Flowchemy.Core.Widgets;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
 using Flowchemy.Web.Client.Editor;
@@ -143,6 +146,7 @@ public sealed partial class ProjectPage : IDisposable
                 await files,
                 WorkspaceNames.Of(await variables, await keys, await stores));
             session.SetAssistants(await assistants);
+            session.SetTools(await Api.GetToolsAsync(PageToken));
             await InvokeAsync(StateHasChanged);
         }
         catch (ApiException)
@@ -353,12 +357,14 @@ public sealed partial class ProjectPage : IDisposable
         var token = _run.Token;
         session.Run.Start(target);
         _inspectorTab = target is null ? 0 : StepInspector.StepTab;
+        var confirmTools = false;
         try
         {
             var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target);
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
                 session.Run.Apply(runEvent);
+                confirmTools |= runEvent is RunCompleted completed && completed.Issues.Any(issue => issue.Code == IssueCodes.ToolNotConfirmed);
                 StateHasChanged();
             }
 
@@ -377,7 +383,24 @@ public sealed partial class ProjectPage : IDisposable
         {
             session.Run.Stop(exception.Errors.Values.SelectMany(messages => messages).FirstOrDefault() ?? exception.Message);
         }
+
+        // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
+        if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
+        {
+            await RunWorkflowAsync(target);
+        }
     }
+
+    // The tools the workflow's Run Tool widgets name.
+    private static List<string> ToolNames(EditorSession session) =>
+    [
+        .. session.Model.Nodes
+            .SelectMany(node => (node.Descriptor?.Properties ?? []).Where(property => property.Editor == Editors.Tool).Select(property => node.ValueOf(property)))
+            .Select(value => value is System.Text.Json.Nodes.JsonValue text && text.TryGetValue<string>(out var name) ? name : null)
+            .OfType<string>()
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase),
+    ];
 
     private async Task ImportAsync()
     {

@@ -74,25 +74,25 @@ public sealed class RoutesTests : ClientTestContext
     [Fact]
     public void LaterSection_ShowsItsPlaceholderInTheShell()
     {
-        Navigation.NavigateTo("tools");
+        Navigation.NavigateTo("executions");
 
         var cut = Render<Routes>();
 
-        Assert.Equal("Tools", cut.Find("h1#title").TextContent);
+        Assert.Equal("Executions", cut.Find("h1#title").TextContent);
         Assert.NotEmpty(cut.FindAll(".mud-nav-link"));
     }
 
     [Fact]
     public void LaterSection_ToAnotherOne_ShowsTheNewSectionAsCurrent()
     {
-        Navigation.NavigateTo("tools");
+        Navigation.NavigateTo("executions");
         var cut = Render<Routes>();
 
         Navigation.NavigateTo("marketplace");
 
         cut.WaitForAssertion(() => Assert.Equal("Marketplace", cut.Find("h1#title").TextContent));
         Assert.Equal("page", cut.Find(".mud-nav-link[href=marketplace]").GetAttribute("aria-current"));
-        Assert.Null(cut.Find(".mud-nav-link[href=tools]").GetAttribute("aria-current"));
+        Assert.Null(cut.Find(".mud-nav-link[href=executions]").GetAttribute("aria-current"));
     }
 
     [Fact]

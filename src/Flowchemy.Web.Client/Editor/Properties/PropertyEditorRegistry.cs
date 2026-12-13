@@ -24,6 +24,8 @@ public sealed class PropertyEditorRegistry
         [Editors.Role] = typeof(RolePropertyEditor),
         [Editors.RoleDials] = typeof(RoleDialsPropertyEditor),
         [Editors.Versions] = typeof(VersionsPropertyEditor),
+        [Editors.Tool] = typeof(ToolPropertyEditor),
+        [Editors.Path] = typeof(TextPropertyEditor),
     };
 
     /// <summary>Registers or replaces the editor for a key.</summary>

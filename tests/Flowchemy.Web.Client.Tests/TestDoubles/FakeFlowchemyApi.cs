@@ -666,4 +666,102 @@ public sealed partial class FakeFlowchemyApi : IFlowchemyApi, IEditorApi
             throw exception;
         }
     }
+
+    /// <summary>The tools <see cref="GetToolsAsync"/> returns.</summary>
+    public List<ToolDto> Tools { get; } = [];
+
+    /// <summary>What <see cref="GetToolsStatusAsync"/> returns.</summary>
+    public ToolsStatusDto ToolsStatus { get; set; } = new(true, true, false, true, "3.12.6", null);
+
+    /// <summary>The tools <see cref="GetPendingToolsAsync"/> returns.</summary>
+    public List<ToolDto> PendingTools { get; } = [];
+
+    /// <summary>What <see cref="TestToolAsync"/> returns.</summary>
+    public ToolTestResultDto ToolTestResult { get; set; } = new(true, new Dictionary<string, string> { ["result"] = "3" }, null, null);
+
+    /// <summary>What <see cref="GetEnvironmentAsync"/> returns.</summary>
+    public EnvironmentDto? Environment { get; set; }
+
+    public Task<StoreEntryDto> UploadStoreFileAsync(Guid id, string? folder, string fileName, Stream content, CancellationToken cancellationToken)
+    {
+        Record($"UploadStoreFile {id} {folder} {fileName}", cancellationToken);
+        return Task.FromResult(new StoreEntryDto(fileName, string.IsNullOrEmpty(folder) ? fileName : $"{folder}/{fileName}", false, content.Length, null));
+    }
+
+    public Task DeleteStoreFileAsync(Guid id, string path, CancellationToken cancellationToken)
+    {
+        Record($"DeleteStoreFile {id} {path}", cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<ToolDto>> GetToolsAsync(CancellationToken cancellationToken)
+    {
+        Record("GetTools", cancellationToken);
+        return Task.FromResult<IReadOnlyList<ToolDto>>([.. Tools]);
+    }
+
+    public Task<ToolsStatusDto> GetToolsStatusAsync(CancellationToken cancellationToken)
+    {
+        Record("GetToolsStatus", cancellationToken);
+        return Task.FromResult(ToolsStatus);
+    }
+
+    public Task<ToolDto> CreateToolAsync(ToolInputDto input, CancellationToken cancellationToken)
+    {
+        Record($"CreateTool {input.Name}", cancellationToken);
+        var tool = ToolOf(Guid.NewGuid(), input);
+        Tools.Add(tool);
+        return Task.FromResult(tool);
+    }
+
+    public Task<ToolDto> UpdateToolAsync(Guid id, ToolInputDto input, CancellationToken cancellationToken)
+    {
+        Record($"UpdateTool {id}", cancellationToken);
+        var tool = ToolOf(id, input);
+        Tools.RemoveAll(existing => existing.Id == id);
+        Tools.Add(tool);
+        return Task.FromResult(tool);
+    }
+
+    public Task DeleteToolAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"DeleteTool {id}", cancellationToken);
+        Tools.RemoveAll(tool => tool.Id == id);
+        return Task.CompletedTask;
+    }
+
+    public Task<UsageDto> GetToolUsageAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"GetToolUsage {id}", cancellationToken);
+        return Task.FromResult(new UsageDto([]));
+    }
+
+    public Task<ToolTestResultDto> TestToolAsync(Guid id, ToolTestDto input, CancellationToken cancellationToken)
+    {
+        Record($"TestTool {id}", cancellationToken);
+        return Task.FromResult(ToolTestResult);
+    }
+
+    public Task<IReadOnlyList<ToolDto>> GetPendingToolsAsync(Guid projectId, IReadOnlyList<string> names, CancellationToken cancellationToken)
+    {
+        Record($"GetPendingTools {projectId} {string.Join(",", names)}", cancellationToken);
+        return Task.FromResult<IReadOnlyList<ToolDto>>([.. PendingTools]);
+    }
+
+    public Task ConfirmToolsAsync(Guid projectId, IReadOnlyList<ToolConfirmationItemDto> tools, CancellationToken cancellationToken)
+    {
+        Record($"ConfirmTools {projectId} {string.Join(",", tools.Select(tool => tool.ToolId))}", cancellationToken);
+        PendingTools.Clear();
+        return Task.CompletedTask;
+    }
+
+    public Task<EnvironmentDto> GetEnvironmentAsync(bool refresh, CancellationToken cancellationToken)
+    {
+        Record($"GetEnvironment {refresh}", cancellationToken);
+        return Environment is null ? throw new ApiException("Forbidden", 403) : Task.FromResult(Environment);
+    }
+
+    private static ToolDto ToolOf(Guid id, ToolInputDto input) => new(
+        id, input.Name, input.Description, input.Language, input.Script, input.Inputs ?? [], input.Outputs ?? [],
+        input.Environment ?? new Dictionary<string, string>(), input.TimeoutSeconds, input.AllowNetwork, "HASH", DateTime.UnixEpoch, DateTime.UnixEpoch);
 }

@@ -5,12 +5,16 @@ using Flowchemy.Core.Runs;
 using Flowchemy.Core.Serialization;
 using Flowchemy.Core.Validation;
 using Flowchemy.Engine;
+using Flowchemy.Infrastructure.Credentials;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.Readiness;
+using Flowchemy.Infrastructure.Tools;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Flowchemy.Web.Api;
 
@@ -41,6 +45,10 @@ internal static class RunEndpoints
         IWidgetCatalog catalog,
         WorkflowRunner runner,
         FlowchemyLimits limits,
+        CredentialService credentials,
+        ToolRunGate gate,
+        IOptions<ToolOptions> toolOptions,
+        EnvironmentDetector environment,
         CancellationToken cancellationToken)
     {
         if (workflowId.Length > MaxIdLength
@@ -76,6 +84,8 @@ internal static class RunEndpoints
         }
 
         var references = await WorkflowReferences.CheckAsync(workflow, catalog, db, IssueSeverity.Error, string.Empty, cancellationToken, configuration);
+        references.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, id, toolOptions.Value, gate, cancellationToken));
+        references.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, configuration, environment, IssueSeverity.Error, cancellationToken));
         var workspaceId = db.CurrentWorkspaceId!.Value.ToString();
         var options = new RunOptions
         {
@@ -89,7 +99,8 @@ internal static class RunEndpoints
         return TypedResults.ServerSentEvents(events);
     }
 
-    // A run whose references are missing stops before it starts, the way the engine reports its own checks (FCH5001, FCH5002).
+    // A run whose references are missing, whose tools aren't confirmed or that would send Confidential content outside
+    // stops before it starts, the way the engine reports its own checks (FCH5001, FCH5002).
     private static async IAsyncEnumerable<RunEvent> Refuse(WorkflowDocument workflow, IReadOnlyList<ValidationIssue> issues, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         await Task.CompletedTask.ConfigureAwait(false);

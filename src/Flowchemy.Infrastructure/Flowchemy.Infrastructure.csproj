@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Flowchemy infrastructure: database and migrations, credential vault, file store, credential kinds and the outbound request guard.</Description>
+    <Description>Flowchemy infrastructure: database and migrations, credential vault, file store, credential kinds, document parsers, document stores, tools and the outbound request guard.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,11 +12,18 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="OllamaSharp" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Flowchemy.Core\Flowchemy.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flowchemy.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="Flowchemy.Web.Tests" />
   </ItemGroup>
 
 </Project>

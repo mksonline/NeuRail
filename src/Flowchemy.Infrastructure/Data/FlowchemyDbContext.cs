@@ -47,6 +47,12 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The document stores of the current workspace (R1.40); their tokens are encrypted.</summary>
     public DbSet<DocumentStore> DocumentStores => Set<DocumentStore>();
 
+    /// <summary>The workspace's tools (R1.37).</summary>
+    public DbSet<Tool> Tools => Set<Tool>();
+
+    /// <summary>The projects' tool confirmations (DEC-033).</summary>
+    public DbSet<ToolConfirmation> ToolConfirmations => Set<ToolConfirmation>();
+
     /// <summary>The current workspace's uploaded files.</summary>
     public DbSet<StoredFile> Files => Set<StoredFile>();
 
@@ -173,9 +179,34 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             store.Property(row => row.Folder).HasMaxLength(global::Flowchemy.Infrastructure.DocumentStores.StorePaths.MaxLength);
             store.Property(row => row.FileTypes).HasMaxLength(DocumentStore.MaxFileTypesLength);
             store.Property(row => row.Account).HasMaxLength(DocumentStore.MaxAccountLength);
+            store.Property(row => row.Sensitivity).HasConversion<string>().HasMaxLength(16).HasDefaultValue(StoreSensitivity.Internal).HasSentinel((StoreSensitivity)(-1));
             store.Ignore(row => row.FileTypeList);
             store.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             store.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Tool>(tool =>
+        {
+            tool.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            tool.Property(row => row.Name).HasMaxLength(Tool.MaxNameLength).UseCollation("NOCASE");
+            tool.Property(row => row.Description).HasMaxLength(Tool.MaxDescriptionLength);
+            tool.Property(row => row.Language).HasConversion<string>().HasMaxLength(16);
+            tool.Property(row => row.Script).HasMaxLength(Tool.MaxScriptLength);
+            tool.Property(row => row.Inputs).HasMaxLength(Tool.MaxDeclarationLength);
+            tool.Property(row => row.Outputs).HasMaxLength(Tool.MaxDeclarationLength);
+            tool.Property(row => row.Environment).HasMaxLength(Tool.MaxDeclarationLength);
+            tool.Property(row => row.ScriptHash).HasMaxLength(64);
+            tool.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            tool.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ToolConfirmation>(confirmation =>
+        {
+            confirmation.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            confirmation.Property(row => row.ScriptHash).HasMaxLength(64);
+            confirmation.HasIndex(row => new { row.ProjectId, row.ToolId, row.ScriptHash }).IsUnique();
+            confirmation.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            confirmation.HasOne<Tool>().WithMany().HasForeignKey(row => row.ToolId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<StoredFile>(file =>

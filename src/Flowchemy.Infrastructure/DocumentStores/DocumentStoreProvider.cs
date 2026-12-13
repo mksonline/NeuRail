@@ -111,6 +111,29 @@ public abstract class DocumentStoreProvider
         return AddCoreAsync(store, StorePaths.Combine(store.Folder, CheckFile(store, path)), content, cancellationToken);
     }
 
+    /// <summary>
+    /// Adds a file the user uploads on the Document Stores page to an uploaded-files store. The user manages that
+    /// store's files, so "read and add" (which governs widgets) doesn't apply; every other rule does, and nothing is
+    /// overwritten.
+    /// </summary>
+    /// <param name="store">The uploaded-files store.</param>
+    /// <param name="path">The new file's path inside the store.</param>
+    /// <param name="content">The file's content.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes when the file is added.</returns>
+    /// <exception cref="DocumentStoreException">The store isn't an uploaded-files store, the file exists, or the path breaks a rule.</exception>
+    public Task UploadAsync(DocumentStore store, string path, Stream content, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(content);
+        if (store.Kind != DocumentStoreKind.Uploaded)
+        {
+            throw new DocumentStoreException(DocumentStoreError.NotAllowed, "Only uploaded-files stores take uploads.");
+        }
+
+        return AddCoreAsync(store, StorePaths.Combine(store.Folder, CheckFile(store, path)), content, cancellationToken);
+    }
+
     /// <summary>Checks the store as <see cref="TestAsync"/> describes.</summary>
     /// <param name="store">The store.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
@@ -177,7 +200,12 @@ public abstract class DocumentStoreProvider
             ? normalized
             : throw new DocumentStoreException(DocumentStoreError.InvalidPath, problem!);
 
-    private static string CheckFile(DocumentStore store, string? path)
+    /// <summary>Checks a file path against the store's rules: a file, inside the store, visible, of an offered type.</summary>
+    /// <param name="store">The store.</param>
+    /// <param name="path">The path inside the store.</param>
+    /// <returns>The normalized path.</returns>
+    /// <exception cref="DocumentStoreException">The path breaks a rule.</exception>
+    protected static string CheckFile(DocumentStore store, string? path)
     {
         var file = Normalize(path);
         var names = StorePaths.Names(file);

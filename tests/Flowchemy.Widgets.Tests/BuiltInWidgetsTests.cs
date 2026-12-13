@@ -18,6 +18,8 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.http-request", "HTTP Request", "Tools"),
                 ("flowchemy.llm-chat", "LLM Chat", "Models"),
                 ("flowchemy.prompt-template", "Prompt Template", "Prompts"),
+                ("flowchemy.run-tool", "Run Tool", "Tools"),
+                ("flowchemy.save-to-store", "Save to Store", "Outputs"),
                 ("flowchemy.set-variable", "Set Variable", "Logic"),
                 ("flowchemy.text-input", "Text Input", "Inputs"),
                 ("flowchemy.text-output", "Text Output", "Outputs"),

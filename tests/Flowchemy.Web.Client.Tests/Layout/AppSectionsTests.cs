@@ -12,7 +12,7 @@ public sealed class AppSectionsTests
             ["Projects", "Executions", "Assistants", "Marketplace", "Tools", "Credentials", "Variables", "API Keys", "Document Stores"],
             AppSections.All.Select(section => section.Title));
         Assert.Equal(
-            [null, "M9", null, "M9", "M8", null, null, null, null],
+            [null, "M9", null, "M9", null, null, null, null, null],
             AppSections.All.Select(section => section.Milestone));
         Assert.All(AppSections.All, section => Assert.False(string.IsNullOrWhiteSpace(section.Icon)));
     }

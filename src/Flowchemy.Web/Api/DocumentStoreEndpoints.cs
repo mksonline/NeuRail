@@ -13,19 +13,22 @@ namespace Flowchemy.Web.Api;
 
 /// <summary>
 /// Document stores of the current workspace: <c>/api/v1/document-stores</c> (R1.40, owner decision Q20, DEC-043), and
-/// the OneDrive sign-in's callback, <c>/oauth/onedrive</c>. Answers name a root and a path inside it, never the server's
-/// path, and never a token.
+/// the OneDrive and Google Drive sign-ins' callbacks, <c>/oauth/onedrive</c> and <c>/oauth/google-drive</c>. Answers name
+/// a root and a path inside it, never the server's path, and never a token.
 /// </summary>
 internal static class DocumentStoreEndpoints
 {
     /// <summary>The OneDrive sign-in's callback path, registered as the app's redirect URI.</summary>
     public const string OneDriveCallbackPath = "/oauth/onedrive";
 
+    /// <summary>The Google Drive sign-in's callback path, registered as the app's redirect URI (Q15).</summary>
+    public const string GoogleDriveCallbackPath = "/oauth/google-drive";
+
     /// <summary>
-    /// The cookie that binds a OneDrive sign-in to the browser that started it: SameSite=Lax, so Microsoft's top-level
+    /// The cookie that binds a drive sign-in to the browser that started it: SameSite=Lax, so the provider's top-level
     /// redirect back carries it, and <c>__Host-</c>, so only this host sets it.
     /// </summary>
-    public const string OneDriveBrowserCookie = "__Host-flowchemy-onedrive";
+    public const string DriveBrowserCookie = "__Host-flowchemy-drive";
 
     /// <summary>The most stores a workspace may have.</summary>
     public const int MaxPerWorkspace = 200;
@@ -46,15 +49,30 @@ internal static class DocumentStoreEndpoints
         api.MapGet("/document-stores/{id:guid}/browse", BrowseAsync);
         api.MapPost("/document-stores/{id:guid}/test", TestAsync).RequireRateLimiting(RateLimits.DocumentStore);
         api.MapGet("/document-stores/{id:guid}/connect", ConnectAsync).RequireRateLimiting(RateLimits.DocumentStore);
+        api.MapPost("/document-stores/{id:guid}/files", UploadAsync)
+            .DisableAntiforgery()
+            .RequireRateLimiting(RateLimits.DocumentStore)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(UploadRequestLimit));
+        api.MapDelete("/document-stores/{id:guid}/files", DeleteFileAsync);
     }
 
+    /// <summary>The largest upload request: the largest store file the default settings allow, plus the form's overhead.</summary>
+    public const long UploadRequestLimit = (64L * 1024 * 1024) + (64 * 1024);
+
     /// <summary>
-    /// Maps the OneDrive callback. Microsoft's redirect is a cross-site navigation, so Flowchemy's SameSite=Strict cookie
-    /// isn't sent: the one-time state alone says which store it is for.
+    /// Maps the OneDrive and Google Drive callbacks. The provider's redirect is a cross-site navigation, so Flowchemy's
+    /// SameSite=Strict cookie isn't sent: the one-time state alone says which store it is for.
     /// </summary>
     /// <param name="app">The application.</param>
-    public static void MapOneDriveCallback(this WebApplication app) =>
-        app.MapGet(OneDriveCallbackPath, CallbackAsync).AllowAnonymous().RequireRateLimiting(RateLimits.DocumentStore);
+    public static void MapDriveCallbacks(this WebApplication app)
+    {
+        app.MapGet(OneDriveCallbackPath, (string? state, string? code, string? error, HttpContext context, CloudDriveConnector connector, CancellationToken cancellationToken) =>
+                CallbackAsync(StoreKind.OneDrive, state, code, error, context, connector, cancellationToken))
+            .AllowAnonymous().RequireRateLimiting(RateLimits.DocumentStore);
+        app.MapGet(GoogleDriveCallbackPath, (string? state, string? code, string? error, HttpContext context, CloudDriveConnector connector, CancellationToken cancellationToken) =>
+                CallbackAsync(StoreKind.GoogleDrive, state, code, error, context, connector, cancellationToken))
+            .AllowAnonymous().RequireRateLimiting(RateLimits.DocumentStore);
+    }
 
     private static DocumentStoreDto ToDto(DocumentStore store) => new(
         store.Id,
@@ -66,17 +84,19 @@ internal static class DocumentStoreEndpoints
         store.IncludeSubfolders,
         store.CanAdd,
         store.FileTypeList,
-        store.Kind == StoreKind.OneDrive ? store.ProtectedToken is not null : null,
+        CloudDriveConnector.Connects(store.Kind) ? store.ProtectedToken is not null : null,
         store.Account,
         ApiEndpoints.Utc(store.CreatedAt),
-        ApiEndpoints.Utc(store.UpdatedAt));
+        ApiEndpoints.Utc(store.UpdatedAt),
+        (Client.Api.StoreSensitivity)store.Sensitivity);
 
     private static Ok<DocumentStoreSetupDto> Setup(DocumentStoreRoots roots, IOptions<DocumentStoreOptions> options) =>
         TypedResults.Ok(new DocumentStoreSetupDto(
             [.. roots.All.Select(root => new StoreRootDto(root.Name, root.IsNetwork))],
             options.Value.OneDrive.IsConfigured,
             options.Value.MaxFileBytes,
-            StorePaths.DefaultFileTypes));
+            StorePaths.DefaultFileTypes,
+            options.Value.GoogleDrive.IsConfigured));
 
     private static async Task<Results<ValidationProblem, Ok<DocumentStorePageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, CancellationToken cancellationToken)
@@ -152,7 +172,7 @@ internal static class DocumentStoreEndpoints
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(
-        Guid id, HttpContext context, FlowchemyDbContext db, AuditLog audit, CancellationToken cancellationToken)
+        Guid id, HttpContext context, FlowchemyDbContext db, FolderStoreProvider folders, AuditLog audit, CancellationToken cancellationToken)
     {
         var store = await db.DocumentStores.FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (store is null)
@@ -162,7 +182,82 @@ internal static class DocumentStoreEndpoints
 
         db.DocumentStores.Remove(store);
         await AuditAsync(AuditEventTypes.DocumentStoreDeleted, store, context, db, audit, cancellationToken);
+
+        // An uploaded-files store's files go with it.
+        folders.DeleteUploadsFolder(store);
         return TypedResults.NoContent();
+    }
+
+    // An upload to an uploaded-files store, into its top folder or a folder in it. The antiforgery token is checked by
+    // the API group's filter (header), so form binding doesn't check it again.
+    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Created<StoreEntryDto>>> UploadAsync(
+        Guid id, string? folder, IFormFile? file, HttpContext context, FlowchemyDbContext db, DocumentStoreProviders providers,
+        IOptions<DocumentStoreOptions> options, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (store is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var fileName = Path.GetFileName((file?.FileName ?? string.Empty).Replace('\\', '/'));
+        var limit = options.Value.MaxFileBytes;
+        var problem = store.Kind != StoreKind.Uploaded ? "Only uploaded-files stores take uploads."
+            : file is null || file.Length == 0 ? "Choose a file that isn't empty."
+            : file.Length > limit ? $"The file is larger than {limit / (1024 * 1024.0):0.#} MB, the limit."
+            : fileName.Length == 0 || fileName.Any(char.IsControl) ? "The file name is empty or has control characters."
+            : null;
+        if (problem is not null)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["file"] = [problem] }, title: "The file can't be uploaded.");
+        }
+
+        var path = string.IsNullOrWhiteSpace(folder) ? fileName : $"{folder.Trim().Trim('/')}/{fileName}";
+        try
+        {
+            await using var content = file!.OpenReadStream();
+            await providers.For(store.Kind).UploadAsync(store, path, content, cancellationToken);
+        }
+        catch (DocumentStoreException exception)
+        {
+            return Problem(exception);
+        }
+
+        await AuditFileAsync(AuditEventTypes.DocumentStoreFileAdded, store, path, context, db, audit, cancellationToken);
+        StorePaths.TryNormalize(path, out var normalized, out _);
+        return TypedResults.Created(
+            $"/api/v1/document-stores/{id}/browse", new StoreEntryDto(fileName, normalized, false, file!.Length, null));
+    }
+
+    private static async Task<Results<NotFound, ProblemHttpResult, NoContent>> DeleteFileAsync(
+        Guid id, string? path, HttpContext context, FlowchemyDbContext db, FolderStoreProvider folders, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (store is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        try
+        {
+            folders.DeleteUpload(store, path ?? string.Empty);
+        }
+        catch (DocumentStoreException exception)
+        {
+            return Problem(exception);
+        }
+
+        await AuditFileAsync(AuditEventTypes.DocumentStoreFileDeleted, store, path!, context, db, audit, cancellationToken);
+        return TypedResults.NoContent();
+    }
+
+    // The subject is the store's name and the file's path inside it, cut to the audit subject's length.
+    private static Task AuditFileAsync(
+        string type, DocumentStore store, string path, HttpContext context, FlowchemyDbContext db, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var actor = ApiEndpoints.Actor(context);
+        var subject = $"{store.Name}: {path}";
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken);
     }
 
     // The projects whose saved workflows refer to the store in any text, for the delete confirmation (section K).
@@ -212,7 +307,7 @@ internal static class DocumentStoreEndpoints
     // A top-level navigation from the page (same-site, so signed in): it starts the sign-in and sends the browser to
     // Microsoft.
     private static async Task<Results<NotFound, ProblemHttpResult, RedirectHttpResult>> ConnectAsync(
-        Guid id, HttpContext context, FlowchemyDbContext db, OneDriveConnector connector, IOptions<DocumentStoreOptions> options, CancellationToken cancellationToken)
+        Guid id, HttpContext context, FlowchemyDbContext db, CloudDriveConnector connector, IOptions<DocumentStoreOptions> options, CancellationToken cancellationToken)
     {
         var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (store is null)
@@ -220,24 +315,27 @@ internal static class DocumentStoreEndpoints
             return TypedResults.NotFound();
         }
 
-        if (store.Kind != StoreKind.OneDrive)
+        if (!CloudDriveConnector.Connects(store.Kind))
         {
-            return TypedResults.Problem("Only OneDrive stores connect.", statusCode: StatusCodes.Status400BadRequest);
+            return TypedResults.Problem("Only OneDrive and Google Drive stores connect.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         try
         {
             var request = context.Request;
-            var redirectUri = options.Value.OneDrive.RedirectUri ?? $"{request.Scheme}://{request.Host}{request.PathBase}{OneDriveCallbackPath}";
-            var nonce = OneDriveSignIns.Random();
+            var (configured, path) = store.Kind == StoreKind.OneDrive
+                ? (options.Value.OneDrive.RedirectUri, OneDriveCallbackPath)
+                : (options.Value.GoogleDrive.RedirectUri, GoogleDriveCallbackPath);
+            var redirectUri = configured ?? $"{request.Scheme}://{request.Host}{request.PathBase}{path}";
+            var nonce = CloudSignIns.Random();
             var target = connector.Begin(store, ApiEndpoints.Actor(context).UserId, redirectUri, nonce);
-            context.Response.Cookies.Append(OneDriveBrowserCookie, nonce, new CookieOptions
+            context.Response.Cookies.Append(DriveBrowserCookie, nonce, new CookieOptions
             {
                 HttpOnly = true,
                 Secure = true,
                 SameSite = SameSiteMode.Lax,
                 Path = "/",
-                MaxAge = OneDriveSignIns.Lifetime,
+                MaxAge = CloudSignIns.Lifetime,
                 IsEssential = true,
             });
             return TypedResults.Redirect(target.AbsoluteUri);
@@ -251,25 +349,26 @@ internal static class DocumentStoreEndpoints
     // Answers with a small page that moves on to the Document Stores page by itself: a navigation started by our own
     // page carries the cookie again. No referrer leaves this page, so the code and state stay out of later requests.
     private static async Task<ContentHttpResult> CallbackAsync(
-        string? state, string? code, string? error, HttpContext context, OneDriveConnector connector, CancellationToken cancellationToken)
+        StoreKind kind, string? state, string? code, string? error, HttpContext context, CloudDriveConnector connector, CancellationToken cancellationToken)
     {
-        var nonce = context.Request.Cookies[OneDriveBrowserCookie];
-        context.Response.Cookies.Delete(OneDriveBrowserCookie, new CookieOptions { Secure = true, Path = "/", SameSite = SameSiteMode.Lax });
-        var outcome = await connector.CompleteAsync(state, code, error, nonce, context.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+        var nonce = context.Request.Cookies[DriveBrowserCookie];
+        context.Response.Cookies.Delete(DriveBrowserCookie, new CookieOptions { Secure = true, Path = "/", SameSite = SameSiteMode.Lax });
+        var outcome = await connector.CompleteAsync(kind, state, code, error, nonce, context.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+        var (service, query) = kind == StoreKind.OneDrive ? ("OneDrive", "onedrive") : ("Google Drive", "googledrive");
         var (word, text) = outcome switch
         {
-            OneDriveConnectOutcome.Connected => ("connected", "OneDrive is connected."),
-            OneDriveConnectOutcome.Cancelled => ("cancelled", "The OneDrive sign-in was cancelled."),
-            OneDriveConnectOutcome.Expired => ("expired", "This sign-in link has expired or was already used."),
-            _ => ("failed", "OneDrive couldn't be connected."),
+            CloudConnectOutcome.Connected => ("connected", $"{service} is connected."),
+            CloudConnectOutcome.Cancelled => ("cancelled", $"The {service} sign-in was cancelled."),
+            CloudConnectOutcome.Expired => ("expired", "This sign-in link has expired or was already used."),
+            _ => ("failed", $"{service} couldn't be connected."),
         };
-        var target = $"{context.Request.PathBase}/document-stores?onedrive={word}";
+        var target = $"{context.Request.PathBase}/document-stores?{query}={word}";
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         var html = $"""
             <!DOCTYPE html>
             <html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url={target}">
-            <title>OneDrive · Flowchemy</title></head>
+            <title>{service} · Flowchemy</title></head>
             <body><p>{text} <a href="{target}">Back to Document Stores</a></p></body></html>
             """;
         return TypedResults.Content(html, "text/html; charset=utf-8");
@@ -290,8 +389,9 @@ internal static class DocumentStoreEndpoints
     {
         store.Name = input.Name;
         store.Description = ApiEndpoints.Optional(input.Description);
-        store.Root = store.Kind == StoreKind.OneDrive ? null : roots.Find(input.Root)!.Name;
+        store.Root = store.Kind is StoreKind.Local or StoreKind.Network ? roots.Find(input.Root)!.Name : null;
         store.Folder = folder;
+        store.Sensitivity = (Infrastructure.Data.StoreSensitivity)input.Sensitivity;
         store.IncludeSubfolders = input.IncludeSubfolders;
         store.CanAdd = input.CanAdd;
         store.FileTypes = string.Join(',', types);
@@ -322,24 +422,40 @@ internal static class DocumentStoreEndpoints
             errors["description"] = ["Keep the description on one line, without control characters."];
         }
 
+        if (!Enum.IsDefined(input.Sensitivity))
+        {
+            errors["sensitivity"] = ["Choose Public, Internal or Confidential."];
+        }
+
         if (!Enum.IsDefined(input.Kind))
         {
-            errors["kind"] = ["Choose a local folder, a network share or OneDrive."];
+            errors["kind"] = ["Choose a local folder, a network share, uploaded files, OneDrive or Google Drive."];
         }
         else if (existing is not null && (StoreKind)input.Kind != existing.Kind)
         {
             errors["kind"] = ["A store's kind can't change: add a new store instead."];
         }
-        else if (input.Kind == Client.Api.DocumentStoreKind.OneDrive)
+        else if (input.Kind is Client.Api.DocumentStoreKind.OneDrive or Client.Api.DocumentStoreKind.GoogleDrive or Client.Api.DocumentStoreKind.Uploaded)
         {
-            if (existing is null && !options.OneDrive.IsConfigured)
+            var service = input.Kind switch
             {
-                errors["kind"] = ["OneDrive isn't set up on this server. Ask the administrator."];
+                Client.Api.DocumentStoreKind.OneDrive => (Name: "OneDrive", Configured: options.OneDrive.IsConfigured),
+                Client.Api.DocumentStoreKind.GoogleDrive => (Name: "Google Drive", Configured: options.GoogleDrive.IsConfigured),
+                _ => (Name: "An uploaded-files", Configured: true),
+            };
+            if (existing is null && !service.Configured)
+            {
+                errors["kind"] = [$"{service.Name} isn't set up on this server. Ask the administrator."];
             }
 
             if (input.Root is not null)
             {
-                errors["root"] = ["A OneDrive store has no root."];
+                errors["root"] = [input.Kind == Client.Api.DocumentStoreKind.Uploaded ? "An uploaded-files store has no root." : $"A {service.Name} store has no root."];
+            }
+
+            if (input.Kind == Client.Api.DocumentStoreKind.Uploaded && !string.IsNullOrWhiteSpace(input.Folder))
+            {
+                errors["folder"] = ["An uploaded-files store holds its own files: leave the folder empty."];
             }
         }
         else if (roots.Find(input.Root) is not { } root)

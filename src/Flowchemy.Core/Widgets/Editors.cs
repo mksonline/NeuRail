@@ -45,6 +45,15 @@ public static class Editors
     /// <summary>An assistant picker, inferred for <see cref="AssistantRef"/> properties (R1.36).</summary>
     public const string Assistant = "assistant";
 
+    /// <summary>A tool picker, inferred for <see cref="ToolRef"/> properties (R1.37).</summary>
+    public const string Tool = "tool";
+
+    /// <summary>
+    /// A path inside the document store chosen in the widget's <see cref="Store"/> field (R1.40): set it on a
+    /// <see langword="string"/> property; the editor offers the store's files and folders.
+    /// </summary>
+    public const string Path = "path";
+
     /// <summary>A role picker for a string property that holds a role id (R1.52, <see cref="Roles.RoleCatalog"/>).</summary>
     public const string Role = "role";
 

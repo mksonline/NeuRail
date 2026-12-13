@@ -265,7 +265,7 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
         Assert.Contains("&state=", location, StringComparison.Ordinal);
         Assert.Contains("code_challenge_method=S256", location, StringComparison.Ordinal);
         Assert.DoesNotContain("test-client-secret", location, StringComparison.Ordinal);
-        var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith(DocumentStoreEndpoints.OneDriveBrowserCookie + "=", StringComparison.Ordinal));
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith(DocumentStoreEndpoints.DriveBrowserCookie + "=", StringComparison.Ordinal));
         Assert.Contains("path=/", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
@@ -300,14 +300,14 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
     {
         var (state, nonce) = await StartSignInAsync();
         using var request = new HttpRequestMessage(HttpMethod.Get, $"oauth/onedrive?state={state}&error=access_denied&error_description=%3Cscript%3E");
-        request.Headers.Add("Cookie", $"{DocumentStoreEndpoints.OneDriveBrowserCookie}={nonce}");
+        request.Headers.Add("Cookie", $"{DocumentStoreEndpoints.DriveBrowserCookie}={nonce}");
 
         var response = await _factory.CreateClient().SendAsync(request, Ct);
 
         var page = await response.Content.ReadAsStringAsync(Ct);
         Assert.Contains("onedrive=cancelled", page, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>", page, StringComparison.Ordinal);
-        Assert.Contains(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith(DocumentStoreEndpoints.OneDriveBrowserCookie + "=;", StringComparison.Ordinal));
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith(DocumentStoreEndpoints.DriveBrowserCookie + "=;", StringComparison.Ordinal));
     }
 
     // RFC 9700 4.7: someone who forwards their sign-in link can't get another person's drive onto their store.
@@ -341,8 +341,67 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
         var store = await CreateAsync(Input("Cloud", kind: DocumentStoreKind.OneDrive, root: null));
         var response = await _client.GetAsync($"api/v1/document-stores/{store.Id}/connect", Ct);
         var state = response.Headers.Location!.Query.Split('&').Single(part => part.StartsWith("state=", StringComparison.Ordinal))["state=".Length..];
-        var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith(DocumentStoreEndpoints.OneDriveBrowserCookie + "=", StringComparison.Ordinal));
-        return (state, cookie[(DocumentStoreEndpoints.OneDriveBrowserCookie.Length + 1)..cookie.IndexOf(';', StringComparison.Ordinal)]);
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith(DocumentStoreEndpoints.DriveBrowserCookie + "=", StringComparison.Ordinal));
+        return (state, cookie[(DocumentStoreEndpoints.DriveBrowserCookie.Length + 1)..cookie.IndexOf(';', StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public async Task Files_UploadedStore_UploadBrowseDeleteAndAudit()
+    {
+        var store = await CreateAsync(Input("Uploads", kind: DocumentStoreKind.Uploaded, root: null));
+
+        var upload = await _client.PostAsync($"api/v1/document-stores/{store.Id}/files", FileApiTests.Upload("../brief.md", "hi"u8.ToArray()), Ct);
+        var again = await _client.PostAsync($"api/v1/document-stores/{store.Id}/files", FileApiTests.Upload("brief.md", "hi"u8.ToArray()), Ct);
+        var listed = await _client.GetFromJsonAsync<JsonElement>($"api/v1/document-stores/{store.Id}/browse", Ct);
+        var deleted = await _client.DeleteAsync($"api/v1/document-stores/{store.Id}/files?path=brief.md", Ct);
+        var missing = await _client.DeleteAsync($"api/v1/document-stores/{store.Id}/files?path=brief.md", Ct);
+
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Contains("brief.md", listed.ToString(), StringComparison.Ordinal);
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NotFound), (deleted.StatusCode, missing.StatusCode));
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var audit = await scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>().AuditEvents
+            .Where(entry => entry.Type == AuditEventTypes.DocumentStoreFileAdded || entry.Type == AuditEventTypes.DocumentStoreFileDeleted).ToListAsync(Ct);
+        Assert.Equal(["Uploads: brief.md", "Uploads: brief.md"], audit.Select(entry => entry.Subject));
+    }
+
+    [Fact]
+    public async Task Files_LocalStoreOrBadFile_AreRefused()
+    {
+        var local = await CreateAsync(Input("Docs", canAdd: true));
+        var uploaded = await CreateAsync(Input("Uploads", kind: DocumentStoreKind.Uploaded, root: null));
+
+        var toLocal = await _client.PostAsync($"api/v1/document-stores/{local.Id}/files", FileApiTests.Upload("brief.md", "hi"u8.ToArray()), Ct);
+        var empty = await _client.PostAsync($"api/v1/document-stores/{uploaded.Id}/files", FileApiTests.Upload("brief.md", []), Ct);
+        var wrongType = await _client.PostAsync($"api/v1/document-stores/{uploaded.Id}/files", FileApiTests.Upload("tool.exe", "x"u8.ToArray()), Ct);
+        var deleteLocal = await _client.DeleteAsync($"api/v1/document-stores/{local.Id}/files?path=top.md", Ct);
+
+        await ProjectApiTests.AssertProblemAsync(toLocal, "file");
+        await ProjectApiTests.AssertProblemAsync(empty, "file");
+        Assert.Equal(HttpStatusCode.BadRequest, wrongType.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, deleteLocal.StatusCode);
+        Assert.True(File.Exists(Path.Join(_factory.DocumentsDirectory, "top.md")));
+    }
+
+    [Fact]
+    public async Task Files_OtherWorkspace_Is404()
+    {
+        var store = await CreateAsync(Input("Uploads", kind: DocumentStoreKind.Uploaded, root: null));
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+
+        var upload = await other.PostAsync($"api/v1/document-stores/{store.Id}/files", FileApiTests.Upload("brief.md", "hi"u8.ToArray()), Ct);
+        var delete = await other.DeleteAsync($"api/v1/document-stores/{store.Id}/files?path=brief.md", Ct);
+
+        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (upload.StatusCode, delete.StatusCode));
+    }
+
+    [Fact]
+    public async Task Create_ConfidentialLabel_IsKept()
+    {
+        var store = await CreateAsync(Input("Secret", kind: DocumentStoreKind.Uploaded, root: null) with { Sensitivity = Flowchemy.Web.Client.Api.StoreSensitivity.Confidential });
+
+        Assert.Equal(Flowchemy.Web.Client.Api.StoreSensitivity.Confidential, store.Sensitivity);
     }
 
     private static DocumentStoreInputDto Input(

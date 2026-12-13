@@ -50,6 +50,7 @@ public static class WidgetValidator
         string text => string.IsNullOrWhiteSpace(text),
         CredentialRef credential => credential.IsEmpty,
         AssistantRef assistant => assistant.IsEmpty,
+        ToolRef tool => tool.IsEmpty,
         FileRef file => file.IsEmpty,
         IEnumerable<KeyValuePair<string, string>> pairs => !pairs.Any(),
         _ => false,

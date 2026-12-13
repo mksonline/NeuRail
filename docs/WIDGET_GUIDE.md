@@ -69,7 +69,8 @@ public sealed class TextInputWidgetTests
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
 - Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
-- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own.
+- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`).
+- **Requirements** (R1.54, DEC-051): a widget that needs something outside .NET says so on its class, for example `[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.", Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]` on Document Loader. A required component that the server lacks fails the step with FCH5008 before it runs; the Environment page lists the widget under the component. Known ids: `python`, `pwsh`, `ocr`, `libreoffice`, `network-isolation`.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
 - The property id is the property name in camelCase; it's the key in the workflow JSON.
 
@@ -133,7 +134,7 @@ public sealed class HttpRequestWidget : WidgetBase
 }
 ```
 - The engine has already filled `$var:` and `$api:` references into the properties and evaluated Expression properties before `ExecuteCoreAsync` runs; the widget sees plain values.
-- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore` and `DocumentParserRegistry`. Don't create `HttpClient`s or touch the file system. `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them.
+- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system. `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them.
 - Pass `cancellationToken` to every async call.
 - Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
@@ -188,8 +189,12 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.set-variable` | Set Variable | Logic | `input`: text, optional | `output`: text | It 1 |
 | `flowchemy.http-request` | HTTP Request | Tools | `body`: text, optional | `response`: text | It 1 |
 | `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 |
+| `flowchemy.run-tool` | Run Tool | Tools | `inputs`: text, multiple, optional (named) | `result`: text | It 1 · M7 |
+| `flowchemy.save-to-store` | Save to Store | Outputs | `text`: text | `savedPath`: text | It 1 · M7 |
 
-- **Document Loader** reads one uploaded file into one document, with the `IDocumentParser` registered for its extension (`.md` and `.txt` today). A missing file or an unsupported type fails with a recommendation.
+- **Document Loader** reads one uploaded file, or a file or folder of a store (`store` as `$store:Name`, `path` inside it; a folder loads every readable file directly in it, at most 200), with the `IDocumentParser` registered for each extension: `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.csv` and `.tsv`. A scanned PDF page loads as a note that it needs OCR. A missing file or path, or an unsupported type, fails with a recommendation.
+- **Run Tool** (R1.37) runs a tool from the Tools page. Picking the tool adds a named input for each of its inputs; an unnamed link fills its first input. `output` picks one of several outputs; empty passes the only output, or all of them as a JSON object. The runner's refusals (tools off, not confirmed, no interpreter or isolation, a key refused) fail the step with their advice.
+- **Save to Store** adds its text as a new file at `path` in a store that reads and adds. It never overwrites: `ifExists` adds a number (`summary (2).md`, up to 100) or stops. It outputs the path it saved.
 - **Prompt Template:**
   - `{input}` is the linked text; several links are joined by a blank line.
   - `{name}` comes from `variables`. A placeholder without a value stays as written, and FCH3006 warns about it.

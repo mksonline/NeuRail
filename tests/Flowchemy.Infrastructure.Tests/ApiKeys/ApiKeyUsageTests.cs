@@ -148,6 +148,57 @@ public sealed class ApiKeyUsageTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
+    [Fact]
+    public async Task UseForToolAsync_BoundKey_GrantsAndCounts()
+    {
+        AddKey();
+
+        await using var db = _database.CreateContext(_workspace);
+        var result = await new ApiKeyUsage(db, _vault, new AuditLog(db, _time), _time).UseForToolAsync("openai", "tool Count.OPENAI_KEY", Token);
+
+        Assert.Equal(Value, result.Value);
+        Assert.Equal(1, (await db.ApiKeys.AsNoTracking().SingleAsync(Token)).MonthUses);
+    }
+
+    [Fact]
+    public async Task UseForToolAsync_KeyWithoutHosts_RefusesAndAudits()
+    {
+        AddKey(hosts: null);
+
+        await using var db = _database.CreateContext(_workspace);
+        var result = await new ApiKeyUsage(db, _vault, new AuditLog(db, _time), _time).UseForToolAsync("OpenAI", "tool Count.OPENAI_KEY", Token);
+
+        Assert.Null(result.Value);
+        Assert.Contains("isn't bound to any host", result.Message, StringComparison.Ordinal);
+        var audit = await SingleAuditAsync();
+        Assert.Contains("tool Count.OPENAI_KEY", audit.Subject, StringComparison.Ordinal);
+        Assert.DoesNotContain(Value, audit.Subject, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UseForToolAsync_MonthLimitReached_Refuses()
+    {
+        AddKey(perMonth: 1);
+        await using var db = _database.CreateContext(_workspace);
+        var usage = new ApiKeyUsage(db, _vault, new AuditLog(db, _time), _time);
+        await usage.UseForToolAsync("OpenAI", "tool Count.OPENAI_KEY", Token);
+
+        var second = await usage.UseForToolAsync("OpenAI", "tool Count.OPENAI_KEY", Token);
+
+        Assert.Null(second.Value);
+        Assert.Contains("this month", second.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UseForToolAsync_UnknownKey_IsMissing()
+    {
+        await using var db = _database.CreateContext(_workspace);
+
+        var result = await new ApiKeyUsage(db, _vault, new AuditLog(db, _time), _time).UseForToolAsync("Nope", "tool Count.KEY", Token);
+
+        Assert.False(result.Exists);
+    }
+
     private void AddKey(string? hosts = "api.openai.com", int? perMinute = null, int? perMonth = null)
     {
         using var db = _database.CreateContext(_workspace);

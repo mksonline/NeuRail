@@ -7,7 +7,11 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - Canvas productivity: undo/redo, copy/paste, multi-select, duplicate, auto-layout, minimap.
 - Streaming LLM responses into the output panel.
 - Templates gallery: starter workflows (hello world, summarize a document) importable in one click. → Iteration 1 (Marketplace, R1.42)
-- Dynamic ports, e.g. one input per prompt-template variable. Ports that follow a property arrive with Run Tool → Iteration 1 (R1.37); per-variable ports stay here.
+- Dynamic ports, e.g. one input per prompt-template variable. Run Tool used named inputs instead (Iteration 1 M7, DEC-059), so ports that follow a property, and per-variable ports, stay here.
+- Tools (M7 security review, low): a memory limit and a cap on runs at once (cgroups or `prlimit` on Linux, Job Objects on Windows), killing detached processes with the run (a Job Object with kill-on-close, `unshare --pid --fork --kill-child`), a file-system sandbox, network isolation on Windows, and binding a tool's API keys to hosts through a proxy (Iteration 1 M7 refuses keys without hosts but doesn't limit where a tool sends them).
+- OCR for scanned PDF pages through a user-installed Tesseract (`[Requires("ocr")]` already reports it, R1.54), and LibreOffice for older Office formats (.doc, .ppt, .xls).
+- Store files: default file types that follow the parsers (stores made before M7 offer `.md` and `.txt` unless edited), and a cap on the files and bytes one uploaded-files store may hold, for uploads and Save to Store (M7 security review, low).
+- Parsers (M7 security review, low): stream the Word body and XLSX shared strings with `OpenXmlReader`, a lower `MaxCharactersInPart`, a page cap and a time limit per parse, so a small, highly compressed file can't take gigabytes of memory.
 
 ## Iterations 2 and 3 from the widget catalog (owner, 2026-12-09)
 The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the milestone numbering of Iteration 1. Each milestone is one session and ends in a demo.

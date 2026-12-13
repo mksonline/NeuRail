@@ -2,13 +2,15 @@ using System.Globalization;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Pages;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
 
 namespace Flowchemy.Web.Client.Components;
 
 /// <summary>
 /// Browses a document store (R1.40): its files of the store's types and, when the store includes them, its subfolders,
-/// which open on a click. <c>Test</c> checks that the store works as set up. Open it with <see cref="ShowAsync"/>.
+/// which open on a click. <c>Test</c> checks that the store works as set up. An uploaded-files store also uploads files
+/// into the folder shown and deletes them. Open it with <see cref="ShowAsync"/>.
 /// </summary>
 public sealed partial class StoreBrowseDialog : ApiPageBase
 {
@@ -62,7 +64,51 @@ public sealed partial class StoreBrowseDialog : ApiPageBase
 
     private Task TestAsync() => RunAsync(async () => TestResult = await Api.TestDocumentStoreAsync(Store.Id, PageToken));
 
+    /// <summary>The largest file the browser sends; the server applies its own, possibly smaller, limit.</summary>
+    public const long MaxUploadBytes = 64L * 1024 * 1024;
+
+    [Inject]
+    private IDialogService Dialogs { get; set; } = default!;
+
+    private string Accept => string.Join(',', Store.FileTypes);
+
     private void Close() => Dialog.Close();
+
+    private async Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file.Size > MaxUploadBytes)
+        {
+            Error = $"The file is larger than {SizeText(MaxUploadBytes)}.";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            await using var content = file.OpenReadStream(MaxUploadBytes, PageToken);
+            await Api.UploadStoreFileAsync(Store.Id, Path, file.Name, content, PageToken);
+            await ListAsync(Path);
+        });
+    }
+
+    private async Task DeleteAsync(StoreEntryDto entry)
+    {
+        var answer = await Dialogs.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Delete file",
+            Message = $"Delete \"{entry.Name}\" from {Store.Name}? Workflows that load it will stop finding it. This can't be undone.",
+            YesText = "Delete",
+            CancelText = "Keep",
+        });
+        if (answer == true)
+        {
+            await RunAsync(async () =>
+            {
+                await Api.DeleteStoreFileAsync(Store.Id, entry.Path, PageToken);
+                await ListAsync(Path);
+            });
+        }
+    }
 
     private async Task ListAsync(string path)
     {

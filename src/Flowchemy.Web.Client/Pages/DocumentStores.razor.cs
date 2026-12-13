@@ -18,7 +18,7 @@ public sealed partial class DocumentStores
     /// <summary>Stores per page, as on the Projects page.</summary>
     public const int PageSize = Projects.PageSize;
 
-    private const string Subtitle = "Folders on this server, on network shares or in OneDrive that widgets read from, or add to, as $store:Name.";
+    private const string Subtitle = "Folders on this server, on network shares, in OneDrive or Google Drive, or files you upload, that widgets read from, or add to, as $store:Name.";
 
     [Inject]
     private ISnackbar Snackbar { get; set; } = default!;
@@ -26,6 +26,15 @@ public sealed partial class DocumentStores
     /// <summary>How the OneDrive sign-in ended, from its callback: connected, cancelled, expired or failed.</summary>
     [SupplyParameterFromQuery(Name = "onedrive")]
     public string? OneDriveOutcome { get; set; }
+
+    /// <summary>How the Google Drive sign-in ended, from its callback: connected, cancelled, expired or failed.</summary>
+    [SupplyParameterFromQuery(Name = "googledrive")]
+    public string? GoogleDriveOutcome { get; set; }
+
+    /// <summary>The name of a cloud drive kind, for messages.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>"OneDrive" or "Google Drive".</returns>
+    public static string DriveName(DocumentStoreKind kind) => kind == DocumentStoreKind.GoogleDrive ? "Google Drive" : "OneDrive";
 
     /// <summary>The tile colour of a store's kind: blue for local, green for network, purple for OneDrive.</summary>
     /// <param name="store">The store.</param>
@@ -37,6 +46,8 @@ public sealed partial class DocumentStores
         {
             DocumentStoreKind.Local => 3,
             DocumentStoreKind.Network => 5,
+            DocumentStoreKind.Uploaded => 2,
+            DocumentStoreKind.GoogleDrive => 1,
             _ => 0,
         };
     }
@@ -63,11 +74,17 @@ public sealed partial class DocumentStores
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(path);
-        var place = store.Kind == DocumentStoreKind.OneDrive
-            ? store.Account is { Length: > 0 } account ? $"OneDrive ({account})" : "OneDrive"
-            : store.Root ?? "?";
+        var drive = store.Kind is DocumentStoreKind.OneDrive or DocumentStoreKind.GoogleDrive;
+        var place = store.Kind switch
+        {
+            DocumentStoreKind.OneDrive or DocumentStoreKind.GoogleDrive => store.Account is { Length: > 0 } account ? $"{DriveName(store.Kind)} ({account})" : DriveName(store.Kind),
+            DocumentStoreKind.Uploaded => "Uploaded files",
+            _ => store.Root ?? "?",
+        };
         var folder = string.Join('/', new[] { store.Folder, path }.Where(part => part.Length > 0));
-        return folder.Length == 0 ? $"{place} › whole {(store.Kind == DocumentStoreKind.OneDrive ? "drive" : "root")}" : $"{place} › {folder}";
+        return folder.Length == 0
+            ? store.Kind == DocumentStoreKind.Uploaded ? place : $"{place} › whole {(drive ? "drive" : "root")}"
+            : $"{place} › {folder}";
     }
 
     /// <summary>The words for a kind.</summary>
@@ -77,6 +94,8 @@ public sealed partial class DocumentStores
     {
         DocumentStoreKind.Local => "Local folder",
         DocumentStoreKind.Network => "Network share",
+        DocumentStoreKind.Uploaded => "Uploaded files",
+        DocumentStoreKind.GoogleDrive => "Google Drive",
         _ => "OneDrive",
     };
 
@@ -87,29 +106,35 @@ public sealed partial class DocumentStores
     {
         DocumentStoreKind.Local => Icons.Material.Filled.Folder,
         DocumentStoreKind.Network => Icons.Material.Filled.Lan,
+        DocumentStoreKind.Uploaded => Icons.Material.Filled.UploadFile,
         _ => Icons.Material.Filled.Cloud,
     };
 
     /// <inheritdoc />
     protected override Task LoadAsync()
     {
-        switch (OneDriveOutcome)
+        Announce("OneDrive", OneDriveOutcome);
+        Announce("Google Drive", GoogleDriveOutcome);
+        return ReloadAsync();
+    }
+
+    private void Announce(string drive, string? outcome)
+    {
+        switch (outcome)
         {
             case "connected":
-                Snackbar.Add("OneDrive is connected.", Severity.Success);
+                Snackbar.Add($"{drive} is connected.", Severity.Success);
                 break;
             case "cancelled":
-                Snackbar.Add("The OneDrive sign-in was cancelled.", Severity.Info);
+                Snackbar.Add($"The {drive} sign-in was cancelled.", Severity.Info);
                 break;
             case "expired":
-                Snackbar.Add("That OneDrive sign-in had expired or was already used. Press Connect again.", Severity.Warning);
+                Snackbar.Add($"That {drive} sign-in had expired or was already used. Press Connect again.", Severity.Warning);
                 break;
             case "failed":
-                Snackbar.Add("OneDrive couldn't be connected. Check the app's setup, then press Connect again.", Severity.Error);
+                Snackbar.Add($"{drive} couldn't be connected. Check the app's setup, then press Connect again.", Severity.Error);
                 break;
         }
-
-        return ReloadAsync();
     }
 
     private static string AccessLabel(DocumentStoreDto store) => store.CanAdd ? "Read and add" : "Read only";
@@ -125,7 +150,7 @@ public sealed partial class DocumentStores
             await RunAsync(ReloadAsync);
             if (created.Connected == false)
             {
-                Snackbar.Add($"Press Connect on {created.Name} to sign in to OneDrive.", Severity.Info);
+                Snackbar.Add($"Press Connect on {created.Name} to sign in to {DriveName(created.Kind)}.", Severity.Info);
             }
         }
     }

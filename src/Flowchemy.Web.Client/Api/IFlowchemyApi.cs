@@ -204,6 +204,84 @@ public interface IFlowchemyApi
     /// <returns>What the check found.</returns>
     Task<StoreTestDto> TestDocumentStoreAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Uploads a file to an uploaded-files store.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="folder">The folder inside the store; empty for its top folder.</param>
+    /// <param name="fileName">The file name.</param>
+    /// <param name="content">The content.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The new entry.</returns>
+    Task<StoreEntryDto> UploadStoreFileAsync(Guid id, string? folder, string fileName, Stream content, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a file from an uploaded-files store.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="path">The file's path inside the store.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is gone.</returns>
+    Task DeleteStoreFileAsync(Guid id, string path, CancellationToken cancellationToken);
+
+    /// <summary>Lists the workspace's tools, by name.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The tools, scripts included.</returns>
+    Task<IReadOnlyList<ToolDto>> GetToolsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Says whether tools can run on this server and whether the caller manages them.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The status.</returns>
+    Task<ToolsStatusDto> GetToolsStatusAsync(CancellationToken cancellationToken);
+
+    /// <summary>Adds a tool (administrator only).</summary>
+    /// <param name="input">The tool.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The saved tool.</returns>
+    Task<ToolDto> CreateToolAsync(ToolInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes a tool (administrator only); its name stays.</summary>
+    /// <param name="id">The tool id.</param>
+    /// <param name="input">The tool.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The saved tool.</returns>
+    Task<ToolDto> UpdateToolAsync(Guid id, ToolInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a tool (administrator only).</summary>
+    /// <param name="id">The tool id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is gone.</returns>
+    Task DeleteToolAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The projects whose saved workflows run a tool.</summary>
+    /// <param name="id">The tool id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The projects.</returns>
+    Task<UsageDto> GetToolUsageAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Runs a saved tool with sample input (administrator only).</summary>
+    /// <param name="id">The tool id.</param>
+    /// <param name="input">The sample input.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>How it ended.</returns>
+    Task<ToolTestResultDto> TestToolAsync(Guid id, ToolTestDto input, CancellationToken cancellationToken);
+
+    /// <summary>The tools named that a project hasn't confirmed as they are now.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="names">The tool names.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The tools to confirm, scripts included.</returns>
+    Task<IReadOnlyList<ToolDto>> GetPendingToolsAsync(Guid projectId, IReadOnlyList<string> names, CancellationToken cancellationToken);
+
+    /// <summary>Confirms tools for a project, as the user read them.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="tools">Each tool with the hash the user read.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when they are confirmed.</returns>
+    Task ConfirmToolsAsync(Guid projectId, IReadOnlyList<ToolConfirmationItemDto> tools, CancellationToken cancellationToken);
+
+    /// <summary>The Environment page (administrator only).</summary>
+    /// <param name="refresh">Whether to detect again instead of using the last detection.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The components and their status.</returns>
+    Task<EnvironmentDto> GetEnvironmentAsync(bool refresh, CancellationToken cancellationToken);
+
     /// <summary>Lists a project's files, newest first.</summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

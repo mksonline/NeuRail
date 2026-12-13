@@ -224,6 +224,7 @@ public sealed class ProjectPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.Find("#rename").Click();
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#project-description")));
 
         var description = dialogs.Find("#project-description");
         Assert.Equal("First try", description.GetAttribute("value") ?? description.TextContent);
@@ -241,6 +242,7 @@ public sealed class ProjectPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.Find("#rename").Click();
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#project-cancel")));
 
         dialogs.Find("#project-cancel").Click();
 

@@ -52,22 +52,43 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
     // The rule shows once something is typed; the server's problem (such as a name in use) until the next save.
     private string? NameError => Name.Length > 0 && !ReferenceNames.IsValid(Name.Trim()) ? ReferenceNames.Rule : ProblemText("name");
 
+    private StoreSensitivity Sensitivity { get; set; } = StoreSensitivity.Internal;
+
+    private bool UsesRoot => Kind is DocumentStoreKind.Local or DocumentStoreKind.Network;
+
+    private bool IsDrive => Kind is DocumentStoreKind.OneDrive or DocumentStoreKind.GoogleDrive;
+
+    private string SensitivityHelp => Sensitivity switch
+    {
+        StoreSensitivity.Confidential => "Its content, and anything made from it, goes only to local credentials, assistants and hosts, and to tools without network.",
+        StoreSensitivity.Public => "Content anyone may see.",
+        _ => "Content for this workspace; the default.",
+    };
+
     private string KindHelp => (Kind, Existing) switch
     {
         (_, not null) => "A store's kind can't change.",
         (DocumentStoreKind.OneDrive, _) => "After saving, press Connect to sign in to OneDrive. Flowchemy keeps the connection encrypted and limits it to the folder.",
+        (DocumentStoreKind.GoogleDrive, _) => "After saving, press Connect to sign in to Google Drive. Flowchemy keeps the connection encrypted and limits it to the folder.",
+        (DocumentStoreKind.Uploaded, _) => "Files you upload on this page, kept on the server. Browse the store to upload or delete them.",
         (DocumentStoreKind.Network, _) => "A share the server has mounted; its credentials stay with the server.",
         _ => "A folder on this server.",
     };
 
-    private string FolderHelp => Kind == DocumentStoreKind.OneDrive
+    private string FolderHelp => IsDrive
         ? "A folder of the drive, / between names. Empty means the whole drive."
         : $"A folder inside {Root ?? "the root"}, / between names. Empty means the whole root.";
 
     private bool CanSave => !Busy
         && Setup is not null
         && ReferenceNames.IsValid(Name.Trim())
-        && (Kind == DocumentStoreKind.OneDrive ? Setup.OneDrive || Existing is not null : Root is not null);
+        && Kind switch
+        {
+            DocumentStoreKind.OneDrive => Setup.OneDrive || Existing is not null,
+            DocumentStoreKind.GoogleDrive => Setup.GoogleDrive || Existing is not null,
+            DocumentStoreKind.Uploaded => true,
+            _ => Root is not null,
+        };
 
     /// <summary>Opens the dialog and waits for the user.</summary>
     /// <param name="dialogs">The dialog service.</param>
@@ -106,6 +127,7 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
         IncludeSubfolders = Existing?.IncludeSubfolders ?? false;
         CanAdd = Existing?.CanAdd ?? false;
         FileTypes = Existing is null ? string.Empty : string.Join(", ", Existing.FileTypes);
+        Sensitivity = Existing?.Sensitivity ?? StoreSensitivity.Internal;
     }
 
     /// <inheritdoc />
@@ -117,7 +139,7 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
             // The first kind that has somewhere to point.
             Kind = HasRoots(DocumentStoreKind.Local) ? DocumentStoreKind.Local
                 : HasRoots(DocumentStoreKind.Network) ? DocumentStoreKind.Network
-                : DocumentStoreKind.OneDrive;
+                : DocumentStoreKind.Uploaded;
             Root = RootsOfKind.FirstOrDefault()?.Name;
         }
     }
@@ -139,11 +161,12 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
                 Name.Trim(),
                 string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
                 Kind,
-                Kind == DocumentStoreKind.OneDrive ? null : Root,
-                Folder.Trim(),
+                UsesRoot ? Root : null,
+                Kind == DocumentStoreKind.Uploaded ? string.Empty : Folder.Trim(),
                 IncludeSubfolders,
                 CanAdd,
-                SplitFileTypes(FileTypes));
+                SplitFileTypes(FileTypes),
+                Sensitivity);
             var saved = Existing is null
                 ? await Api.CreateDocumentStoreAsync(input, PageToken)
                 : await Api.UpdateDocumentStoreAsync(Existing.Id, input, PageToken);
@@ -154,5 +177,6 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
         "kind",
         "root",
         "folder",
-        "fileTypes");
+        "fileTypes",
+        "sensitivity");
 }

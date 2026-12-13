@@ -38,7 +38,7 @@ internal sealed class SetupService(
             var workspace = new Workspace { Id = Guid.NewGuid(), Name = "My workspace", CreatedAt = now };
             db.Workspaces.Add(workspace);
             // Unconfirmed: nothing proves the address until a code reaches it from Profile (DEC-037).
-            var user = new FlowchemyUser { UserName = email, Email = email, EmailConfirmed = false, WorkspaceId = workspace.Id };
+            var user = new FlowchemyUser { UserName = email, Email = email, EmailConfirmed = false, WorkspaceId = workspace.Id, IsAdministrator = true };
             var result = await users.CreateAsync(user, password).ConfigureAwait(false);
             if (!result.Succeeded)
             {

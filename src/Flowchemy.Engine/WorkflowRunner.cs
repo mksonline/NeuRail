@@ -238,6 +238,11 @@ public sealed class WorkflowRunner
         int timeoutSeconds,
         CancellationToken cancellationToken)
     {
+        if (await CheckRequirementsAsync(widget, cancellationToken).ConfigureAwait(false) is { } missing)
+        {
+            return missing;
+        }
+
         var fill = await references.FillAsync(widget, run, cancellationToken).ConfigureAwait(false);
         if (fill.Failure is { } failure)
         {
@@ -254,7 +259,10 @@ public sealed class WorkflowRunner
             return Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation);
         }
 
-        useCache &= !fill.UsesKeys; // a step that sends a key reaches a server each time, within the key's limits
+        // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool or reads
+        // or writes a document store acts on the world outside the run, whose state the key can't see.
+        var cacheable = !fill.UsesKeys && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool or Editors.Store);
+        useCache &= cacheable;
         var inputs = RunWidgetContext.Inputs(widget, outputs);
         var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
         var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings);
@@ -311,7 +319,7 @@ public sealed class WorkflowRunner
 
             published = context.Published;
 
-            if (!fill.UsesKeys)
+            if (cacheable)
             {
                 _cache.Set(key, new CachedStep(
                     widget.Descriptor.Outputs
@@ -389,6 +397,28 @@ public sealed class WorkflowRunner
                 outputs[(widget.Id, port.Id)] = SecretRedactor.Redact(text, secrets);
             }
         }
+    }
+
+    private async Task<WidgetOutcome?> CheckRequirementsAsync(AnalyzedWidget widget, CancellationToken cancellationToken)
+    {
+        if (widget.Descriptor.Requirements.Count == 0 || _services.GetService(typeof(IRequirementChecker)) is not IRequirementChecker checker)
+        {
+            return null;
+        }
+
+        foreach (var requirement in widget.Descriptor.Requirements.Where(requirement => !requirement.Optional))
+        {
+            if (await checker.CheckAsync(requirement, cancellationToken).ConfigureAwait(false) is { } problem)
+            {
+                var message = $"{widget.Label}: {problem.Message}";
+                return new WidgetOutcome(
+                    RunStatus.Failed,
+                    new WidgetFailed(widget.Id, message, problem.Recommendation),
+                    Advice: [ValidationIssue.Error(IssueCodes.RequirementMissing, message, problem.Recommendation)]);
+            }
+        }
+
+        return null;
     }
 
     private static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation) =>

@@ -31,6 +31,10 @@
                     {
                         <span class="chip subfolders">Subfolders</span>
                     }
+                    @if (store.Sensitivity != StoreSensitivity.Internal)
+                    {
+                        <span class="@($"chip sensitivity {store.Sensitivity.ToString().ToLowerInvariant()}")" id="@($"sensitivity-{store.Id}")">@store.Sensitivity</span>
+                    }
                     @if (store.Connected == false)
                     {
                         <span class="chip warning">Not connected</span>
@@ -76,13 +80,13 @@
                 </td>
                 <td><span class="chip kind">@KindLabel(store.Kind)</span></td>
                 <td><span class="path">@Location(store)</span></td>
-                <td class="access">@AccessLabel(store)@(store.IncludeSubfolders ? ", subfolders" : null)@(store.Connected == false ? ", not connected" : null)</td>
+                <td class="access">@AccessLabel(store)@(store.IncludeSubfolders ? ", subfolders" : null)@(store.Connected == false ? ", not connected" : null)@(store.Sensitivity != StoreSensitivity.Internal ? $", {store.Sensitivity}" : null)</td>
                 <td class="updated">@ListPage.Updated(store.UpdatedAt)</td>
                 <td class="actions">
                     @if (store.Connected == false)
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.Link" Size="Size.Small" OnClick="() => Connect(store)" Disabled="Busy"
-                                       aria-label="@($"Connect {store.Name} to OneDrive")" id="@($"connect-{store.Id}")" />
+                                       aria-label="@($"Connect {store.Name} to {DriveName(store.Kind)}")" id="@($"connect-{store.Id}")" />
                     }
                     <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Small" OnClick="() => BrowseAsync(store)" Disabled="Busy"
                                    aria-label="@($"Browse {store.Name}")" id="@($"browse-{store.Id}")" />

@@ -17,6 +17,12 @@ public sealed class DocumentStoreOptions
 
     /// <summary>The OneDrive app; OneDrive stores are offered only when it has a client id and a secret.</summary>
     public OneDriveOptions OneDrive { get; set; } = new();
+
+    /// <summary>The Google Drive app (Q15), for Google Drive stores.</summary>
+    public GoogleDriveOptions GoogleDrive { get; set; } = new();
+
+    /// <summary>The folder that holds the files of uploaded-files stores, one folder per store; relative to the data directory unless absolute.</summary>
+    public string UploadsFolder { get; set; } = "store-files";
 }
 
 /// <summary>A folder that local or network stores may point into.</summary>
@@ -56,6 +62,38 @@ public sealed class OneDriveOptions
 
     /// <summary>Microsoft Graph; tests point it at a fake.</summary>
     public Uri GraphBase { get; set; } = new("https://graph.microsoft.com/v1.0/");
+
+    /// <summary>Whether the app is configured.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
+}
+
+/// <summary>
+/// The Google Drive app the owner registers in the Google Cloud console (Q15): an OAuth client of type Web application
+/// with the redirect URI <c>https://&lt;host&gt;/oauth/google-drive</c>, and the Google Drive API enabled. Keep the
+/// secret out of committed files: use user-secrets or an environment variable.
+/// </summary>
+public sealed class GoogleDriveOptions
+{
+    /// <summary>The OAuth client id.</summary>
+    public string? ClientId { get; set; }
+
+    /// <summary>The OAuth client secret.</summary>
+    public string? ClientSecret { get; set; }
+
+    /// <summary>The redirect URI registered for the app, when it isn't this server's own <c>/oauth/google-drive</c>.</summary>
+    public string? RedirectUri { get; set; }
+
+    /// <summary>Google's sign-in page; tests point it at a fake.</summary>
+    public Uri AuthorizeEndpoint { get; set; } = new("https://accounts.google.com/o/oauth2/v2/auth");
+
+    /// <summary>Google's token endpoint; tests point it at a fake.</summary>
+    public Uri TokenEndpoint { get; set; } = new("https://oauth2.googleapis.com/token");
+
+    /// <summary>The Google Drive API; tests point it at a fake.</summary>
+    public Uri ApiBase { get; set; } = new("https://www.googleapis.com/drive/v3/");
+
+    /// <summary>The Google Drive upload API; tests point it at a fake.</summary>
+    public Uri UploadBase { get; set; } = new("https://www.googleapis.com/upload/drive/v3/");
 
     /// <summary>Whether the app is configured.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Flowchemy.Core.Data;
 using Flowchemy.Core.Widgets;
 
@@ -36,6 +37,9 @@ public sealed record WidgetDescriptor
     /// <summary>The configurable properties, in declaration order.</summary>
     public required IReadOnlyList<PropertyDescriptor> Properties { get; init; }
 
+    /// <summary>The external components the widget needs on the server, from its <see cref="RequiresAttribute"/>s (R1.54); empty when it needs none.</summary>
+    public IReadOnlyList<RequirementDescriptor> Requirements { get; init; } = [];
+
     /// <summary>Describes a widget class.</summary>
     /// <typeparam name="TWidget">The widget class.</typeparam>
     /// <param name="dataTypes">The data types to map ports to; <see cref="DataTypeRegistry.Default"/> when <see langword="null"/>.</param>
@@ -67,8 +71,20 @@ public sealed record WidgetDescriptor
             Inputs = [.. metadata.Inputs.Select(port => Describe(widgetType, port, dataTypes))],
             Outputs = [.. metadata.Outputs.Select(port => Describe(widgetType, port, dataTypes))],
             Properties = [.. metadata.Properties.Select(property => Describe(property, prototype))],
+            Requirements = DescribeRequirements(widgetType),
         };
     }
+
+    private static RequirementDescriptor[] DescribeRequirements(Type widgetType) =>
+    [
+        .. widgetType.GetCustomAttributes<RequiresAttribute>(inherit: false).Select(requires =>
+            IsComponentId(requires.Component)
+                ? new RequirementDescriptor(requires.Component, requires.MinVersion, requires.Purpose, requires.Alternative, requires.Optional)
+                : throw WidgetMetadata.Invalid(widgetType, $"[Requires(\"{requires.Component}\")] needs a component id of lower-case letters, digits and hyphens")),
+    ];
+
+    private static bool IsComponentId(string? id) =>
+        id is { Length: > 0 and <= 40 } && char.IsAsciiLetterLower(id[0]) && id.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-');
 
     private static PortDescriptor Describe(Type widgetType, PortMetadata port, DataTypeRegistry dataTypes)
     {

@@ -10,9 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Flowchemy.Web.Api;
 
 /// <summary>
-/// The workspace resources a workflow names in its properties: credentials, assistants, variables, API keys and
+/// The workspace resources a workflow names in its properties: credentials, assistants, variables, API keys, tools and
 /// document stores by name, and uploaded files by id. Step 6 of the import pipeline (<c>docs/WORKFLOW_FORMAT.md</c> §4):
-/// a missing one is FCH5001 to FCH5005, a warning on import and an error on a run. A resource the project's
+/// a missing one is FCH5001 to FCH5005, FCH5012 or FCH5013, a warning on import and an error on a run. A resource the project's
 /// Configuration doesn't allow is FCH5007.
 /// </summary>
 internal static class WorkflowReferences
@@ -115,6 +115,35 @@ internal static class WorkflowReferences
                     severity,
                     $"This workspace has no API key named \"{found.Name}\".",
                     "Add it on the API Keys page, or pick another key.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var tools = Find(workflow, catalog, Editors.Tool)
+            .Select(found => (found.Path, Name: Text(found.Value)))
+            .Where(found => !string.IsNullOrWhiteSpace(found.Name))
+            .ToList();
+        if (tools.Count > 0)
+        {
+            var names = tools.Select(found => found.Name!).Distinct().ToList();
+            var known = await db.Tools.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(tools.Where(found => !known.Contains(found.Name!, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.ToolNotFound,
+                    severity,
+                    $"This workspace has no tool named \"{found.Name}\".",
+                    "Ask an administrator to add it on the Tools page, or pick another tool.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var stores = Named(texts, ReferenceSyntax.Store);
+        if (stores.Count > 0)
+        {
+            var names = stores.Select(found => found.Name).Distinct().ToList();
+            var known = await db.DocumentStores.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(stores.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.StoreNotFound,
+                    severity,
+                    $"This workspace has no document store named \"{found.Name}\".",
+                    "Add it on the Document Stores page, or pick another store.")
                 .AtPath(pathPrefix + found.Path)));
         }
 

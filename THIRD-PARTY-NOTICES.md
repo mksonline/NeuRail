@@ -12,3 +12,5 @@ This is a stub: before the first release it becomes the full notices file, with 
 | Microsoft.Extensions.DependencyInjection | MIT | no (test kit) |
 | xunit.v3.mtp-off, xunit.runner.visualstudio | Apache-2.0 | no (tests) |
 | Microsoft.NET.Test.Sdk, coverlet.collector | MIT | no (tests) |
+| PdfPig (UglyToad.PdfPig and its parts) | Apache-2.0 | yes |
+| DocumentFormat.OpenXml, DocumentFormat.OpenXml.Framework | MIT | yes |

@@ -60,11 +60,35 @@ public static class AuditEventTypes
     /// <summary>A document store's settings changed; the subject is its name.</summary>
     public const string DocumentStoreUpdated = "document-store.updated";
 
-    /// <summary>A OneDrive store was connected; the subject is its name, never a token.</summary>
+    /// <summary>A OneDrive or Google Drive store was connected; the subject is its name, never a token.</summary>
     public const string DocumentStoreConnected = "document-store.connected";
 
     /// <summary>A document store was deleted.</summary>
     public const string DocumentStoreDeleted = "document-store.deleted";
+
+    /// <summary>A file was uploaded to an uploaded-files store; the subject is the store's name and the file's path.</summary>
+    public const string DocumentStoreFileAdded = "document-store.file-added";
+
+    /// <summary>A file of an uploaded-files store was deleted; the subject is the store's name and the file's path.</summary>
+    public const string DocumentStoreFileDeleted = "document-store.file-deleted";
+
+    /// <summary>A tool was added (DEC-033); the subject is its name.</summary>
+    public const string ToolCreated = "tool.created";
+
+    /// <summary>A tool changed; the subject is its name.</summary>
+    public const string ToolUpdated = "tool.updated";
+
+    /// <summary>A tool was deleted; the subject is its name.</summary>
+    public const string ToolDeleted = "tool.deleted";
+
+    /// <summary>A project confirmed a tool before its first run (DEC-033); the subject is the tool's name.</summary>
+    public const string ToolConfirmed = "tool.confirmed";
+
+    /// <summary>
+    /// A tool ran, in a workflow or as a Test run (DEC-033); the subject is its name, the outcome, the exit code and the
+    /// time, never its inputs or outputs.
+    /// </summary>
+    public const string ToolRun = "tool.run";
 
     /// <summary>A 6-digit account code was sent; the subject is its purpose, never the code (DEC-037).</summary>
     public const string AccountCodeSent = "account.code-sent";

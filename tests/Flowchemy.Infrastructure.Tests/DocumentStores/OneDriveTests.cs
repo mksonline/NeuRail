@@ -52,8 +52,8 @@ public sealed class OneDriveTests : IDisposable
     public void Challenge_IsTheVerifiersSha256Base64Url()
     {
         // RFC 7636, appendix B.
-        Assert.Equal("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", OneDriveSignIns.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
-        Assert.Equal(43, OneDriveSignIns.Random().Length);
+        Assert.Equal("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", CloudSignIns.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
+        Assert.Equal(43, CloudSignIns.Random().Length);
     }
 
     [Theory]
@@ -115,7 +115,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(OneDriveConnectOutcome.Failed, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
         await using var db = _database.CreateContext(_workspaceId);
         Assert.Null((await db.DocumentStores.SingleAsync(Ct)).ProtectedToken);
     }
@@ -128,7 +128,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(OneDriveConnectOutcome.Connected, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Connected, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
         await using var db = _database.CreateContext(_workspaceId);
         Assert.Null((await db.DocumentStores.SingleAsync(Ct)).Account);
     }
@@ -373,9 +373,9 @@ public sealed class OneDriveTests : IDisposable
 
         var signIn = connector.Begin(store, "user-1", Redirect, Nonce);
         var state = Query(signIn, "state");
-        var outcome = await connector.CompleteAsync(state, "code-1", null, Nonce, "127.0.0.1", Ct);
+        var outcome = await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, "127.0.0.1", Ct);
 
-        Assert.Equal(OneDriveConnectOutcome.Connected, outcome);
+        Assert.Equal(CloudConnectOutcome.Connected, outcome);
         var redeem = _microsoft.Requests[0];
         Assert.Contains("grant_type=authorization_code", redeem.Body, StringComparison.Ordinal);
         Assert.Contains("code_verifier=", redeem.Body, StringComparison.Ordinal);
@@ -384,7 +384,7 @@ public sealed class OneDriveTests : IDisposable
         Assert.Equal(("refresh-from-code", "Ada Lovelace", false), (_vault.Unprotect(saved.ProtectedToken!), saved.Account, saved.TokenAllowsAdding));
         var audit = await db.AuditEvents.SingleAsync(Ct);
         Assert.Equal((AuditEventTypes.DocumentStoreConnected, "Contracts", "user-1"), (audit.Type, audit.Subject, audit.UserId));
-        Assert.Equal(OneDriveConnectOutcome.Expired, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
     }
 
     [Fact]
@@ -395,10 +395,10 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
 
         var signIn = connector.Begin(store, null, Redirect, Nonce);
-        await connector.CompleteAsync(Query(signIn, "state"), "code-1", null, Nonce, null, Ct);
+        await connector.CompleteAsync(DocumentStoreKind.OneDrive, Query(signIn, "state"), "code-1", null, Nonce, null, Ct);
 
         var verifier = Uri.UnescapeDataString(_microsoft.Requests[0].Body!.Split('&').Single(part => part.StartsWith("code_verifier=", StringComparison.Ordinal))["code_verifier=".Length..]);
-        Assert.Equal(Query(signIn, "code_challenge"), OneDriveSignIns.Challenge(verifier));
+        Assert.Equal(Query(signIn, "code_challenge"), CloudSignIns.Challenge(verifier));
     }
 
     [Theory]
@@ -407,7 +407,7 @@ public sealed class OneDriveTests : IDisposable
     [InlineData("forged-state")]
     public async Task Connect_UnknownState_IsExpiredAndCallsNothing(string? state)
     {
-        Assert.Equal(OneDriveConnectOutcome.Expired, await Connector().CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await Connector().CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
         Assert.Empty(_microsoft.Requests);
     }
 
@@ -417,9 +417,9 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        _time.Advance(OneDriveSignIns.Lifetime + TimeSpan.FromSeconds(1));
+        _time.Advance(CloudSignIns.Lifetime + TimeSpan.FromSeconds(1));
 
-        Assert.Equal(OneDriveConnectOutcome.Expired, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public sealed class OneDriveTests : IDisposable
         var first = Query(connector.Begin(store, null, Redirect, Nonce), "state");
         connector.Begin(store, null, Redirect, Nonce);
 
-        Assert.Equal(OneDriveConnectOutcome.Expired, await connector.CompleteAsync(first, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, first, "code-1", null, Nonce, null, Ct));
     }
 
     [Fact]
@@ -439,7 +439,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(OneDriveConnectOutcome.Cancelled, await connector.CompleteAsync(state, null, "access_denied", Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Cancelled, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, null, "access_denied", Nonce, null, Ct));
         Assert.Empty(_microsoft.Requests);
     }
 
@@ -450,7 +450,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(OneDriveConnectOutcome.Failed, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
         await using var db = _database.CreateContext(_workspaceId);
         Assert.Null((await db.DocumentStores.SingleAsync(Ct)).ProtectedToken);
     }
@@ -467,13 +467,13 @@ public sealed class OneDriveTests : IDisposable
             await db.SaveChangesAsync(Ct);
         }
 
-        Assert.Equal(OneDriveConnectOutcome.Failed, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
     }
 
     [Fact]
     public void Connect_AppNotConfigured_IsRefused()
     {
-        var connector = new OneDriveConnector(_microsoft.Client(new DocumentStoreOptions()), new OneDriveSignIns(_time), _vault, _database.Options, _time);
+        var connector = new CloudDriveConnector([_microsoft.Client(new DocumentStoreOptions())], new CloudSignIns(_time), _vault, _database.Options, _time);
 
         var exception = Assert.Throws<DocumentStoreException>(() => connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce));
 
@@ -483,27 +483,27 @@ public sealed class OneDriveTests : IDisposable
     [Fact]
     public void SignIns_TooManyAtOnce_AreRefused()
     {
-        var signIns = new OneDriveSignIns(_time);
-        for (var i = 0; i < OneDriveSignIns.MaxPending; i++)
+        var signIns = new CloudSignIns(_time);
+        for (var i = 0; i < CloudSignIns.MaxPending; i++)
         {
-            signIns.Begin(new OneDriveSignIn(Guid.NewGuid(), Guid.NewGuid(), null, "v", Redirect, false, "00", default));
+            signIns.Begin(new CloudSignIn(DocumentStoreKind.OneDrive, Guid.NewGuid(), Guid.NewGuid(), null, "v", Redirect, false, "00", default));
         }
 
-        Assert.Throws<DocumentStoreException>(() => signIns.Begin(new OneDriveSignIn(_workspaceId, Guid.NewGuid(), null, "v", Redirect, false, "00", default)));
+        Assert.Throws<DocumentStoreException>(() => signIns.Begin(new CloudSignIn(DocumentStoreKind.OneDrive, _workspaceId, Guid.NewGuid(), null, "v", Redirect, false, "00", default)));
         Assert.Null(signIns.Take(new string('x', 200), Nonce));
     }
 
     [Fact]
     public void SignIns_OneWorkspace_CantTakeEveryPlace()
     {
-        var signIns = new OneDriveSignIns(_time);
-        for (var i = 0; i < OneDriveSignIns.MaxPendingPerWorkspace; i++)
+        var signIns = new CloudSignIns(_time);
+        for (var i = 0; i < CloudSignIns.MaxPendingPerWorkspace; i++)
         {
-            signIns.Begin(new OneDriveSignIn(_workspaceId, Guid.NewGuid(), null, "v", Redirect, false, "00", default));
+            signIns.Begin(new CloudSignIn(DocumentStoreKind.OneDrive, _workspaceId, Guid.NewGuid(), null, "v", Redirect, false, "00", default));
         }
 
-        Assert.Throws<DocumentStoreException>(() => signIns.Begin(new OneDriveSignIn(_workspaceId, Guid.NewGuid(), null, "v", Redirect, false, "00", default)));
-        Assert.NotNull(signIns.Begin(new OneDriveSignIn(Guid.NewGuid(), Guid.NewGuid(), null, "v", Redirect, false, "00", default)));
+        Assert.Throws<DocumentStoreException>(() => signIns.Begin(new CloudSignIn(DocumentStoreKind.OneDrive, _workspaceId, Guid.NewGuid(), null, "v", Redirect, false, "00", default)));
+        Assert.NotNull(signIns.Begin(new CloudSignIn(DocumentStoreKind.OneDrive, Guid.NewGuid(), Guid.NewGuid(), null, "v", Redirect, false, "00", default)));
     }
 
     // RFC 9700 4.7: a sign-in link forwarded to someone else must not connect their drive to this store.
@@ -516,12 +516,12 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(OneDriveConnectOutcome.Expired, await connector.CompleteAsync(state, "code-1", null, nonce, null, Ct));
-        Assert.Equal(OneDriveConnectOutcome.Expired, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
         Assert.Empty(_microsoft.Requests);
     }
 
-    private OneDriveConnector Connector() => new(_microsoft.Client(), new OneDriveSignIns(_time), _vault, _database.Options, _time);
+    private CloudDriveConnector Connector() => new([_microsoft.Client()], new CloudSignIns(_time), _vault, _database.Options, _time);
 
     private OneDriveStoreProvider Provider(FlowchemyDbContext db) =>
         new(_microsoft.Client(), _vault, db, Options.Create(FakeMicrosoft.Options()));
