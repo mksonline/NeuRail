@@ -92,8 +92,11 @@
     font-weight: 400;
 }
 
+/* MudBlazor's base styles centre every button's content (justify-content: center), which pushed rows with a short
+   description to the right; the rows start at the left like the category headers. */
 .widget {
     display: flex;
+    justify-content: flex-start;
     align-items: flex-start;
     gap: 8px;
     width: 100%;
