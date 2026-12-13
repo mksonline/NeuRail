@@ -105,7 +105,7 @@ public sealed class StorePathsTests
     [Theory]
     [InlineData(new[] { ".md", "TXT", " .Csv " }, new[] { ".md", ".txt", ".csv" })]
     [InlineData(new[] { ".md", ".MD" }, new[] { ".md" })]
-    [InlineData(new string[0], new[] { ".md", ".txt" })]
+    [InlineData(new string[0], new[] { ".md", ".txt", ".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".tsv" })]
     public void TryParseFileTypes_Allowed_IsLowercaseAndUnique(string[] types, string[] expected)
     {
         Assert.True(StorePaths.TryParseFileTypes(types, out var parsed, out _));

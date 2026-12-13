@@ -48,6 +48,18 @@ public sealed partial class ListPage
     [Parameter]
     public EventCallback OnAdd { get; set; }
 
+    /// <summary>Whether to show Add New; the Marketplace has none, since templates come from Save as template.</summary>
+    [Parameter]
+    public bool ShowAdd { get; set; } = true;
+
+    /// <summary>Replaces Add New with a menu, such as the Projects page's Blank project or From a template (R1.42).</summary>
+    [Parameter]
+    public RenderFragment? AddMenu { get; set; }
+
+    /// <summary>Filters shown under the header, such as the Marketplace's categories.</summary>
+    [Parameter]
+    public RenderFragment? Filters { get; set; }
+
     /// <summary>Whether a call is running, which disables Add New.</summary>
     [Parameter]
     public bool Busy { get; set; }

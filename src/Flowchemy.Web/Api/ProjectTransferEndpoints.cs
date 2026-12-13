@@ -72,21 +72,38 @@ internal static class ProjectTransferEndpoints
             return TypedResults.NotFound();
         }
 
+        if (DocumentOf(project, timeProvider) is not { } document)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "The stored workflow can't be read.",
+                detail: "A workflow of this project was changed outside Flowchemy and has errors, so the project can't be exported.");
+        }
+
+        return TypedResults.File(Encoding.UTF8.GetBytes(ProjectSerializer.Write(document)), "application/json", FileName(project.Name));
+    }
+
+    /// <summary>
+    /// A stored project as a project file (<c>docs/WORKFLOW_FORMAT.md</c>): its workflows, <c>main</c> first, with its
+    /// name, description, category and Configuration. Export and Save as template share it.
+    /// </summary>
+    /// <param name="project">The project, with its workflows loaded.</param>
+    /// <param name="timeProvider">The clock, for <c>exportedAt</c>.</param>
+    /// <returns>The document, or <see langword="null"/> when a workflow was changed outside Flowchemy and can't be read.</returns>
+    public static ProjectDocument? DocumentOf(Project project, TimeProvider timeProvider)
+    {
         var workflows = new List<WorkflowDocument>();
         foreach (var row in project.Workflows.OrderBy(row => row.WorkflowId == WorkflowDocument.MainId ? 0 : 1).ThenBy(row => row.WorkflowId, StringComparer.Ordinal))
         {
             if (WorkflowSerializer.Read(row.Document).Workflow is not { } workflow)
             {
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status422UnprocessableEntity,
-                    title: "The stored workflow can't be read.",
-                    detail: $"The workflow \"{row.WorkflowId}\" was changed outside Flowchemy and has errors, so the project can't be exported.");
+                return null;
             }
 
             workflows.Add(workflow);
         }
 
-        var document = new ProjectDocument
+        return new ProjectDocument
         {
             Schema = ProjectDocument.SchemaUrl,
             Name = project.Name,
@@ -97,7 +114,6 @@ internal static class ProjectTransferEndpoints
             ExportedBy = ExportedBy,
             Workflows = workflows,
         };
-        return TypedResults.File(Encoding.UTF8.GetBytes(ProjectSerializer.Write(document)), "application/json", FileName(project.Name));
     }
 
     private static async Task<Results<ValidationProblem, Ok<ImportResultDto>>> ImportAsync(
@@ -116,8 +132,47 @@ internal static class ProjectTransferEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["text"] = ["Choose a project file."] }, title: "The import has problems.");
         }
 
-        var read = ProjectSerializer.Read(input.Text, new ProjectReadOptions { MaxBytes = limits.ImportBytes });
+        return TypedResults.Ok(await ImportTextAsync(input.Text, input.ImportAnyway, false, null, context, db, catalog, validator, limits, audit, timeProvider, cancellationToken));
+    }
+
+    /// <summary>
+    /// Imports a project file as a new project, the way Import does: checked, with each issue at its line and column.
+    /// The Marketplace's Use (R1.42) shares it, so a template is checked like any imported file.
+    /// </summary>
+    /// <param name="text">The project file.</param>
+    /// <param name="importAnyway">
+    /// Whether the issues of the workflows' widgets still let it in: warnings, such as missing references, for Import
+    /// anyway; and errors too for a template, whose files were taken out, so its settings are filled in on the canvas
+    /// the way an unfinished saved workflow is. A file that can't be read, or a workspace at its cap, never gets in.
+    /// </param>
+    /// <param name="template">Whether the file is a template, whose widget errors are left for the canvas.</param>
+    /// <param name="name">The new project's name, or <see langword="null"/> for the file's own.</param>
+    /// <param name="context">The request, for the audit entry.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <param name="validator">The workflow validator.</param>
+    /// <param name="limits">The configured limits.</param>
+    /// <param name="audit">The audit log.</param>
+    /// <param name="timeProvider">The clock.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The new project, or none, with every issue found.</returns>
+    public static async Task<ImportResultDto> ImportTextAsync(
+        string text,
+        bool importAnyway,
+        bool template,
+        string? name,
+        HttpContext context,
+        FlowchemyDbContext db,
+        IWidgetCatalog catalog,
+        WorkflowValidator validator,
+        FlowchemyLimits limits,
+        AuditLog audit,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var read = ProjectSerializer.Read(text, new ProjectReadOptions { MaxBytes = limits.ImportBytes });
         var issues = read.Issues.ToList();
+        var widgetIssues = new List<ValidationIssue>();
         if (read.Project is { } project)
         {
             if (project.Description?.Length > Project.MaxDescriptionLength)
@@ -130,7 +185,9 @@ internal static class ProjectTransferEndpoints
             for (var i = 0; i < project.Workflows.Count; i++)
             {
                 var prefix = $"workflows[{i}].";
-                issues.AddRange(validator.Validate(project.Workflows[i]).Select(issue => issue.AtPath(prefix + issue.Path)));
+                var validated = validator.Validate(project.Workflows[i]).Select(issue => issue.AtPath(prefix + issue.Path)).ToList();
+                widgetIssues.AddRange(validated);
+                issues.AddRange(validated);
                 issues.AddRange(await WorkflowReferences.CheckAsync(project.Workflows[i], catalog, db, IssueSeverity.Warning, prefix, cancellationToken, project.Configuration));
             }
 
@@ -143,21 +200,22 @@ internal static class ProjectTransferEndpoints
             }
         }
 
-        var positions = JsonPositions.Index(input.Text);
+        var blocking = issues.Exists(issue => issue.Severity == IssueSeverity.Error && !(template && widgetIssues.Contains(issue)));
+        var positions = JsonPositions.Index(text);
         issues = [.. issues.Select(issue => issue.Line is null && positions.Find(issue.Path) is { } position
             ? issue with { Line = position.Line, Column = position.Column }
             : issue)];
         if (read.Project is null
-            || issues.Exists(issue => issue.Severity == IssueSeverity.Error)
-            || (!input.ImportAnyway && issues.Exists(issue => issue.Severity == IssueSeverity.Warning)))
+            || blocking
+            || (!importAnyway && issues.Exists(issue => issue.Severity == IssueSeverity.Warning)))
         {
-            return TypedResults.Ok(new ImportResultDto(null, issues));
+            return new ImportResultDto(null, issues);
         }
 
-        var created = await AddProjectAsync(db, read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken, read.Project.Configuration);
+        var created = await AddProjectAsync(db, name ?? read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken, read.Project.Configuration);
         var actor = ApiEndpoints.Actor(context);
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectImported, actor.UserId, db.CurrentWorkspaceId, created.Name, actor.IpAddress), cancellationToken);
-        return TypedResults.Ok(new ImportResultDto(ProjectEndpoints.ToDto(created, created.Workflows, catalog), issues));
+        return new ImportResultDto(ProjectEndpoints.ToDto(created, created.Workflows, catalog), issues);
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Created<ProjectDto>>> DuplicateAsync(

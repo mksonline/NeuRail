@@ -74,17 +74,6 @@ public sealed class ProjectPageTests : ClientTestContext
         Assert.Equal("The server answered 500.", cut.Find("#error").TextContent.Trim());
     }
 
-    [Theory]
-    [InlineData("#check", "Check arrives in milestone M8 of this iteration.")]
-    public void CanvasButton_NotBuiltYet_SaysWhenItArrives(string id, string message)
-    {
-        var cut = RenderPage();
-
-        cut.Find($"button{id}").Click();
-
-        Assert.Equal([message], SnackbarMessages);
-    }
-
     [Fact]
     public void SettingsMenu_Opened_ListsTheProjectActions()
     {
@@ -96,19 +85,6 @@ public sealed class ProjectPageTests : ClientTestContext
         Assert.Equal(
             ["Import", "Export", "Configuration", "Files", "Duplicate", "Save as template", "Delete project"],
             Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
-    }
-
-    [Theory]
-    [InlineData("Save as template", "Save as template arrives in milestone M8 of this iteration.")]
-    public void SettingsMenu_ActionNotBuiltYet_SaysWhenItArrives(string item, string message)
-    {
-        RenderHosts();
-        var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
-
-        MenuItem(item).Click();
-
-        cut.WaitForAssertion(() => Assert.Equal([message], SnackbarMessages));
     }
 
     [Fact]

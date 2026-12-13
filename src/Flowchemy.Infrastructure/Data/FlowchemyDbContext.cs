@@ -56,6 +56,12 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The current workspace's uploaded files.</summary>
     public DbSet<StoredFile> Files => Set<StoredFile>();
 
+    /// <summary>The stored runs (Executions, R1.41).</summary>
+    public DbSet<RunRecord> Runs => Set<RunRecord>();
+
+    /// <summary>The workspace's own templates (R1.42).</summary>
+    public DbSet<Template> Templates => Set<Template>();
+
     /// <summary>The audit log.</summary>
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
@@ -213,6 +219,27 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
         {
             file.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
             file.Property(row => row.FileName).HasMaxLength(StoredFile.MaxFileNameLength);
+        });
+
+        builder.Entity<RunRecord>(run =>
+        {
+            run.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            run.Property(row => row.WorkflowId).HasMaxLength(RunRecord.MaxWorkflowIdLength);
+            run.Property(row => row.TargetWidgetId).HasMaxLength(RunRecord.MaxWorkflowIdLength);
+            run.Property(row => row.Message).HasMaxLength(RunRecord.MaxMessageLength);
+            run.HasIndex(row => new { row.WorkspaceId, row.StartedAt });
+            run.HasIndex(row => new { row.ProjectId, row.StartedAt });
+            run.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Template>(template =>
+        {
+            template.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            template.Property(row => row.Title).HasMaxLength(Template.MaxTitleLength);
+            template.Property(row => row.Description).HasMaxLength(Template.MaxDescriptionLength);
+            template.Property(row => row.Category).HasMaxLength(Template.MaxCategoryLength);
+            template.HasIndex(row => new { row.WorkspaceId, row.CreatedAt });
+            template.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<AuditEvent>(audit =>

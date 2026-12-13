@@ -5,5 +5,4 @@ namespace Flowchemy.Web.Client.Layout;
 /// <param name="Title">The name in the navigation and on the page.</param>
 /// <param name="Icon">The MudBlazor icon.</param>
 /// <param name="Description">What the section is for, in one sentence.</param>
-/// <param name="Milestone">The Iteration 1 milestone that builds it, or <see langword="null"/> when it works today.</param>
-public sealed record AppSection(string Href, string Title, string Icon, string Description, string? Milestone = null);
+public sealed record AppSection(string Href, string Title, string Icon, string Description);

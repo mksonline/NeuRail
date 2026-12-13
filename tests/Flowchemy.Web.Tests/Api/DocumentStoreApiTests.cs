@@ -41,7 +41,7 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
         var setup = JsonSerializer.Deserialize<DocumentStoreSetupDto>(body, JsonSerializerOptions.Web)!;
         Assert.Equal([new StoreRootDto("Documents", false)], setup.Roots);
         Assert.True(setup.OneDrive);
-        Assert.Equal([".md", ".txt"], setup.DefaultFileTypes);
+        Assert.Equal([".md", ".txt", ".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".tsv"], setup.DefaultFileTypes);
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd('\\', '/').Replace("\\", "\\\\", StringComparison.Ordinal), body, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -58,11 +58,11 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Create_WithoutFileTypes_OffersMarkdownAndText()
+    public async Task Create_WithoutFileTypes_OffersEveryParsedType()
     {
         var store = await CreateAsync(Input("Docs"));
 
-        Assert.Equal([".md", ".txt"], store.FileTypes);
+        Assert.Equal([".md", ".txt", ".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".tsv"], store.FileTypes);
         Assert.False(store.IncludeSubfolders || store.CanAdd);
     }
 

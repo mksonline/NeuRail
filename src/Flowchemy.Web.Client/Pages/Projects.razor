@@ -9,6 +9,13 @@
           View="View" ViewChanged="ChangeViewAsync" OnAdd="AddAsync" Busy="Busy" Error="@Error"
           Total="Result?.Total" Page="Result?.Page ?? 1" PageSize="Result?.PageSize ?? PageSize" ItemCount="Result?.Items.Count ?? 0" PageChanged="GoToPageAsync"
           EmptyText="No projects yet. Press Add New to create one." NoMatchText="No project matches the search.">
+    <AddMenu>
+        <MudMenu Label="Add New" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown"
+                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Disabled="Busy" id="add">
+            <MudMenuItem Icon="@Icons.Material.Filled.NoteAdd" OnClick="AddAsync" id="add-blank">Blank project</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Storefront" Href="marketplace" id="add-template">From a template</MudMenuItem>
+        </MudMenu>
+    </AddMenu>
     <Tiles>
         @foreach (var project in Result!.Items)
         {

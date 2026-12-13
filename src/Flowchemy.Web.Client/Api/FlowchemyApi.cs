@@ -374,6 +374,85 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
     public Task<ProjectDto> DuplicateProjectAsync(Guid projectId, CancellationToken cancellationToken) =>
         SendAsync<ProjectDto>(HttpMethod.Post, $"projects/{projectId}/duplicate", null, cancellationToken);
 
+    /// <inheritdoc />
+    public Task<CheckResultDto> CheckWorkflowAsync(Guid projectId, CheckRequestDto request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return SendAsync<CheckResultDto>(
+            HttpMethod.Post, $"projects/{projectId}/workflows/{Uri.EscapeDataString(request.Document.Id)}/check", Json(request), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<RunPageDto> GetRunsAsync(Guid? projectId, string? workflowId, RunStatus? status, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"runs?page={page}&pageSize={pageSize}");
+        if (projectId is { } project)
+        {
+            path += "&projectId=" + project;
+        }
+
+        if (!string.IsNullOrEmpty(workflowId))
+        {
+            path += "&workflowId=" + Uri.EscapeDataString(workflowId);
+        }
+
+        if (status is { } wanted)
+        {
+            path += string.Create(CultureInfo.InvariantCulture, $"&status={(int)wanted}");
+        }
+
+        return SendAsync<RunPageDto>(HttpMethod.Get, path, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<RunDetailDto> GetRunAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<RunDetailDto>(HttpMethod.Get, $"runs/{id}", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteRunAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"runs/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<RunsDeletedDto> DeleteRunsBeforeAsync(DateTime before, Guid? projectId, CancellationToken cancellationToken)
+    {
+        var path = "runs?before=" + Uri.EscapeDataString(before.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+        if (projectId is { } project)
+        {
+            path += "&projectId=" + project;
+        }
+
+        return SendAsync<RunsDeletedDto>(HttpMethod.Delete, path, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<TemplateDto>> GetTemplatesAsync(string? search, string? category, CancellationToken cancellationToken)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query.Add("search=" + Uri.EscapeDataString(search));
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query.Add("category=" + Uri.EscapeDataString(category));
+        }
+
+        return SendAsync<IReadOnlyList<TemplateDto>>(HttpMethod.Get, query.Count == 0 ? "templates" : "templates?" + string.Join('&', query), null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<TemplateDto> SaveTemplateAsync(Guid projectId, TemplateInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<TemplateDto>(HttpMethod.Post, $"projects/{projectId}/template", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ImportResultDto> UseTemplateAsync(string id, CancellationToken cancellationToken) =>
+        SendAsync<ImportResultDto>(HttpMethod.Post, $"templates/{Uri.EscapeDataString(id)}/use", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteTemplateAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"templates/{id}", cancellationToken);
+
     // A write whose answer has no body, such as 204 No Content.
     private async Task SendAsync(HttpMethod method, string path, HttpContent content, CancellationToken cancellationToken) =>
         (await SendCoreAsync(method, path, content, cancellationToken).ConfigureAwait(false)).Dispose();

@@ -22,9 +22,18 @@
                                    Class="@(View == ListView.List ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ListView.List)"
                                    aria-label="Show as a list" aria-pressed="@(View == ListView.List ? "true" : "false")" id="view-list" />
                 </div>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OnAdd" Disabled="Busy" id="add">Add New</MudButton>
+                @if (AddMenu is not null)
+                {
+                    @AddMenu
+                }
+                else if (ShowAdd)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OnAdd" Disabled="Busy" id="add">Add New</MudButton>
+                }
             </div>
         </div>
+
+        @Filters
 
         @if (Error is not null)
         {

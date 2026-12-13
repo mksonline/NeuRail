@@ -16,6 +16,25 @@
         <MudSwitch T="bool" Value="UseCache" ValueChanged="UseCacheChanged" Color="Color.Primary" id="use-cache"
                    Label="Reuse cached steps" title="Steps whose inputs and properties haven't changed reuse their last result." />
     </div>
+    @if (Run.Stored is { } stored)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="stored-run" id="stored-run" ContentAlignment="HorizontalAlignment.Left">
+            Showing the stored run from @RunMonitor.When(stored.StartedAt).
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearStored" id="stored-clear">Clear</MudButton>
+        </MudAlert>
+    }
+    @if (CompareChoices.Count > 0)
+    {
+        <div class="compare-pick">
+            <MudSelect T="Guid?" Value="Session.Compare?.Stored?.Id" ValueChanged="CompareAsync" Label="Compare with a stored run" Dense="true" Margin="Margin.Dense"
+                       Clearable="true" id="compare-with">
+                @foreach (var choice in CompareChoices)
+                {
+                    <MudSelectItem T="Guid?" Value="@choice.Id">@ChoiceText(choice)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    }
     <MudText Typo="Typo.body2" Class="run-status" role="status" id="run-status">@StatusText</MudText>
     @if (Run.IsRunning)
     {
@@ -128,31 +147,94 @@
                 }
             }
         </MudTabPanel>
-        <MudTabPanel Text="@($"Issues ({Run.Issues.Count})")">
+        <MudTabPanel Text="@IssuesTitle">
+            @if (Session.Check is { } check)
+            {
+                <section class="check" aria-label="Check" id="check-result">
+                    <h3 class="sub">Check</h3>
+                    <MudText Typo="Typo.body2" id="check-summary">@CheckSummary(check)</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary" id="check-estimate">@EstimateText(check.Estimate)</MudText>
+                    @IssueList(CheckIssues(check), "check-issues")
+                </section>
+                <h3 class="sub">Last run</h3>
+            }
             @if (Run.Issues.Count == 0)
             {
                 <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="issues-empty">No issues in the last run.</MudText>
             }
-            <ul class="issues" aria-label="Issues" id="issues">
-                @foreach (var item in Run.Issues)
-                {
-                    <li class="issue">
-                        <MudIcon Icon="@IconOf(item.Issue.Severity)" Color="@ColorOf(item.Issue.Severity)" Size="Size.Small" aria-label="@item.Issue.Severity.ToString()" role="img" />
-                        <div class="issue-body">
-                            <div class="issue-head">@item.Issue.Code@(item.WidgetId is { } id ? $" · {LabelOf(id)}" : string.Empty)</div>
-                            <div>@item.Issue.Message</div>
-                            @if (item.Issue.Recommendation is { } recommendation)
-                            {
-                                <div class="mud-text-secondary">→ @recommendation</div>
-                            }
-                        </div>
-                        @if (item.WidgetId is { } widgetId)
-                        {
-                            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowStepAsync(widgetId))">Show step</MudButton>
-                        }
-                    </li>
-                }
-            </ul>
+            @IssueList(Run.Issues, "issues")
         </MudTabPanel>
+        @if (Session.Compare is { } other)
+        {
+            <MudTabPanel Text="Compare">
+                <div class="compare-head">
+                    <MudText Typo="Typo.body2" id="compare-title">@CompareTitle(other)</MudText>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => CompareAsync(null))" id="compare-stop">Stop comparing</MudButton>
+                </div>
+                @if (Comparison.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint">No step ran in either run.</MudText>
+                }
+                <ul class="compare" aria-label="Steps compared" id="compare">
+                    @foreach (var row in Comparison)
+                    {
+                        <li class="@(row.Changed ? "compare-row changed" : "compare-row")" @key="row.WidgetId" data-changed="@(row.Changed ? "true" : "false")">
+                            <div class="compare-title">
+                                <button type="button" class="link" @onclick="@(() => ShowStepAsync(row.WidgetId))" title="Show this step">@row.Label</button>
+                                <span class="spacer"></span>
+                                <MudChip T="string" Size="Size.Small" Color="@(row.Changed ? Color.Warning : Color.Default)">@(row.Changed ? "Changed" : "Same")</MudChip>
+                            </div>
+                            <div class="compare-cols">
+                                @foreach (var (side, step, results) in new[] { ("This run", row.Current, row.CurrentResults), ("Other run", row.Other, row.OtherResults) })
+                                {
+                                    <div class="compare-col">
+                                        <div class="value-head">@side · @SideText(step)</div>
+                                        @if (row.Changed && step is not null)
+                                        {
+                                            @foreach (var output in step.Outputs)
+                                            {
+                                                <pre class="preview">@output.Text</pre>
+                                            }
+
+                                            @foreach (var result in results)
+                                            {
+                                                <pre class="preview result">@result</pre>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </MudTabPanel>
+        }
     </MudTabs>
 </aside>
+
+@code {
+    // The Issues list, shared by Check and the last run.
+    private RenderFragment IssueList(IReadOnlyList<RunIssue> issues, string id) => __builder =>
+    {
+        <ul class="issues" aria-label="Issues" id="@id">
+            @foreach (var item in issues)
+            {
+                <li class="issue">
+                    <MudIcon Icon="@IconOf(item.Issue.Severity)" Color="@ColorOf(item.Issue.Severity)" Size="Size.Small" aria-label="@item.Issue.Severity.ToString()" role="img" />
+                    <div class="issue-body">
+                        <div class="issue-head">@item.Issue.Code@(item.WidgetId is { } widget ? $" · {LabelOf(widget)}" : string.Empty)</div>
+                        <div>@item.Issue.Message</div>
+                        @if (item.Issue.Recommendation is { } recommendation)
+                        {
+                            <div class="mud-text-secondary">→ @recommendation</div>
+                        }
+                    </div>
+                    @if (item.WidgetId is { } widgetId)
+                    {
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowStepAsync(widgetId))">Show step</MudButton>
+                    }
+                </li>
+            }
+        </ul>
+    };
+}

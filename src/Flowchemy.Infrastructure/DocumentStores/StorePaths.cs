@@ -21,8 +21,17 @@ public static partial class StorePaths
     /// <summary>The most file types a store may offer.</summary>
     public const int MaxFileTypes = 20;
 
-    /// <summary>The file types a store offers when none are given.</summary>
-    public static IReadOnlyList<string> DefaultFileTypes { get; } = [".md", ".txt"];
+    /// <summary>
+    /// The file types a store offers when none are given: every type a document parser reads (R1.56). Stores made
+    /// before M8 still at <see cref="OldDefaultFileTypes"/> were moved to it by the migration <c>AddRunsAndTemplates</c>.
+    /// </summary>
+    public static IReadOnlyList<string> DefaultFileTypes { get; } = [".md", ".txt", ".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".tsv"];
+
+    /// <summary><see cref="DefaultFileTypes"/> as stored: separated by commas.</summary>
+    public const string DefaultFileTypesText = ".md,.txt,.pdf,.docx,.pptx,.xlsx,.csv,.tsv";
+
+    /// <summary>The default before M8, as stored.</summary>
+    public const string OldDefaultFileTypes = ".md,.txt";
 
     // \ and / separate, : names drives and streams, the rest Windows refuses; control characters everywhere.
     private static readonly SearchValues<char> Refused = SearchValues.Create("<>:\"|?*\\/");

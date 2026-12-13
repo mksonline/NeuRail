@@ -168,12 +168,12 @@ public sealed class ProjectsTests : ClientTestContext
         // The older call fails while the newer one still runs: the page stays busy and shows the failure.
         older.SetException(new ApiException("Flowchemy can't reach the server.", ApiException.Unreachable));
         cut.WaitForAssertion(() => Assert.Contains("can't reach the server", cut.Markup, StringComparison.Ordinal));
-        Assert.True(cut.Find("#add").HasAttribute("disabled"));
+        Assert.True(cut.Find("#add button").HasAttribute("disabled"));
 
         // The newer call started after the failure was cleared, so its end leaves the failure shown, and only now is
         // the page no longer busy.
         newer.SetResult(FakeFlowchemyApi.PageOf([]));
-        cut.WaitForAssertion(() => Assert.False(cut.Find("#add").HasAttribute("disabled")));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#add button").HasAttribute("disabled")));
         Assert.Contains("can't reach the server", cut.Markup, StringComparison.Ordinal);
     }
 
@@ -282,7 +282,8 @@ public sealed class ProjectsTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find("#add").Click();
+        OpenAddMenu(cut);
+        Popovers.Find("#add-blank").Click();
 
         dialogs.Find("#project-name").Input("  Hello World ");
         dialogs.Find("#project-description").Change("First try");
@@ -300,7 +301,8 @@ public sealed class ProjectsTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find("#add").Click();
+        OpenAddMenu(cut);
+        Popovers.Find("#add-blank").Click();
 
         dialogs.Find("#project-name").Input("   ");
 
@@ -312,7 +314,8 @@ public sealed class ProjectsTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find("#add").Click();
+        OpenAddMenu(cut);
+        Popovers.Find("#add-blank").Click();
 
         dialogs.Find("#project-cancel").Click();
 
@@ -326,12 +329,25 @@ public sealed class ProjectsTests : ClientTestContext
         Api.FailWith(nameof(IFlowchemyApi.CreateProjectAsync), new ApiException("Enter a name of 1 to 100 characters.", 400));
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find("#add").Click();
+        OpenAddMenu(cut);
+        Popovers.Find("#add-blank").Click();
 
         dialogs.Find("#project-name").Input("x");
         dialogs.Find("#project-save").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("Enter a name of 1 to 100 characters.", cut.Find("#error").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Add_Opened_OffersBlankOrFromATemplate()
+    {
+        RenderHosts();
+        var cut = Render<Projects>();
+
+        OpenAddMenu(cut);
+
+        Assert.Equal(["Blank project", "From a template"], Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
+        Assert.Equal("marketplace", Popovers.Find("#add-template").GetAttribute("href"));
     }
 
     [Fact]
@@ -492,4 +508,7 @@ public sealed class ProjectsTests : ClientTestContext
             Api.AddProject($"Project {i}");
         }
     }
+
+    // Add New is a menu: the click opens Blank project and From a template.
+    private static void OpenAddMenu(IRenderedComponent<Projects> cut) => cut.Find("#add button").Click();
 }

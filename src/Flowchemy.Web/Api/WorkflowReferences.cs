@@ -206,7 +206,24 @@ internal static class WorkflowReferences
     /// <param name="catalog">The widget catalog, to know which properties are files.</param>
     /// <param name="newIds">The new id of each old id; ids not in it stay.</param>
     /// <returns>The workflow with its file references changed.</returns>
-    public static WorkflowDocument ReplaceFiles(WorkflowDocument workflow, IWidgetCatalog catalog, IReadOnlyDictionary<string, string> newIds)
+    public static WorkflowDocument ReplaceFiles(WorkflowDocument workflow, IWidgetCatalog catalog, IReadOnlyDictionary<string, string> newIds) =>
+        MapFiles(workflow, catalog, (properties, id) =>
+        {
+            if (properties[id] is JsonObject file && Text(file["id"]) is { } old && newIds.TryGetValue(old, out var replacement))
+            {
+                file["id"] = replacement;
+            }
+        });
+
+    /// <summary>Clears every file a workflow names, for a template, which carries no files (R1.42).</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog, to know which properties are files.</param>
+    /// <returns>The workflow without file references.</returns>
+    public static WorkflowDocument RemoveFiles(WorkflowDocument workflow, IWidgetCatalog catalog) =>
+        MapFiles(workflow, catalog, (properties, id) => properties.Remove(id));
+
+    // Changes each widget's file properties on a copy of its properties.
+    private static WorkflowDocument MapFiles(WorkflowDocument workflow, IWidgetCatalog catalog, Action<JsonObject, string> change)
     {
         var fileProperties = workflow.Widgets
             .Select(node => catalog.TryGetDescriptor(node.Type, out var descriptor)
@@ -225,10 +242,7 @@ internal static class WorkflowReferences
                 var properties = (JsonObject)node.Properties.DeepClone();
                 foreach (var id in fileProperties[i])
                 {
-                    if (properties[id] is JsonObject file && Text(file["id"]) is { } old && newIds.TryGetValue(old, out var replacement))
-                    {
-                        file["id"] = replacement;
-                    }
+                    change(properties, id);
                 }
 
                 return node with { Properties = properties };

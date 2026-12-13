@@ -52,7 +52,8 @@ public sealed class RoutesTests : ClientTestContext
     {
         var pages = typeof(Routes).Assembly.GetTypes().Where(type => type.IsDefined(typeof(RouteAttribute), inherit: false)).ToList();
 
-        Assert.Contains(typeof(ComingSoon), pages);
+        Assert.Contains(typeof(Executions), pages);
+        Assert.Contains(typeof(Marketplace), pages);
         Assert.All(
             pages.Where(page => page != typeof(NotFound)),
             page => Assert.True(page.IsDefined(typeof(AuthorizeAttribute), inherit: true), $"{page.Name} has no [Authorize]."));
@@ -72,25 +73,25 @@ public sealed class RoutesTests : ClientTestContext
     }
 
     [Fact]
-    public void LaterSection_ShowsItsPlaceholderInTheShell()
+    public void Section_ShowsItsPageInTheShell()
     {
         Navigation.NavigateTo("executions");
 
         var cut = Render<Routes>();
 
-        Assert.Equal("Executions", cut.Find("h1#title").TextContent);
+        cut.WaitForAssertion(() => Assert.Equal("Executions", cut.Find("h1").TextContent));
         Assert.NotEmpty(cut.FindAll(".mud-nav-link"));
     }
 
     [Fact]
-    public void LaterSection_ToAnotherOne_ShowsTheNewSectionAsCurrent()
+    public void Section_ToAnotherOne_ShowsTheNewSectionAsCurrent()
     {
         Navigation.NavigateTo("executions");
         var cut = Render<Routes>();
 
         Navigation.NavigateTo("marketplace");
 
-        cut.WaitForAssertion(() => Assert.Equal("Marketplace", cut.Find("h1#title").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("Marketplace", cut.Find("h1").TextContent));
         Assert.Equal("page", cut.Find(".mud-nav-link[href=marketplace]").GetAttribute("aria-current"));
         Assert.Null(cut.Find(".mud-nav-link[href=executions]").GetAttribute("aria-current"));
     }

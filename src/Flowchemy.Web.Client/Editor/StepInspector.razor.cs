@@ -1,6 +1,7 @@
 using System.Globalization;
 using Flowchemy.Core.Runs;
 using Flowchemy.Core.Validation;
+using Flowchemy.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -18,6 +19,12 @@ public sealed partial class StepInspector : IDisposable
 {
     /// <summary>The Step tab's index.</summary>
     public const int StepTab = 1;
+
+    /// <summary>The index of the Issues tab, where Check shows what it found.</summary>
+    public const int IssuesTab = 2;
+
+    /// <summary>The index of the Compare tab, shown while two runs are compared (R1.58).</summary>
+    public const int CompareTab = 3;
 
     private string? _widgetFilter;
     private RunLevel? _levelFilter;
@@ -54,6 +61,14 @@ public sealed partial class StepInspector : IDisposable
     /// <summary>Gets or sets the callback when the open tab changes.</summary>
     [Parameter]
     public EventCallback<int> TabChanged { get; set; }
+
+    /// <summary>The workflow's stored runs, newest first, to compare the shown run with (R1.58).</summary>
+    [Parameter]
+    public IReadOnlyList<RunSummaryDto> History { get; set; } = [];
+
+    /// <summary>Raised to compare the shown run with a stored one, or, with <see langword="null"/>, to stop comparing.</summary>
+    [Parameter]
+    public EventCallback<Guid?> OnCompare { get; set; }
 
     [Inject]
     private IJSRuntime JS { get; set; } = default!;
@@ -102,7 +117,82 @@ public sealed partial class StepInspector : IDisposable
         _ => string.Create(CultureInfo.InvariantCulture, $"{milliseconds / 1000.0:0.0#} s"),
     };
 
-    private string LabelOf(string widgetId) => Session.Model.Find(widgetId)?.DisplayName ?? widgetId;
+    private string LabelOf(string widgetId) => Session.Model.Find(widgetId)?.DisplayName ?? Run.LabelOf(widgetId);
+
+    private List<RunSummaryDto> CompareChoices => [.. History.Where(run => run.Id != Run.Stored?.Id)];
+
+    private string IssuesTitle => $"Issues ({Run.Issues.Count + (Session.Check?.Issues.Count ?? 0)})";
+
+    private IReadOnlyList<ComparedStep> Comparison => Session.Compare is { } other
+        ? RunComparison.Of(Run, other, Session.Model.Nodes.Select(node => node.Id))
+        : [];
+
+    // Seconds too: runs a moment apart would otherwise read the same.
+    private static string ChoiceText(RunSummaryDto run) =>
+        string.Create(CultureInfo.CurrentCulture, $"{run.StartedAt.ToLocalTime():d MMM yyyy, HH:mm:ss} · {run.Status}")
+        + (run.TargetWidgetId is null ? string.Empty : " · one step");
+
+    private static string CompareTitle(RunMonitor other) =>
+        other.Stored is { } stored ? $"Compared with the stored run from {RunMonitor.When(stored.StartedAt)} ({stored.Status})." : "Compared with another run.";
+
+    private static string SideText(StepState? step) => step is null ? "didn't run" : $"{step.Status} · {Seconds(step.ElapsedMilliseconds)}";
+
+    private void ClearStored() => Run.Clear();
+
+    private Task CompareAsync(Guid? runId) => OnCompare.InvokeAsync(runId);
+
+    /// <summary>Check's issues, then the widgets with a newer version, as Issues lines.</summary>
+    /// <param name="check">What Check found.</param>
+    /// <returns>The lines.</returns>
+    public static IReadOnlyList<RunIssue> CheckIssues(CheckResultDto check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        return [
+            .. check.Issues.Select(item => new RunIssue(item.WidgetId, item.Issue)),
+            .. check.Upgrades.Select(upgrade => new RunIssue(upgrade.WidgetId, ValidationIssue.Info(
+                "version",
+                $"This widget is version {upgrade.From}; this server has version {upgrade.To}.",
+                "It still runs as it is. Upgrading arrives with widget migrations."))),
+        ];
+    }
+
+    /// <summary>One line on what Check found.</summary>
+    /// <param name="check">What Check found.</param>
+    /// <returns>The line.</returns>
+    public static string CheckSummary(CheckResultDto check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        var errors = check.Issues.Count(item => item.Issue.Severity == IssueSeverity.Error);
+        var warnings = check.Issues.Count(item => item.Issue.Severity == IssueSeverity.Warning);
+        return (errors, warnings) switch
+        {
+            (0, 0) => "No problems found: the workflow is ready to run.",
+            (0, _) => $"{Count(warnings, "warning")}. The workflow can run; read them first.",
+            _ => $"{Count(errors, "error")} and {Count(warnings, "warning")}. Errors stop the run: fix them first.",
+        };
+    }
+
+    /// <summary>The cost estimate in words: model calls, how many leave this network, and tokens when known.</summary>
+    /// <param name="estimate">The estimate.</param>
+    /// <returns>The text.</returns>
+    public static string EstimateText(CostEstimateDto estimate)
+    {
+        ArgumentNullException.ThrowIfNull(estimate);
+        if (estimate.ModelCalls == 0)
+        {
+            return "Cost: no step calls a model.";
+        }
+
+        var calls = $"Cost: {Count(estimate.ModelCalls, "model call")}, {estimate.ExternalCalls} to a provider that isn't local.";
+        return (estimate.InputTokens, estimate.OutputTokens, estimate.FromRunAt) switch
+        {
+            ({ } input, { } output, { } at) => string.Create(CultureInfo.InvariantCulture, $"{calls} About {input:N0} tokens in and {output:N0} out, as in the run from {RunMonitor.When(at)}."),
+            (null, { } output, _) => string.Create(CultureInfo.InvariantCulture, $"{calls} Up to {output:N0} tokens out, from the output limits. Run once for a fuller estimate."),
+            _ => $"{calls} Run once for a token estimate.",
+        };
+    }
+
+    private static string Count(int count, string noun) => string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? string.Empty : "s")}");
 
     private string SourceOf(InputPreview input) =>
         $"{LabelOf(input.FromWidgetId)} · {input.FromPortId}" + (input.Name is { } name ? $" → {name}" : string.Empty);

@@ -155,6 +155,9 @@ internal static class FlowchemyHost
         services.AddScoped<AccountService>();
         services.AddScoped<Flowchemy.Engine.IWorkspaceReferences, Runs.WorkspaceReferences>();
         services.AddScoped<Flowchemy.Engine.IRequirementChecker, Runs.RequirementChecker>();
+        services.AddScoped<Runs.RunChecks>();
+        services.AddScoped<Runs.RunHistory>();
+        services.AddScoped<Runs.CostEstimator>();
         services.AddSingleton<AccountMailQueue>();
         services.AddHostedService<AccountMailWorker>();
         return builder;

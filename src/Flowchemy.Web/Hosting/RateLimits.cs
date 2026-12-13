@@ -18,7 +18,7 @@ public static class RateLimits
     /// <summary>Project imports (Iteration 1 · M5).</summary>
     public const string Import = "import";
 
-    /// <summary>Workflow runs (Iteration 1 · M5).</summary>
+    /// <summary>Workflow runs (Iteration 1 · M5) and Check (M8), which share one budget.</summary>
     public const string Runs = "runs";
 
     /// <summary>Document store Test, OneDrive connections and their callback (R1.40).</summary>

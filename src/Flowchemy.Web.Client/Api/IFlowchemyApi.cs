@@ -1,3 +1,5 @@
+using Flowchemy.Core.Runs;
+
 namespace Flowchemy.Web.Client.Api;
 
 /// <summary>The server API the pages use (<c>/api/v1</c>). Failures throw <see cref="ApiException"/>.</summary>
@@ -405,4 +407,59 @@ public interface IFlowchemyApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that completes when the session ended.</returns>
     Task SignOutAsync(CancellationToken cancellationToken);
+
+    /// <summary>Lists stored runs, newest first (Executions, R1.41).</summary>
+    /// <param name="projectId">Only this project's runs, or all.</param>
+    /// <param name="workflowId">Only this workflow's runs, or all.</param>
+    /// <param name="status">Only runs that ended this way, or all.</param>
+    /// <param name="page">The page, counted from 1.</param>
+    /// <param name="pageSize">The runs per page.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The page.</returns>
+    Task<RunPageDto> GetRunsAsync(Guid? projectId, string? workflowId, RunStatus? status, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Gets a stored run with its events.</summary>
+    /// <param name="id">The run.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The run.</returns>
+    Task<RunDetailDto> GetRunAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a stored run.</summary>
+    /// <param name="id">The run.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the run is deleted.</returns>
+    Task DeleteRunAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Deletes every stored run that started before a time.</summary>
+    /// <param name="before">The time (UTC).</param>
+    /// <param name="projectId">Only this project's runs, or all.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>How many runs were deleted.</returns>
+    Task<RunsDeletedDto> DeleteRunsBeforeAsync(DateTime before, Guid? projectId, CancellationToken cancellationToken);
+
+    /// <summary>Lists the Marketplace's templates: the starters, then the workspace's own (R1.42).</summary>
+    /// <param name="search">Text to find in the title, description or category, or none.</param>
+    /// <param name="category">Only this category, or all.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The templates.</returns>
+    Task<IReadOnlyList<TemplateDto>> GetTemplatesAsync(string? search, string? category, CancellationToken cancellationToken);
+
+    /// <summary>Saves a project's saved workflows as a template of the workspace (Save as template).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="input">The title, description and category.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The template.</returns>
+    Task<TemplateDto> SaveTemplateAsync(Guid projectId, TemplateInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Makes a new project from a template.</summary>
+    /// <param name="id">The template.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The new project and anything to set in it.</returns>
+    Task<ImportResultDto> UseTemplateAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>Deletes one of the workspace's own templates.</summary>
+    /// <param name="id">The template.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the template is deleted.</returns>
+    Task DeleteTemplateAsync(Guid id, CancellationToken cancellationToken);
 }

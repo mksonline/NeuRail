@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Flowchemy.Core.Runs;
 using Flowchemy.Core.Validation;
@@ -7,7 +8,7 @@ namespace Flowchemy.Web.Client.Editor;
 /// <summary>
 /// The editor's view of the latest run (R1.29, R1.53), built from its <see cref="RunEvent"/> stream: each step's
 /// status, inputs, outputs, time and cache hit, the Console's entries, the Issues and the published results. The Step
-/// Inspector and the node cards render from it.
+/// Inspector and the node cards render from it. It also shows a stored run from Executions (R1.41), event by event.
 /// </summary>
 /// <param name="labelOf">The label of a widget by id, for the Console's lines.</param>
 public sealed class RunMonitor(Func<string, string> labelOf)
@@ -16,6 +17,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     private readonly List<ConsoleEntry> _console = [];
     private readonly List<RunIssue> _issues = [];
     private readonly List<RunResult> _results = [];
+    private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
 
     /// <summary>Raised after every change.</summary>
     public event Action? Changed;
@@ -44,20 +46,74 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     /// <summary>The results published by output widgets, in order.</summary>
     public IReadOnlyList<RunResult> Results => _results;
 
+    /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
+    public Api.RunSummaryDto? Stored { get; private set; }
+
     /// <summary>Starts a new run: clears the last one's state.</summary>
     /// <param name="targetWidgetId">The widget of a "Run this step" run, or <see langword="null"/>.</param>
     public void Start(string? targetWidgetId)
+    {
+        Reset();
+        IsRunning = true;
+        TargetWidgetId = targetWidgetId;
+        Log(null, RunLevel.Info, targetWidgetId is null ? "Run requested." : $"Run this step requested for {LabelOf(targetWidgetId)}.");
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Shows a stored run (R1.41): its events are applied in order, and a run stored without its last event (cancelled,
+    /// or the connection closed) ends as cancelled. Widgets since removed from the canvas keep the labels the run saw.
+    /// </summary>
+    /// <param name="run">The stored run.</param>
+    public void Show(Api.RunDetailDto run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        Reset();
+        Stored = run.Run;
+        _storedLabels = run.Labels;
+        TargetWidgetId = run.Run.TargetWidgetId;
+        IsRunning = true;
+        Log(null, RunLevel.Info, $"Stored run from {When(run.Run.StartedAt)}.");
+        foreach (var runEvent in run.Events)
+        {
+            Apply(runEvent);
+        }
+
+        Stop(null);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Clears the run shown, so the panel is ready for a new one.</summary>
+    public void Clear()
+    {
+        Reset();
+        Changed?.Invoke();
+    }
+
+    /// <summary>A widget's label: as on the canvas, else as the stored run saw it, else its id.</summary>
+    /// <param name="widgetId">The widget.</param>
+    /// <returns>The label.</returns>
+    public string LabelOf(string widgetId) =>
+        labelOf(widgetId) is var label && label == widgetId && _storedLabels.TryGetValue(widgetId, out var stored) ? stored : label;
+
+    /// <summary>A run's start time as the Step Inspector and Executions show it, in the browser's time zone.</summary>
+    /// <param name="utc">The time (UTC).</param>
+    /// <returns>Such as <c>13 Dec 2026, 14:02</c>.</returns>
+    public static string When(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+
+    private void Reset()
     {
         _steps.Clear();
         _console.Clear();
         _issues.Clear();
         _results.Clear();
-        IsRunning = true;
+        IsRunning = false;
         Status = null;
         ElapsedMilliseconds = null;
-        TargetWidgetId = targetWidgetId;
-        Log(null, RunLevel.Info, targetWidgetId is null ? "Run requested." : $"Run this step requested for {labelOf(targetWidgetId)}.");
-        Changed?.Invoke();
+        TargetWidgetId = null;
+        Stored = null;
+        _storedLabels = new Dictionary<string, string>();
     }
 
     /// <summary>Applies one event of the run.</summary>
@@ -72,7 +128,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 break;
             case WidgetStarted started:
                 _steps[started.WidgetId] = new StepState(started.WidgetId, StepStatus.Running);
-                Log(started.WidgetId, RunLevel.Info, $"{labelOf(started.WidgetId)} started.");
+                Log(started.WidgetId, RunLevel.Info, $"{LabelOf(started.WidgetId)} started.");
                 break;
             case WidgetSucceeded succeeded:
                 _steps[succeeded.WidgetId] = new StepState(succeeded.WidgetId, StepStatus.Succeeded)
@@ -83,17 +139,17 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                     FromCache = succeeded.FromCache,
                 };
                 Log(succeeded.WidgetId, RunLevel.Info, succeeded.FromCache
-                    ? $"{labelOf(succeeded.WidgetId)} reused its cached result."
-                    : $"{labelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.");
+                    ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
+                    : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.");
                 break;
             case WidgetFailed failed:
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation };
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
-                Log(failed.WidgetId, RunLevel.Error, $"{labelOf(failed.WidgetId)} failed: {failed.Message}");
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}");
                 break;
             case WidgetSkipped skipped:
                 _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.Skipped) { Message = skipped.Reason };
-                Log(skipped.WidgetId, RunLevel.Warning, $"{labelOf(skipped.WidgetId)} was skipped: {skipped.Reason}");
+                Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}");
                 break;
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
@@ -101,7 +157,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 break;
             case ResultPublished published:
                 _results.Add(new RunResult(published.WidgetId, published.Title, TextOf(published.Value)));
-                Log(published.WidgetId, RunLevel.Info, $"{labelOf(published.WidgetId)} published a result.");
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.");
                 break;
             case RunCompleted completed:
                 Complete(completed);

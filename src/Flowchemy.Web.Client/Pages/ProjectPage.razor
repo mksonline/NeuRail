@@ -22,7 +22,7 @@
             <MudMenuItem Icon="@Icons.Material.Filled.Tune" OnClick="ConfigureAsync" id="project-configuration">Configuration</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.Description" OnClick="FilesAsync">Files</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicateAsync" id="duplicate-menu">Duplicate</MudMenuItem>
-            <MudMenuItem Icon="@Icons.Material.Filled.BookmarkAdd" OnClick="@(() => NotYet("Save as template", "M8"))">Save as template</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.BookmarkAdd" OnClick="SaveAsTemplateAsync" id="save-template">Save as template</MudMenuItem>
             <MudDivider />
             <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="DeleteAsync"><span class="mud-error-text">Delete project</span></MudMenuItem>
         </MudMenu>
@@ -70,8 +70,8 @@
                 <div class="side-buttons canvas-overlay">
                     <MudFab Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Medium" OnClick="TogglePanel"
                             aria-label="@(_panelOpen ? "Close the widget panel" : "Add a widget")" aria-expanded="@(_panelOpen ? "true" : "false")" id="add-widget" />
-                    <MudFab Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Check" Size="Size.Medium" OnClick="@(() => NotYet("Check", "M8"))"
-                            aria-label="Check the workflow" id="check" />
+                    <MudFab Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Check" Size="Size.Medium" OnClick="CheckAsync" Disabled="_checking"
+                            aria-label="Check the workflow" title="Check: find what would stop a run, with a cost estimate" id="check" />
                 </div>
                 @if (_panelOpen && PanelMode == WidgetPanelMode.Floating)
                 {
@@ -94,7 +94,8 @@
             </WorkflowCanvas>
             @if (_inspectorOpen)
             {
-                <StepInspector @bind-UseCache="_useCache" @bind-Tab="_inspectorTab" OnRun="RunWorkflowAsync" OnCancel="CancelRun" OnClose="CloseInspector" />
+                <StepInspector @bind-UseCache="_useCache" @bind-Tab="_inspectorTab" OnRun="RunWorkflowAsync" OnCancel="CancelRun" OnClose="CloseInspector"
+                               History="_history" OnCompare="CompareAsync" />
             }
         </CascadingValue>
     }

@@ -35,10 +35,20 @@ public sealed partial class ProjectPage : IDisposable
     private bool _useCache = true;
     private int _inspectorTab;
     private CancellationTokenSource? _run;
+    private bool _checking;
+    private IReadOnlyList<RunSummaryDto> _history = [];
 
     /// <summary>The project id, from the address.</summary>
     [Parameter]
     public Guid Id { get; set; }
+
+    /// <summary>A stored run to show in the Step Inspector, from Executions (R1.41).</summary>
+    [SupplyParameterFromQuery(Name = "run")]
+    public Guid? RunId { get; set; }
+
+    /// <summary>A stored run to compare it with (R1.58).</summary>
+    [SupplyParameterFromQuery(Name = "compare")]
+    public Guid? CompareId { get; set; }
 
     [Inject]
     private IDialogService Dialogs { get; set; } = default!;
@@ -115,6 +125,138 @@ public sealed partial class ProjectPage : IDisposable
         model.Changed += OnEdited;
         _panelOpen = model.Nodes.Count == 0 || PanelMode == WidgetPanelMode.Docked;
         _ = LoadResourcesAsync(Session);
+        await ShowStoredRunsAsync(Session);
+    }
+
+    // Executions opens a run here (?run=), or two runs to compare (?run=&compare=): the Step Inspector shows them.
+    private async Task ShowStoredRunsAsync(EditorSession session)
+    {
+        if (RunId is not { } runId)
+        {
+            return;
+        }
+
+        try
+        {
+            session.Run.Show(await Api.GetRunAsync(runId, PageToken));
+            if (CompareId is { } compareId)
+            {
+                session.CompareWith(await Api.GetRunAsync(compareId, PageToken));
+            }
+
+            _inspectorOpen = true;
+            _inspectorTab = session.Compare is null ? 0 : StepInspector.CompareTab;
+            await LoadHistoryAsync();
+        }
+        catch (ApiException exception) when (exception.Status == 404)
+        {
+            Snackbar.Add("That run was deleted.", Severity.Warning);
+        }
+    }
+
+    // The workflow's stored runs, for "Compare with"; the inspector works without them.
+    private async Task LoadHistoryAsync()
+    {
+        try
+        {
+            _history = (await Api.GetRunsAsync(Id, WorkflowDocument.MainId, null, 1, 20, PageToken)).Items;
+        }
+        catch (ApiException)
+        {
+            _history = [];
+        }
+    }
+
+    private async Task CompareAsync(Guid? runId)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        try
+        {
+            session.CompareWith(runId is { } id ? await Api.GetRunAsync(id, PageToken) : null);
+            _inspectorTab = session.Compare is null ? 0 : StepInspector.CompareTab;
+        }
+        catch (ApiException exception)
+        {
+            Snackbar.Add(exception.Status == 404 ? "That run was deleted." : exception.Message, Severity.Warning);
+        }
+    }
+
+    /// <summary>
+    /// Check (R1.24, R1.58): the server checks the workflow as it is on the canvas, as a run would, without running it,
+    /// and the Step Inspector's Issues tab shows what it found with the cost estimate.
+    /// </summary>
+    private async Task CheckAsync()
+    {
+        if (Session is not { } session || _checking)
+        {
+            return;
+        }
+
+        _checking = true;
+        try
+        {
+            session.SetCheck(await Editor.CheckWorkflowAsync(Id, new CheckRequestDto(session.Model.ToDocument()), PageToken));
+            _inspectorOpen = true;
+            _inspectorTab = StepInspector.IssuesTab;
+        }
+        catch (ApiException exception) when (exception.Status == ApiException.Unauthorized)
+        {
+            Navigation.NavigateToSignIn();
+        }
+        catch (ApiException exception)
+        {
+            Snackbar.Add(exception.Errors.Values.SelectMany(messages => messages).FirstOrDefault() ?? exception.Message, Severity.Error);
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    // Save as template (R1.42): the saved workflow becomes a workspace template; unsaved changes are saved first.
+    private async Task SaveAsTemplateAsync()
+    {
+        if (Project is null || Session is null)
+        {
+            return;
+        }
+
+        await CloseSettingsMenuAsync();
+
+        if (Session.Model.IsDirty)
+        {
+            await SaveAsync();
+            if (Session.Model.IsDirty)
+            {
+                return;
+            }
+        }
+
+        var input = await ProjectDialog.ShowAsync(
+            Dialogs, "Save as template", "Save template", new ProjectInputDto(Project.Name, Project.Description, Project.Category), 500,
+            "Pick one in use or type a new one. Shown on the template's tile in the Marketplace, and found by search.");
+        if (input is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = await Api.SaveTemplateAsync(Id, new TemplateInputDto(input.Name, input.Description, input.Category), PageToken);
+            Snackbar.Add($"Saved \"{saved.Title}\" to the Marketplace.", Severity.Success);
+        }
+        catch (ApiException exception) when (exception.Status == ApiException.Unauthorized)
+        {
+            Navigation.NavigateToSignIn();
+        }
+        catch (ApiException exception)
+        {
+            Snackbar.Add(exception.Errors.Values.SelectMany(messages => messages).FirstOrDefault() ?? exception.Message, Severity.Error);
+        }
     }
 
     /// <inheritdoc />
@@ -192,9 +334,6 @@ public sealed partial class ProjectPage : IDisposable
             Snackbar.Add("Configuration saved.", Severity.Success);
         }
     }
-
-    private void NotYet(string feature, string milestone) =>
-        Snackbar.Add($"{feature} arrives in milestone {milestone} of this iteration.", Severity.Info);
 
     private void Hint(string message) => Snackbar.Add(message, Severity.Warning);
 
@@ -335,7 +474,11 @@ public sealed partial class ProjectPage : IDisposable
         });
     }
 
-    private void OpenInspector() => _inspectorOpen = true;
+    private async Task OpenInspector()
+    {
+        _inspectorOpen = true;
+        await LoadHistoryAsync();
+    }
 
     private void CloseInspector() => _inspectorOpen = false;
 
@@ -383,6 +526,9 @@ public sealed partial class ProjectPage : IDisposable
         {
             session.Run.Stop(exception.Errors.Values.SelectMany(messages => messages).FirstOrDefault() ?? exception.Message);
         }
+
+        // Every run is stored (R1.41): offer it for comparing.
+        await LoadHistoryAsync();
 
         // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))

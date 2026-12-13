@@ -11,6 +11,9 @@ namespace Flowchemy.Web.Client.Components;
 /// </summary>
 public sealed partial class ProjectDialog
 {
+    /// <summary>The help under the category field for a project.</summary>
+    public const string DefaultCategoryHelp = "Pick one in use or type a new one. Shown on the project's tile, and found by search.";
+
     /// <summary>The name the field starts with.</summary>
     [Parameter]
     public string InitialName { get; set; } = string.Empty;
@@ -26,6 +29,14 @@ public sealed partial class ProjectDialog
     /// <summary>The text of the button that accepts, such as "Create" or "Save".</summary>
     [Parameter]
     public string SaveText { get; set; } = "Save";
+
+    /// <summary>The longest description: 2000 for a project, 500 for a template (Save as template, R1.42).</summary>
+    [Parameter]
+    public int DescriptionMaxLength { get; set; } = 2000;
+
+    /// <summary>The help under the category field; Save as template says where a template's category shows.</summary>
+    [Parameter]
+    public string CategoryHelp { get; set; } = DefaultCategoryHelp;
 
     [CascadingParameter]
     private IMudDialogInstance Dialog { get; set; } = default!;
@@ -47,8 +58,11 @@ public sealed partial class ProjectDialog
     /// <param name="title">The dialog title, such as "New project".</param>
     /// <param name="saveText">The text of the button that accepts.</param>
     /// <param name="current">The project's current values, when editing it.</param>
+    /// <param name="descriptionMaxLength">The longest description.</param>
+    /// <param name="categoryHelp">The help under the category field.</param>
     /// <returns>The trimmed values, blank ones as <see langword="null"/>, or <see langword="null"/> when the user cancelled.</returns>
-    public static async Task<ProjectInputDto?> ShowAsync(IDialogService dialogs, string title, string saveText, ProjectInputDto? current = null)
+    public static async Task<ProjectInputDto?> ShowAsync(
+        IDialogService dialogs, string title, string saveText, ProjectInputDto? current = null, int descriptionMaxLength = 2000, string categoryHelp = DefaultCategoryHelp)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         var parameters = new DialogParameters<ProjectDialog>
@@ -57,6 +71,8 @@ public sealed partial class ProjectDialog
             { dialog => dialog.InitialDescription, current?.Description },
             { dialog => dialog.InitialCategory, current?.Category },
             { dialog => dialog.SaveText, saveText },
+            { dialog => dialog.DescriptionMaxLength, descriptionMaxLength },
+            { dialog => dialog.CategoryHelp, categoryHelp },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
         var reference = await dialogs.ShowAsync<ProjectDialog>(title, parameters, options);

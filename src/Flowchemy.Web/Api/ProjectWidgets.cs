@@ -33,6 +33,15 @@ internal static class ProjectWidgets
         return widgets;
     }
 
+    /// <summary>Lists the widget types the workflows of a project file use, each once, in the order they first appear.</summary>
+    /// <param name="workflows">The workflows, <c>main</c> first.</param>
+    /// <param name="catalog">The installation's widget types.</param>
+    /// <returns>The widget types.</returns>
+    public static IReadOnlyList<ProjectWidgetDto> Of(IEnumerable<WorkflowDocument> workflows, IWidgetCatalog catalog) =>
+        [.. workflows.SelectMany(workflow => workflow.Widgets.Select(widget => widget.Type))
+            .Distinct(StringComparer.Ordinal)
+            .Select(type => catalog.TryGetDescriptor(type, out var descriptor) ? new ProjectWidgetDto(type, descriptor.Name, descriptor.Icon) : new ProjectWidgetDto(type, type, null))];
+
     // Read in full inside the try, skipping missing parts, so no malformed document can fail later.
     private static List<string> TypesIn(string document)
     {

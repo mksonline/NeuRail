@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Summarise a document",
+  "description": "Summarises a document in three bullets: Document Loader, Prompt Template, LLM Chat and Text Output. Upload a file in Document Loader, or read one from a document store.",
+  "category": "Starters",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "loader",
+          "type": "flowchemy.document-loader",
+          "version": 1,
+          "label": "Document",
+          "position": {
+            "x": 80,
+            "y": 120
+          },
+          "properties": {}
+        },
+        {
+          "id": "summary",
+          "type": "flowchemy.prompt-template",
+          "version": 1,
+          "position": {
+            "x": 380,
+            "y": 120
+          },
+          "properties": {
+            "template": "Summarize in 3 bullets:\n{input}"
+          }
+        },
+        {
+          "id": "llm",
+          "type": "flowchemy.llm-chat",
+          "version": 1,
+          "position": {
+            "x": 680,
+            "y": 120
+          },
+          "properties": {
+            "credential": "Echo",
+            "model": "echo"
+          }
+        },
+        {
+          "id": "result",
+          "type": "flowchemy.text-output",
+          "version": 1,
+          "position": {
+            "x": 980,
+            "y": 120
+          },
+          "properties": {
+            "title": "Summary"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": "loader.documents",
+          "to": "summary.input"
+        },
+        {
+          "from": "summary.prompt",
+          "to": "llm.prompt"
+        },
+        {
+          "from": "llm.response",
+          "to": "result.text"
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  ]
+}

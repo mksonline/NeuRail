@@ -35,6 +35,38 @@ public sealed class EditorSession
     /// <summary>Gets the latest run, which the Step Inspector and the cards show (R1.53).</summary>
     public RunMonitor Run { get; }
 
+    /// <summary>The stored run the shown run is compared with (R1.58), or <see langword="null"/>.</summary>
+    public RunMonitor? Compare { get; private set; }
+
+    /// <summary>What the last Check found (R1.24, R1.58), or <see langword="null"/> before the first Check.</summary>
+    public CheckResultDto? Check { get; private set; }
+
+    /// <summary>Compares the shown run with a stored one, or stops comparing.</summary>
+    /// <param name="run">The stored run, or <see langword="null"/> to stop.</param>
+    public void CompareWith(RunDetailDto? run)
+    {
+        if (run is null)
+        {
+            Compare = null;
+        }
+        else
+        {
+            var monitor = new RunMonitor(id => Model.Find(id)?.DisplayName ?? id);
+            monitor.Show(run);
+            Compare = monitor;
+        }
+
+        Raise();
+    }
+
+    /// <summary>Keeps what Check found, for the Step Inspector's Issues.</summary>
+    /// <param name="result">The result, or <see langword="null"/> to clear it.</param>
+    public void SetCheck(CheckResultDto? result)
+    {
+        Check = result;
+        Raise();
+    }
+
     /// <summary>Gets a number that grows with every change other than to a widget.</summary>
     public int Revision { get; private set; }
 

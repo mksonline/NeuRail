@@ -45,6 +45,9 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <summary>The largest project file to import or workflow to save; the server's default unless set.</summary>
     public int? ImportBytes { get; init; }
 
+    /// <summary>How many runs Executions keeps per workspace; the app's default when not set.</summary>
+    public int? MaxRunsPerWorkspace { get; init; }
+
     /// <summary>Whether outbound calls may reach private and loopback addresses; off unless a test needs a local server.</summary>
     public bool AllowPrivateNetworks { get; init; }
 
@@ -213,6 +216,11 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
         {
             builder.UseSetting("Flowchemy:Limits:ImportBytes", importBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
+        if (MaxRunsPerWorkspace is { } maxRuns)
+        {
+            builder.UseSetting("Flowchemy:Limits:MaxRunsPerWorkspace", maxRuns.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         if (OneDriveConfigured)
         {
             builder.UseSetting("Flowchemy:DocumentStores:OneDrive:ClientId", "test-client");

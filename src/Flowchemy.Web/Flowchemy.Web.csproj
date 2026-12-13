@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Remove="Templates\**" />
+    <EmbeddedResource Include="Templates\*.flowchemy.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Flowchemy.Web.Tests" />
   </ItemGroup>
 

@@ -214,6 +214,12 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
             .SingleAsync(row => row.Type == AuditEventTypes.ApiKeyRefused, Ct);
         Assert.Contains("evil.example.org", audit.Subject, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, audit.Subject, StringComparison.Ordinal);
+
+        // Executions keeps the run: its stored copy and the API that serves it hold no value either.
+        var stored = await scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>().Runs.IgnoreQueryFilters().SingleAsync(Ct);
+        Assert.DoesNotContain(Secret, stored.Events + stored.Labels + stored.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, await _client.GetStringAsync($"api/v1/runs/{stored.Id}", Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, await _client.GetStringAsync("api/v1/runs", Ct), StringComparison.Ordinal);
     }
 
     [Fact]

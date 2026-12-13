@@ -47,7 +47,7 @@ public sealed class DocumentStore : IWorkspaceOwned
     public bool CanAdd { get; set; }
 
     /// <summary>The file types the store offers, such as <c>.md,.txt</c>.</summary>
-    public string FileTypes { get; set; } = ".md,.txt";
+    public string FileTypes { get; set; } = DocumentStores.StorePaths.DefaultFileTypesText;
 
     /// <summary>A OneDrive store's refresh token, encrypted by <see cref="Vaults.DocumentStoreVault"/>; <see langword="null"/> until connected.</summary>
     public string? ProtectedToken { get; set; }

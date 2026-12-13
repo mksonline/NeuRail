@@ -33,6 +33,15 @@ public sealed class FlowchemyLimits
     /// <summary>How long a step may take before the Step Inspector recommends a change (FCH6001), in seconds; 30 by default.</summary>
     public int SlowStepSeconds { get; set; } = 30;
 
+    /// <summary>How many runs Executions keeps per workspace; the oldest go first (R1.41, DEC-032); 1000 by default.</summary>
+    public int MaxRunsPerWorkspace { get; set; } = 1000;
+
+    /// <summary>
+    /// The most bytes one stored run's events may take; above it, previews and results are shortened (DEC-032);
+    /// 2 MB by default.
+    /// </summary>
+    public int MaxRunBytes { get; set; } = 2 * 1024 * 1024;
+
     /// <summary>
     /// How many sensitive requests (sign-in, setup, credential tests, imports, runs) one client address may make per
     /// minute and policy; 20 by default.

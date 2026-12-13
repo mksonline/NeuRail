@@ -72,6 +72,11 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
 ## Platform
 - Community widget packages: load widget assemblies from NuGet packages or a plugins folder (admin-installed, signed). Guard plugin code first: widget constructors, property setters, `Validate()` and data converters, so a faulty plugin can't break an import or a run (DEC-020).
 - PostgreSQL provider; cloud deployment guides (Azure Container Apps, AWS ECS/App Runner); shared Data Protection key storage.
+- Widget migrations (`IWidgetMigration`, `docs/WIDGET_GUIDE.md` §7) and Check's upgrade offer: Check lists widgets saved at an older version since M8 but can't upgrade them (Q11 cut list, DEC-060).
+- Executions: compare runs of different workflows, export a run, and a retention age besides the per-workspace cap (DEC-032).
+- Marketplace: share templates between installs (import and export of template files, a catalogue).
+- From the M8 security review (Could): let a template's Use through only the widget errors a template is expected to have (missing file or setting) rather than every validator error; shorten published results as a run streams rather than when it is stored; audit run and template deletions with a count.
+- Cost estimate in money: prices per model and provider (M8 counts calls and tokens only).
 - Re-runs (run history itself → Iteration 1, Executions); parallel branches; scheduling; running a workflow through the API with an API key.
 - Teams: multi-user workspaces, roles and invitations; passkeys and two-factor sign-in; OIDC.
 - Codes by text message (owner decision Q17): verify the phone number in Profile and offer it next to email for password codes; it needs an SMS provider and the owner's choice of one.

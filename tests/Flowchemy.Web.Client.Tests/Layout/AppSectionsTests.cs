@@ -6,15 +6,18 @@ namespace Flowchemy.Web.Client.Tests.Layout;
 public sealed class AppSectionsTests
 {
     [Fact]
-    public void All_InTheDesignsOrder_WithTheMilestonesThatBuildThem()
+    public void All_InTheDesignsOrder_EachWithItsPage()
     {
         Assert.Equal(
             ["Projects", "Executions", "Assistants", "Marketplace", "Tools", "Credentials", "Variables", "API Keys", "Document Stores"],
             AppSections.All.Select(section => section.Title));
-        Assert.Equal(
-            [null, "M9", null, "M9", null, null, null, null, null],
-            AppSections.All.Select(section => section.Milestone));
         Assert.All(AppSections.All, section => Assert.False(string.IsNullOrWhiteSpace(section.Icon)));
+        var routes = typeof(AppSections).Assembly.GetTypes()
+            .SelectMany(type => type.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false))
+            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>()
+            .Select(route => route.Template.Trim('/'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(AppSections.All, section => Assert.Contains(section.Href, routes));
     }
 
     [Theory]

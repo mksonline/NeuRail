@@ -49,4 +49,11 @@ public interface IEditorApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new project.</returns>
     Task<ProjectDto> DuplicateProjectAsync(Guid projectId, CancellationToken cancellationToken);
+
+    /// <summary>Checks the workflow on the canvas without running it (R1.24, R1.58).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="request">The workflow, unsaved changes included.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The issues a run would raise, the cost estimate and the widgets to upgrade.</returns>
+    Task<CheckResultDto> CheckWorkflowAsync(Guid projectId, CheckRequestDto request, CancellationToken cancellationToken);
 }

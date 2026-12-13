@@ -311,7 +311,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     private static string WithoutExportTime(string text) =>
         string.Join('\n', text.Split('\n').Where(line => !line.TrimStart().StartsWith("\"exportedAt\"", StringComparison.Ordinal)));
 
-    private static WorkflowDocument Loader(string fileId) => new()
+    internal static WorkflowDocument Loader(string fileId) => new()
     {
         Id = "main",
         Name = "Main",
