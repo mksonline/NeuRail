@@ -88,6 +88,27 @@ public abstract class ClientTestContext : BunitContext
         return cut.FindAll("button").Single(button => button.TextContent.Trim() == text);
     }
 
+    /// <summary>
+    /// Clicks the button with the given text once it has rendered, finding and clicking it in one step on the renderer's
+    /// dispatcher, and waits for the click's handler.
+    /// </summary>
+    /// <remarks>
+    /// <c>Click()</c> queues the click and drops its errors, so a dialog that renders again between finding the button and
+    /// the queued click loses the click without a sign. Here no render can come in between, and a failed click throws.
+    /// </remarks>
+    /// <typeparam name="T">The component that rendered the buttons.</typeparam>
+    /// <param name="cut">The rendered component.</param>
+    /// <param name="text">The button text.</param>
+    /// <returns>A task that completes when the click's handler has finished.</returns>
+    protected static Task ClickButtonAsync<T>(IRenderedComponent<T> cut, string text)
+        where T : IComponent
+    {
+        Button(cut, text);
+        return cut.InvokeAsync(() => cut.FindAll("button")
+            .Single(button => button.TextContent.Trim() == text)
+            .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()));
+    }
+
     /// <summary>The text field with the given id: MudBlazor puts the id on the input element.</summary>
     /// <typeparam name="T">The component under test.</typeparam>
     /// <param name="cut">The rendered component.</param>

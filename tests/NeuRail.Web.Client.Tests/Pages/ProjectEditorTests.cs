@@ -477,7 +477,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     }
 
     [Fact]
-    public void Leave_WithUnsavedChanges_AsksAndStaysOnRequest()
+    public async Task Leave_WithUnsavedChanges_AsksAndStaysOnRequest()
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
@@ -485,8 +485,9 @@ public sealed class ProjectEditorTests : ClientTestContext
 
         Navigation.NavigateTo("projects");
         dialogs.WaitForAssertion(() => Assert.Contains("Leave without saving?", dialogs.Markup, StringComparison.Ordinal));
-        Button(dialogs, "Stay").Click();
+        await ClickButtonAsync(dialogs, "Stay");
 
+        dialogs.WaitForAssertion(() => Assert.DoesNotContain("Leave without saving?", dialogs.Markup, StringComparison.Ordinal));
         Assert.EndsWith($"projects/{_project.Id}", Navigation.Uri, StringComparison.Ordinal);
         Assert.NotNull(cut.Find(".card"));
     }
@@ -503,7 +504,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         Navigation.LocationChanged += (_, args) => navigated.TrySetResult(args.Location);
 
         Navigation.NavigateTo("projects");
-        Button(dialogs, "Leave").Click();
+        await ClickButtonAsync(dialogs, "Leave");
 
         var location = await navigated.Task.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
         Assert.EndsWith("/projects", location, StringComparison.Ordinal);
