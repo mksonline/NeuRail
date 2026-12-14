@@ -84,6 +84,11 @@ public static partial class StorePaths
         return true;
     }
 
+    /// <summary>A normalized path as messages show it: <c>/</c> for the store's own folder.</summary>
+    /// <param name="normalized">A path from <see cref="TryNormalize"/>.</param>
+    /// <returns>The path, or <c>/</c> when it is empty.</returns>
+    public static string Shown(string normalized) => string.IsNullOrEmpty(normalized) ? "/" : normalized;
+
     /// <summary>The names of a normalized path, in order; none for the store's own folder.</summary>
     /// <param name="normalized">A path from <see cref="TryNormalize"/>.</param>
     /// <returns>The names.</returns>
@@ -172,26 +177,26 @@ public static partial class StorePaths
 
         if (name.AsSpan().IndexOfAny(Refused) >= 0 || name.Any(char.IsControl))
         {
-            return $"\"{Shown(name)}\" has a character a path can't use: < > : \" | ? * \\ or a control character.";
+            return $"\"{ShownName(name)}\" has a character a path can't use: < > : \" | ? * \\ or a control character.";
         }
 
         if (name.EndsWith('.') || name.EndsWith(' ') || name.StartsWith(' '))
         {
-            return $"\"{Shown(name)}\" can't start with a space or end with a space or a dot.";
+            return $"\"{ShownName(name)}\" can't start with a space or end with a space or a dot.";
         }
 
         // Windows ignores trailing spaces and dots of the part before the first dot: "con .txt" is CON too.
         var dot = name.IndexOf('.', StringComparison.Ordinal);
         if (DeviceName().IsMatch((dot < 0 ? name : name[..dot]).TrimEnd(' ', '.')))
         {
-            return $"\"{Shown(name)}\" is a device name on Windows.";
+            return $"\"{ShownName(name)}\" is a device name on Windows.";
         }
 
         return null;
     }
 
     // Problems repeat what the user typed, so control characters are left out of it.
-    private static string Shown(string name) => new([.. name.Where(c => !char.IsControl(c)).Take(64)]);
+    private static string ShownName(string name) => new([.. name.Where(c => !char.IsControl(c)).Take(64)]);
 
     [GeneratedRegex(@"^\.[a-z0-9]{1,16}$", RegexOptions.CultureInvariant)]
     private static partial Regex FileType();

@@ -1,4 +1,3 @@
-using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Model;
 using Microsoft.AspNetCore.Components;
@@ -213,7 +212,7 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     private Dictionary<string, string[]> Compatibility()
     {
         var types = Session.Model.Catalog.SelectMany(widget => widget.Inputs.Concat(widget.Outputs)).Select(port => port.DataType).Distinct(StringComparer.Ordinal).ToList();
-        return types.ToDictionary(from => from, from => types.Where(to => DataTypeRegistry.Default.CanLink(from, to)).ToArray(), StringComparer.Ordinal);
+        return types.ToDictionary(from => from, from => types.Where(to => Session.Model.CanLink(from, to)).ToArray(), StringComparer.Ordinal);
     }
 
     private void Refresh() => _ = InvokeAsync(StateHasChanged);

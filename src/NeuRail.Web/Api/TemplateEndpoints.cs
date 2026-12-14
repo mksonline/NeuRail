@@ -54,7 +54,15 @@ internal static class TemplateEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Created<TemplateDto>>> SaveAsync(
-        Guid id, TemplateInputDto input, NeuRailDbContext db, IWidgetCatalog catalog, NeuRailLimits limits, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id,
+        TemplateInputDto input,
+        HttpContext context,
+        NeuRailDbContext db,
+        AuditLog audit,
+        IWidgetCatalog catalog,
+        NeuRailLimits limits,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         if (await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken) is not { } project)
         {
@@ -124,7 +132,7 @@ internal static class TemplateEndpoints
             CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
         };
         db.Templates.Add(template);
-        await db.SaveChangesAsync(cancellationToken);
+        await AuditAsync(AuditEventTypes.TemplateSaved, template, context, db, audit, cancellationToken);
         return TypedResults.Created(
             $"/api/v1/templates/{template.Id}",
             new TemplateDto(template.Id.ToString(), title, description, category, false, widgets, ApiEndpoints.Utc(template.CreatedAt)));
@@ -156,10 +164,26 @@ internal static class TemplateEndpoints
             : TypedResults.Ok(await ProjectTransferEndpoints.ImportTextAsync(text, true, true, null, context, db, catalog, validator, limits, audit, timeProvider, cancellationToken));
     }
 
-    private static async Task<Results<NotFound, NoContent>> DeleteAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
-        await db.Templates.Where(row => row.Id == id).ExecuteDeleteAsync(cancellationToken) > 0
-            ? TypedResults.NoContent()
-            : TypedResults.NotFound();
+    private static async Task<Results<NotFound, NoContent>> DeleteAsync(
+        Guid id, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var template = await db.Templates.FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (template is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        db.Templates.Remove(template);
+        await AuditAsync(AuditEventTypes.TemplateDeleted, template, context, db, audit, cancellationToken);
+        return TypedResults.NoContent();
+    }
+
+    // The audit write saves the pending change with it.
+    private static Task AuditAsync(string type, Template template, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var actor = ApiEndpoints.Actor(context);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{template.Title} ({template.Id})", actor.IpAddress), cancellationToken);
+    }
 
     private static IReadOnlyList<ProjectWidgetDto> ReadWidgets(string json) =>
         JsonSerializer.Deserialize<List<ProjectWidgetDto>>(json, JsonSerializerOptions.Web) ?? [];

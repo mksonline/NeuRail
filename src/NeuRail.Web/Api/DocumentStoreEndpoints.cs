@@ -200,7 +200,7 @@ internal static class DocumentStoreEndpoints
             return TypedResults.NotFound();
         }
 
-        var fileName = Path.GetFileName((file?.FileName ?? string.Empty).Replace('\\', '/'));
+        var fileName = FileEndpoints.FileNameOf(file);
         var limit = options.Value.MaxFileBytes;
         var problem = store.Kind != StoreKind.Uploaded ? "Only uploaded-files stores take uploads."
             : file is null || file.Length == 0 ? "Choose a file that isn't empty."

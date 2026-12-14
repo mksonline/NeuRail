@@ -38,6 +38,12 @@ public sealed partial class EditorModel
         _dataTypes = dataTypes ?? DataTypeRegistry.Default;
     }
 
+    /// <summary>Returns whether an output of one data type may link to an input of another, by this model's rules.</summary>
+    /// <param name="fromType">The output's data type.</param>
+    /// <param name="toType">The input's data type.</param>
+    /// <returns><see langword="true"/> when the link is allowed, as <see cref="CheckLink"/> checks it.</returns>
+    public bool CanLink(string fromType, string toType) => _dataTypes.CanLink(fromType, toType);
+
     /// <summary>Raised after every change to the workflow.</summary>
     public event Action? Changed;
 

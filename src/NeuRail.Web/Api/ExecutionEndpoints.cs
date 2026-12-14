@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NeuRail.Core.Runs;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -80,13 +81,20 @@ internal static class ExecutionEndpoints
             Read<List<RunEvent>>(row.Events) ?? []));
     }
 
-    private static async Task<Results<NotFound, NoContent>> DeleteAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
-        await db.Runs.Where(run => run.Id == id).ExecuteDeleteAsync(cancellationToken) > 0
-            ? TypedResults.NoContent()
-            : TypedResults.NotFound();
+    private static async Task<Results<NotFound, NoContent>> DeleteAsync(
+        Guid id, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
+    {
+        if (await db.Runs.Where(run => run.Id == id).ExecuteDeleteAsync(cancellationToken) == 0)
+        {
+            return TypedResults.NotFound();
+        }
+
+        await AuditAsync($"1 run ({id})", context, db, audit, cancellationToken);
+        return TypedResults.NoContent();
+    }
 
     private static async Task<Results<ValidationProblem, Ok<RunsDeletedDto>>> DeleteOlderAsync(
-        DateTime? before, Guid? projectId, NeuRailDbContext db, CancellationToken cancellationToken)
+        DateTime? before, Guid? projectId, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         if (before is not { } date)
         {
@@ -100,7 +108,20 @@ internal static class ExecutionEndpoints
             rows = rows.Where(run => run.ProjectId == project);
         }
 
-        return TypedResults.Ok(new RunsDeletedDto(await rows.ExecuteDeleteAsync(cancellationToken)));
+        var deleted = await rows.ExecuteDeleteAsync(cancellationToken);
+        if (deleted > 0)
+        {
+            var scope = projectId is { } projectScope ? $" of project {projectScope}" : string.Empty;
+            await AuditAsync($"{deleted} run(s) started before {cutoff:O}{scope}", context, db, audit, cancellationToken);
+        }
+
+        return TypedResults.Ok(new RunsDeletedDto(deleted));
+    }
+
+    private static Task AuditAsync(string subject, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var actor = ApiEndpoints.Actor(context);
+        return audit.WriteAsync(new AuditEntry(AuditEventTypes.RunsDeleted, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken);
     }
 
     // The project name comes from the project now; a project's runs go with it, so there always is one.

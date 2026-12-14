@@ -9,7 +9,8 @@ namespace NeuRail.Infrastructure.Network;
 /// Guards every server-side call to a user-supplied URL against server-side request forgery (<c>docs/SECURITY.md</c>):
 /// only http and https; no redirects and no proxy; and the address is checked when the connection is made, which
 /// defeats DNS rebinding. Cloud metadata and link-local addresses are always blocked; private and loopback addresses
-/// only when <see cref="NetworkOptions.AllowPrivateNetworks"/> is <see langword="false"/>.
+/// only when <see cref="NetworkOptions.AllowPrivateNetworks"/> is <see langword="false"/>, except for the
+/// <see cref="NetworkOptions.AllowedPrivateEndpoints"/>.
 /// </summary>
 public sealed class OutboundRequestGuard
 {
@@ -92,8 +93,8 @@ public sealed class OutboundRequestGuard
         }
 
         var host = parsed.IdnHost;
-        if (MetadataHostNames.Contains(host, StringComparer.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(host, out var address) && !IsAllowed(address)))
+        if (MetadataHostNames.Contains(host.TrimEnd('.'), StringComparer.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(host, out var address) && !IsAllowed(address, host, parsed.Port)))
         {
             problem = BlockedMessage(host);
             return false;
@@ -117,6 +118,17 @@ public sealed class OutboundRequestGuard
         }
 
         return _options.Value.AllowPrivateNetworks || !IsLocalAddress(address);
+    }
+
+    // As IsAllowed, and a private address is also allowed for an endpoint in NetworkOptions.AllowedPrivateEndpoints.
+    private bool IsAllowed(IPAddress address, string host, int port) =>
+        IsAllowed(address)
+        || (IsLocalAddress(address) && !IsAlwaysBlocked(address) && _options.Value.IsAllowedPrivateEndpoint(host, port));
+
+    private static bool IsAlwaysBlocked(IPAddress address)
+    {
+        address = Unwrap(address);
+        return address.Equals(IPAddress.Broadcast) || BlockedRanges.Any(range => InRange(address, range.Network, range.PrefixLength));
     }
 
     /// <summary>Returns whether an address is on this machine or a private network: loopback, private, shared or unique local.</summary>
@@ -144,7 +156,7 @@ public sealed class OutboundRequestGuard
         var addresses = IPAddress.TryParse(host, out var literal)
             ? [literal]
             : await _resolver.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
-        var allowed = addresses.Where(IsAllowed).ToList();
+        var allowed = addresses.Where(address => IsAllowed(address, host, context.DnsEndPoint.Port)).ToList();
         if (allowed.Count == 0)
         {
             throw new OutboundRequestBlockedException(BlockedMessage(host));

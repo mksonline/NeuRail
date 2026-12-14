@@ -5,6 +5,7 @@ using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Widgets.Logic;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Api;
@@ -91,7 +92,7 @@ internal static class WorkflowReferences
         {
             // A name a Set Variable widget gives counts as known: it is set while the workflow runs.
             var set = workflow.Widgets
-                .Where(node => node.Type == "flowchemy.set-variable")
+                .Where(node => node.Type == SetVariableWidget.TypeId)
                 .Select(node => Text(node.Properties?["name"])?.Trim())
                 .OfType<string>()
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);

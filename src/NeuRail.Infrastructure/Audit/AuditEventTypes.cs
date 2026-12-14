@@ -90,6 +90,15 @@ public static class AuditEventTypes
     /// </summary>
     public const string ToolRun = "tool.run";
 
+    /// <summary>Runs were deleted from Executions; the subject is how many, and the run, or the cutoff and project.</summary>
+    public const string RunsDeleted = "runs.deleted";
+
+    /// <summary>A project was saved as a template; the subject is the template's title and id.</summary>
+    public const string TemplateSaved = "template.saved";
+
+    /// <summary>A template was deleted; the subject is its title and id.</summary>
+    public const string TemplateDeleted = "template.deleted";
+
     /// <summary>A 6-digit account code was sent; the subject is its purpose, never the code (DEC-037).</summary>
     public const string AccountCodeSent = "account.code-sent";
 

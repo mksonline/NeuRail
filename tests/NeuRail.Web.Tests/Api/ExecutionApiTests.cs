@@ -4,6 +4,7 @@ using System.Text.Json;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.TestKit;
 using NeuRail.Web.Client.Api;
@@ -128,6 +129,25 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Delete_OneRunOrOlderRuns_IsAuditedWithTheCount()
+    {
+        await RunAsync(new RunRequestDto(HelloWorld));
+        await RunAsync(new RunRequestDto(HelloWorld));
+        var runs = (await _client.GetFromJsonAsync<RunPageDto>("api/v1/runs", Ct))!.Items;
+
+        await _client.DeleteAsync($"api/v1/runs/{runs[0].Id}", Ct);
+        await _client.DeleteAsync($"api/v1/runs/{runs[0].Id}", Ct);
+        await _client.DeleteAsync($"api/v1/runs?before={DateTime.UtcNow.AddDays(1):O}", Ct);
+        await _client.DeleteAsync("api/v1/runs?before=2000-01-01T00:00:00Z", Ct);
+
+        var audits = await AuditsAsync(AuditEventTypes.RunsDeleted);
+        Assert.Equal(2, audits.Count);
+        Assert.Contains(audits, entry => entry.Subject == $"1 run ({runs[0].Id})");
+        Assert.Contains(audits, entry => entry.Subject!.StartsWith("1 run(s) started before ", StringComparison.Ordinal));
+        Assert.All(audits, entry => Assert.NotNull(entry.UserId));
+    }
+
+    [Fact]
     public async Task Runs_OfAnotherWorkspace_AreNotFound()
     {
         await RunAsync(new RunRequestDto(HelloWorld));
@@ -216,6 +236,12 @@ public sealed class ExecutionApiTests : IAsyncLifetime
         var stored = JsonSerializer.Deserialize<RunEvent[]>(json, JsonSerializerOptions.Web)!;
         Assert.EndsWith("…", Assert.IsType<WidgetSucceeded>(stored[0]).Inputs[0].Text, StringComparison.Ordinal);
         Assert.EndsWith("…", ((JsonElement)Assert.IsType<ResultPublished>(stored[1]).Value!).GetString(), StringComparison.Ordinal);
+    }
+
+    private async Task<List<AuditEvent>> AuditsAsync(string type)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(entry => entry.Type == type).ToListAsync(Ct);
     }
 
     private async Task RunAsync(RunRequestDto request, Guid? projectId = null)

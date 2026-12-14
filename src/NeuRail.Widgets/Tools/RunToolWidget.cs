@@ -11,10 +11,13 @@ namespace NeuRail.Widgets.Tools;
 /// named links on <see cref="Inputs"/> ("+ input", one name per declared input); a single unnamed link fills a tool
 /// with one input. <see cref="Result"/> is the output chosen in <see cref="Output"/>, or all outputs as a JSON object.
 /// </summary>
-[Widget("flowchemy.run-tool", "Run Tool", "Tools", Icon = "Terminal",
+[Widget(TypeId, "Run Tool", "Tools", Icon = "Terminal",
     Description = "Runs a PowerShell or Python tool from the Tools page with the inputs linked to it, and passes on its output.")]
 public sealed class RunToolWidget : WidgetBase
 {
+    /// <summary>The widget's type id, for the server's checks that know which workflows run a tool.</summary>
+    public const string TypeId = "flowchemy.run-tool";
+
     /// <summary>The tool's inputs, one named link per declared input.</summary>
     [Input("Inputs", Required = false, Multiple = true, Description = "One named input per input the tool declares; picking a tool adds them.")]
     public Input<string> Inputs { get; } = new();

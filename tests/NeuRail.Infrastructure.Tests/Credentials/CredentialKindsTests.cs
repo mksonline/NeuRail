@@ -77,6 +77,24 @@ public sealed class CredentialKindsTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("http://api.example.com/v1", "sk-test", false)]
+    [InlineData("https://api.example.com/v1", "sk-test", true)]
+    [InlineData("http://api.example.com/v1", null, true)]
+    [InlineData("http://localhost:1234/v1", "sk-test", true)]
+    [InlineData("http://192.168.1.20:1234/v1", "sk-test", true)]
+    public void OpenAICompatible_ValidateSecretOverHttp_RefusedOnlyForAPublicHost(string baseUrl, string? apiKey, bool valid)
+    {
+        var problems = Kinds.Find("openai-compatible")!.Validate(Values(baseUrl, apiKey)).ToList();
+
+        Assert.Equal(valid, problems.Count == 0);
+        Assert.All(problems, problem =>
+        {
+            Assert.Equal("baseUrl", problem.Field);
+            Assert.Contains("plain http to api.example.com", problem.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
     [InlineData("[{\"name\":\"llama3.2\"},{\"name\":\"qwen3\"}]", "2 model(s) installed")]
     [InlineData("[]", "No models are installed yet")]
     public async Task Ollama_Test_ReportsTheInstalledModels(string models, string expected)

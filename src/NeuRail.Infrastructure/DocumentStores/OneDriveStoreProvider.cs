@@ -25,14 +25,14 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
         using var response = await Client.SendAsync(HttpMethod.Get, Item(store.Folder) + "?$select=name,folder", token, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return new StoreTestResult(false, $"The folder {Shown(store.Folder)} doesn't exist in this OneDrive.");
+            return new StoreTestResult(false, $"The folder {StorePaths.Shown(store.Folder)} doesn't exist in this OneDrive.");
         }
 
         Check(response);
         using var json = await JsonAsync(response, cancellationToken).ConfigureAwait(false);
         if (!json.RootElement.TryGetProperty("folder", out _))
         {
-            return new StoreTestResult(false, $"{Shown(store.Folder)} is a file, not a folder.");
+            return new StoreTestResult(false, $"{StorePaths.Shown(store.Folder)} is a file, not a folder.");
         }
 
         if (store.CanAdd && !store.TokenAllowsAdding)
@@ -51,7 +51,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
             HttpMethod.Get, Item(folder) + $"/children?$select=name,size,file,folder,lastModifiedDateTime&$top={MaxEntries * 2}", token, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The folder {Shown(folder)} doesn't exist.");
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The folder {StorePaths.Shown(folder)} doesn't exist.");
         }
 
         Check(response);
@@ -84,14 +84,14 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
         {
             if (metadata.StatusCode == HttpStatusCode.NotFound)
             {
-                throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {Shown(path)} doesn't exist.");
+                throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {StorePaths.Shown(path)} doesn't exist.");
             }
 
             Check(metadata);
             using var json = await JsonAsync(metadata, cancellationToken).ConfigureAwait(false);
             if (!json.RootElement.TryGetProperty("file", out _))
             {
-                throw new DocumentStoreException(DocumentStoreError.NotFound, $"{Shown(path)} isn't a file.");
+                throw new DocumentStoreException(DocumentStoreError.NotFound, $"{StorePaths.Shown(path)} isn't a file.");
             }
 
             if (json.RootElement.TryGetProperty("size", out var size) && size.TryGetInt64(out var length) && length > MaxFileBytes)
@@ -135,7 +135,7 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
         using var response = await Client.SendAsync(HttpMethod.Put, Item(path) + "/content?@microsoft.graph.conflictBehavior=fail", token, body, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
-            throw new DocumentStoreException(DocumentStoreError.AlreadyExists, $"{Shown(path)} already exists; stores never overwrite a file.");
+            throw new DocumentStoreException(DocumentStoreError.AlreadyExists, $"{StorePaths.Shown(path)} already exists; stores never overwrite a file.");
         }
 
         Check(response);

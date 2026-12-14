@@ -12,6 +12,7 @@ using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Network;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
+using NeuRail.Widgets.Logic;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Api;
@@ -187,7 +188,7 @@ internal static class RunGuards
         {
             var carriers = workflow.Widgets.Where(node => tainted.Contains(node.Id)).ToList();
             var steps = carriers.SelectMany(node => string.IsNullOrWhiteSpace(node.Label) ? [node.Id] : new[] { node.Id, node.Label! }).ToList();
-            var variables = carriers.Where(node => node.Type == SetVariableType)
+            var variables = carriers.Where(node => node.Type == SetVariableWidget.TypeId)
                 .Select(node => Text(node.Properties?["name"])?.Trim())
                 .OfType<string>()
                 .ToHashSet(ReferenceNames.Comparer);
@@ -203,8 +204,6 @@ internal static class RunGuards
             tainted = Downstream(workflow, tainted.Concat(more));
         }
     }
-
-    private const string SetVariableType = "flowchemy.set-variable";
 
     private static bool Reads(PropertyDescriptor property, JsonNode value, List<string> steps, HashSet<string> variables) =>
         Strings(value).Any(text =>

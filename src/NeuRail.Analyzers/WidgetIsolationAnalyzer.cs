@@ -8,7 +8,7 @@ namespace NeuRail.Analyzers;
 /// <summary>
 /// Fails the build of a widget assembly that reaches I/O directly (R1.57, DEC-052). An assembly is a widget assembly
 /// when it defines a class that derives from <c>NeuRail.Core.Widgets.WidgetBase</c>; in it, every use of the network,
-/// file system, process, reflection emit and environment APIs is an error, wherever it is, because a helper class runs
+/// file system, process, code emitting or loading, native code and environment APIs is an error, wherever it is, because a helper class runs
 /// with the widget's rights. Widgets use the brokered services of <c>IWidgetContext</c> instead. The check works on
 /// symbols, not text, so a property named <c>File</c> is fine.
 /// </summary>
@@ -37,11 +37,11 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         "Widgets don't start processes",
         "'{0}' starts or inspects processes; a widget runs a tool from the Tools page through IWidgetContext");
 
-    /// <summary>NR1004: a widget emits code at run time.</summary>
+    /// <summary>NR1004: a widget emits or loads code at run time, or calls native code.</summary>
     public static readonly DiagnosticDescriptor ReflectionEmit = Rule(
         "NR1004",
-        "Widgets don't emit code",
-        "'{0}' emits code at run time, which would get around these checks; a widget's behaviour is the code it was built with");
+        "Widgets don't emit or load code",
+        "'{0}' emits or loads code at run time or calls native code, which would get around these checks; a widget's behaviour is the code it was built with");
 
     /// <summary>NR1005: a widget reads or changes the process environment.</summary>
     public static readonly DiagnosticDescriptor EnvironmentAccess = Rule(
@@ -68,16 +68,43 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         ("System.IO.FileStream", FileSystem),
         ("System.IO.DriveInfo", FileSystem),
         ("System.IO.FileSystemWatcher", FileSystem),
+        ("System.IO.Compression.ZipFile", FileSystem),
+        ("System.IO.Compression.ZipFileExtensions", FileSystem),
         ("System.Diagnostics.Process", Processes),
         ("System.Diagnostics.ProcessStartInfo", Processes),
         ("System.Environment", EnvironmentAccess),
+        ("System.AppDomain", ReflectionEmit),
+        ("System.Runtime.InteropServices.NativeLibrary", ReflectionEmit),
     ];
 
     private static readonly (string Namespace, DiagnosticDescriptor Rule)[] BannedNamespaces =
     [
         ("System.Net.Sockets", Network),
+        ("System.Net.WebSockets", Network),
+        ("System.Net.Mail", Network),
+        ("System.Net.NetworkInformation", Network),
+        ("System.Net.Quic", Network),
+        ("System.IO.MemoryMappedFiles", FileSystem),
         ("System.Reflection.Emit", ReflectionEmit),
+        ("System.Runtime.Loader", ReflectionEmit),
     ];
+
+    // Banned members of types that are otherwise fine.
+    private static readonly (string Type, string Member, DiagnosticDescriptor Rule)[] BannedMembers =
+    [
+        ("System.Reflection.Assembly", "Load", ReflectionEmit),
+        ("System.Reflection.Assembly", "LoadFrom", ReflectionEmit),
+        ("System.Reflection.Assembly", "LoadFile", ReflectionEmit),
+        ("System.Reflection.Assembly", "UnsafeLoadFrom", ReflectionEmit),
+        ("System.Reflection.Assembly", "LoadWithPartialName", ReflectionEmit),
+    ];
+
+    // Stream readers and writers that open a file from a path given to their constructor.
+    private static readonly string[] PathStreams = ["System.IO.StreamReader", "System.IO.StreamWriter"];
+
+    // Attributes that bind a method to native code.
+    private static readonly string[] NativeImportAttributes =
+        ["System.Runtime.InteropServices.DllImportAttribute", "System.Runtime.InteropServices.LibraryImportAttribute"];
 
     // Members of banned types that are harmless.
     private static readonly HashSet<string> AllowedMembers = ["System.Environment.NewLine"];
@@ -111,8 +138,23 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
             }
         }
 
+        var bannedMembers = new Dictionary<(ITypeSymbol Type, string Member), DiagnosticDescriptor>(new TypeMemberComparer());
+        foreach (var (name, member, rule) in BannedMembers)
+        {
+            if (start.Compilation.GetTypeByMetadataName(name) is { } type)
+            {
+                bannedMembers[(type, member)] = rule;
+            }
+        }
+
+        var pathStreams = new HashSet<ITypeSymbol>(
+            PathStreams.Select(start.Compilation.GetTypeByMetadataName).Where(type => type is not null).Select(type => (ITypeSymbol)type!),
+            SymbolEqualityComparer.Default);
+        var nativeImports = NativeImportAttributes.Select(start.Compilation.GetTypeByMetadataName).Where(type => type is not null).ToList();
+
+        start.RegisterSymbolAction(symbol => CheckNativeImport(symbol, nativeImports), SymbolKind.Method);
         start.RegisterOperationAction(
-            operation => Check(operation, banned),
+            operation => Check(operation, banned, bannedMembers, pathStreams),
             OperationKind.Invocation,
             OperationKind.ObjectCreation,
             OperationKind.PropertyReference,
@@ -121,7 +163,11 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
             OperationKind.MethodReference);
     }
 
-    private static void Check(OperationAnalysisContext context, Dictionary<ITypeSymbol, DiagnosticDescriptor> banned)
+    private static void Check(
+        OperationAnalysisContext context,
+        Dictionary<ITypeSymbol, DiagnosticDescriptor> banned,
+        Dictionary<(ITypeSymbol Type, string Member), DiagnosticDescriptor> bannedMembers,
+        HashSet<ITypeSymbol> pathStreams)
     {
         ISymbol? member = context.Operation switch
         {
@@ -135,14 +181,42 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (RuleFor(type.OriginalDefinition, banned) is not { } rule
-            || AllowedMembers.Contains(type.ToDisplayString() + "." + member.Name))
+        var rule = RuleFor(type.OriginalDefinition, banned);
+        if (rule is null && bannedMembers.TryGetValue((type.OriginalDefinition, member.Name), out var memberRule))
+        {
+            rule = memberRule;
+        }
+
+        // new StreamReader("notes.txt") opens a file; new StreamReader(stream) doesn't.
+        if (rule is null
+            && context.Operation is IObjectCreationOperation { Constructor: { } constructor }
+            && pathStreams.Contains(type.OriginalDefinition)
+            && constructor.Parameters.FirstOrDefault() is { Type.SpecialType: SpecialType.System_String, Name: "path" })
+        {
+            rule = FileSystem;
+        }
+
+        if (rule is null || AllowedMembers.Contains(type.ToDisplayString() + "." + member.Name))
         {
             return;
         }
 
         var display = context.Operation is IObjectCreationOperation ? "new " + type.Name : type.Name + "." + member.Name;
         context.ReportDiagnostic(Diagnostic.Create(rule, context.Operation.Syntax.GetLocation(), display));
+    }
+
+    private static void CheckNativeImport(SymbolAnalysisContext context, List<INamedTypeSymbol?> nativeImports)
+    {
+        var method = (IMethodSymbol)context.Symbol;
+        foreach (var attribute in method.GetAttributes())
+        {
+            if (nativeImports.Any(import => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, import)))
+            {
+                var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation() ?? method.Locations[0];
+                context.ReportDiagnostic(Diagnostic.Create(ReflectionEmit, location, attribute.AttributeClass!.Name.Replace("Attribute", string.Empty) + " " + method.Name));
+                return;
+            }
+        }
     }
 
     private static DiagnosticDescriptor? RuleFor(ITypeSymbol type, Dictionary<ITypeSymbol, DiagnosticDescriptor> banned)
@@ -199,6 +273,15 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private sealed class TypeMemberComparer : IEqualityComparer<(ITypeSymbol Type, string Member)>
+    {
+        public bool Equals((ITypeSymbol Type, string Member) x, (ITypeSymbol Type, string Member) y) =>
+            SymbolEqualityComparer.Default.Equals(x.Type, y.Type) && x.Member == y.Member;
+
+        public int GetHashCode((ITypeSymbol Type, string Member) obj) =>
+            (SymbolEqualityComparer.Default.GetHashCode(obj.Type) * 31) + obj.Member.GetHashCode();
     }
 
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>

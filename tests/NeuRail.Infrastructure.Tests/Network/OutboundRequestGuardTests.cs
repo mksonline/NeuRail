@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using NeuRail.Infrastructure.Network;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace NeuRail.Infrastructure.Tests.Network;
@@ -128,6 +129,75 @@ public sealed class OutboundRequestGuardTests
     }
 
     [Fact]
+    public async Task Send_AllowedPrivateEndpoint_ConnectsWhenPrivateNetworksAreBlocked()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = AnswerOnceAsync(listener);
+        var guard = Guard(
+            allowPrivateNetworks: false,
+            resolver: new FakeHostResolver(new() { ["host.docker.internal"] = [IPAddress.Parse("169.254.0.1"), IPAddress.Loopback] }),
+            allowedPrivateEndpoints: [$"HOST.docker.internal:{port}"]);
+        using var client = new HttpClient(guard.CreateHandler());
+
+        var body = await client.GetStringAsync(new Uri($"http://host.docker.internal:{port}/api/tags"), Token);
+
+        Assert.Equal("ok", body);
+        await server;
+    }
+
+    [Fact]
+    public async Task Send_AllowedPrivateEndpointOnAnotherPort_IsBlocked()
+    {
+        var guard = Guard(
+            allowPrivateNetworks: false,
+            resolver: new FakeHostResolver(new() { ["host.docker.internal"] = [IPAddress.Loopback] }),
+            allowedPrivateEndpoints: ["host.docker.internal:11434"]);
+        using var client = new HttpClient(guard.CreateHandler());
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://host.docker.internal:5432/"), Token));
+
+        Assert.Contains("AllowPrivateNetworks", Messages(exception), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://192.168.1.10:11434", true)]
+    [InlineData("http://192.168.1.10:8080", false)]
+    [InlineData("http://169.254.169.254:11434", false)]
+    public void TryCheckUrl_AllowedPrivateEndpointLiteral_PassesOnlyOnItsPort(string text, bool expected)
+    {
+        var guard = Guard(allowPrivateNetworks: false, allowedPrivateEndpoints: ["192.168.1.10:11434", "169.254.169.254:11434"]);
+
+        Assert.Equal(expected, guard.TryCheckUrl(text, out _, out _));
+    }
+
+    [Fact]
+    public void Options_FromEnvironmentStyleConfiguration_BindTheAllowedEndpoints()
+    {
+        // The Docker image sets Flowchemy__Network__AllowedPrivateEndpoints__0, which configuration reads as this key.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Flowchemy:Network:AllowPrivateNetworks"] = "false",
+                ["Flowchemy:Network:AllowedPrivateEndpoints:0"] = "host.docker.internal:11434",
+            })
+            .Build();
+        var options = new NetworkOptions();
+
+        configuration.GetSection("Flowchemy:Network").Bind(options);
+
+        Assert.False(options.AllowPrivateNetworks);
+        Assert.True(options.IsAllowedPrivateEndpoint("host.docker.internal", 11434));
+    }
+
+    [Fact]
+    public void TryCheckUrl_MetadataHostWithATrailingDot_IsBlocked()
+    {
+        Assert.False(Guard().TryCheckUrl("http://metadata.google.internal./computeMetadata/v1/", out _, out _));
+    }
+
+    [Fact]
     public async Task Send_BlockedAddressLiteral_NeverReachesTheResolver()
     {
         using var client = new HttpClient(Guard(resolver: new FakeHostResolver([])).CreateHandler());
@@ -215,8 +285,17 @@ public sealed class OutboundRequestGuardTests
         await Assert.ThrowsAsync<ArgumentNullException>(() => guard.ConnectAsync(null!, Token).AsTask());
     }
 
-    private static OutboundRequestGuard Guard(bool allowPrivateNetworks = true, IHostResolver? resolver = null) =>
-        new(Options.Create(new NetworkOptions { AllowPrivateNetworks = allowPrivateNetworks }), resolver ?? new FakeHostResolver([]));
+    private static OutboundRequestGuard Guard(
+        bool allowPrivateNetworks = true, IHostResolver? resolver = null, IEnumerable<string>? allowedPrivateEndpoints = null)
+    {
+        var options = new NetworkOptions { AllowPrivateNetworks = allowPrivateNetworks };
+        foreach (var endpoint in allowedPrivateEndpoints ?? [])
+        {
+            options.AllowedPrivateEndpoints.Add(endpoint);
+        }
+
+        return new(Options.Create(options), resolver ?? new FakeHostResolver([]));
+    }
 
     private static string Messages(Exception exception)
     {

@@ -83,9 +83,4 @@ public abstract class CloudStoreProvider(CloudDriveClient client, DocumentStoreV
     /// <returns>The JSON; the caller disposes it.</returns>
     protected static Task<JsonDocument> JsonAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
         CloudDriveClient.ReadJsonAsync(response, cancellationToken);
-
-    /// <summary>A path for messages: <c>/</c> for the top.</summary>
-    /// <param name="path">The path.</param>
-    /// <returns>The text to show.</returns>
-    protected static string Shown(string path) => string.IsNullOrEmpty(path) ? "/" : path;
 }

@@ -41,8 +41,25 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
             || (IPAddress.TryParse(url.IdnHost, out var address) && OutboundRequestGuard.IsLocalAddress(address)));
 
     /// <inheritdoc />
-    public IEnumerable<CredentialProblem> Validate(CredentialValues values) =>
-        guard.TryCheckUrl(values.Get(BaseUrlField), out _, out var problem) ? [] : [new CredentialProblem(BaseUrlField, problem)];
+    /// <remarks>
+    /// Besides the outbound request guard's rules, a secret is never sent over plain http to a server that isn't on this
+    /// computer or a private network, where anyone on the way could read it; the same rule as for <c>$api:</c> keys.
+    /// </remarks>
+    public IEnumerable<CredentialProblem> Validate(CredentialValues values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (!guard.TryCheckUrl(values.Get(BaseUrlField), out var url, out var problem))
+        {
+            return [new CredentialProblem(BaseUrlField, problem)];
+        }
+
+        var hasSecret = Fields.Any(field => field.Secret && !string.IsNullOrEmpty(values.Get(field.Id)));
+        return hasSecret && url.Scheme == Uri.UriSchemeHttp && !IsLocal(values)
+            ? [new CredentialProblem(
+                BaseUrlField,
+                $"Use an https address: {Name} would send the secret over plain http to {url.IdnHost}, where anyone on the way could read it. Plain http is allowed only for this computer or a private network address.")]
+            : [];
+    }
 
     /// <inheritdoc />
     public abstract IChatClient CreateChatClient(CredentialValues values);

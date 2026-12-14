@@ -39,7 +39,7 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
         var directory = new DirectoryInfo(Resolve(store, store.Folder));
         if (!directory.Exists)
         {
-            return Task.FromResult(new StoreTestResult(false, $"The folder {Shown(store.Folder)} doesn't exist in {store.Root ?? "the store"}."));
+            return Task.FromResult(new StoreTestResult(false, $"The folder {StorePaths.Shown(store.Folder)} doesn't exist in {store.Root ?? "the store"}."));
         }
 
         try
@@ -80,7 +80,7 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
         var directory = new DirectoryInfo(Resolve(store, folder));
         if (!directory.Exists)
         {
-            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The folder {Shown(folder)} doesn't exist.");
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The folder {StorePaths.Shown(folder)} doesn't exist.");
         }
 
         try
@@ -105,7 +105,7 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
         var file = new FileInfo(Resolve(store, path));
         if (!file.Exists)
         {
-            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {Shown(path)} doesn't exist.");
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {StorePaths.Shown(path)} doesn't exist.");
         }
 
         if (file.Length > MaxFileBytes)
@@ -219,7 +219,7 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
         var file = new FileInfo(Resolve(store, CheckFile(store, path)));
         if (!file.Exists)
         {
-            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {Shown(path)} doesn't exist.");
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {StorePaths.Shown(path)} doesn't exist.");
         }
 
         file.Delete();
@@ -254,7 +254,5 @@ public sealed class FolderStoreProvider(DocumentStoreRoots roots, IOptions<Docum
     }
 
     private static DocumentStoreException Exists(string path) =>
-        new(DocumentStoreError.AlreadyExists, $"{Shown(path)} already exists; stores never overwrite a file.");
-
-    private static string Shown(string path) => path.Length == 0 ? "/" : path;
+        new(DocumentStoreError.AlreadyExists, $"{StorePaths.Shown(path)} already exists; stores never overwrite a file.");
 }

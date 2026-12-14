@@ -19,7 +19,7 @@ Repo: https://github.com/mksonline/NeuRail · Owner: repository owner, mksonline
 Area rules in `.claude/rules/` load automatically when you work on matching files.
 
 ## Stack
-.NET 10 (LTS) · C# 14 · ASP.NET Core · Blazor Web App with WebAssembly interactivity (lag-free editor) · MudBlazor · EF Core + SQLite · ASP.NET Core Identity · Microsoft.Extensions.AI `IChatClient` with Ollama (local) and OpenAI-compatible providers · xUnit v3, bUnit, NSubstitute, coverlet · Docker. Choices marked *Proposed* in `docs/DECISIONS.md` are confirmed during Iteration 1.
+.NET 10 (LTS) · C# 14 · ASP.NET Core · Blazor Web App with WebAssembly interactivity (lag-free editor) · MudBlazor · EF Core + SQLite · ASP.NET Core Identity · Microsoft.Extensions.AI `IChatClient` with Ollama (local) and OpenAI-compatible providers · xUnit v3, bUnit, NSubstitute, coverlet · Docker. Decisions and their status: `docs/DECISIONS.md`.
 
 ## Layout (created in Iteration 1)
 ```

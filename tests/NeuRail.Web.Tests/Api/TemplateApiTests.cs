@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using NeuRail.Core.Serialization;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
 using Microsoft.EntityFrameworkCore;
@@ -141,6 +142,19 @@ public sealed class TemplateApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SaveAndDelete_OwnTemplate_AreAuditedByTitle()
+    {
+        var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Summary");
+        var template = (await (await _client.PostAsJsonAsync($"api/v1/projects/{id}/template", new TemplateInputDto("Mine", null, null), Ct))
+            .Content.ReadFromJsonAsync<TemplateDto>(Ct))!;
+
+        await _client.DeleteAsync($"api/v1/templates/{template.Id}", Ct);
+
+        Assert.Equal($"Mine ({template.Id})", Assert.Single(await AuditsAsync(AuditEventTypes.TemplateSaved)).Subject);
+        Assert.Equal($"Mine ({template.Id})", Assert.Single(await AuditsAsync(AuditEventTypes.TemplateDeleted)).Subject);
+    }
+
+    [Fact]
     public async Task Templates_OfAnotherWorkspace_AreNotFound()
     {
         var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Summary");
@@ -174,5 +188,11 @@ public sealed class TemplateApiTests : IAsyncLifetime
         var response = await _client.PostAsync($"api/v1/templates/{id}/use", null, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ImportResultDto>(JsonSerializerOptions.Web, Ct))!;
+    }
+
+    private async Task<List<AuditEvent>> AuditsAsync(string type)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(entry => entry.Type == type).ToListAsync(Ct);
     }
 }

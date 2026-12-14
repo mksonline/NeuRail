@@ -9,10 +9,13 @@ namespace NeuRail.Widgets.Logic;
 /// is an expression (R1.49), such as <c>round($var:Minutes * 60)</c> or <c>steps.Summary.response</c>; the linked text
 /// passes through unchanged, so the widget can sit inside a chain.
 /// </summary>
-[Widget("flowchemy.set-variable", "Set Variable", "Logic", Icon = "DataObject",
+[Widget(TypeId, "Set Variable", "Logic", Icon = "DataObject",
     Description = "Sets a runtime variable to the value of an expression for the widgets after it.")]
 public sealed class SetVariableWidget : WidgetBase
 {
+    /// <summary>The widget's type id, for the server's checks that know which variables a workflow sets.</summary>
+    public const string TypeId = "flowchemy.set-variable";
+
     /// <summary>Text that passes through unchanged, to place the widget in a chain.</summary>
     [Input("Input", Required = false)]
     public Input<string> Input { get; } = new();

@@ -1,6 +1,6 @@
 # Architecture
 
-> Living document describing the current design. Items marked *(proposed)* are confirmed or revised in Iteration 1; after that, every iteration keeps this file current. Rationale lives in `docs/DECISIONS.md`.
+> Living document describing the current design; every iteration keeps it current. Rationale lives in `docs/DECISIONS.md`.
 
 ## 1. Big picture
 ```mermaid
@@ -167,7 +167,8 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddNeuRailEngine(options)` regis
 | Key | Default | Purpose |
 |---|---|---|
 | `Flowchemy:DataDirectory` | `App_Data` | database, keys, files |
-| `Flowchemy:Network:AllowPrivateNetworks` | `true` | SSRF guard for user-supplied URLs |
+| `Flowchemy:Network:AllowPrivateNetworks` | `true` (`false` in the Docker image) | SSRF guard for user-supplied URLs |
+| `Flowchemy:Network:AllowedPrivateEndpoints` | none (`host.docker.internal:11434` in the Docker image) | `host:port` endpoints that may reach a private address anyway |
 | `Flowchemy:Mail:Host`, `Port`, `EnableSsl`, `UserName`, `Password`, `From` | none, 587, `true` | the SMTP server for account email (DEC-036); without a host, email is off outside Development |
 | `Flowchemy:Mail:PickupDirectory` | `<data>/mail` in Development | write mail as `.eml` files instead of sending it |
 | `Flowchemy:Limits:ImportBytes` | 5 MB | max import size |

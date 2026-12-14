@@ -59,15 +59,30 @@ internal static class HttpsCertificate
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using (var created = CreateSelfSigned(time.GetUtcNow()))
         {
-            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+            // Write a new file, then move it over the old one in one step, so a crash or a full disk never leaves a
+            // half-written certificate that stops the next start.
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
             if (!OperatingSystem.IsWindows())
             {
                 // The file holds the private key: only the server's own account may read it.
                 options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             }
 
-            using var file = new FileStream(path, options);
-            file.Write(created.Export(X509ContentType.Pkcs12, password));
+            try
+            {
+                using (var file = new FileStream(temporary, options))
+                {
+                    file.Write(created.Export(X509ContentType.Pkcs12, password));
+                    file.Flush(flushToDisk: true);
+                }
+
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
 
         return X509CertificateLoader.LoadPkcs12FromFile(path, password);

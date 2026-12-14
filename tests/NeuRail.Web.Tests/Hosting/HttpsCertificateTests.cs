@@ -76,6 +76,22 @@ public sealed class HttpsCertificateTests : IDisposable
     }
 
     [Fact]
+    public void LoadOrCreate_Renewed_LeavesOnlyTheNewFileWithTheServersMode()
+    {
+        using var first = HttpsCertificate.LoadOrCreate(CertificatePath, "pw", new FixedTime(Now));
+        var late = first.NotAfter.ToUniversalTime().AddDays(-1);
+
+        using var second = HttpsCertificate.LoadOrCreate(CertificatePath, "pw", new FixedTime(late));
+
+        // Written to a temporary file and moved over the old one, so no half-written or temporary file is left.
+        Assert.Equal([CertificatePath], Directory.GetFiles(Path.GetDirectoryName(CertificatePath)!));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(CertificatePath));
+        }
+    }
+
+    [Fact]
     public void LoadOrCreate_SuppliedCertificate_IsUsedEvenNearExpiry()
     {
         using (var key = System.Security.Cryptography.ECDsa.Create())

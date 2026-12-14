@@ -4,6 +4,7 @@ using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
+using NeuRail.Widgets.Tools;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -50,7 +51,7 @@ internal static class EnvironmentEndpoints
             }
 
             var workflows = widgets
-                .Where(widget => types.Contains(widget.Type) || (widget.Type == "flowchemy.run-tool" && UsesTool(widget)))
+                .Where(widget => types.Contains(widget.Type) || (widget.Type == RunToolWidget.TypeId && UsesTool(widget)))
                 .Select(widget => $"{widget.Project} / {widget.Workflow}")
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.OrdinalIgnoreCase)

@@ -146,14 +146,14 @@ A widget runs inside the server, with the server's rights, and .NET has no in-pr
 
 | Rule | Blocks | Use instead |
 |---|---|---|
-| NR1001 | the network: `HttpClient` and its handlers, `WebClient`, `WebRequest`, `Dns`, `System.Net.Sockets` | `IWidgetHttp`, which applies the outbound rules (SSRF guard, private networks setting) |
-| NR1002 | files: `File`, `FileInfo`, `Directory`, `DirectoryInfo`, `FileStream`, `DriveInfo`, `FileSystemWatcher` | `IFileStore` for the project's files, `IDocumentStores` for a store, `DocumentParserRegistry` to read them |
+| NR1001 | the network: `HttpClient` and its handlers, `WebClient`, `WebRequest`, `Dns`, and `System.Net.Sockets`, `.WebSockets`, `.Mail`, `.NetworkInformation`, `.Quic` | `IWidgetHttp`, which applies the outbound rules (SSRF guard, private networks setting) |
+| NR1002 | files: `File`, `FileInfo`, `Directory`, `DirectoryInfo`, `FileStream`, `DriveInfo`, `FileSystemWatcher`, `ZipFile`, `System.IO.MemoryMappedFiles`, and `StreamReader` or `StreamWriter` opened from a path | `IFileStore` for the project's files, `IDocumentStores` for a store, `DocumentParserRegistry` to read them |
 | NR1003 | processes: `Process`, `ProcessStartInfo` | `IToolRunner`, which runs a tool from the Tools page after the user confirms it |
-| NR1004 | `System.Reflection.Emit` | the code the widget was built with |
+| NR1004 | emitting or loading code and native code: `System.Reflection.Emit`, `Assembly.Load*`, `System.Runtime.Loader`, `AppDomain`, `NativeLibrary`, `[DllImport]` and `[LibraryImport]` | the code the widget was built with |
 | NR1005 | `Environment` (except `Environment.NewLine`): variables, folders, the command line | properties, `$var:` and `$api:` references |
 
 - Any assembly that defines a `WidgetBase` subclass is checked whole, helper classes included, because they run with the widget's rights.
-- The check works on what the code calls, not on names: the Document Loader's `File` property is fine; `File.ReadAllText` isn't. Streams and `Path` are fine; they don't touch the disk by themselves.
+- The check works on what the code calls, not on names: the Document Loader's `File` property is fine; `File.ReadAllText` isn't. Streams over other streams and `Path` are fine; they don't touch the disk by themselves.
 - The message says what to use instead, for example `error NR1002: 'File.ReadAllText' reads or writes files directly; a widget uses the project's files and document stores through IWidgetContext`.
 - Built-in widgets get the analyzer through `NeuRail.Widgets.csproj`. A widget assembly of your own adds the same reference:
   ```xml

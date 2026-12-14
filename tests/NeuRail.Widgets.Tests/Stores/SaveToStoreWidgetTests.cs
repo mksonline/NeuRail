@@ -11,6 +11,15 @@ namespace NeuRail.Widgets.Tests.Stores;
 /// <summary>Save to Store adds its text as a new file, never overwriting one (R1.40).</summary>
 public sealed class SaveToStoreWidgetTests
 {
+    [Fact]
+    public void Widget_Configured_RoundTripsThroughJson() =>
+        WidgetAssert.RoundTrips<SaveToStoreWidget>(w =>
+        {
+            w.Store = "$store:Reports";
+            w.Path = "summaries/summary.md";
+            w.IfExists = ExistingFile.Stop;
+        });
+
     private readonly FakeDocumentStores _stores = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;

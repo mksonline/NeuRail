@@ -33,8 +33,10 @@ internal static class FileEndpoints
 
     private static StoredFileDto ToDto(StoredFile file) => new(file.Id, file.FileName, file.Length, ApiEndpoints.Utc(file.CreatedAt));
 
-    // The last segment of the name the browser sent, whichever separator it used, so every OS stores the same name.
-    private static string FileNameOf(IFormFile? file) => Path.GetFileName((file?.FileName ?? string.Empty).Replace('\\', '/'));
+    /// <summary>The last segment of the name the browser sent, whichever separator it used, so every OS stores the same name.</summary>
+    /// <param name="file">The uploaded file.</param>
+    /// <returns>The file name, empty when there is none.</returns>
+    internal static string FileNameOf(IFormFile? file) => Path.GetFileName((file?.FileName ?? string.Empty).Replace('\\', '/'));
 
     private static string Size(long bytes) => bytes switch
     {

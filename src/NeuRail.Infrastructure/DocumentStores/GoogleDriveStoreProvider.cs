@@ -39,12 +39,12 @@ public sealed class GoogleDriveStoreProvider(GoogleDriveClient client, DocumentS
         var folder = await ResolveAsync(token, store.Folder, cancellationToken).ConfigureAwait(false);
         if (folder is null)
         {
-            return new StoreTestResult(false, $"The folder {Shown(store.Folder)} doesn't exist in this Google Drive.");
+            return new StoreTestResult(false, $"The folder {StorePaths.Shown(store.Folder)} doesn't exist in this Google Drive.");
         }
 
         if (!folder.IsFolder)
         {
-            return new StoreTestResult(false, $"{Shown(store.Folder)} is a file, not a folder.");
+            return new StoreTestResult(false, $"{StorePaths.Shown(store.Folder)} is a file, not a folder.");
         }
 
         if (store.CanAdd && !store.TokenAllowsAdding)
@@ -62,7 +62,7 @@ public sealed class GoogleDriveStoreProvider(GoogleDriveClient client, DocumentS
         var item = await ResolveAsync(token, folder, cancellationToken).ConfigureAwait(false);
         if (item is not { IsFolder: true })
         {
-            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The folder {Shown(folder)} doesn't exist.");
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The folder {StorePaths.Shown(folder)} doesn't exist.");
         }
 
         return [.. (await ChildrenAsync(token, item.Id, cancellationToken).ConfigureAwait(false))
@@ -76,7 +76,7 @@ public sealed class GoogleDriveStoreProvider(GoogleDriveClient client, DocumentS
         var item = await ResolveAsync(token, path, cancellationToken).ConfigureAwait(false);
         if (item is null || item.IsFolder)
         {
-            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {Shown(path)} doesn't exist.");
+            throw new DocumentStoreException(DocumentStoreError.NotFound, $"The file {StorePaths.Shown(path)} doesn't exist.");
         }
 
         if (item.Size > MaxFileBytes)
@@ -113,7 +113,7 @@ public sealed class GoogleDriveStoreProvider(GoogleDriveClient client, DocumentS
         // Drive has no "fail if it exists": check first. Two adds at the same moment could still both land.
         if ((await ChildrenAsync(token, parent.Id, cancellationToken).ConfigureAwait(false)).Any(child => string.Equals(child.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new DocumentStoreException(DocumentStoreError.AlreadyExists, $"{Shown(path)} already exists; stores never overwrite a file.");
+            throw new DocumentStoreException(DocumentStoreError.AlreadyExists, $"{StorePaths.Shown(path)} already exists; stores never overwrite a file.");
         }
 
         await using var buffered = await BufferAsync(content, Math.Min(MaxFileBytes, MaxAddBytes), cancellationToken).ConfigureAwait(false);

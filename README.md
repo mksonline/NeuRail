@@ -17,7 +17,8 @@ docker compose up --build     # then open https://localhost:7080
 - On first start NeuRail creates a self-signed certificate in its data volume, so the browser warns once: accept it, or use your own certificate (below).
 - Plain http://localhost:5080 only redirects to HTTPS.
 - Data lives in the `neurail-data` volume (`/data` in the container): the database, keys, uploaded files, mail and the certificate. `docker compose down` keeps it; `docker compose down --volumes` starts over.
-- A local [Ollama](https://ollama.com) on the host is reachable from the container at `http://host.docker.internal:11434`.
+- The ports listen on this computer only: until the first account exists, whoever opens `/setup` becomes the administrator. To serve other computers, create that account first, then remove `127.0.0.1:` from the ports in `compose.yaml`.
+- A local [Ollama](https://ollama.com) on the host is reachable from the container at `http://host.docker.internal:11434`. Other addresses on your computer or network are blocked for server-side calls; allow one with `Flowchemy__Network__AllowedPrivateEndpoints__1: host:port`, as the comments in `compose.yaml` show.
 - Your own certificate: mount a PKCS#12 file and point to it, as the comments in `compose.yaml` show (`Flowchemy__Https__CertificatePath`, `Flowchemy__Https__CertificatePassword`). Keep the password in an `.env` file or your secret store, never in `compose.yaml`.
 - The container runs as a non-root user and checks its own health over HTTPS (`docker ps` shows `healthy`).
 

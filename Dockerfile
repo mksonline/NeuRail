@@ -28,12 +28,16 @@ WORKDIR /app
 RUN mkdir /data && chown "$APP_UID" /data
 VOLUME /data
 
+# Server-side calls to user-supplied URLs may not reach private networks or the Docker host, except an Ollama on the
+# host at host.docker.internal:11434 (docs/SECURITY.md → Outbound requests).
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_HTTPS_PORTS=8443 \
     Flowchemy__DataDirectory=/data \
     Flowchemy__Https__CertificatePath=https/neurail.pfx \
     Flowchemy__Mail__PickupDirectory=mail \
+    Flowchemy__Network__AllowPrivateNetworks=false \
+    Flowchemy__Network__AllowedPrivateEndpoints__0=host.docker.internal:11434 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 
 COPY --from=build /app .

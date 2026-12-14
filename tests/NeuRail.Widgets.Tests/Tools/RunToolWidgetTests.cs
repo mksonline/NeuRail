@@ -10,6 +10,14 @@ namespace NeuRail.Widgets.Tests.Tools;
 /// <summary>Run Tool passes its named inputs to the tool runner and one output on (Q14, DEC-033).</summary>
 public sealed class RunToolWidgetTests
 {
+    [Fact]
+    public void Widget_Configured_RoundTripsThroughJson() =>
+        WidgetAssert.RoundTrips<RunToolWidget>(w =>
+        {
+            w.Tool = new ToolRef("word-count");
+            w.Output = "words";
+        });
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]

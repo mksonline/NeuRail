@@ -59,6 +59,18 @@ public sealed class WidgetIsolationAnalyzerTests
     [InlineData("""_ = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("x"), System.Reflection.Emit.AssemblyBuilderAccess.Run);""", "NR1004", "AssemblyBuilder.DefineDynamicAssembly")]
     [InlineData("""_ = Environment.GetEnvironmentVariable("API_KEY");""", "NR1005", "Environment.GetEnvironmentVariable")]
     [InlineData("""_ = Environment.CurrentDirectory;""", "NR1005", "Environment.CurrentDirectory")]
+    [InlineData("""using var socket = new System.Net.WebSockets.ClientWebSocket();""", "NR1001", "new ClientWebSocket")]
+    [InlineData("""using var smtp = new System.Net.Mail.SmtpClient("mail.example.com");""", "NR1001", "new SmtpClient")]
+    [InlineData("""using var ping = new System.Net.NetworkInformation.Ping();""", "NR1001", "new Ping")]
+    [InlineData("""System.IO.Compression.ZipFile.ExtractToDirectory("a.zip", "out");""", "NR1002", "ZipFile.ExtractToDirectory")]
+    [InlineData("""using var map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew("map", 1024);""", "NR1002", "MemoryMappedFile.CreateNew")]
+    [InlineData("""using var reader = new StreamReader("secrets.txt");""", "NR1002", "new StreamReader")]
+    [InlineData("""using var writer = new StreamWriter("out.txt", append: true);""", "NR1002", "new StreamWriter")]
+    [InlineData("""_ = System.Reflection.Assembly.LoadFrom("plugin.dll");""", "NR1004", "Assembly.LoadFrom")]
+    [InlineData("""_ = System.Reflection.Assembly.Load(new byte[1]);""", "NR1004", "Assembly.Load")]
+    [InlineData("""_ = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath("/tmp/x.dll");""", "NR1004", "AssemblyLoadContext.LoadFromAssemblyPath")]
+    [InlineData("""_ = AppDomain.CurrentDomain.GetAssemblies();""", "NR1004", "AppDomain.CurrentDomain")]
+    [InlineData("""_ = System.Runtime.InteropServices.NativeLibrary.Load("libc");""", "NR1004", "NativeLibrary.Load")]
     public async Task Analyze_WidgetReachesIO_FailsWithTheRule(string statement, string id, string what)
     {
         var diagnostics = await AnalyzeAsync(WidgetRunning(statement));
@@ -111,6 +123,36 @@ public sealed class WidgetIsolationAnalyzerTests
             public string Directory { get; } = "docs";
             """,
             extra: """public sealed class Upload { public string Name { get; } = "a.txt"; }""");
+
+        Assert.Empty(await AnalyzeAsync(source));
+    }
+
+    [Fact]
+    public async Task Analyze_NativeImport_FailsWithNR1004()
+    {
+        var source = Source(
+            string.Empty,
+            members: """
+            [System.Runtime.InteropServices.DllImport("libc")]
+            private static extern int getpid();
+            """);
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(source));
+
+        Assert.Equal("NR1004", diagnostic.Id);
+        Assert.Contains("DllImport getpid", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Analyze_StreamsOverStreamsAndOwnAssemblyInfo_ReportNothing()
+    {
+        var source = Source(
+            """
+            using var memory = new MemoryStream();
+            using var writer = new StreamWriter(memory);
+            using var reader = new StreamReader(memory);
+            _ = typeof(string).Assembly.GetName().Name;
+            """);
 
         Assert.Empty(await AnalyzeAsync(source));
     }
