@@ -21,12 +21,23 @@ public sealed class ProjectSerializerTests
         Assert.Equal(json, ProjectSerializer.Write(result.Project!));
     }
 
+    /// <summary>The <c>$schema</c> URL exports wrote before the repository was renamed (DEC-062).</summary>
+    private const string FlowchemySchemaUrl = "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json";
+
+    [Fact]
+    public void SchemaUrl_AfterTheRepositoryRename_PointsToTheNeuRailRepository()
+    {
+        Assert.StartsWith("https://raw.githubusercontent.com/mksonline/NeuRail/main/", ProjectDocument.SchemaUrl, StringComparison.Ordinal);
+        Assert.EndsWith("/docs/schema/flowchemy-project.schema.json", ProjectDocument.SchemaUrl, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Read_HelloWorld_MapsEveryField()
     {
         var project = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!;
 
-        Assert.Equal(ProjectDocument.SchemaUrl, project.Schema);
+        // A genuine Flowchemy export: it keeps the $schema URL of the old repository name (DEC-062).
+        Assert.Equal(FlowchemySchemaUrl, project.Schema);
         Assert.Equal(ProjectDocument.FormatName, project.Format);
         Assert.Equal(ProjectDocument.CurrentFormatVersion, project.FormatVersion);
         Assert.Equal("Hello World", project.Name);

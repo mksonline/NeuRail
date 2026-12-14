@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "$schema": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",

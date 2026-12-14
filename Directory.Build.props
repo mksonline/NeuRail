@@ -31,7 +31,7 @@
 
     <Product>NeuRail</Product>
     <Authors>NeuRail contributors</Authors>
-    <RepositoryUrl>https://github.com/mksonline/Flowchemy</RepositoryUrl>
+    <RepositoryUrl>https://github.com/mksonline/NeuRail</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 

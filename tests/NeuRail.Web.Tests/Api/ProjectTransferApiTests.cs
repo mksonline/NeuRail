@@ -161,6 +161,8 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Equal("hello-world.flowchemy.json", response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName);
         var text = await response.Content.ReadAsStringAsync(Ct);
         var project = ProjectSerializer.Read(text).Project!;
+        // The fixture carries the old Flowchemy $schema URL; the export writes the current one (DEC-062).
+        Assert.Contains("mksonline/Flowchemy/", Fixtures.Read(Fixtures.HelloWorld), StringComparison.Ordinal);
         Assert.Equal(ProjectDocument.SchemaUrl, project.Schema);
         Assert.Equal("2026-12-10T09:30:15Z", project.ExportedAt);
         Assert.StartsWith("NeuRail ", project.ExportedBy, StringComparison.Ordinal);

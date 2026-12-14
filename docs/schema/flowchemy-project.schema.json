@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "$id": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
   "title": "NeuRail project",
   "description": "A NeuRail project file (*.flowchemy.json), formatVersion 1. See docs/WORKFLOW_FORMAT.md. Widget properties are checked by the import pipeline, not here. Unknown fields are allowed: NeuRail ignores them with warning FCH2006.",
   "type": "object",

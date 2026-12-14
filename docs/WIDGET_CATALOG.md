@@ -4,7 +4,7 @@ Dec 9, 2026 · @Manish Singh
 
 ## How to use this document
 
-This document is the owner's brief for widget development in NeuRail (repo `mksonline/Flowchemy`); the **Updated delivery plan** section replaces the open milestone rows (M4–M9) in `docs/iteration/iteration_1_2026-11-15.md`.
+This document is the owner's brief for widget development in NeuRail (repo `mksonline/NeuRail`); the **Updated delivery plan** section replaces the open milestone rows (M4–M9) in `docs/iteration/iteration_1_2026-11-15.md`.
 
 **For a new Claude Code session**
 

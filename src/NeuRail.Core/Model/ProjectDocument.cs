@@ -10,7 +10,7 @@ public sealed record ProjectDocument
 {
     /// <summary>
     /// The value of <see cref="Format"/> in every NeuRail project file. It keeps the Flowchemy name on purpose (DEC-061),
-    /// like the <c>flowchemy.*</c> widget type ids, the <c>.flowchemy.json</c> extension and <see cref="SchemaUrl"/>, so older
+    /// like the <c>flowchemy.*</c> widget type ids, the <c>.flowchemy.json</c> extension and the schema file name, so older
     /// exports import unchanged.
     /// </summary>
     public const string FormatName = "flowchemy.project";
@@ -21,8 +21,12 @@ public sealed record ProjectDocument
     /// <summary>The longest <see cref="Category"/> a project may have.</summary>
     public const int MaxCategoryLength = 50;
 
-    /// <summary>The JSON Schema that exports reference, so editors can validate the file as you type.</summary>
-    public const string SchemaUrl = "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json";
+    /// <summary>
+    /// The JSON Schema that exports reference, so editors can validate the file as you type. Import doesn't check it: files
+    /// that point to the repository's old name, <c>mksonline/Flowchemy</c>, import unchanged, and GitHub redirects their link
+    /// (DEC-062).
+    /// </summary>
+    public const string SchemaUrl = "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json";
 
     /// <summary>Optional JSON Schema reference; an editor hint only.</summary>
     [JsonPropertyName("$schema")]

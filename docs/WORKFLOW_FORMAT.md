@@ -11,7 +11,7 @@
 Comments are explanatory: exports contain none, imports accept them. Exports write one property per line; the layout below is compacted for the page.
 ```jsonc
 {
-  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "$schema": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",
@@ -153,7 +153,8 @@ Unknown widget type "flowchemy.promt-template".
 On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 stop a run before it starts, and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
-- **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the `$schema` URL and `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.
+- **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the schema file `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.
+- **`$schema` after the repository rename (DEC-062).** Exports write the URL of the `mksonline/NeuRail` repository. Import doesn't check `$schema`, so files that point to the old `mksonline/Flowchemy` repository import unchanged, and GitHub redirects their link.
 - `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.
 - Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node JSON from the previous version.
 - A file newer than the app is rejected with FCH1003; nothing is guessed.

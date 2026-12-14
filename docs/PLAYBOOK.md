@@ -19,7 +19,7 @@ Why this shape: whatever is always loaded costs tokens on every message, so only
 
 ## 2. First-time setup
 1. Install the .NET 10 SDK, Git and Claude Code. Optional: Docker Desktop, and Ollama with a small model (for example `ollama pull llama3.2`).
-2. `git clone https://github.com/mksonline/Flowchemy && cd Flowchemy` (the repository and folder keep the Flowchemy name for now, DEC-061). The kit (`CLAUDE.md`, `.claude/`, `docs/`) is already in the repo.
+2. `git clone https://github.com/mksonline/NeuRail && cd NeuRail`. The kit (`CLAUDE.md`, `.claude/`, `docs/`) is already in the repo.
 3. Owner: answer "Owner decisions" at the top of `docs/iteration/iteration_1_2026-11-15.md`, or keep the defaults. The licence (DEC-012) is one of them.
 4. Run `claude` in the repo root. Check `/context all` (CLAUDE.md is listed under Memory files), then type `@` and confirm that `architecture-reviewer` and `security-reviewer` are offered.
 
