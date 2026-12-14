@@ -510,5 +510,10 @@ public sealed class ProjectsTests : ClientTestContext
     }
 
     // Add New is a menu: the click opens Blank project and From a template.
-    private static void OpenAddMenu(IRenderedComponent<Projects> cut) => cut.Find("#add button").Click();
+    // The click returns before the menu renders its items, so wait for them.
+    private void OpenAddMenu(IRenderedComponent<Projects> cut)
+    {
+        cut.Find("#add button").Click();
+        Popovers.WaitForElement("#add-template");
+    }
 }

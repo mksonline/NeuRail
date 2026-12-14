@@ -495,13 +495,21 @@ public sealed class ProjectEditorTests : ClientTestContext
     [Fact]
     public async Task Leave_WithUnsavedChanges_LeavesOnRequest()
     {
+        // The navigation finishes when the dialog's result reaches the page's handler, after the click returns and
+        // without another render to wait for, so the test waits for the navigation itself. bUnit raises that
+        // LocationChanged off the renderer's dispatcher, where the dialog provider's and other earlier handlers can throw
+        // and stop the event, so the test subscribes before anything renders.
+        var navigated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Navigation.LocationChanged += (_, args) =>
+        {
+            if (args.Location.EndsWith("/projects", StringComparison.Ordinal))
+            {
+                navigated.TrySetResult(args.Location);
+            }
+        };
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.Find("[data-widget='flowchemy.text-input']").Click();
-        // The navigation finishes when the dialog's result reaches the page's handler, after the click returns and
-        // without another render to wait for, so the test waits for the navigation itself.
-        var navigated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Navigation.LocationChanged += (_, args) => navigated.TrySetResult(args.Location);
 
         Navigation.NavigateTo("projects");
         await ClickButtonAsync(dialogs, "Leave");
