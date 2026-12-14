@@ -65,11 +65,14 @@ public abstract class ClientTestContext : BunitContext
         return Render<MudDialogProvider>();
     }
 
-    /// <summary>The open menu item with the given text, in the popover host.</summary>
+    /// <summary>The open menu item with the given text, in the popover host, once the menu has rendered it.</summary>
     /// <param name="text">The item's text.</param>
     /// <returns>The item.</returns>
-    protected IElement MenuItem(string text) =>
-        Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == text);
+    protected IElement MenuItem(string text)
+    {
+        Popovers.WaitForAssertion(() => Assert.Single(Popovers.FindAll(".mud-menu-item"), item => item.TextContent.Trim() == text));
+        return Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == text);
+    }
 
     /// <summary>The button with the given text, for dialogs whose buttons have no id.</summary>
     /// <typeparam name="T">The component that rendered the buttons.</typeparam>
@@ -80,6 +83,8 @@ public abstract class ClientTestContext : BunitContext
         where T : IComponent
     {
         ArgumentNullException.ThrowIfNull(cut);
+        // A dialog renders after the click that opens it, so wait for the button instead of looking once.
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("button"), button => button.TextContent.Trim() == text));
         return cut.FindAll("button").Single(button => button.TextContent.Trim() == text);
     }
 

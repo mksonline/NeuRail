@@ -111,14 +111,16 @@ public sealed class ProjectFilesDialogTests : ClientTestContext
     }
 
     [Fact]
-    public void Close_Pressed_ClosesTheDialog()
+    public async Task Close_Pressed_ClosesTheDialog()
     {
         var (dialogs, shown) = Open();
 
         dialogs.Find("#files-close").Click();
 
-        dialogs.WaitForAssertion(() => Assert.True(shown.IsCompletedSuccessfully));
-        Assert.Empty(dialogs.FindAll("#rules"));
+        // Await the dialog's task: it can complete after the last render, which a render-driven wait would miss.
+        await shown.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
+        Assert.True(shown.IsCompletedSuccessfully);
+        dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#rules")));
     }
 
     [Fact]
