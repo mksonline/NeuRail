@@ -11,7 +11,7 @@ The condensed memory of every iteration. Claude reads it at the start of each it
 
 | N | Date | Title | Status | Summary | Key decisions |
 |---|---|---|---|---|---|
-| 1 | 2026-11-15 | [Foundation: Flowise-style shell, security, workspace, canvas and Hello World](iteration_1_2026-11-15.md) | In progress | n/a | DEC-001 to DEC-061 |
+| 1 | 2026-11-15 | [Foundation: Flowise-style shell, security, workspace, canvas and Hello World](iteration_1_2026-11-15.md) | In progress | n/a | DEC-001 to DEC-063 |
 
 Status flow: Planned → In progress → Done (or Dropped).
 

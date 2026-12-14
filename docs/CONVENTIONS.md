@@ -24,11 +24,11 @@
 
 ## Tests and coverage (DV5)
 - Kinds: unit (Core, Engine, Widgets, Infrastructure), component (bUnit), integration and security (`WebApplicationFactory`), architecture (dependency rules).
-- Coverage gates (line / branch), enforced by `scripts/check.cs`, which reads this table, and by CI from Iteration 1 · M9. Generated code (files under `obj/` and EF Core migrations under `Migrations/`), test projects and the TestKit don't count. The owner tunes the gates here:
+- Coverage gates (line / branch), enforced by `scripts/check.cs`, which reads this table, locally and in CI (`.github/workflows/ci.yml`, on Linux). Generated code (files under `obj/` and EF Core migrations under `Migrations/`), test projects and the TestKit don't count. The owner tunes the gates here:
 
 | Area | Line | Branch |
 |---|---|---|
-| Core, Engine, Widgets | 95% | 90% |
+| Core, Engine, Widgets, Analyzers | 95% | 90% |
 | Infrastructure | 90% | 85% |
 | Web, Web.Client | 80% | 70% |
 | Whole solution | 90% | 85% |

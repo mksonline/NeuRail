@@ -29,15 +29,16 @@ src/NeuRail.Widgets         built-in widgets, one class per widget, one folder p
 src/NeuRail.Infrastructure  EF Core, credential vault, file store, document parsers, LLM providers
 src/NeuRail.Web             ASP.NET Core host: API, Identity, security middleware, composition root
 src/NeuRail.Web.Client      Blazor WebAssembly UI: shell, canvas, widget panel, editors
+src/NeuRail.Analyzers       widget analyzer: build errors NR1001–NR1005 for direct I/O in widget assemblies
 tests/NeuRail.*.Tests       one test project per src project; tests/NeuRail.TestKit = shared fakes and widget harness
 scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run scripts/<name>.cs
 ```
 
 ## Commands
-*Still to come in Iteration 1: Docker (M9).*
 - Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs`
 - Inner loop: `dotnet build NeuRail.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/NeuRail.Core.Tests --filter "FullyQualifiedName~Serialization"`
-- Run: `dotnet run --project src/NeuRail.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/NeuRail.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`
+- Run: `dotnet run --project src/NeuRail.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/NeuRail.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`, then https://localhost:7080 (self-signed certificate in the `neurail-data` volume; `docker compose down --volumes` starts over)
+- CI: `.github/workflows/ci.yml` (build and test on Linux, Windows, macOS; the full check and a Docker smoke test on Linux) and `codeql.yml`; see runs with `gh run list`, a failure with `gh run view <id> --log-failed`
 - While the app runs it locks `src/NeuRail.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
 - Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`
 - Format: `dotnet format NeuRail.slnx`

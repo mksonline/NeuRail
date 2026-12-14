@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NeuRail.Core\NeuRail.Core.csproj" />
+    <!-- The widget analyzer (R1.57): a built-in widget that reaches I/O directly fails the build. -->
+    <ProjectReference Include="..\NeuRail.Analyzers\NeuRail.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

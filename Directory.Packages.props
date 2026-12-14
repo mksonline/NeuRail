@@ -27,6 +27,10 @@
     <PackageVersion Include="OllamaSharp" Version="5.5.2" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
+  <!-- Build-time only: the widget analyzer (R1.57, DEC-052, DEC-063). Never shipped with the app. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
   <!-- Tests and the test kit (DEC-010). -->
   <ItemGroup>
     <PackageVersion Include="bunit" Version="2.15.2" />

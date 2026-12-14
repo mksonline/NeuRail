@@ -37,6 +37,13 @@ internal static class NeuRailHost
         // The Flowchemy: configuration keys keep the old name on purpose (DEC-061), so existing settings and environment variables keep working.
         var dataDirectory = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, configuration["Flowchemy:DataDirectory"] ?? "App_Data"));
         var limits = configuration.GetSection("Flowchemy:Limits").Get<NeuRailLimits>() ?? new NeuRailLimits();
+
+        // HTTPS outside `dotnet run` (Q9, DEC-063): a configured certificate file, created self-signed when missing.
+        if (HttpsCertificate.ResolvePath(configuration, dataDirectory) is { } certificatePath)
+        {
+            var certificate = HttpsCertificate.LoadOrCreate(certificatePath, configuration[HttpsCertificate.PasswordKey], TimeProvider.System);
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(https => https.ServerCertificate = certificate));
+        }
         services.AddSingleton(limits);
         services.Configure<StorageOptions>(options => options.DataDirectory = dataDirectory);
         services.Configure<NetworkOptions>(configuration.GetSection("Flowchemy:Network"));

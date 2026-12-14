@@ -134,12 +134,33 @@ public sealed class HttpRequestWidget : WidgetBase
 }
 ```
 - The engine has already filled `$var:` and `$api:` references into the properties and evaluated Expression properties before `ExecuteCoreAsync` runs; the widget sees plain values.
-- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system. `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them.
+- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system: the build fails if you do (see below). `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them.
 - Pass `cancellationToken` to every async call.
 - Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
 - The engine owns the rest of a run (DEC-044): caching a step by its inputs and properties, the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
 - A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
+
+### What a widget may not do
+A widget runs inside the server, with the server's rights, and .NET has no in-process sandbox. So the SDK rules are checked when the widget is built (R1.57, DEC-052): the analyzer in `src/NeuRail.Analyzers` turns each of these into a build error.
+
+| Rule | Blocks | Use instead |
+|---|---|---|
+| NR1001 | the network: `HttpClient` and its handlers, `WebClient`, `WebRequest`, `Dns`, `System.Net.Sockets` | `IWidgetHttp`, which applies the outbound rules (SSRF guard, private networks setting) |
+| NR1002 | files: `File`, `FileInfo`, `Directory`, `DirectoryInfo`, `FileStream`, `DriveInfo`, `FileSystemWatcher` | `IFileStore` for the project's files, `IDocumentStores` for a store, `DocumentParserRegistry` to read them |
+| NR1003 | processes: `Process`, `ProcessStartInfo` | `IToolRunner`, which runs a tool from the Tools page after the user confirms it |
+| NR1004 | `System.Reflection.Emit` | the code the widget was built with |
+| NR1005 | `Environment` (except `Environment.NewLine`): variables, folders, the command line | properties, `$var:` and `$api:` references |
+
+- Any assembly that defines a `WidgetBase` subclass is checked whole, helper classes included, because they run with the widget's rights.
+- The check works on what the code calls, not on names: the Document Loader's `File` property is fine; `File.ReadAllText` isn't. Streams and `Path` are fine; they don't touch the disk by themselves.
+- The message says what to use instead, for example `error NR1002: 'File.ReadAllText' reads or writes files directly; a widget uses the project's files and document stores through IWidgetContext`.
+- Built-in widgets get the analyzer through `NeuRail.Widgets.csproj`. A widget assembly of your own adds the same reference:
+  ```xml
+  <ProjectReference Include="..\NeuRail.Analyzers\NeuRail.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  ```
+  A NuGet package of the analyzer for outside authors is on the ROADMAP.
+- Don't suppress these errors. If a widget truly needs something the context doesn't offer, add a brokered service in Infrastructure behind a Core contract (golden rule 1), with the owner's OK.
 
 ## 6. Validation
 Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
@@ -173,7 +194,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 ## 10. Checklist
 - [ ] `[Widget]` with a stable type id, name, category, icon and description
 - [ ] XML docs on the class, ports and properties
-- [ ] No secrets in properties; services from the context; cancellation passed through
+- [ ] No secrets in properties; services from the context, no NR10xx errors; cancellation passed through
 - [ ] Shared logic moved to the base class or a helper when another widget has it (rule of two)
 - [ ] Tests: descriptor, JSON round-trip, happy path, expected failures, cancellation
 - [ ] Row added to the catalog below

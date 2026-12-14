@@ -1,0 +1,30 @@
+# NeuRail with Docker (R1.4, Q9, DEC-063): docker compose up --build, then https://localhost:7080
+# First start: the browser warns about the self-signed certificate NeuRail creates in the data volume; accept it,
+# or supply your own certificate (README → Docker).
+name: neurail
+
+services:
+  neurail:
+    build: .
+    image: neurail:local
+    restart: unless-stopped
+    ports:
+      - "7080:8443" # HTTPS
+      - "5080:8080" # HTTP, which only redirects to HTTPS
+    environment:
+      # The HTTPS port the browser sees, for the redirect from plain HTTP.
+      ASPNETCORE_HTTPS_PORT: "7080"
+      # Your own certificate instead of the self-signed one: mount it and point to it, for example
+      # Flowchemy__Https__CertificatePath: /certs/neurail.pfx
+      # Flowchemy__Https__CertificatePassword: ${NEURAIL_CERT_PASSWORD}
+      # Mail: without a server, account codes are written to /data/mail. To send them, set
+      # Flowchemy__Mail__Host, Flowchemy__Mail__Port, Flowchemy__Mail__From and the user name and password.
+    volumes:
+      - neurail-data:/data
+      # - ./certs:/certs:ro
+    extra_hosts:
+      # Reach a local Ollama on the host: use http://host.docker.internal:11434 as the base URL.
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  neurail-data:

@@ -10,17 +10,34 @@ NeuRail is an open-source (Apache-2.0), Flowise-style workflow builder built wit
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).
 
 ## Quick start
-Run it locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download). NeuRail serves only HTTPS, with the .NET development certificate for now; trust it once per machine:
+### With Docker
+```bash
+docker compose up --build     # then open https://localhost:7080
+```
+- On first start NeuRail creates a self-signed certificate in its data volume, so the browser warns once: accept it, or use your own certificate (below).
+- Plain http://localhost:5080 only redirects to HTTPS.
+- Data lives in the `neurail-data` volume (`/data` in the container): the database, keys, uploaded files, mail and the certificate. `docker compose down` keeps it; `docker compose down --volumes` starts over.
+- A local [Ollama](https://ollama.com) on the host is reachable from the container at `http://host.docker.internal:11434`.
+- Your own certificate: mount a PKCS#12 file and point to it, as the comments in `compose.yaml` show (`Flowchemy__Https__CertificatePath`, `Flowchemy__Https__CertificatePassword`). Keep the password in an `.env` file or your secret store, never in `compose.yaml`.
+- The container runs as a non-root user and checks its own health over HTTPS (`docker ps` shows `healthy`).
+
+### With the .NET SDK
+Run it with the [.NET 10 SDK](https://dotnet.microsoft.com/download). NeuRail serves only HTTPS, here with the .NET development certificate; trust it once per machine:
 ```bash
 dotnet dev-certs https --trust
 dotnet run --project src/NeuRail.Web     # then open https://localhost:7080
 ```
-The first visit asks you to create the administrator account. Then you can add projects (shown as tiles or a list, each with an optional category), upload `.md` and `.txt` files to a project (its settings menu → Files), add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server), switch between the light and dark themes, and use the settings menu (the gear) for **Security** (a username, your password) and **Profile** (your name, phone, date of birth and email). Data is kept in `src/NeuRail.Web/App_Data`; delete that folder to start over.
+Data is kept in `src/NeuRail.Web/App_Data`; delete that folder to start over.
 
-The workflow editor arrives later in Iteration 1, and so does Docker (`docker compose up --build`, over HTTPS with a self-signed certificate).
+### First steps
+The first visit asks you to create the administrator account. Then:
+- add projects (tiles or a list, each with an optional category) and upload files to them;
+- add credentials (Echo works offline; Ollama for local models; any OpenAI-compatible server);
+- open a workflow, drag widgets from the panel onto the canvas, link them and run the chain; or start from a template in the Marketplace;
+- see past runs under Executions, and use the gear for **Security**, **Profile** and the light and dark themes.
 
 ### Email
-NeuRail emails 6-digit codes to confirm your address, to change your password and for **Forgot password?** on the sign-in page. While you develop (`dotnet run`), the mail is written to `src/NeuRail.Web/App_Data/mail` as `.eml` files: open the newest one to read the code. To send real mail, give NeuRail an SMTP server, for example with environment variables:
+NeuRail emails 6-digit codes to confirm your address, to change your password and for **Forgot password?** on the sign-in page. Without a mail server, the mail is written as `.eml` files to `src/NeuRail.Web/App_Data/mail` under `dotnet run`, or to `/data/mail` in the container (`docker compose exec neurail ls /data/mail`): open the newest one to read the code. To send real mail, give NeuRail an SMTP server, for example with environment variables:
 ```bash
 Flowchemy__Mail__Host=smtp.example.com
 Flowchemy__Mail__Port=587                                  # STARTTLS; port 465 isn't supported
@@ -42,7 +59,7 @@ Codes go only to a confirmed email: confirm yours once under the gear → **Prof
 | [Playbook](docs/PLAYBOOK.md) | how this repo is developed with Claude Code |
 
 ## Contributing
-Widgets are the easiest way in: see the [widget guide](docs/WIDGET_GUIDE.md). A full contributing guide arrives with Iteration 1.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Widgets are the easiest way in: see the [widget guide](docs/WIDGET_GUIDE.md).
 
 ## Licence
 [Apache-2.0](LICENSE) (DEC-012). Third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

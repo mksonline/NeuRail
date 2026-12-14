@@ -14,3 +14,4 @@ This is a stub: before the first release it becomes the full notices file, with 
 | Microsoft.NET.Test.Sdk, coverlet.collector | MIT | no (tests) |
 | PdfPig (UglyToad.PdfPig and its parts) | Apache-2.0 | yes |
 | DocumentFormat.OpenXml, DocumentFormat.OpenXml.Framework | MIT | yes |
+| Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common, Microsoft.CodeAnalysis.Analyzers | MIT | no (build time: the widget analyzer) |

@@ -70,12 +70,22 @@ public sealed class DependencyRulesTests
     {
         // The compiler drops references a project doesn't use yet, so the project file is checked as well: a reference
         // that is allowed by neither rule would otherwise pass until its first use.
-        var references = XDocument.Load(ProjectFile(project)).Descendants("ProjectReference")
-            .Select(reference => Path.GetFileNameWithoutExtension(((string?)reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')))
-            .ToList();
+        // A reference that only loads an analyzer into the compiler (OutputItemType="Analyzer",
+        // ReferenceOutputAssembly="false") isn't a dependency of the built assembly; only the widget analyzer may be one.
+        var all = XDocument.Load(ProjectFile(project)).Descendants("ProjectReference").ToList();
+        var analyzers = all.Where(IsAnalyzerOnly).Select(ReferencedProject).ToList();
+        var references = all.Where(reference => !IsAnalyzerOnly(reference)).Select(ReferencedProject).ToList();
 
         Assert.DoesNotContain(references, name => !AllowedReferences[project](name));
+        Assert.All(analyzers, name => Assert.Equal("NeuRail.Analyzers", name));
     }
+
+    private static string ReferencedProject(XElement reference) =>
+        Path.GetFileNameWithoutExtension(((string?)reference.Attribute("Include") ?? string.Empty).Replace('\\', '/'));
+
+    private static bool IsAnalyzerOnly(XElement reference) =>
+        string.Equals((string?)reference.Attribute("OutputItemType"), "Analyzer", StringComparison.Ordinal)
+        && string.Equals((string?)reference.Attribute("ReferenceOutputAssembly"), "false", StringComparison.OrdinalIgnoreCase);
 
     [Theory]
     [InlineData("NeuRail.Core", "Microsoft.AspNetCore.Http")]

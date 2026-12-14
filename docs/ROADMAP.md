@@ -71,6 +71,8 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
 
 ## Platform
 - Community widget packages: load widget assemblies from NuGet packages or a plugins folder (admin-installed, signed). Guard plugin code first: widget constructors, property setters, `Validate()` and data converters, so a faulty plugin can't break an import or a run (DEC-020).
+- Widget analyzer for outside authors (DEC-052, DEC-063): pack `NeuRail.Analyzers` as a NuGet package (or into the SDK package) so a widget project gets NR1001–NR1005 with one reference; later, out-of-process isolation for community widgets.
+- Docker and hosting (from M9): a published image on a registry with a signed SBOM; `read_only: true` with a `/tmp` tmpfs in `compose.yaml`; forwarded headers from configured known proxies behind a TLS proxy; a test-run of the image on the owner's machine once Docker is installed.
 - PostgreSQL provider; cloud deployment guides (Azure Container Apps, AWS ECS/App Runner); shared Data Protection key storage.
 - Widget migrations (`IWidgetMigration`, `docs/WIDGET_GUIDE.md` §7) and Check's upgrade offer: Check lists widgets saved at an older version since M8 but can't upgrade them (Q11 cut list, DEC-060).
 - Executions: compare runs of different workflows, export a run, and a retention age besides the per-workspace cap (DEC-032).

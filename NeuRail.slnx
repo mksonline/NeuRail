@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/NeuRail.Analyzers/NeuRail.Analyzers.csproj" />
     <Project Path="src/NeuRail.Core/NeuRail.Core.csproj" />
     <Project Path="src/NeuRail.Engine/NeuRail.Engine.csproj" />
     <Project Path="src/NeuRail.Infrastructure/NeuRail.Infrastructure.csproj" />
@@ -8,6 +9,7 @@
     <Project Path="src/NeuRail.Widgets/NeuRail.Widgets.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/NeuRail.Analyzers.Tests/NeuRail.Analyzers.Tests.csproj" />
     <Project Path="tests/NeuRail.Core.Tests/NeuRail.Core.Tests.csproj" />
     <Project Path="tests/NeuRail.Engine.Tests/NeuRail.Engine.Tests.csproj" />
     <Project Path="tests/NeuRail.Infrastructure.Tests/NeuRail.Infrastructure.Tests.csproj" />
