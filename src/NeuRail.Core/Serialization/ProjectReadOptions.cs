@@ -9,9 +9,36 @@ public sealed record ProjectReadOptions
     /// <summary>The maximum nesting depth of a project file.</summary>
     public const int MaxDepth = 64;
 
+    /// <summary>The default for <see cref="MaxWorkflows"/>.</summary>
+    public const int DefaultMaxWorkflows = 100;
+
+    /// <summary>The default for <see cref="MaxWidgetsPerWorkflow"/>, which is also the most the editor holds.</summary>
+    public const int DefaultMaxWidgetsPerWorkflow = 500;
+
+    /// <summary>The default for <see cref="MaxLinksPerWorkflow"/>.</summary>
+    public const int DefaultMaxLinksPerWorkflow = 2000;
+
+    /// <summary>The default for <see cref="MaxIssues"/>.</summary>
+    public const int DefaultMaxIssues = 200;
+
     /// <summary>The options used when none are given.</summary>
     public static ProjectReadOptions Default { get; } = new();
 
     /// <summary>The largest file accepted, in UTF-8 bytes; larger files are rejected with FCH1004.</summary>
     public int MaxBytes { get; init; } = DefaultMaxBytes;
+
+    /// <summary>The most workflows a project file may hold; more is rejected with FCH1004.</summary>
+    public int MaxWorkflows { get; init; } = DefaultMaxWorkflows;
+
+    /// <summary>The most widgets a workflow may hold; more is rejected with FCH1004.</summary>
+    public int MaxWidgetsPerWorkflow { get; init; } = DefaultMaxWidgetsPerWorkflow;
+
+    /// <summary>The most links a workflow may hold; more is rejected with FCH1004.</summary>
+    public int MaxLinksPerWorkflow { get; init; } = DefaultMaxLinksPerWorkflow;
+
+    /// <summary>
+    /// The most issues a read reports; past it, the rest are summed up in one last issue, so a broken file can't produce
+    /// an answer of any size.
+    /// </summary>
+    public int MaxIssues { get; init; } = DefaultMaxIssues;
 }

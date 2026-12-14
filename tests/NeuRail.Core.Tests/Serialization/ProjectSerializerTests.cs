@@ -195,6 +195,60 @@ public sealed class ProjectSerializerTests
         Assert.Equal(IssueSeverity.Error, issue.Severity);
     }
 
+    [Theory]
+    [InlineData(0, 500, 2000, "workflows")]
+    [InlineData(100, 1, 2000, "workflows[0].widgets")]
+    [InlineData(100, 500, 0, "workflows[0].links")]
+    public void Read_MoreThanTheCountLimits_ReportsFch1004AtTheList(int workflows, int widgets, int links, string path)
+    {
+        var options = new ProjectReadOptions { MaxWorkflows = workflows, MaxWidgetsPerWorkflow = widgets, MaxLinksPerWorkflow = links };
+
+        var result = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld), options);
+
+        Assert.Null(result.Project);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal((IssueCodes.TooLargeOrTooDeep, IssueSeverity.Error, path), (issue.Code, issue.Severity, issue.Path));
+        Assert.Contains("reads at most", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_AtTheCountLimits_Succeeds()
+    {
+        var project = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!;
+        var workflow = project.Workflows[0];
+        var options = new ProjectReadOptions
+        {
+            MaxWorkflows = project.Workflows.Count,
+            MaxWidgetsPerWorkflow = workflow.Widgets.Count,
+            MaxLinksPerWorkflow = workflow.Links.Count,
+        };
+
+        Assert.True(ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld), options).Succeeded);
+    }
+
+    [Fact]
+    public void Read_MoreProblemsThanTheLimit_ListsTheFirstAndSumsUpTheRest()
+    {
+        var widgets = string.Join(",", Enumerable.Range(0, 30).Select(i => $$$"""{"id":"Bad id {{{i}}}","type":"flowchemy.text-input","version":1,"position":{"x":0,"y":0}}"""));
+        var json = $$"""{"format":"flowchemy.project","formatVersion":1,"name":"Broken","workflows":[{"id":"main","name":"Main","widgets":[{{widgets}}],"links":[]}]}""";
+
+        var result = ProjectSerializer.Read(json, new ProjectReadOptions { MaxIssues = 5 });
+
+        Assert.Equal(6, result.Issues.Count);
+        Assert.All(result.Issues.Take(5), issue => Assert.Equal(IssueCodes.InvalidId, issue.Code));
+        var summary = result.Issues[5];
+        Assert.Equal((IssueCodes.TooLargeOrTooDeep, IssueSeverity.Error), (summary.Code, summary.Severity));
+        Assert.Equal("There are 25 more problems, not listed.", summary.Message);
+    }
+
+    [Fact]
+    public void Default_CountLimits_MatchTheEditor()
+    {
+        var options = ProjectReadOptions.Default;
+
+        Assert.Equal((100, 500, 2000, 200), (options.MaxWorkflows, options.MaxWidgetsPerWorkflow, options.MaxLinksPerWorkflow, options.MaxIssues));
+    }
+
     [Fact]
     public void Read_SixtyFourLevelsDeep_IsAccepted()
     {

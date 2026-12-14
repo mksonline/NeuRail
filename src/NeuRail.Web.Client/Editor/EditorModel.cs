@@ -19,7 +19,7 @@ public sealed partial class EditorModel
     public const double Grid = 24;
 
     /// <summary>The most widgets a workflow may hold in the editor.</summary>
-    public const int MaxWidgets = 500;
+    public const int MaxWidgets = Core.Serialization.ProjectReadOptions.DefaultMaxWidgetsPerWorkflow;
 
     private readonly Dictionary<string, WidgetDescriptor> _catalog;
     private readonly DataTypeRegistry _dataTypes;

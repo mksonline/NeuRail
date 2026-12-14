@@ -109,7 +109,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH1001 | error | Not valid JSON | "Expected ',' or '}' — check for a missing comma after the previous property." |
 | FCH1002 | error | Not a NeuRail file (`format` missing or different) | Export from NeuRail, or add `"format": "flowchemy.project"`. |
 | FCH1003 | error | `formatVersion` newer than this app supports | Update NeuRail. |
-| FCH1004 | error | File too large or nested too deeply | Split the project or remove unused workflows. |
+| FCH1004 | error | File too large or nested too deeply, more than 100 workflows, 500 widgets or 2000 links in a workflow, or more problems than are listed (the last issue sums up the rest) | Split the project or remove unused workflows. |
 | FCH2001 | error | Required field missing | Add the field, e.g. `"name": "…"`. |
 | FCH2002 | error | Duplicate id | Rename one of them. |
 | FCH2003 | error | Invalid id | Use lowercase letters, digits and `-`. |

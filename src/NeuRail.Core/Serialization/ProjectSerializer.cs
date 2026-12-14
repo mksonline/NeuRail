@@ -37,12 +37,14 @@ public static class ProjectSerializer
     {
         ArgumentNullException.ThrowIfNull(json);
         var issues = new List<ValidationIssue>();
-        if (!JsonReading.TryParse(json, options ?? ProjectReadOptions.Default, issues, out var root))
+        options ??= ProjectReadOptions.Default;
+        if (!JsonReading.TryParse(json, options, issues, out var root))
         {
             return new ProjectReadResult(null, issues);
         }
 
-        ProjectStructureValidator.Validate(root, issues);
+        ProjectStructureValidator.Validate(root, issues, options);
+        ProjectStructureValidator.Cap(issues, options);
         return issues.Exists(issue => issue.Severity == IssueSeverity.Error)
             ? new ProjectReadResult(null, issues)
             : new ProjectReadResult(root!.Deserialize(NeuRailJsonContext.Default.ProjectDocument), issues);

@@ -86,6 +86,8 @@ public sealed class ProfileTests : ClientTestContext
         var cut = Render<Profile>();
 
         cut.Find("#confirm-email").Click();
+
+        dialogs.WaitForElement("#email-cancel");
         dialogs.Find("#email-send").Click();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#email-code-sent")));
         Field(dialogs, "email-code").Input("123456");
@@ -126,6 +128,8 @@ public sealed class ProfileTests : ClientTestContext
         var cut = Render<Profile>();
 
         cut.Find("#change-email").Click();
+
+        dialogs.WaitForElement("#email-cancel");
         Assert.NotNull(dialogs.Find("#email-no-mail"));
         Field(dialogs, "new-email").Input("new@neurail.test");
         Field(dialogs, "email-password").Input(Password);
@@ -142,6 +146,8 @@ public sealed class ProfileTests : ClientTestContext
         var cut = Render<Profile>();
 
         cut.Find("#change-email").Click();
+
+        dialogs.WaitForElement("#email-cancel");
         dialogs.Find("#email-cancel").Click();
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#email-cancel")));
@@ -154,9 +160,11 @@ public sealed class ProfileTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         Render<Profile>().Find("#change-email").Click();
+        dialogs.WaitForElement("#email-cancel");
         Field(dialogs, "new-email").Input("new@neurail.test");
         Field(dialogs, "email-password").Input(Password);
         dialogs.Find("#email-send").Click();
+        dialogs.WaitForElement("#email-code-sent");
 
         dialogs.Find("#email-other").Click();
 
@@ -170,7 +178,9 @@ public sealed class ProfileTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.ChangeEmailAsync), new ApiException("Check the highlighted fields.", 400, new Dictionary<string, string[]> { ["code"] = ["That code is wrong or has expired."] }));
         var dialogs = RenderHosts();
         Render<Profile>().Find("#confirm-email").Click();
+        dialogs.WaitForElement("#email-cancel");
         dialogs.Find("#email-send").Click();
+        dialogs.WaitForElement("#email-code-sent");
         Field(dialogs, "email-code").Input("000000");
 
         dialogs.Find("#email-confirm").Click();
@@ -184,7 +194,9 @@ public sealed class ProfileTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.ChangeEmailAsync), new ApiException("Check the highlighted fields.", 400, new Dictionary<string, string[]> { ["email"] = ["Another account uses this email."] }));
         var dialogs = RenderHosts();
         Render<Profile>().Find("#confirm-email").Click();
+        dialogs.WaitForElement("#email-cancel");
         dialogs.Find("#email-send").Click();
+        dialogs.WaitForElement("#email-code-sent");
         Field(dialogs, "email-code").Input("123456");
 
         dialogs.Find("#email-confirm").Click();
@@ -198,6 +210,7 @@ public sealed class ProfileTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SendEmailCodeAsync), new ApiException("You've asked for a code a moment ago. Wait a minute, then try again.", 429));
         var dialogs = RenderHosts();
         Render<Profile>().Find("#confirm-email").Click();
+        dialogs.WaitForElement("#email-cancel");
 
         dialogs.Find("#email-send").Click();
 

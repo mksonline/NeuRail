@@ -38,12 +38,14 @@ public static class WorkflowSerializer
     {
         ArgumentNullException.ThrowIfNull(json);
         var issues = new List<ValidationIssue>();
-        if (!JsonReading.TryParse(json, options ?? ProjectReadOptions.Default, issues, out var root))
+        options ??= ProjectReadOptions.Default;
+        if (!JsonReading.TryParse(json, options, issues, out var root))
         {
             return new WorkflowReadResult(null, issues);
         }
 
-        ProjectStructureValidator.ValidateWorkflowDocument(root, issues);
+        ProjectStructureValidator.ValidateWorkflowDocument(root, issues, options);
+        ProjectStructureValidator.Cap(issues, options);
         return issues.Exists(issue => issue.Severity == IssueSeverity.Error)
             ? new WorkflowReadResult(null, issues)
             : new WorkflowReadResult(root!.Deserialize(NeuRailJsonContext.Default.WorkflowDocument), issues);

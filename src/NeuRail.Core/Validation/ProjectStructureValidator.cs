@@ -2,12 +2,14 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
+using NeuRail.Core.Serialization;
 
 namespace NeuRail.Core.Validation;
 
 /// <summary>
 /// Checks the structure of a parsed project file (<c>docs/WORKFLOW_FORMAT.md</c> §3) before it is deserialized:
-/// format and version, required fields, JSON types, id rules, duplicate ids, link syntax and named inputs.
+/// format and version, required fields, JSON types, id rules, duplicate ids, link syntax and named inputs, and the
+/// counts in <see cref="ProjectReadOptions"/>.
 /// </summary>
 internal static class ProjectStructureValidator
 {
@@ -31,7 +33,8 @@ internal static class ProjectStructureValidator
     /// <summary>Adds every structural issue in <paramref name="root"/> to <paramref name="issues"/>.</summary>
     /// <param name="root">The parsed file.</param>
     /// <param name="issues">Receives the issues found.</param>
-    public static void Validate(JsonNode? root, List<ValidationIssue> issues)
+    /// <param name="options">The limits on counts.</param>
+    public static void Validate(JsonNode? root, List<ValidationIssue> issues, ProjectReadOptions options)
     {
         if (root is not JsonObject project || !IsNeuRailProject(project))
         {
@@ -79,11 +82,39 @@ internal static class ProjectStructureValidator
             return;
         }
 
+        if (workflows.Count > options.MaxWorkflows)
+        {
+            issues.Add(TooMany("workflows", workflows.Count, options.MaxWorkflows, "workflows", "Split the project into several projects."));
+            return;
+        }
+
         var workflowIds = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < workflows.Count; i++)
         {
-            ValidateWorkflow(workflows[i], $"workflows[{i}]", workflowIds, issues);
+            ValidateWorkflow(workflows[i], $"workflows[{i}]", workflowIds, issues, options);
         }
+    }
+
+    /// <summary>
+    /// Keeps the first <see cref="ProjectReadOptions.MaxIssues"/> issues and sums up the rest in one last issue, an error
+    /// when any of them is.
+    /// </summary>
+    /// <param name="issues">The issues found, cut in place.</param>
+    /// <param name="options">The limit.</param>
+    public static void Cap(List<ValidationIssue> issues, ProjectReadOptions options)
+    {
+        if (issues.Count <= options.MaxIssues)
+        {
+            return;
+        }
+
+        var rest = issues.GetRange(options.MaxIssues, issues.Count - options.MaxIssues);
+        issues.RemoveRange(options.MaxIssues, rest.Count);
+        var message = $"There are {rest.Count} more problems, not listed.";
+        const string recommendation = "Fix the problems listed, then try again to see the rest.";
+        issues.Add(rest.Exists(issue => issue.Severity == IssueSeverity.Error)
+            ? ValidationIssue.Error(IssueCodes.TooLargeOrTooDeep, message, recommendation)
+            : ValidationIssue.Warning(IssueCodes.TooLargeOrTooDeep, message, recommendation));
     }
 
     /// <summary>
@@ -92,8 +123,9 @@ internal static class ProjectStructureValidator
     /// </summary>
     /// <param name="root">The parsed workflow.</param>
     /// <param name="issues">Receives the issues found.</param>
-    public static void ValidateWorkflowDocument(JsonNode? root, List<ValidationIssue> issues) =>
-        ValidateWorkflow(root, string.Empty, new HashSet<string>(StringComparer.Ordinal), issues);
+    /// <param name="options">The limits on counts.</param>
+    public static void ValidateWorkflowDocument(JsonNode? root, List<ValidationIssue> issues, ProjectReadOptions options) =>
+        ValidateWorkflow(root, string.Empty, new HashSet<string>(StringComparer.Ordinal), issues, options);
 
     private static void ValidateConfiguration(JsonObject project, List<ValidationIssue> issues)
     {
@@ -148,7 +180,8 @@ internal static class ProjectStructureValidator
         && format.GetValueKind() == JsonValueKind.String
         && format.GetValue<string>() == ProjectDocument.FormatName;
 
-    private static void ValidateWorkflow(JsonNode? node, string path, HashSet<string> workflowIds, List<ValidationIssue> issues)
+    private static void ValidateWorkflow(
+        JsonNode? node, string path, HashSet<string> workflowIds, List<ValidationIssue> issues, ProjectReadOptions options)
     {
         if (node is not JsonObject workflow)
         {
@@ -163,12 +196,28 @@ internal static class ProjectStructureValidator
         var widgetIds = new HashSet<string>(StringComparer.Ordinal);
         var inputNames = new Dictionary<PortAddress, HashSet<string>>();
         var widgets = RequireArray(workflow, "widgets", path, issues);
+        var links = RequireArray(workflow, "links", path, issues);
+        if (widgets?.Count > options.MaxWidgetsPerWorkflow || links?.Count > options.MaxLinksPerWorkflow)
+        {
+            // Each widget and link is checked only when the counts are within limits, so an oversized file costs little.
+            if (widgets?.Count > options.MaxWidgetsPerWorkflow)
+            {
+                issues.Add(TooMany(Join(path, "widgets"), widgets.Count, options.MaxWidgetsPerWorkflow, "widgets", "Split the workflow into several workflows."));
+            }
+
+            if (links?.Count > options.MaxLinksPerWorkflow)
+            {
+                issues.Add(TooMany(Join(path, "links"), links.Count, options.MaxLinksPerWorkflow, "links", "Split the workflow into several workflows."));
+            }
+
+            return;
+        }
+
         for (var i = 0; widgets is not null && i < widgets.Count; i++)
         {
             ValidateWidget(widgets[i], Join(path, $"widgets[{i}]"), widgetIds, inputNames, issues);
         }
 
-        var links = RequireArray(workflow, "links", path, issues);
         for (var i = 0; links is not null && i < links.Count; i++)
         {
             ValidateLink(links[i], Join(path, $"links[{i}]"), widgetIds, inputNames, issues);
@@ -519,6 +568,9 @@ internal static class ProjectStructureValidator
 
     private static ValidationIssue WrongType(string path, string expected) =>
         Error(IssueCodes.InvalidFieldValue, path, $"\"{path}\" must be {expected}.", "Fix the value, or export the project from NeuRail again.");
+
+    private static ValidationIssue TooMany(string path, int count, int max, string what, string recommendation) =>
+        Error(IssueCodes.TooLargeOrTooDeep, path, $"There are {count} {what} here; NeuRail reads at most {max}.", recommendation);
 
     private static ValidationIssue Error(string code, string path, string message, string recommendation) =>
         ValidationIssue.Error(code, message, recommendation).AtPath(path);

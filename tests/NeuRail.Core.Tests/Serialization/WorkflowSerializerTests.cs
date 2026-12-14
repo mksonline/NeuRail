@@ -116,6 +116,15 @@ public sealed class WorkflowSerializerTests
     }
 
     [Fact]
+    public void Read_MoreWidgetsThanTheLimit_ReportsFch1004()
+    {
+        var result = WorkflowSerializer.Read(WorkflowSerializer.Write(NamedInputs), new ProjectReadOptions { MaxWidgetsPerWorkflow = 1 });
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal((IssueCodes.TooLargeOrTooDeep, "widgets"), (issue.Code, issue.Path));
+    }
+
+    [Fact]
     public void Read_UnknownField_WarnsAndSucceeds()
     {
         var result = WorkflowSerializer.Read("""{ "id": "main", "name": "Main", "widgets": [], "links": [], "notes": "x" }""");
