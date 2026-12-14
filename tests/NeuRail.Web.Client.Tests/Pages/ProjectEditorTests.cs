@@ -492,17 +492,22 @@ public sealed class ProjectEditorTests : ClientTestContext
     }
 
     [Fact]
-    public void Leave_WithUnsavedChanges_LeavesOnRequest()
+    public async Task Leave_WithUnsavedChanges_LeavesOnRequest()
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.Find("[data-widget='flowchemy.text-input']").Click();
+        // The navigation finishes when the dialog's result reaches the page's handler, after the click returns and
+        // without another render to wait for, so the test waits for the navigation itself.
+        var navigated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Navigation.LocationChanged += (_, args) => navigated.TrySetResult(args.Location);
 
         Navigation.NavigateTo("projects");
         Button(dialogs, "Leave").Click();
 
-        // The page navigates once the dialog's result arrives, which can be after the click returns.
-        cut.WaitForAssertion(() => Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal));
+        var location = await navigated.Task.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
+        Assert.EndsWith("/projects", location, StringComparison.Ordinal);
+        Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal);
     }
 
     [Fact]
