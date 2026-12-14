@@ -117,18 +117,22 @@ public sealed class ProjectSchemaTests
     private static JsonObject Properties(string level) =>
         (JsonObject)(level == "#" ? Schema["properties"] : Schema["$defs"]![level]!["properties"])!;
 
-    // From this source file rather than the output folder, so the test also runs from a build outside the repository.
+    // From this source file, so the test also runs from a build outside the repository, and else from the output
+    // folder: a CI build (ContinuousIntegrationBuild) maps source paths to /_/, which isn't on disk.
     private static string SchemaPath([CallerFilePath] string source = "")
     {
-        for (var directory = new DirectoryInfo(Path.GetDirectoryName(source)!); directory is not null; directory = directory.Parent)
+        foreach (var start in new[] { Path.GetDirectoryName(source), AppContext.BaseDirectory })
         {
-            var path = Path.Join(directory.FullName, "docs", "schema", "flowchemy-project.schema.json");
-            if (File.Exists(path))
+            for (var directory = string.IsNullOrEmpty(start) ? null : new DirectoryInfo(start); directory is not null; directory = directory.Parent)
             {
-                return path;
+                var path = Path.Join(directory.FullName, "docs", "schema", "flowchemy-project.schema.json");
+                if (File.Exists(path))
+                {
+                    return path;
+                }
             }
         }
 
-        throw new InvalidOperationException("docs/schema/flowchemy-project.schema.json wasn't found above this test's source folder.");
+        throw new InvalidOperationException("docs/schema/flowchemy-project.schema.json wasn't found above this test's source or output folder.");
     }
 }

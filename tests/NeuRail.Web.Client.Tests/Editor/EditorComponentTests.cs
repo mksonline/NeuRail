@@ -191,13 +191,14 @@ public sealed class EditorComponentTests : ClientTestContext
     }
 
     [Fact]
-    public void MultiInput_AddInput_AddsANamedInput()
+    public async Task MultiInput_AddInput_AddsANamedInput()
     {
         var cut = RenderCard("template");
 
-        cut.Find("#template-input-add-input").Click();
-        cut.Find("#template-input-new-input").Input("audience");
-        cut.Find("#template-input-new-input").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        // Each event is awaited: under load the renderer can still be busy when a helper returns.
+        await cut.Find("#template-input-add-input").ClickAsync(new MouseEventArgs());
+        await cut.Find("#template-input-new-input").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "audience" });
+        await cut.Find("#template-input-new-input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
 
         Assert.Equal(["greeting", "tone", "audience"], _model.Find("template")!.NamesOf("input"));
         Assert.Contains("not linked", cut.FindAll(".entry")[2].TextContent, StringComparison.Ordinal);

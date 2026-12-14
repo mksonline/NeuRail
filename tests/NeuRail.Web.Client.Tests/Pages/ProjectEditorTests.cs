@@ -484,7 +484,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         cut.Find("[data-widget='flowchemy.text-input']").Click();
 
         Navigation.NavigateTo("projects");
-        Assert.Contains("Leave without saving?", dialogs.Markup, StringComparison.Ordinal);
+        dialogs.WaitForAssertion(() => Assert.Contains("Leave without saving?", dialogs.Markup, StringComparison.Ordinal));
         Button(dialogs, "Stay").Click();
 
         Assert.EndsWith($"projects/{_project.Id}", Navigation.Uri, StringComparison.Ordinal);
@@ -501,7 +501,8 @@ public sealed class ProjectEditorTests : ClientTestContext
         Navigation.NavigateTo("projects");
         Button(dialogs, "Leave").Click();
 
-        Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal);
+        // The page navigates once the dialog's result arrives, which can be after the click returns.
+        cut.WaitForAssertion(() => Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal));
     }
 
     [Fact]

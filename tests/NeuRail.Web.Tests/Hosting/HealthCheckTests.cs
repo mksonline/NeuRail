@@ -66,6 +66,30 @@ public sealed class HealthCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_NoUrl_AsksLocalhostOnTheHttpsPort()
+    {
+        await using var server = await StartAsync("ok", 200);
+        var output = new StringWriter();
+
+        var code = await HealthCheck.RunAsync([HealthCheck.Switch, $"--HTTPS_PORTS={server.Port};9999", $"--{HttpsCertificate.PathKey}={CertificatePath}", $"--{HttpsCertificate.PasswordKey}=pw"], output);
+
+        Assert.Equal(0, code);
+        Assert.Equal($"healthy: https://localhost:{server.Port}/healthz", output.ToString().Trim());
+    }
+
+    [Fact]
+    public async Task RunAsync_ConfiguredCertificateFileMissing_TrustsOnlyTheSystem()
+    {
+        await using var server = await StartAsync("ok", 200);
+        var output = new StringWriter();
+
+        var code = await HealthCheck.RunAsync([HealthCheck.Switch, server.Url, $"--{HttpsCertificate.PathKey}={Path.Join(folder, "missing.pfx")}"], output);
+
+        Assert.Equal(1, code);
+        Assert.StartsWith("unhealthy: ", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RunAsync_NothingListening_ReturnsOne()
     {
         string url;
@@ -87,15 +111,16 @@ public sealed class HealthCheckTests : IDisposable
         var certificate = HttpsCertificate.LoadOrCreate(CertificatePath, "pw", TimeProvider.System);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseKestrel(kestrel => kestrel.Listen(System.Net.IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
+        builder.WebHost.UseKestrel(kestrel => kestrel.Listen(System.Net.IPAddress.IPv6Any, 0, listen => listen.UseHttps(certificate)));
         var app = builder.Build();
         app.MapGet("/healthz", () => Results.Text(body, statusCode: status));
         await app.StartAsync(TestContext.Current.CancellationToken);
-        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        return new Server(app, certificate, address + "/healthz");
+        // Any address, IPv4 and IPv6, so "localhost" reaches it whichever it resolves to first.
+        var port = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single().Replace("[::]", "localhost", StringComparison.Ordinal)).Port;
+        return new Server(app, certificate, $"https://localhost:{port}/healthz", port);
     }
 
-    private sealed record Server(WebApplication App, System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate, string Url) : IAsyncDisposable
+    private sealed record Server(WebApplication App, System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate, string Url, int Port) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
