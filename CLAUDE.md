@@ -1,6 +1,6 @@
-# Flowchemy — guide for Claude
+# NeuRail — guide for Claude
 
-Flowchemy is an open-source (Apache-2.0), Flowise-style visual workflow builder on a pure .NET stack. Users drag **widgets** from a categorized panel onto a canvas, link output ports to input ports, set properties and run the chain to get an output: text today; documents, presentations, tables and analysis later.
+NeuRail is an open-source (Apache-2.0), Flowise-style visual workflow builder on a pure .NET stack. Users drag **widgets** from a categorized panel onto a canvas, link output ports to input ports, set properties and run the chain to get an output: text today; documents, presentations, tables and analysis later.
 Repo: https://github.com/mksonline/Flowchemy · Owner: repository owner, mksonline (final say on scope and principles) · Current state: see the iteration index.
 
 ## Read on demand — don't preload
@@ -23,30 +23,30 @@ Area rules in `.claude/rules/` load automatically when you work on matching file
 
 ## Layout (created in Iteration 1)
 ```
-src/Flowchemy.Core            SDK: model, widget contracts and base classes, serialization, validation (no ASP.NET/EF; WASM-safe)
-src/Flowchemy.Engine          runs workflows: graph validation, ordering, execution, run events
-src/Flowchemy.Widgets         built-in widgets, one class per widget, one folder per category
-src/Flowchemy.Infrastructure  EF Core, credential vault, file store, document parsers, LLM providers
-src/Flowchemy.Web             ASP.NET Core host: API, Identity, security middleware, composition root
-src/Flowchemy.Web.Client      Blazor WebAssembly UI: shell, canvas, widget panel, editors
-tests/Flowchemy.*.Tests       one test project per src project; tests/Flowchemy.TestKit = shared fakes and widget harness
+src/NeuRail.Core            SDK: model, widget contracts and base classes, serialization, validation (no ASP.NET/EF; WASM-safe)
+src/NeuRail.Engine          runs workflows: graph validation, ordering, execution, run events
+src/NeuRail.Widgets         built-in widgets, one class per widget, one folder per category
+src/NeuRail.Infrastructure  EF Core, credential vault, file store, document parsers, LLM providers
+src/NeuRail.Web             ASP.NET Core host: API, Identity, security middleware, composition root
+src/NeuRail.Web.Client      Blazor WebAssembly UI: shell, canvas, widget panel, editors
+tests/NeuRail.*.Tests       one test project per src project; tests/NeuRail.TestKit = shared fakes and widget harness
 scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run scripts/<name>.cs
 ```
 
 ## Commands
 *Still to come in Iteration 1: Docker (M9).*
 - Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs`
-- Inner loop: `dotnet build Flowchemy.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/Flowchemy.Core.Tests --filter "FullyQualifiedName~Serialization"`
-- Run: `dotnet run --project src/Flowchemy.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/Flowchemy.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`
-- While the app runs it locks `src/Flowchemy.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
-- Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/Flowchemy.Infrastructure`
-- Format: `dotnet format Flowchemy.slnx`
+- Inner loop: `dotnet build NeuRail.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/NeuRail.Core.Tests --filter "FullyQualifiedName~Serialization"`
+- Run: `dotnet run --project src/NeuRail.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/NeuRail.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`
+- While the app runs it locks `src/NeuRail.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
+- Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`
+- Format: `dotnet format NeuRail.slnx`
 - GitHub: `gh` (pull requests, CI runs, issues). Once per machine: `gh auth login` (HTTPS), then `gh auth setup-git`, so Git and TortoiseGit sign in through `gh`
 
 Keep this section true: when a command changes, update it in the same change.
 
 ## Golden rules
-1. **Extend, don't modify.** New capability = a new class implementing a Core contract plus a registration. A change to a public type in `Flowchemy.Core` needs a reason in the iteration doc and in `docs/DECISIONS.md`.
+1. **Extend, don't modify.** New capability = a new class implementing a Core contract plus a registration. A change to a public type in `NeuRail.Core` needs a reason in the iteration doc and in `docs/DECISIONS.md`.
 2. **Widgets are declarative.** Derive from `WidgetBase`, declare ports and properties with attributes, put behaviour in `ExecuteCoreAsync`. No widget-specific UI or serialization code: the UI renders from widget descriptors.
 3. **Rule of two.** When a second widget or component needs the same logic, move it into a base class or helper and refactor both. No speculative abstractions before that.
 4. **Secure by default.** Every endpoint authorized; every query scoped to the caller's workspace; all input validated and size-limited; secrets never reach logs, the browser or exports.

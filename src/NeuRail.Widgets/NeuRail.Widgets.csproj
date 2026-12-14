@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>NeuRail's built-in widgets, one folder per widget panel category.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NeuRail.Core\NeuRail.Core.csproj" />
+  </ItemGroup>
+
+</Project>

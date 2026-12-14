@@ -1,0 +1,57 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        @if (Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3" id="error">@Error</MudAlert>
+        }
+
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+            Choose a <code>.flowchemy.json</code> file exported from NeuRail. It becomes a new project; nothing runs while it is checked.
+        </MudText>
+        <InputFile OnChange="ChooseAsync" accept=".json" disabled="@Busy" aria-label="Choose a project file" id="import-file" />
+        @if (FileName is not null)
+        {
+            <MudText Typo="Typo.caption" Class="d-block mt-1" id="import-name">@FileName</MudText>
+        }
+
+        @if (Busy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" id="busy" />
+        }
+
+        @if (Issues is not null)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-4" id="report-title">
+                @(HasErrors ? "The file has errors, so it wasn't imported. Fix them and choose the file again." : "The file has warnings. Import it anyway, or fix them first.")
+            </MudText>
+            <ol class="report" aria-label="Import report" id="report">
+                @foreach (var issue in Issues)
+                {
+                    <li>
+                        <MudAlert Severity="@SeverityOf(issue.Severity)" Dense="true" NoIcon="true" Class="mt-2">
+                            <div class="report-heading"><code>@Heading(issue)</code></div>
+                            <div>@issue.Message</div>
+                            @if (issue.Recommendation is { } recommendation)
+                            {
+                                <div>→ @recommendation</div>
+                            }
+                        </MudAlert>
+                    </li>
+                }
+            </ol>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" id="import-cancel">Cancel</MudButton>
+        @if (CanImportAnyway)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="@(() => ImportAsync(true))" Disabled="Busy" id="import-anyway">Import anyway</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => ImportAsync(false))" Disabled="@(Busy || FileName is null)" id="import">Import</MudButton>
+        }
+    </DialogActions>
+</MudDialog>

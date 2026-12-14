@@ -1,0 +1,56 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" id="email-error">@Error</MudAlert>
+            }
+
+            @if (CodeSent)
+            {
+                <MudText Typo="Typo.body2" id="email-code-sent">We've sent a 6-digit code to <strong>@Address</strong>. It works for 10 minutes.</MudText>
+                <MudTextField @bind-Value="Code" Immediate="true" Label="6-digit code" Variant="Variant.Outlined" MaxLength="16" AutoFocus="true"
+                              Error="@HasProblem("code")" ErrorText="@ProblemText("code")" autocomplete="one-time-code" InputMode="InputMode.numeric" id="email-code" />
+            }
+            else if (Confirming)
+            {
+                <MudText Typo="Typo.body2" id="email-confirm-text">We'll send a 6-digit code to <strong>@Account.Email</strong>. Type it here to confirm the address.</MudText>
+            }
+            else
+            {
+                @if (!Account.MailAvailable)
+                {
+                    <MudText Typo="Typo.body2" id="email-no-mail">This server can't send email, so the new address stays unconfirmed until email is set up.</MudText>
+                }
+
+                <MudTextField @bind-Value="NewEmail" Immediate="true" Label="New email" InputType="InputType.Email" Variant="Variant.Outlined" MaxLength="256" AutoFocus="true"
+                              Error="@HasProblem("email")" ErrorText="@ProblemText("email")" autocomplete="email" id="new-email" />
+                <MudTextField @bind-Value="CurrentPassword" Immediate="true" Label="Current password" InputType="InputType.Password" Variant="Variant.Outlined"
+                              Error="@HasProblem("currentPassword")" ErrorText="@ProblemText("currentPassword")" autocomplete="current-password" id="email-password" />
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="email-cancel">Cancel</MudButton>
+        @if (CodeSent)
+        {
+            @if (!Confirming)
+            {
+                <MudButton OnClick="UseAnotherAddress" Disabled="Busy" id="email-other">Use a different address</MudButton>
+            }
+
+            <MudButton OnClick="SendCodeAsync" Disabled="Busy" id="email-send-again">Send the code again</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmAsync" Disabled="@(Busy || Code.Trim().Length == 0)" id="email-confirm">Confirm</MudButton>
+        }
+        else if (!Confirming && !Account.MailAvailable)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveWithoutCodeAsync" Disabled="@(Busy || !CanSendNew)" id="email-save">Save</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SendCodeAsync" Disabled="@(Busy || !(Confirming || CanSendNew))" id="email-send">Send code</MudButton>
+        }
+    </DialogActions>
+</MudDialog>

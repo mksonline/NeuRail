@@ -1,0 +1,56 @@
+@inherits PropertyEditorBase
+@using System.Text.Json.Nodes
+@using NeuRail.Core.Widgets
+
+<div class="versions" id="@FieldId">
+    @if (History.Count == 0)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">No versions yet: one is kept each time you save a changed text.</MudText>
+    }
+    else
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">@CurrentText</MudText>
+        @foreach (var (number, text) in History.AsEnumerable().Reverse())
+        {
+            <div class="version" @key="number">
+                <span class="number">v@(number)</span>
+                <span class="preview" title="@text">@Preview(text)</span>
+                @if (text != Body)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Restore(text)" aria-label="@($"Restore version {number}")">Restore</MudButton>
+                }
+                else
+                {
+                    <span class="current mud-text-secondary">current</span>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<(int Number, string Text)> History => EditorModel.Versions(Value);
+
+    // The widget's text: its first multi-line text field.
+    private string? TextField => Node.Descriptor?.Properties.FirstOrDefault(property => property.Editor == Editors.MultilineText)?.Id;
+
+    private string? Body => TextField is { } textId && Node.Properties[textId] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private string CurrentText => History.FindLast(version => version.Text == Body) is { Number: > 0 } current
+        ? $"The text is version {current.Number}."
+        : "The text has changed since the latest version: saving keeps it as a new one.";
+
+    private static string Preview(string text)
+    {
+        var line = text.ReplaceLineEndings(" ");
+        return line.Length > 60 ? line[..60] + "…" : line;
+    }
+
+    private void Restore(string text)
+    {
+        if (TextField is { } textId)
+        {
+            Session.Model.SetProperty(Node.Id, textId, JsonValue.Create(text));
+        }
+    }
+}

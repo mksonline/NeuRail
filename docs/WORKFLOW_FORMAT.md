@@ -15,9 +15,9 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",
-  "description": "My first Flowchemy workflow",
+  "description": "My first NeuRail workflow",
   "exportedAt": "2026-11-15T22:00:00Z",   // informational, ignored on import
-  "exportedBy": "Flowchemy 0.1.0",        // informational, ignored on import
+  "exportedBy": "NeuRail 0.1.0",        // informational, ignored on import
   "workflows": [
     {
       "id": "main",
@@ -81,7 +81,7 @@ Rules:
 - Property values are plain JSON: string, number, boolean, object or array.
 - Variables are referenced by **name** inside text: `$var:Name` (owner decision Q18, DEC-041). The name runs to the first character that isn't an ASCII letter, digit or `_`, so `"Hello $var:Audience!"` refers to `Audience`. `$var:` is reserved in any case: it always starts a reference, there is no escape, and `$var:` without a valid name after it is an error. API keys are referenced the same way, `$api:Name` (Q19, DEC-042), with the same name rule and the same reservation, and only in properties that a widget marks as sending the value to a server. Document stores are referenced as `$store:Name` (Q20, DEC-043) in a widget's store field, with the path of a file inside the store in a field of its own. The engine fills references in from M6; the file stores them as written, never a key's value or a store's server path, so `formatVersion` stays 1.
 - API keys are referenced as `$api:Name`, only in properties that send their value to a server (FCH3008 elsewhere). The engine fills keys in on the server after validation, only for a host the key is bound to and within its limits (FCH5006); an export keeps `$api:Name`.
-- Expression properties (R1.49) hold Flowchemy's expression language: numbers, text, `true`/`false`, `+ - * / %`, comparisons, `and`/`or`/`not`, `$var:Name`, `steps.<label>.<port>` and the allow-listed functions `abs`, `avg`, `ceiling`, `coalesce`, `concat`, `contains`, `count`, `floor`, `format`, `if`, `len`, `lower`, `max`, `min`, `now`, `pow`, `round`, `sqrt`, `sum`, `today`, `trim` and `upper`. A run evaluates them in a sandbox with limits on length, depth, steps and time.
+- Expression properties (R1.49) hold NeuRail's expression language: numbers, text, `true`/`false`, `+ - * / %`, comparisons, `and`/`or`/`not`, `$var:Name`, `steps.<label>.<port>` and the allow-listed functions `abs`, `avg`, `ceiling`, `coalesce`, `concat`, `contains`, `count`, `floor`, `format`, `if`, `len`, `lower`, `max`, `min`, `now`, `pow`, `round`, `sqrt`, `sum`, `today`, `trim` and `upper`. A run evaluates them in a sandbox with limits on length, depth, steps and time.
 - Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials, and so are tools (`"tool": "WordCount"`, DEC-033; a tool name is letters, digits and `_`). Run Tool's named inputs follow the tool's declared inputs and are kept in `inputs.<port>.names` like any named input.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
@@ -107,8 +107,8 @@ Unknown widget type "flowchemy.promt-template".
 | Code | Severity | Meaning | Typical recommendation |
 |---|---|---|---|
 | FCH1001 | error | Not valid JSON | "Expected ',' or '}' — check for a missing comma after the previous property." |
-| FCH1002 | error | Not a Flowchemy file (`format` missing or different) | Export from Flowchemy, or add `"format": "flowchemy.project"`. |
-| FCH1003 | error | `formatVersion` newer than this app supports | Update Flowchemy. |
+| FCH1002 | error | Not a NeuRail file (`format` missing or different) | Export from NeuRail, or add `"format": "flowchemy.project"`. |
+| FCH1003 | error | `formatVersion` newer than this app supports | Update NeuRail. |
 | FCH1004 | error | File too large or nested too deeply | Split the project or remove unused workflows. |
 | FCH2001 | error | Required field missing | Add the field, e.g. `"name": "…"`. |
 | FCH2002 | error | Duplicate id | Rename one of them. |
@@ -153,6 +153,7 @@ Unknown widget type "flowchemy.promt-template".
 On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 stop a run before it starts, and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
+- **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the `$schema` URL and `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.
 - `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.
 - Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node JSON from the previous version.
 - A file newer than the app is rejected with FCH1003; nothing is guessed.

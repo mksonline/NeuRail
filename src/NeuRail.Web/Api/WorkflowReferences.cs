@@ -1,0 +1,275 @@
+using System.Text.Json.Nodes;
+using NeuRail.Core.Catalog;
+using NeuRail.Core.Model;
+using NeuRail.Core.References;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+using NeuRail.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace NeuRail.Web.Api;
+
+/// <summary>
+/// The workspace resources a workflow names in its properties: credentials, assistants, variables, API keys, tools and
+/// document stores by name, and uploaded files by id. Step 6 of the import pipeline (<c>docs/WORKFLOW_FORMAT.md</c> §4):
+/// a missing one is FCH5001 to FCH5005, FCH5012 or FCH5013, a warning on import and an error on a run. A resource the project's
+/// Configuration doesn't allow is FCH5007.
+/// </summary>
+internal static class WorkflowReferences
+{
+    /// <summary>Finds the credentials and files a workflow names that the current workspace doesn't have.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog, to know which properties are credentials and files.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="severity">Warning on import, error on a run.</param>
+    /// <param name="pathPrefix">Put before each path, such as <c>workflows[0].</c> on import.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <param name="configuration">The project's Configuration, whose lists limit what the workflow may use.</param>
+    /// <returns>One issue per missing or refused reference.</returns>
+    public static async Task<List<ValidationIssue>> CheckAsync(
+        WorkflowDocument workflow,
+        IWidgetCatalog catalog,
+        NeuRailDbContext db,
+        IssueSeverity severity,
+        string pathPrefix,
+        CancellationToken cancellationToken,
+        ProjectConfiguration? configuration = null)
+    {
+        var credentials = Find(workflow, catalog, Editors.Credential)
+            .Select(found => (found.Path, Name: Text(found.Value)))
+            .Where(found => !string.IsNullOrWhiteSpace(found.Name))
+            .ToList();
+        var files = Find(workflow, catalog, Editors.File)
+            .Select(found => (found.Path, Id: Text((found.Value as JsonObject)?["id"]), Name: Text((found.Value as JsonObject)?["name"])))
+            .Where(found => !string.IsNullOrEmpty(found.Id))
+            .ToList();
+
+        var issues = new List<ValidationIssue>();
+        if (credentials.Count > 0)
+        {
+            var names = credentials.Select(found => found.Name!).Distinct().ToList();
+            var known = await db.Credentials.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(credentials.Where(found => !known.Contains(found.Name!)).Select(found => new ValidationIssue(
+                    IssueCodes.CredentialNotFound,
+                    severity,
+                    $"This workspace has no credential named \"{found.Name}\".",
+                    "Create a credential with that name, or pick another one in the widget.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        if (files.Count > 0)
+        {
+            var ids = files.Select(found => Guid.TryParse(found.Id, out var id) ? id : Guid.Empty).Distinct().ToList();
+            var known = await db.Files.AsNoTracking().Where(row => ids.Contains(row.Id)).Select(row => row.Id).ToListAsync(cancellationToken);
+            issues.AddRange(files.Where(found => !Guid.TryParse(found.Id, out var id) || !known.Contains(id)).Select(found => new ValidationIssue(
+                    IssueCodes.FileNotFound,
+                    severity,
+                    $"This workspace has no file \"{found.Name ?? found.Id}\".",
+                    "Upload the file, then pick it in the Document Loader.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var assistants = Find(workflow, catalog, Editors.Assistant)
+            .Select(found => (found.Path, Name: Text(found.Value)))
+            .Where(found => !string.IsNullOrWhiteSpace(found.Name))
+            .ToList();
+        if (assistants.Count > 0)
+        {
+            var names = assistants.Select(found => found.Name!).Distinct().ToList();
+            var known = await db.Assistants.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(assistants.Where(found => !known.Contains(found.Name!, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.AssistantNotFound,
+                    severity,
+                    $"This workspace has no assistant named \"{found.Name}\".",
+                    "Create it under Assistants, or pick another one in the widget.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var texts = Texts(workflow).ToList();
+        var variables = Named(texts, ReferenceSyntax.Variable);
+        if (variables.Count > 0)
+        {
+            // A name a Set Variable widget gives counts as known: it is set while the workflow runs.
+            var set = workflow.Widgets
+                .Where(node => node.Type == "flowchemy.set-variable")
+                .Select(node => Text(node.Properties?["name"])?.Trim())
+                .OfType<string>()
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var names = variables.Select(found => found.Name).Distinct().ToList();
+            var known = await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(variables.Where(found => !set.Contains(found.Name) && !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.VariableNotFound,
+                    severity,
+                    $"This workspace has no variable named \"{found.Name}\".",
+                    "Add it on the Variables page, set it with a Set Variable widget, or fix the name.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var keys = Named(texts, ReferenceSyntax.ApiKey);
+        if (keys.Count > 0)
+        {
+            var names = keys.Select(found => found.Name).Distinct().ToList();
+            var known = await db.ApiKeys.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(keys.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.ApiKeyNotFound,
+                    severity,
+                    $"This workspace has no API key named \"{found.Name}\".",
+                    "Add it on the API Keys page, or pick another key.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var tools = Find(workflow, catalog, Editors.Tool)
+            .Select(found => (found.Path, Name: Text(found.Value)))
+            .Where(found => !string.IsNullOrWhiteSpace(found.Name))
+            .ToList();
+        if (tools.Count > 0)
+        {
+            var names = tools.Select(found => found.Name!).Distinct().ToList();
+            var known = await db.Tools.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(tools.Where(found => !known.Contains(found.Name!, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.ToolNotFound,
+                    severity,
+                    $"This workspace has no tool named \"{found.Name}\".",
+                    "Ask an administrator to add it on the Tools page, or pick another tool.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        var stores = Named(texts, ReferenceSyntax.Store);
+        if (stores.Count > 0)
+        {
+            var names = stores.Select(found => found.Name).Distinct().ToList();
+            var known = await db.DocumentStores.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(stores.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.StoreNotFound,
+                    severity,
+                    $"This workspace has no document store named \"{found.Name}\".",
+                    "Add it on the Document Stores page, or pick another store.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
+        if (configuration is not null)
+        {
+            issues.AddRange(credentials.Where(found => !ProjectConfiguration.Allows(configuration.Credentials, found.Name!))
+                .Select(found => NotAllowed(severity, "credential", found.Name!, pathPrefix + found.Path)));
+            issues.AddRange(assistants.Where(found => !ProjectConfiguration.Allows(configuration.Assistants, found.Name!))
+                .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));
+            issues.AddRange(Named(texts, ReferenceSyntax.Store).Where(found => !ProjectConfiguration.Allows(configuration.Stores, found.Name))
+                .Select(found => NotAllowed(severity, "document store", found.Name, pathPrefix + found.Path)));
+        }
+
+        return issues;
+    }
+
+    private static ValidationIssue NotAllowed(IssueSeverity severity, string resource, string name, string path) => new ValidationIssue(
+            IssueCodes.NotAllowedInProject,
+            severity,
+            $"This project's Configuration doesn't allow the {resource} \"{name}\".",
+            $"Allow it in the project's Configuration, or pick another {resource}.")
+        .AtPath(path);
+
+    // Every text a widget's properties hold, with its path, including the values of key/value properties.
+    private static IEnumerable<(string Path, string Text)> Texts(WorkflowDocument workflow)
+    {
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            if (workflow.Widgets[i].Properties is not { } properties)
+            {
+                continue;
+            }
+
+            foreach (var (id, value) in properties)
+            {
+                var path = $"widgets[{i}].properties.{id}";
+                if (Text(value) is { } text)
+                {
+                    yield return (path, text);
+                }
+                else if (value is JsonObject pairs)
+                {
+                    foreach (var (key, item) in pairs)
+                    {
+                        if (Text(item) is { } itemText)
+                        {
+                            yield return ($"{path}.{key}", itemText);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<(string Path, string Name)> Named(IEnumerable<(string Path, string Text)> texts, ReferenceSyntax syntax) =>
+        [.. texts.Where(text => syntax.HasReferences(text.Text)).SelectMany(text => syntax.ReferencedNames(text.Text).Select(name => (text.Path, name)))];
+
+    /// <summary>Gives every file a workflow names its new id, for example in a duplicated project.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog, to know which properties are files.</param>
+    /// <param name="newIds">The new id of each old id; ids not in it stay.</param>
+    /// <returns>The workflow with its file references changed.</returns>
+    public static WorkflowDocument ReplaceFiles(WorkflowDocument workflow, IWidgetCatalog catalog, IReadOnlyDictionary<string, string> newIds) =>
+        MapFiles(workflow, catalog, (properties, id) =>
+        {
+            if (properties[id] is JsonObject file && Text(file["id"]) is { } old && newIds.TryGetValue(old, out var replacement))
+            {
+                file["id"] = replacement;
+            }
+        });
+
+    /// <summary>Clears every file a workflow names, for a template, which carries no files (R1.42).</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog, to know which properties are files.</param>
+    /// <returns>The workflow without file references.</returns>
+    public static WorkflowDocument RemoveFiles(WorkflowDocument workflow, IWidgetCatalog catalog) =>
+        MapFiles(workflow, catalog, (properties, id) => properties.Remove(id));
+
+    // Changes each widget's file properties on a copy of its properties.
+    private static WorkflowDocument MapFiles(WorkflowDocument workflow, IWidgetCatalog catalog, Action<JsonObject, string> change)
+    {
+        var fileProperties = workflow.Widgets
+            .Select(node => catalog.TryGetDescriptor(node.Type, out var descriptor)
+                ? descriptor.Properties.Where(property => property.Editor == Editors.File).Select(property => property.Id).ToHashSet(StringComparer.Ordinal)
+                : [])
+            .ToList();
+        return workflow with
+        {
+            Widgets = [.. workflow.Widgets.Select((node, i) =>
+            {
+                if (node.Properties is null || fileProperties[i].Count == 0)
+                {
+                    return node;
+                }
+
+                var properties = (JsonObject)node.Properties.DeepClone();
+                foreach (var id in fileProperties[i])
+                {
+                    change(properties, id);
+                }
+
+                return node with { Properties = properties };
+            })],
+        };
+    }
+
+    private static string? Text(JsonNode? node) =>
+        node?.GetValueKind() == System.Text.Json.JsonValueKind.String ? node.GetValue<string>() : null;
+
+    private static IEnumerable<(string Path, JsonNode Value)> Find(WorkflowDocument workflow, IWidgetCatalog catalog, string editor)
+    {
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            var node = workflow.Widgets[i];
+            if (node.Properties is null || !catalog.TryGetDescriptor(node.Type, out var descriptor))
+            {
+                continue;
+            }
+
+            foreach (var property in descriptor.Properties.Where(property => property.Editor == editor))
+            {
+                if (node.Properties[property.Id] is { } value)
+                {
+                    yield return ($"widgets[{i}].properties.{property.Id}", value);
+                }
+            }
+        }
+    }
+}

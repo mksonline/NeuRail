@@ -2,12 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "flowchemy-web",
+      "name": "neurail-web",
       "runtimeExecutable": "dotnet",
       "runtimeArgs": [
         "run",
         "--project",
-        "src/Flowchemy.Web",
+        "src/NeuRail.Web",
         "--launch-profile",
         "https"
       ],

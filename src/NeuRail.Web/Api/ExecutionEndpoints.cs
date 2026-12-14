@@ -1,0 +1,158 @@
+using System.Text.Json;
+using NeuRail.Core.Runs;
+using NeuRail.Infrastructure.Data;
+using NeuRail.Web.Client.Api;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+
+namespace NeuRail.Web.Api;
+
+/// <summary>
+/// Executions (R1.41, DEC-032): the workspace's stored runs at <c>/api/v1/runs</c>, newest first, filtered by project,
+/// workflow and status; one run with its events for the Step Inspector; deleting one run, or every run older than a
+/// date.
+/// </summary>
+internal static class ExecutionEndpoints
+{
+    /// <summary>The longest workflow id the filter accepts.</summary>
+    private const int MaxIdLength = 64;
+
+    /// <summary>Maps the Executions endpoints.</summary>
+    /// <param name="api">The <c>/api/v1</c> group.</param>
+    public static void MapExecutionEndpoints(this RouteGroupBuilder api)
+    {
+        api.MapGet("/runs", ListAsync);
+        api.MapGet("/runs/{id:guid}", GetAsync);
+        api.MapDelete("/runs/{id:guid}", DeleteAsync);
+        api.MapDelete("/runs", DeleteOlderAsync);
+    }
+
+    private static async Task<Results<ValidationProblem, Ok<RunPageDto>>> ListAsync(
+        Guid? projectId, string? workflowId, RunStatus? status, int? page, int? pageSize, NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        if (ListPaging.Validate(page, pageSize, "runs") is { } problem)
+        {
+            return problem;
+        }
+
+        if (workflowId?.Length > MaxIdLength)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["workflowId"] = ["Workflow ids have at most 64 characters."] }, title: "The run list request has problems.");
+        }
+
+        var rows = db.Runs.AsNoTracking();
+        if (projectId is { } project)
+        {
+            rows = rows.Where(run => run.ProjectId == project);
+        }
+
+        if (workflowId is { Length: > 0 })
+        {
+            rows = rows.Where(run => run.WorkflowId == workflowId);
+        }
+
+        if (status is { } wanted)
+        {
+            var stored = ToRecord(wanted);
+            rows = rows.Where(run => run.Status == stored);
+        }
+
+        var total = await rows.CountAsync(cancellationToken);
+        var size = pageSize ?? ListPaging.DefaultPageSize;
+        var served = Math.Min(page ?? 1, Math.Max(1, (total + size - 1) / size));
+        var items = await Summaries(rows.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id).Skip((served - 1) * size).Take(size), db)
+            .ToListAsync(cancellationToken);
+        return TypedResults.Ok(new RunPageDto([.. items.Select(ToDto)], total, served, size));
+    }
+
+    private static async Task<Results<NotFound, Ok<RunDetailDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        var row = await db.Runs.AsNoTracking().FirstOrDefaultAsync(run => run.Id == id, cancellationToken);
+        if (row is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var projectName = await db.Projects.AsNoTracking().Where(project => project.Id == row.ProjectId).Select(project => project.Name).FirstOrDefaultAsync(cancellationToken);
+        return TypedResults.Ok(new RunDetailDto(
+            ToDto(new Summary(row.Id, row.ProjectId, projectName, row.WorkflowId, row.Status, row.TargetWidgetId, row.StartedAt, row.ElapsedMilliseconds, row.Message)),
+            Read<Dictionary<string, string>>(row.Labels) ?? [],
+            Read<List<RunEvent>>(row.Events) ?? []));
+    }
+
+    private static async Task<Results<NotFound, NoContent>> DeleteAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
+        await db.Runs.Where(run => run.Id == id).ExecuteDeleteAsync(cancellationToken) > 0
+            ? TypedResults.NoContent()
+            : TypedResults.NotFound();
+
+    private static async Task<Results<ValidationProblem, Ok<RunsDeletedDto>>> DeleteOlderAsync(
+        DateTime? before, Guid? projectId, NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        if (before is not { } date)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["before"] = ["Give the date: runs that started before it are deleted."] }, title: "The runs can't be deleted.");
+        }
+
+        var cutoff = date.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : date.ToUniversalTime();
+        var rows = db.Runs.Where(run => run.StartedAt < cutoff);
+        if (projectId is { } project)
+        {
+            rows = rows.Where(run => run.ProjectId == project);
+        }
+
+        return TypedResults.Ok(new RunsDeletedDto(await rows.ExecuteDeleteAsync(cancellationToken)));
+    }
+
+    // The project name comes from the project now; a project's runs go with it, so there always is one.
+    private static IQueryable<Summary> Summaries(IQueryable<RunRecord> rows, NeuRailDbContext db) =>
+        rows.Select(run => new Summary(
+            run.Id,
+            run.ProjectId,
+            db.Projects.Where(project => project.Id == run.ProjectId).Select(project => project.Name).FirstOrDefault(),
+            run.WorkflowId,
+            run.Status,
+            run.TargetWidgetId,
+            run.StartedAt,
+            run.ElapsedMilliseconds,
+            run.Message));
+
+    private static RunSummaryDto ToDto(Summary run) => new(
+        run.Id,
+        run.ProjectId,
+        run.ProjectName ?? string.Empty,
+        run.WorkflowId,
+        run.Status switch
+        {
+            RunRecordStatus.Succeeded => RunStatus.Succeeded,
+            RunRecordStatus.Failed => RunStatus.Failed,
+            _ => RunStatus.Cancelled,
+        },
+        run.TargetWidgetId,
+        ApiEndpoints.Utc(run.StartedAt),
+        run.ElapsedMilliseconds,
+        run.Message);
+
+    private static RunRecordStatus ToRecord(RunStatus status) => status switch
+    {
+        RunStatus.Succeeded => RunRecordStatus.Succeeded,
+        RunStatus.Failed => RunRecordStatus.Failed,
+        _ => RunRecordStatus.Cancelled,
+    };
+
+    // Stored by RunHistory, so only a database changed outside NeuRail fails here: show the run without that part.
+    private static T? Read<T>(string json)
+        where T : class
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record Summary(
+        Guid Id, Guid ProjectId, string? ProjectName, string WorkflowId, RunRecordStatus Status, string? TargetWidgetId, DateTime StartedAt, long ElapsedMilliseconds, string? Message);
+}

@@ -13,14 +13,14 @@
 - Cross-platform: `Path.Join`; no hard-coded `\` or `/`; invariant culture for machine-readable text; `"\n"` in text we generate.
 
 ## Naming
-- Projects and namespaces: `Flowchemy.<Area>[.<Sub>]`. Widgets: `<Name>Widget` with type id `flowchemy.<kebab-name>`. Tests: `<Class>Tests` with methods `Method_Scenario_ExpectedResult`.
+- Projects and namespaces: `NeuRail.<Area>[.<Sub>]`. Widgets: `<Name>Widget` with type id `flowchemy.<kebab-name>` (the `flowchemy.` prefix is kept on purpose, DEC-061). Tests: `<Class>Tests` with methods `Method_Scenario_ExpectedResult`.
 - Workflow JSON uses camelCase keys and lowercase kebab ids.
 
 ## XML documentation (DV4)
 - Every public type and member: `<summary>` (what and why, one or two sentences), plus `<param>`, `<returns>` and `<exception>` where relevant.
 - SDK types used by widget authors get an `<example>` once they're stable.
 - Write for readers of the generated docs (widget authors and contributors), not for the compiler.
-- Test projects (`*.Tests`) are exempt; `Flowchemy.TestKit` is not, because widget authors use its API.
+- Test projects (`*.Tests`) are exempt; `NeuRail.TestKit` is not, because widget authors use its API.
 
 ## Tests and coverage (DV5)
 - Kinds: unit (Core, Engine, Widgets, Infrastructure), component (bUnit), integration and security (`WebApplicationFactory`), architecture (dependency rules).
@@ -65,14 +65,14 @@ Use these skills when the session lists them. Names vary between plugin versions
 
 ## UI
 - MudBlazor components and the shared theme; styles in `.razor.css`; JavaScript interop only in the canvas module and the keyboard-shortcuts module (`wwwroot/js/shortcuts.js`, used through `FocusShortcut`, DEC-035).
-- Layouts get the theme and the MudBlazor hosts from `FlowchemyProviders`; the project page uses `EditorLayout` (the full window), every other page `MainLayout`.
+- Layouts get the theme and the MudBlazor hosts from `NeuRailProviders`; the project page uses `EditorLayout` (the full window), every other page `MainLayout`.
 - A control whose feature a later milestone builds says so when used ("… arrives in milestone M4 of this iteration") rather than doing nothing; a section without its page yet shows `ComingSoon`.
 - Every interactive element is labelled and reachable by keyboard.
 - Text and icons keep the WCAG contrast minimums in both themes (4.5:1 for text, 3:1 for icons); a test checks the palette's colour pairs, and pages reflow down to 320px wide.
 - Pages that call the API derive from `ApiPageBase` (`@inherits ApiPageBase`): load data in `LoadAsync`, wrap other calls in `RunAsync`, pass `PageToken` to every call, and disable buttons while `Busy`. Forms send with `RunFormAsync`, naming the fields they show: the server's problems appear on those fields (`HasProblem`, `ProblemText`) and any other problem in the form's alert (`Error`). A card or dialog with messages of its own, such as the Security page's cards, derives from it too and has nothing to load. `Busy` counts overlapping calls and stays set until the last one ends. A workspace list laid out with `ListPage` (projects, variables, API keys, document stores) derives from `PagedListPageBase<TPage>` instead: it implements `FetchAsync` with its page size and gets the search, pages, the tiles or list view (`ListView`) and the newest-answer reload; the server side pages with `ListPaging.PageAsync`, saves unique names with `UniqueNames.SaveAsync` and caps rows with `ApiEndpoints.CheckCapAsync`.
 - Pages from the settings menu use `SettingsPage` for their icon, title and description, with a card per task.
-- API request and response types live in `Flowchemy.Web.Client.Api` and end in `Dto`.
-- Components that several pages use live in `Flowchemy.Web.Client.Components`; a dialog opens through a static `ShowAsync` on its component, which returns the result or `null` when cancelled.
+- API request and response types live in `NeuRail.Web.Client.Api` and end in `Dto`.
+- Components that several pages use live in `NeuRail.Web.Client.Components`; a dialog opens through a static `ShowAsync` on its component, which returns the result or `null` when cancelled.
 - Choices the user should keep (theme, views) are preferences (DEC-028): read `UserPreferencesState.Current`, change them with `SaveAsync`.
 
 ## Git
@@ -82,5 +82,5 @@ Use these skills when the session lists them. Names vary between plugin versions
 - Never commit secrets, local databases or `App_Data`.
 
 ## Tool output (P13)
-- Build with `dotnet build Flowchemy.slnx -v q`. While iterating, run only the affected test project with a filter, e.g. `dotnet test tests/Flowchemy.Core.Tests --filter "FullyQualifiedName~Serialization"`. Run the full suite once at the end with `dotnet run scripts/check.cs`, which prints only failures, totals and coverage per area (20 lines or fewer).
+- Build with `dotnet build NeuRail.slnx -v q`. While iterating, run only the affected test project with a filter, e.g. `dotnet test tests/NeuRail.Core.Tests --filter "FullyQualifiedName~Serialization"`. Run the full suite once at the end with `dotnet run scripts/check.cs`, which prints only failures, totals and coverage per area (20 lines or fewer).
 - The check runs the test projects side by side, each with its own TRX and coverage report under `TestResults/check/<project>`. Coverlet sometimes crashes while it saves a project's hit counts: the TRX output shows an unhandled exception from coverlet's `UnloadModule`, usually `IOException: Unable to remove the file to be replaced`. This is a file lock outside our code. The tests still pass, but that project's report keeps its lines without their hits. The check reruns such a project once, straight away (`<project>.rerun`), and says so under Tests. If the rerun crashes too, the summary lists the project as `coverage lost` with the exception, rows below their gate say `unverified` instead of `BELOW GATE`, and the check fails, so run it again.

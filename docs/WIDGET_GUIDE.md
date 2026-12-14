@@ -1,6 +1,6 @@
 # Widget guide
 
-> How to build a Flowchemy widget. The samples are copied from the built-in widgets (`src/Flowchemy.Widgets`) and their tests; every change to them updates the samples here.
+> How to build a NeuRail widget. The samples are copied from the built-in widgets (`src/NeuRail.Widgets`) and their tests; every change to them updates the samples here.
 
 ## 1. What a widget is
 A widget is one .NET class that:
@@ -12,7 +12,7 @@ A widget is one .NET class that:
 Everything else (panel entry, node card, property editors, link checks, serialization, validation, error handling) comes from the base class and the generated descriptor. No front-end code is needed.
 
 ## 2. Smallest example
-The built-in Text Input (`src/Flowchemy.Widgets/Inputs/TextInputWidget.cs`):
+The built-in Text Input (`src/NeuRail.Widgets/Inputs/TextInputWidget.cs`):
 ```csharp
 /// <summary>Provides a fixed piece of text typed by the user, such as the name in the Hello World workflow.</summary>
 [Widget("flowchemy.text-input", "Text Input", "Inputs", Icon = "TextFields",
@@ -35,7 +35,7 @@ public sealed class TextInputWidget : WidgetBase
     }
 }
 ```
-Two of its tests (`tests/Flowchemy.Widgets.Tests/Inputs/TextInputWidgetTests.cs`):
+Two of its tests (`tests/NeuRail.Widgets.Tests/Inputs/TextInputWidgetTests.cs`):
 ```csharp
 public sealed class TextInputWidgetTests
 {
@@ -56,7 +56,7 @@ public sealed class TextInputWidgetTests
         WidgetAssert.RoundTrips<TextInputWidget>(w => w.Value = "Hi");
 }
 ```
-`WidgetTestHarness` gives chat widgets the Echo client, and file widgets an in-memory store (`harness.Files`) and the plain-text parser. Engine and host tests can use the TestKit's fake widgets in `Flowchemy.TestKit.SampleWidgets` (`test.failing`, `test.refusing`, `test.waiting`).
+`WidgetTestHarness` gives chat widgets the Echo client, and file widgets an in-memory store (`harness.Files`) and the plain-text parser. Engine and host tests can use the TestKit's fake widgets in `NeuRail.TestKit.SampleWidgets` (`test.failing`, `test.refusing`, `test.waiting`).
 
 ## 3. Ports
 - `[Input("Label")] public Input<T> Name { get; } = new();` with options `Required` (default true), `Multiple` (default false), `Description`.
@@ -75,7 +75,7 @@ public sealed class TextInputWidgetTests
 - The property id is the property name in camelCase; it's the key in the workflow JSON.
 
 ## 5. Doing the work
-The built-in HTTP Request (`src/Flowchemy.Widgets/Tools/HttpRequestWidget.cs`), abridged; XML docs are omitted here for brevity, real widgets need them.
+The built-in HTTP Request (`src/NeuRail.Widgets/Tools/HttpRequestWidget.cs`), abridged; XML docs are omitted here for brevity, real widgets need them.
 ```csharp
 [Widget("flowchemy.http-request", "HTTP Request", "Tools", Icon = "Http",
     Description = "Calls a web address, optionally with an API key, and returns the response as text.")]
@@ -142,7 +142,7 @@ public sealed class HttpRequestWidget : WidgetBase
 - A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
 
 ## 6. Validation
-Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/Flowchemy.Widgets/Prompts/PromptTemplateWidget.cs`):
+Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
 ```csharp
 public override IEnumerable<ValidationIssue> Validate() =>
     TemplateText.Placeholders(Template)

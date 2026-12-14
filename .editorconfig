@@ -1,4 +1,4 @@
-# Flowchemy code style, enforced at build time (EnforceCodeStyleInBuild in Directory.Build.props).
+# NeuRail code style, enforced at build time (EnforceCodeStyleInBuild in Directory.Build.props).
 # Style lives in tooling rather than in prose instructions: it costs no tokens and can't drift.
 root = true
 

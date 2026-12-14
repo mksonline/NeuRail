@@ -1,0 +1,26 @@
+namespace NeuRail.Engine;
+
+/// <summary>How one run goes (R1.53): whether it may reuse cached steps, and whether it runs only one step.</summary>
+public sealed record RunOptions
+{
+    /// <summary>The options of an ordinary run: every widget, cached steps reused.</summary>
+    public static RunOptions Default { get; } = new();
+
+    /// <summary>
+    /// Whether a widget whose type, version, properties and inputs match a cached step takes that step's outputs
+    /// instead of running (DEC-044). Results are cached either way, so a later run can reuse them.
+    /// </summary>
+    public bool UseCache { get; init; } = true;
+
+    /// <summary>
+    /// "Run this step": the id of the one widget to run again. Only it and the widgets it depends on run; those come
+    /// from the cache when they can, and the target itself always runs. <see langword="null"/> runs every widget.
+    /// </summary>
+    public string? TargetWidgetId { get; init; }
+
+    /// <summary>
+    /// The time each widget may take, in seconds, from the project's Configuration; never more than
+    /// <see cref="EngineOptions.WidgetTimeoutSeconds"/>, which applies when <see langword="null"/>.
+    /// </summary>
+    public int? WidgetTimeoutSeconds { get; init; }
+}

@@ -1,7 +1,7 @@
 <Project>
   <!--
     Settings shared by every project under tests/, on top of the repo-wide settings in the root Directory.Build.props.
-    Test projects (*.Tests) run xUnit v3 under VSTest with coverlet (DEC-010); Flowchemy.TestKit is a library.
+    Test projects (*.Tests) run xUnit v3 under VSTest with coverlet (DEC-010); NeuRail.TestKit is a library.
   -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 

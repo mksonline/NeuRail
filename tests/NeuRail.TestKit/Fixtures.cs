@@ -1,0 +1,44 @@
+namespace NeuRail.TestKit;
+
+/// <summary>
+/// Sample workflow files shared by tests. They are embedded in this assembly from the <c>Fixtures</c> folder, so
+/// tests read them the same way on every operating system.
+/// </summary>
+public static class Fixtures
+{
+    /// <summary>The Hello World workflow from the demo script, in canonical export form.</summary>
+    public const string HelloWorld = "hello-world";
+
+    /// <summary>The document summary workflow from demo step 11, in canonical export form.</summary>
+    public const string DocumentSummary = "document-summary";
+
+    /// <summary>The Markdown file that <see cref="DocumentSummary"/> loads; also the file to upload in demo step 11.</summary>
+    public const string SampleDocument = "sample.md";
+
+    private const string Extension = ".flowchemy.json";
+
+    /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>
+    /// <param name="name">The fixture name, without the <c>.flowchemy.json</c> extension.</param>
+    /// <returns>The fixture's text.</returns>
+    public static string Read(string name) => ReadResource($".Fixtures.{name}{Extension}");
+
+    /// <summary>Reads the broken fixture that produces an issue code, for example <c>FCH2002</c>.</summary>
+    /// <param name="code">The issue code the fixture demonstrates.</param>
+    /// <returns>The fixture's text.</returns>
+    public static string ReadBroken(string code) => ReadResource($".Fixtures.Broken.{code}{Extension}");
+
+    /// <summary>Reads another fixture file, such as <see cref="SampleDocument"/>.</summary>
+    /// <param name="fileName">The file name in the <c>Fixtures</c> folder.</param>
+    /// <returns>The file's text.</returns>
+    public static string ReadFile(string fileName) => ReadResource($".Fixtures.{fileName}");
+
+    private static string ReadResource(string suffix)
+    {
+        var assembly = typeof(Fixtures).Assembly;
+        var resourceName = assembly.GetManifestResourceNames().SingleOrDefault(name => name.EndsWith(suffix, StringComparison.Ordinal))
+            ?? throw new ArgumentException($"No embedded fixture ends with \"{suffix}\".", nameof(suffix));
+        using var stream = assembly.GetManifestResourceStream(resourceName)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+}

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
-  "title": "Flowchemy project",
-  "description": "A Flowchemy project file (*.flowchemy.json), formatVersion 1. See docs/WORKFLOW_FORMAT.md. Widget properties are checked by the import pipeline, not here. Unknown fields are allowed: Flowchemy ignores them with warning FCH2006.",
+  "title": "NeuRail project",
+  "description": "A NeuRail project file (*.flowchemy.json), formatVersion 1. See docs/WORKFLOW_FORMAT.md. Widget properties are checked by the import pipeline, not here. Unknown fields are allowed: NeuRail ignores them with warning FCH2006.",
   "type": "object",
   "required": ["format", "formatVersion", "name", "workflows"],
   "properties": {
@@ -14,7 +14,7 @@
     "category": { "type": "string", "maxLength": 50 },
     "configuration": { "$ref": "#/$defs/configuration" },
     "exportedAt": { "type": "string", "description": "Informational: when the file was exported (UTC)." },
-    "exportedBy": { "type": "string", "description": "Informational: the Flowchemy version that exported it." },
+    "exportedBy": { "type": "string", "description": "Informational: the NeuRail version that exported it." },
     "workflows": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/workflow" } }
   },
   "$defs": {

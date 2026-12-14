@@ -1,0 +1,84 @@
+@page "/api-keys"
+@attribute [Authorize]
+@inherits PagedListPageBase<ApiKeyPageDto>
+
+<PageTitle>API Keys · NeuRail</PageTitle>
+
+<ListPage Title="API Keys" Subtitle="@Subtitle"
+          SearchText="@SearchText" SearchTextChanged="SearchAsync" SearchPlaceholder="Search name or description" SearchLabel="Search API keys"
+          View="View" ViewChanged="ChangeViewAsync" OnAdd="AddAsync" Busy="Busy" Error="@Error"
+          Total="Result?.Total" Page="Result?.Page ?? 1" PageSize="Result?.PageSize ?? PageSize" ItemCount="Result?.Items.Count ?? 0" PageChanged="GoToPageAsync"
+          EmptyText="No API keys yet. Press Add New to store one." NoMatchText="No API key matches the search.">
+    <Tiles>
+        @foreach (var key in Result!.Items)
+        {
+            <article class="@($"tile api-key accent-{ListPage.AccentOf(key.Id)}")" @key="key.Id">
+                <div class="tile-head">
+                    <button type="button" class="tile-link name" @onclick="() => EditAsync(key)" disabled="@Busy" title="@($"Edit {key.Name}")">@key.Name</button>
+                    <div class="actions">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(key)" Disabled="Busy"
+                                       aria-label="@($"Edit {key.Name}")" id="@($"edit-{key.Id}")" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(key)" Disabled="Busy"
+                                       aria-label="@($"Delete {key.Name}")" id="@($"delete-{key.Id}")" />
+                    </div>
+                </div>
+                <div class="secret" title="The value is encrypted on the server and never shown">
+                    <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Class="lock" />
+                    <span class="mask" aria-hidden="true">@Mask</span>
+                    <span class="visually-hidden">Value hidden</span>
+                </div>
+                <MudText Typo="Typo.body2" Class="@($"description mud-text-secondary{(key.Description is null ? " none" : null)}")">@DescriptionText(key)</MudText>
+                @if (IsUnbound(key))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Warning" Class="unbound" id="@($"unbound-{key.Id}")">
+                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" /> No hosts: runs refuse this key until you add the servers it may go to.
+                    </MudText>
+                }
+                @if (Bounds(key) is { } bounds)
+                {
+                    <MudText Typo="Typo.caption" Class="bounds mud-text-secondary">@bounds</MudText>
+                }
+                <div class="tile-foot">
+                    <code class="reference" title="Write this in a widget property that sends the key to a server">@Reference(key)</code>
+                    <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Set @ListPage.Updated(key.ValueSetAt)</MudText>
+                </div>
+            </article>
+        }
+    </Tiles>
+    <ListHead>
+        <tr>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Value</th>
+            <th>Value set</th>
+            <th><span class="visually-hidden">Actions</span></th>
+        </tr>
+    </ListHead>
+    <ListRows>
+        @foreach (var key in Result!.Items)
+        {
+            <tr class="@($"row api-key accent-{ListPage.AccentOf(key.Id)}")" @key="key.Id">
+                <td>
+                    <span class="dot"></span>
+                    <button type="button" class="name" @onclick="() => EditAsync(key)" disabled="@Busy">@key.Name</button>
+                    <code class="reference description">@Reference(key)</code>
+                </td>
+                <td><span class="@($"text{(key.Description is null ? " none" : null)}")">@DescriptionText(key)</span></td>
+                <td>
+                    <span class="secret">
+                        <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Class="lock" />
+                        <span class="mask" aria-hidden="true">@Mask</span>
+                        <span class="visually-hidden">Value hidden</span>
+                    </span>
+                </td>
+                <td class="updated">@ListPage.Updated(key.ValueSetAt)</td>
+                <td class="actions">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(key)" Disabled="Busy"
+                                   aria-label="@($"Edit {key.Name}")" id="@($"edit-{key.Id}")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(key)" Disabled="Busy"
+                                   aria-label="@($"Delete {key.Name}")" id="@($"delete-{key.Id}")" />
+                </td>
+            </tr>
+        }
+    </ListRows>
+</ListPage>

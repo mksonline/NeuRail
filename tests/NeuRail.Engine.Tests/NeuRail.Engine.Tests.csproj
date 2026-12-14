@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NeuRail.Engine\NeuRail.Engine.csproj" />
+    <!-- The sample workflow tests run the built-in widgets end to end. -->
+    <ProjectReference Include="..\..\src\NeuRail.Widgets\NeuRail.Widgets.csproj" />
+    <ProjectReference Include="..\NeuRail.TestKit\NeuRail.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>

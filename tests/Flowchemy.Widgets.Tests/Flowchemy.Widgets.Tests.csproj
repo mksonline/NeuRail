@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\Flowchemy.Widgets\Flowchemy.Widgets.csproj" />
-    <ProjectReference Include="..\Flowchemy.TestKit\Flowchemy.TestKit.csproj" />
-  </ItemGroup>
-
-</Project>

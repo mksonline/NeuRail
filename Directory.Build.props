@@ -29,8 +29,8 @@
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
 
-    <Product>Flowchemy</Product>
-    <Authors>Flowchemy contributors</Authors>
+    <Product>NeuRail</Product>
+    <Authors>NeuRail contributors</Authors>
     <RepositoryUrl>https://github.com/mksonline/Flowchemy</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>

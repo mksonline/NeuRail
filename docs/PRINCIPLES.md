@@ -1,9 +1,9 @@
-# Flowchemy: objectives and principles
+# NeuRail: objectives and principles
 
 > **Owner:** the repository owner (mksonline). This file is the source of truth for *what* we build and *why*. Claude may propose changes but never changes the intent on its own. Other docs cite these IDs (P3, DV6, W5…).
 
 ## Vision
-Flowchemy is a Flowise-style application on a pure .NET stack: .NET 10 on the back end, Blazor (WebAssembly inside a Blazor Web App) on the front end for a lag-free experience. Users chain **widgets** on a canvas into workflows that analyse inputs and produce the outputs they need: presentations, professional documents, tabular data and more. Widgets and workflows will keep growing. The app must adapt quickly to workflow changes and show results clearly, so users can make informed decisions about the output.
+NeuRail is a Flowise-style application on a pure .NET stack: .NET 10 on the back end, Blazor (WebAssembly inside a Blazor Web App) on the front end for a lag-free experience. Users chain **widgets** on a canvas into workflows that analyse inputs and produce the outputs they need: presentations, professional documents, tabular data and more. Widgets and workflows will keep growing. The app must adapt quickly to workflow changes and show results clearly, so users can make informed decisions about the output.
 
 ## Core principles (P)
 | ID | Principle | In practice |

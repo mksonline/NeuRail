@@ -1,10 +1,10 @@
-# FlowChemy Widget Catalog: Reusable Widgets for Creative Workflows
+# NeuRail Widget Catalog: Reusable Widgets for Creative Workflows
 
 Dec 9, 2026 · @Manish Singh
 
 ## How to use this document
 
-This document is the owner's brief for widget development in Flowchemy (repo `mksonline/Flowchemy`); the **Updated delivery plan** section replaces the open milestone rows (M4–M9) in `docs/iteration/iteration_1_2026-11-15.md`.
+This document is the owner's brief for widget development in NeuRail (repo `mksonline/Flowchemy`); the **Updated delivery plan** section replaces the open milestone rows (M4–M9) in `docs/iteration/iteration_1_2026-11-15.md`.
 
 **For a new Claude Code session**
 
@@ -63,7 +63,7 @@ A non-technical designer builds every workflow in this doc from fourteen smart w
 
 ## Requirements and readiness
 
-Users never configure FFmpeg, OCR engines, drivers or models themselves; widgets declare what they need, FlowChemy detects it, and a missing item becomes a plain-language warning that never blocks designing.
+Users never configure FFmpeg, OCR engines, drivers or models themselves; widgets declare what they need, NeuRail detects it, and a missing item becomes a plain-language warning that never blocks designing.
 
 **How it works**
 
@@ -92,7 +92,7 @@ File-level readiness appears on Data Source: "12 of 14 files ready. 2 scanned PD
 | Local image generation | GPU and an image model | hardware and model | cloud image service, or line-art-only doodles |
 | Any AI step | a model and its credential | workspace setting | admin chooses a model once for the workspace |
 
-An **Environment** page for admins lists every component with its detected version and which workflows depend on it. FlowChemy does not bundle tools whose licences the dependency policy forbids (FFmpeg is LGPL or GPL); the user installs them, and FlowChemy only calls them as external programs.
+An **Environment** page for admins lists every component with its detected version and which workflows depend on it. NeuRail does not bundle tools whose licences the dependency policy forbids (FFmpeg is LGPL or GPL); the user installs them, and NeuRail only calls them as external programs.
 
 ## Variables, API Keys and Document Stores
 
@@ -398,8 +398,8 @@ An **Extract** designer widget turns text documents into JSON or a table that an
 
 **How the user defines the structure (no schema language)**
 
-- **By example:** paste one sample record, and FlowChemy infers the field names and types.
-- **By description:** write "for each contract: client, value in CAD, start date, end date, renewal yes or no", and FlowChemy proposes the fields for the user to confirm.
+- **By example:** paste one sample record, and NeuRail infers the field names and types.
+- **By description:** write "for each contract: client, value in CAD, start date, end date, renewal yes or no", and NeuRail proposes the fields for the user to confirm.
 - **From a table:** link an existing Table, and the extracted rows take its columns, ready to join.
 
 ```json
@@ -530,7 +530,7 @@ A role is a simple card with a name, one sentence and two or three dials; behind
 | Brand Guardian | tone of voice, terminology, template rules | strictness |
 | Critic | finding weak spots before others do | harshness |
 
-A **custom role** starts from one sentence, such as "a cautious CFO who wants every number sourced"; FlowChemy turns it into a card with sensible dials.
+A **custom role** starts from one sentence, such as "a cautious CFO who wants every number sourced"; NeuRail turns it into a card with sensible dials.
 
 **Roles and Assistants.** Roles build on the planned Assistants (R1.36, DEC-030): an Assistant is a credential, a model and a system prompt; a Role is a ready-made system prompt and skill pack with dials. An Assistant can pick a Role, and an action widget can override the Role its Assistant uses.
 
@@ -603,7 +603,7 @@ Rule-based checks run after each step and suggest a next action, with a button w
 
 ## Business mode: hiding complexity from end users
 
-End users state a goal, their sources and the output they want; FlowChemy builds, runs and shows the workflow, and the canvas stays available but optional.
+End users state a goal, their sources and the output they want; NeuRail builds, runs and shows the workflow, and the canvas stays available but optional.
 
 **Three layers, one engine**
 

@@ -10,17 +10,17 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 
-const string Solution = "Flowchemy.slnx";
+const string Solution = "NeuRail.slnx";
 const int MaxDetailLines = 6;
 
 var root = FindRepositoryRoot(Environment.CurrentDirectory);
 if (root is null)
 {
-    Console.Error.WriteLine($"check: {Solution} not found; run from inside the Flowchemy repository.");
+    Console.Error.WriteLine($"check: {Solution} not found; run from inside the NeuRail repository.");
     return 2;
 }
 
-var summary = new List<string> { "Flowchemy check" };
+var summary = new List<string> { "NeuRail check" };
 var results = Path.Join(root, "TestResults", "check");
 if (Directory.Exists(results))
 {
@@ -243,7 +243,7 @@ static List<Gate> ReadGates(string conventionsPath)
             // "Core, Engine, Widgets" names projects; "Whole solution" covers every measured assembly.
             var projects = cells[0].StartsWith("Whole", StringComparison.OrdinalIgnoreCase)
                 ? []
-                : cells[0].Split(',', StringSplitOptions.TrimEntries).Select(name => "Flowchemy." + name).ToList();
+                : cells[0].Split(',', StringSplitOptions.TrimEntries).Select(name => "NeuRail." + name).ToList();
             gates.Add(new Gate(cells[0], line, branch, projects));
         }
     }
@@ -265,7 +265,7 @@ static Coverage ReadCoverage(IEnumerable<string> directories)
         foreach (var package in report.Descendants("package"))
         {
             var assembly = (string?)package.Attribute("name") ?? string.Empty;
-            if (!assembly.StartsWith("Flowchemy.", StringComparison.Ordinal) || assembly.EndsWith(".Tests", StringComparison.Ordinal) || assembly.EndsWith(".TestKit", StringComparison.Ordinal))
+            if (!assembly.StartsWith("NeuRail.", StringComparison.Ordinal) || assembly.EndsWith(".Tests", StringComparison.Ordinal) || assembly.EndsWith(".TestKit", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -296,8 +296,8 @@ static Coverage ReadCoverage(IEnumerable<string> directories)
 /// </summary>
 internal sealed record TestRun(string Project, string Results, bool Rerun, int ExitCode, int Total, int Passed, List<string> Failed, string? Crash)
 {
-    /// <summary>The project's name without the Flowchemy prefix, as the summary shows it.</summary>
-    public string Name => Path.GetFileNameWithoutExtension(Project).Replace("Flowchemy.", string.Empty, StringComparison.Ordinal);
+    /// <summary>The project's name without the NeuRail prefix, as the summary shows it.</summary>
+    public string Name => Path.GetFileNameWithoutExtension(Project).Replace("NeuRail.", string.Empty, StringComparison.Ordinal);
 }
 
 /// <summary>One row of the coverage gate table in docs/CONVENTIONS.md.</summary>

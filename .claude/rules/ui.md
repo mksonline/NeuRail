@@ -1,9 +1,9 @@
 ---
 paths:
-  - "src/Flowchemy.Web.Client/**"
-  - "src/Flowchemy.Web/**/*.razor"
-  - "src/Flowchemy.Web/**/*.razor.cs"
-  - "src/Flowchemy.Web/wwwroot/**"
+  - "src/NeuRail.Web.Client/**"
+  - "src/NeuRail.Web/**/*.razor"
+  - "src/NeuRail.Web/**/*.razor.cs"
+  - "src/NeuRail.Web/wwwroot/**"
 ---
 # Blazor UI rules
 - The editor runs as WebAssembly. Nothing secret lives in the client: no API keys, no credential values, no references to server-only projects.
