@@ -597,8 +597,9 @@ internal sealed class AccountService(
         }
         catch (MailNotSentException exception)
         {
-            // Not the exception: a mail server's answer often repeats the address.
-            logger.LogWarning("An account code ({Purpose}) couldn't be sent: {Failure}", purpose, MailNotSentException.Describe(exception));
+            // Only the exception types: a mail server's answer often repeats the address, and the failure is the
+            // server's, whatever the code was for.
+            logger.LogWarning("An account code couldn't be sent: {Failure}", MailNotSentException.Describe(exception));
             return AccountOutcome.MailFailed;
         }
 

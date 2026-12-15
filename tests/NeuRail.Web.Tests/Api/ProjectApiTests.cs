@@ -329,7 +329,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
         {
             Id = WorkflowDocument.MainId,
             Name = "Main",
-            Widgets = [.. types.Select((type, index) => new WidgetNode { Id = $"w{index}", Type = type, Version = 1, Position = new Position(index * 100, 0) })],
+            Widgets = [.. types.Select((type, index) => new WidgetNode { Id = $"w{index}", Type = type, Version = 1, Position = new Position(index * 100.0, 0) })],
         },
         NeuRailJsonContext.Default.WorkflowDocument);
 
