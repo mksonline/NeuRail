@@ -33,3 +33,24 @@ public sealed class AskWidget : WidgetBase
         return Task.CompletedTask;
     }
 }
+
+/// <summary>Sets each of its outputs only when it's linked, as Data Source does with Documents.</summary>
+[Widget("test.two-outputs", "Two Outputs", "Testing")]
+public sealed class TwoOutputsWidget : WidgetBase
+{
+    [Output("First")]
+    public Output<string> First { get; } = new();
+
+    [Output("Second")]
+    public Output<string> Second { get; } = new();
+
+    protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        foreach (var port in new[] { First, Second }.Where(context.IsLinked))
+        {
+            context.Set(port, port.Id);
+        }
+
+        return Task.CompletedTask;
+    }
+}

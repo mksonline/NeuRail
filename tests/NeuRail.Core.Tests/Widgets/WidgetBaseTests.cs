@@ -236,6 +236,14 @@ public sealed class WidgetBaseTests
     }
 
     [Fact]
+    public void IsLinked_ContextThatCantTell_SaysEveryOutputIsLinked()
+    {
+        IWidgetContext context = new MinimalContext();
+
+        Assert.True(context.IsLinked(new Output<string>()));
+    }
+
+    [Fact]
     public void Validate_NotOverridden_FindsNothing()
     {
         Assert.Empty(new TextSourceWidget().Validate());

@@ -63,6 +63,13 @@ internal sealed class RunWidgetContext(
     }
 
     /// <inheritdoc />
+    /// <inheritdoc />
+    public bool IsLinked(Port port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return widget.Outgoing.Any(link => link.FromPort.Id == port.Id);
+    }
+
     public T? Get<T>(Input<T> port)
     {
         var values = GetAll(port);

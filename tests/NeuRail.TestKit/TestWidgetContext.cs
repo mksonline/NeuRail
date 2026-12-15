@@ -119,4 +119,14 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
 
     /// <inheritdoc />
     public void SetVariable(string name, string value) => Variables[name] = value;
+
+    /// <summary>The ids of the outputs that count as linked, or <see langword="null"/> (the default) for all of them.</summary>
+    public ISet<string>? LinkedOutputs { get; set; }
+
+    /// <inheritdoc />
+    public bool IsLinked(Port port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return LinkedOutputs?.Contains(port.Id) ?? true;
+    }
 }

@@ -49,6 +49,15 @@ public interface IWidgetContext
     /// <exception cref="ArgumentException"><paramref name="name"/> isn't a valid variable name.</exception>
     void SetVariable(string name, string value) => throw new NotSupportedException("This context doesn't keep runtime variables.");
 
+    /// <summary>
+    /// Whether an output of this widget is linked to another widget in the run (R2.3), so a widget can skip work only
+    /// an unlinked output needs, as Data Source skips loading files when only its Knowledge is linked. A context that
+    /// can't tell, like one written before this member, says every output is linked, so the widget does all its work.
+    /// </summary>
+    /// <param name="port">One of this widget's outputs.</param>
+    /// <returns><see langword="true"/> when the output is linked, or when the context can't tell.</returns>
+    bool IsLinked(Port port) => true;
+
     /// <summary>Sets the value of an output for the widgets downstream.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>
     /// <param name="port">The output port.</param>

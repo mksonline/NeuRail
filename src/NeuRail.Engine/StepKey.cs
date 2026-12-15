@@ -39,6 +39,13 @@ internal static class StepKey
             Append(hash, $"{settings.Combine}|{settings.IfSourceFails}");
         }
 
+        // Which outputs are linked: a widget may skip the work of an unlinked one (IWidgetContext.IsLinked), so a step
+        // cached without an output mustn't be reused once that output is linked.
+        foreach (var port in widget.Outgoing.Select(link => link.FromPort.Id).Distinct().Order(StringComparer.Ordinal))
+        {
+            Append(hash, "out:" + port);
+        }
+
         foreach (var (link, value) in inputs)
         {
             Append(hash, link.ToPort.Id);

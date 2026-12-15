@@ -77,6 +77,33 @@ public sealed class RequirementsTests
     }
 
     [Fact]
+    public async Task RunAsync_OnlyOneOutputLinked_TheWidgetSkipsTheOther()
+    {
+        var events = await new EngineHarness().RunAsync(
+            Workflow([Node("t", "test.two-outputs"), Node("s", "test.sink")], ("t.first", "s.text")), Token);
+
+        var step = events.OfType<WidgetSucceeded>().Single(succeeded => succeeded.WidgetId == "t");
+        Assert.Equal(["first"], step.Outputs.Select(output => output.PortId));
+    }
+
+    [Fact]
+    public async Task RunAsync_OutputLinkedSinceTheCachedRun_RunsTheStepAgain()
+    {
+        var harness = new EngineHarness();
+        var options = new RunOptions { UseCache = true };
+        await harness.RunAsync(Workflow([Node("t", "test.two-outputs"), Node("s", "test.sink")], ("t.first", "s.text")), options, Token);
+
+        var second = await harness.RunAsync(
+            Workflow([Node("t", "test.two-outputs"), Node("s", "test.sink"), Node("u", "test.sink")], ("t.first", "s.text"), ("t.second", "u.text")),
+            options,
+            Token);
+
+        var step = second.OfType<WidgetSucceeded>().Single(succeeded => succeeded.WidgetId == "t");
+        Assert.False(step.FromCache);
+        Assert.Equal(["first", "second"], step.Outputs.Select(output => output.PortId));
+    }
+
+    [Fact]
     public async Task RunAsync_OrdinaryStep_IsStillCached()
     {
         var harness = new EngineHarness();

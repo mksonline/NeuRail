@@ -19,7 +19,7 @@ public sealed class DataSourceWidget : WidgetBase
     public const int MaxFileTypes = 20;
 
     /// <summary>The files, one document each: a file, or a folder's files (not its subfolders) that pass the filter.</summary>
-    [Output("Documents", Description = "The files' text, one document per file. Loads every file on each run.")]
+    [Output("Documents", Description = "The files' text, one document per file. Loads every file on each run, but only when this output is linked.")]
     public Output<IReadOnlyList<Document>> Documents { get; } = new();
 
     /// <summary>What to search: the store's index, narrowed to the folder (with its subfolders) and the filter.</summary>
@@ -65,6 +65,12 @@ public sealed class DataSourceWidget : WidgetBase
         var path = StoreField.Normalize(Path);
         var knowledge = new Knowledge(store, path, Types(FileTypes));
         context.Set(Knowledge, knowledge);
+        if (!context.IsLinked(Documents))
+        {
+            // Only Knowledge is linked, as for Chat: the index has the files, so don't read them all again.
+            return;
+        }
+
         context.Set(Documents, await StoreDocuments.LoadAsync(
             context.Services.GetRequiredService<IDocumentStores>(),
             context.Services.GetRequiredService<DocumentParserRegistry>(),

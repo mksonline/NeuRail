@@ -40,6 +40,20 @@ public sealed class DataSourceWidgetTests
         Assert.Empty(harness.Output(w => w.Knowledge)!.FileTypes);
     }
 
+    [Fact]
+    public async Task Execute_OnlyKnowledgeLinked_ReadsNoFile()
+    {
+        var stores = new FakeDocumentStores { Files = { ["a.md"] = "A" } };
+        var harness = Harness(stores, w => w.Store = "$store:Docs");
+        harness.Context.LinkedOutputs = new HashSet<string> { "knowledge" };
+
+        await harness.RunAsync(Token);
+
+        Assert.NotNull(harness.Output(w => w.Knowledge));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.Documents, out _));
+        Assert.Equal(0, stores.Reads);
+    }
+
     [Theory]
     [InlineData("Docs", "store")]
     [InlineData("$store:A $store:B", "store")]

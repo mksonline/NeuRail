@@ -27,8 +27,13 @@ internal sealed class FakeDocumentStores : IDocumentStores
         return Task.FromResult<IReadOnlyList<StoreItem>>(items);
     }
 
-    public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken) =>
-        Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Files[path])));
+    public int Reads { get; private set; }
+
+    public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken)
+    {
+        Reads++;
+        return Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Files[path])));
+    }
 
     public async Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken)
     {

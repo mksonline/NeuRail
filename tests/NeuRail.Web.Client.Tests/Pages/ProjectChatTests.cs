@@ -30,13 +30,17 @@ public sealed class ProjectChatTests : ClientTestContext
 
         Send(cut, "Which contracts end in 2027?");
 
-        cut.WaitForAssertion(() => Assert.Contains("Acme ends in 2027 [1].", cut.Find("#chat-turns").TextContent, StringComparison.Ordinal));
+        // Wait for the run to finish, not only for the answer, so a last render doesn't replace the button clicked below.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Acme ends in 2027 [1].", cut.Find("#chat-turns").TextContent, StringComparison.Ordinal);
+            Assert.Empty(cut.FindAll("#chat-thinking"));
+        });
         var request = Assert.Single(Api.RunRequests);
         Assert.Equal(("Which contracts end in 2027?", 0, null), (request.Chat!.Message, request.Chat.History.Count, request.TargetWidgetId));
-        var source = cut.Find(".citation button");
-        Assert.Equal("[1] Contracts/acme.pdf, Page 3", source.TextContent.Trim());
-        source.Click();
-        Assert.Equal("The Acme contract ends in 2027.", cut.Find(".passage").TextContent);
+        Assert.Equal("[1] Contracts/acme.pdf, Page 3", cut.Find(".citation button").TextContent.Trim());
+        cut.Find(".citation button").Click();
+        cut.WaitForAssertion(() => Assert.Equal("The Acme contract ends in 2027.", cut.Find(".passage").TextContent));
     }
 
     [Fact]
@@ -44,7 +48,11 @@ public sealed class ProjectChatTests : ClientTestContext
     {
         var cut = OpenChat();
         Send(cut, "Which contracts end in 2027?");
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".chat-answer")));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(".chat-answer"));
+            Assert.Empty(cut.FindAll("#chat-thinking"));
+        });
 
         Send(cut, "and their values?");
 
@@ -76,7 +84,11 @@ public sealed class ProjectChatTests : ClientTestContext
     {
         var cut = OpenChat();
         Send(cut, "Which contracts end in 2027?");
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".chat-answer")));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(".chat-answer"));
+            Assert.Empty(cut.FindAll("#chat-thinking"));
+        });
 
         cut.Find("#chat-new").Click();
 
