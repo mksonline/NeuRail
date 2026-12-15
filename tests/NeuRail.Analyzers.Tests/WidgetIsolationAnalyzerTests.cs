@@ -71,6 +71,14 @@ public sealed class WidgetIsolationAnalyzerTests
     [InlineData("""_ = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath("/tmp/x.dll");""", "NR1004", "AssemblyLoadContext.LoadFromAssemblyPath")]
     [InlineData("""_ = AppDomain.CurrentDomain.GetAssemblies();""", "NR1004", "AppDomain.CurrentDomain")]
     [InlineData("""_ = System.Runtime.InteropServices.NativeLibrary.Load("libc");""", "NR1004", "NativeLibrary.Load")]
+    [InlineData("""using var listener = new System.Net.HttpListener();""", "NR1001", "new HttpListener")]
+    [InlineData("""using var pipe = new System.IO.Pipes.NamedPipeClientStream("server", "pipe");""", "NR1001", "new NamedPipeClientStream")]
+    [InlineData("""_ = System.Xml.Linq.XDocument.Load("secrets.xml");""", "NR1002", "XDocument.Load")]
+    [InlineData("""_ = System.Xml.Linq.XElement.Load("https://example.com/a.xml");""", "NR1002", "XElement.Load")]
+    [InlineData("""new System.Xml.XmlDocument().Load("secrets.xml");""", "NR1002", "XmlDocument.Load")]
+    [InlineData("""new System.Xml.XmlDocument().Save("out.xml");""", "NR1002", "XmlDocument.Save")]
+    [InlineData("""using var xml = System.Xml.XmlReader.Create("secrets.xml");""", "NR1002", "XmlReader.Create")]
+    [InlineData("""using var xml = new System.Xml.XmlTextReader("secrets.xml");""", "NR1002", "new XmlTextReader")]
     public async Task Analyze_WidgetReachesIO_FailsWithTheRule(string statement, string id, string what)
     {
         var diagnostics = await AnalyzeAsync(WidgetRunning(statement));
@@ -141,6 +149,39 @@ public sealed class WidgetIsolationAnalyzerTests
 
         Assert.Equal("NR1004", diagnostic.Id);
         Assert.Contains("DllImport getpid", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Analyze_NativeImportOnALocalFunction_FailsWithNR1004()
+    {
+        var source = Source(
+            """
+            _ = getpid();
+
+            [System.Runtime.InteropServices.DllImport("libc")]
+            static extern int getpid();
+            """);
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(source));
+
+        Assert.Equal("NR1004", diagnostic.Id);
+        Assert.Contains("DllImport getpid", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Analyze_XmlOverStreamsAndText_ReportsNothing()
+    {
+        var source = Source(
+            """
+            using var memory = new MemoryStream();
+            _ = System.Xml.Linq.XDocument.Parse("<a/>");
+            _ = System.Xml.Linq.XElement.Load(memory);
+            using var reader = System.Xml.XmlReader.Create(memory);
+            var document = new System.Xml.XmlDocument();
+            document.LoadXml("<a/>");
+            """);
+
+        Assert.Empty(await AnalyzeAsync(source));
     }
 
     [Fact]

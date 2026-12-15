@@ -60,6 +60,7 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         ("System.Net.WebRequest", Network),
         ("System.Net.HttpWebRequest", Network),
         ("System.Net.Dns", Network),
+        ("System.Net.HttpListener", Network),
         ("System.IO.File", FileSystem),
         ("System.IO.FileInfo", FileSystem),
         ("System.IO.Directory", FileSystem),
@@ -84,6 +85,7 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         ("System.Net.Mail", Network),
         ("System.Net.NetworkInformation", Network),
         ("System.Net.Quic", Network),
+        ("System.IO.Pipes", Network),
         ("System.IO.MemoryMappedFiles", FileSystem),
         ("System.Reflection.Emit", ReflectionEmit),
         ("System.Runtime.Loader", ReflectionEmit),
@@ -99,8 +101,27 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         ("System.Reflection.Assembly", "LoadWithPartialName", ReflectionEmit),
     ];
 
-    // Stream readers and writers that open a file from a path given to their constructor.
-    private static readonly string[] PathStreams = ["System.IO.StreamReader", "System.IO.StreamWriter"];
+    // Types that open a file (or a URL) when a member or constructor is given a path: StreamReader("a.txt"),
+    // XDocument.Load("a.xml"), XmlReader.Create("a.xml"). The same members over a stream or a reader are fine.
+    private static readonly string[] PathTypes =
+    [
+        "System.IO.StreamReader",
+        "System.IO.StreamWriter",
+        "System.Xml.XmlDocument",
+        "System.Xml.XmlReader",
+        "System.Xml.XmlWriter",
+        "System.Xml.XmlTextReader",
+        "System.Xml.XmlTextWriter",
+        "System.Xml.Linq.XDocument",
+        "System.Xml.Linq.XElement",
+        "System.Xml.Linq.XStreamingElement",
+        "System.Xml.Xsl.XslCompiledTransform",
+        "System.Xml.Schema.XmlSchemaSet",
+    ];
+
+    // The names those types give a path or URL parameter.
+    private static readonly HashSet<string> PathParameters =
+        ["path", "filename", "fileName", "uri", "inputUri", "outputFileName", "url", "stylesheetUri", "schemaUri"];
 
     // Attributes that bind a method to native code.
     private static readonly string[] NativeImportAttributes =
@@ -147,14 +168,21 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        var pathStreams = new HashSet<ITypeSymbol>(
-            PathStreams.Select(start.Compilation.GetTypeByMetadataName).Where(type => type is not null).Select(type => (ITypeSymbol)type!),
+        var pathTypes = new HashSet<ITypeSymbol>(
+            PathTypes.Select(start.Compilation.GetTypeByMetadataName).Where(type => type is not null).Select(type => (ITypeSymbol)type!),
             SymbolEqualityComparer.Default);
         var nativeImports = NativeImportAttributes.Select(start.Compilation.GetTypeByMetadataName).Where(type => type is not null).ToList();
 
-        start.RegisterSymbolAction(symbol => CheckNativeImport(symbol, nativeImports), SymbolKind.Method);
+        start.RegisterSymbolAction(
+            symbol => CheckNativeImport((IMethodSymbol)symbol.Symbol, nativeImports, symbol.ReportDiagnostic, symbol.CancellationToken), SymbolKind.Method);
+
+        // Local functions aren't symbols of their own to the symbol action: check them as operations.
         start.RegisterOperationAction(
-            operation => Check(operation, banned, bannedMembers, pathStreams),
+            operation => CheckNativeImport(
+                ((ILocalFunctionOperation)operation.Operation).Symbol, nativeImports, operation.ReportDiagnostic, operation.CancellationToken),
+            OperationKind.LocalFunction);
+        start.RegisterOperationAction(
+            operation => Check(operation, banned, bannedMembers, pathTypes),
             OperationKind.Invocation,
             OperationKind.ObjectCreation,
             OperationKind.PropertyReference,
@@ -167,7 +195,7 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         OperationAnalysisContext context,
         Dictionary<ITypeSymbol, DiagnosticDescriptor> banned,
         Dictionary<(ITypeSymbol Type, string Member), DiagnosticDescriptor> bannedMembers,
-        HashSet<ITypeSymbol> pathStreams)
+        HashSet<ITypeSymbol> pathTypes)
     {
         ISymbol? member = context.Operation switch
         {
@@ -189,9 +217,11 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
 
         // new StreamReader("notes.txt") opens a file; new StreamReader(stream) doesn't.
         if (rule is null
-            && context.Operation is IObjectCreationOperation { Constructor: { } constructor }
-            && pathStreams.Contains(type.OriginalDefinition)
-            && constructor.Parameters.FirstOrDefault() is { Type.SpecialType: SpecialType.System_String, Name: "path" })
+            && member is IMethodSymbol method
+            && context.Operation is IInvocationOperation or IObjectCreationOperation
+            && pathTypes.Contains(type.OriginalDefinition)
+            && method.Parameters.FirstOrDefault() is { Type.SpecialType: SpecialType.System_String } first
+            && PathParameters.Contains(first.Name))
         {
             rule = FileSystem;
         }
@@ -205,15 +235,15 @@ public sealed class WidgetIsolationAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(rule, context.Operation.Syntax.GetLocation(), display));
     }
 
-    private static void CheckNativeImport(SymbolAnalysisContext context, List<INamedTypeSymbol?> nativeImports)
+    private static void CheckNativeImport(
+        IMethodSymbol method, List<INamedTypeSymbol?> nativeImports, System.Action<Diagnostic> report, System.Threading.CancellationToken cancellationToken)
     {
-        var method = (IMethodSymbol)context.Symbol;
         foreach (var attribute in method.GetAttributes())
         {
             if (nativeImports.Any(import => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, import)))
             {
-                var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation() ?? method.Locations[0];
-                context.ReportDiagnostic(Diagnostic.Create(ReflectionEmit, location, attribute.AttributeClass!.Name.Replace("Attribute", string.Empty) + " " + method.Name));
+                var location = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation() ?? method.Locations[0];
+                report(Diagnostic.Create(ReflectionEmit, location, attribute.AttributeClass!.Name.Replace("Attribute", string.Empty) + " " + method.Name));
                 return;
             }
         }

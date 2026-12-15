@@ -297,6 +297,18 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Duplicate_StoredWorkflowWithErrors_Is422AndCopiesNothing()
+    {
+        var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Broken");
+        await _factory.SetWorkflowDocumentAsync(id, "{ \"id\": \"main\" ");
+
+        var response = await _client.PostAsync($"api/v1/projects/{id}/duplicate", null, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(1, await ProjectCountAsync());
+    }
+
+    [Fact]
     public async Task Duplicate_FileContentLost_StillCopiesTheProject()
     {
         var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Summary");

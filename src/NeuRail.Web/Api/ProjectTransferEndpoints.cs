@@ -220,7 +220,7 @@ internal static class ProjectTransferEndpoints
         return new ImportResultDto(ProjectEndpoints.ToDto(created, created.Workflows, catalog), issues);
     }
 
-    private static async Task<Results<NotFound, ValidationProblem, Created<ProjectDto>>> DuplicateAsync(
+    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Created<ProjectDto>>> DuplicateAsync(
         Guid id, NeuRailDbContext db, IWidgetCatalog catalog, WorkspaceFileStore files, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var source = await db.Projects.AsNoTracking().Include(row => row.Workflows).Include(row => row.Files)
@@ -241,11 +241,18 @@ internal static class ProjectTransferEndpoints
         var name = source.Name.Length + Suffix.Length > Project.MaxNameLength
             ? source.Name[..(Project.MaxNameLength - Suffix.Length)].TrimEnd() + Suffix
             : source.Name + Suffix;
-        var workflows = source.Workflows
-            .Select(row => WorkflowSerializer.Read(row.Document).Workflow)
-            .OfType<WorkflowDocument>()
-            .ToList();
-        var copy = await AddProjectAsync(db, name, source.Description, source.Category, workflows, timeProvider, cancellationToken, ProjectConfigurations.Read(source.Configuration));
+        // A stored workflow that no longer reads (changed outside NeuRail, or over today's limits) stops the copy, as it
+        // stops an export: dropping it would make a copy that silently misses a workflow.
+        var workflows = source.Workflows.Select(row => WorkflowSerializer.Read(row.Document).Workflow).ToList();
+        if (workflows.Any(workflow => workflow is null))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "The stored workflow can't be read.",
+                detail: "A workflow of this project was changed outside NeuRail or is over the limits, so the project can't be duplicated.");
+        }
+
+        var copy = await AddProjectAsync(db, name, source.Description, source.Category, workflows.OfType<WorkflowDocument>(), timeProvider, cancellationToken, ProjectConfigurations.Read(source.Configuration));
 
         // Files get new ids and their own content, so deleting either project leaves the other's files alone.
         var newIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
