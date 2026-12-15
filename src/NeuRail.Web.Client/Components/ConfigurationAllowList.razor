@@ -1,0 +1,25 @@
+@* Which of the workspace's resources a project may use: all of them (no list), or only the ones ticked. *@
+
+<fieldset class="allow" id="@IdPrefix">
+    <legend class="mud-typography mud-typography-subtitle2">@Title</legend>
+    <MudSwitch T="bool" Value="Limited" ValueChanged="SetLimitedAsync" Color="Color.Primary" id="@($"{IdPrefix}-limit")">
+        @(Limited ? $"Only the {Title.ToLowerInvariant()} ticked below" : $"All the workspace's {Title.ToLowerInvariant()}")
+    </MudSwitch>
+    @if (Limited)
+    {
+        @if (Choices.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">The workspace has none yet.</MudText>
+        }
+        <div class="names">
+            @foreach (var name in Choices)
+            {
+                <MudCheckBox T="bool" Value="IsAllowed(name)" ValueChanged="allowed => SetAsync(name, allowed)" Dense="true" Size="Size.Small" Label="@name" />
+            }
+        </div>
+    }
+    @if (Error is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error">@Error</MudText>
+    }
+</fieldset>

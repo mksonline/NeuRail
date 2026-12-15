@@ -1,0 +1,29 @@
+# Dependency updates (R1.3): NuGet packages, GitHub Actions and the Docker base images, weekly.
+# Every package update still needs the licence check in docs/SECURITY.md before it is merged.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      microsoft:
+        patterns: ["Microsoft.*", "System.*"]
+        update-types: [minor, patch]
+      tests:
+        patterns: ["xunit*", "bunit", "coverlet*", "Microsoft.NET.Test.Sdk"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,6 +1,6 @@
 # Widget guide
 
-> How to build a Flowchemy widget. The samples show the **target API** (`ARCHITECTURE.md` §4). Iteration 1 replaces them with code copied from the real widgets, and every iteration keeps them in sync.
+> How to build a NeuRail widget. The samples are copied from the built-in widgets (`src/NeuRail.Widgets`) and their tests; every change to them updates the samples here.
 
 ## 1. What a widget is
 A widget is one .NET class that:
@@ -12,19 +12,20 @@ A widget is one .NET class that:
 Everything else (panel entry, node card, property editors, link checks, serialization, validation, error handling) comes from the base class and the generated descriptor. No front-end code is needed.
 
 ## 2. Smallest example
+The built-in Text Input (`src/NeuRail.Widgets/Inputs/TextInputWidget.cs`):
 ```csharp
-/// <summary>Provides a fixed piece of text to the workflow.</summary>
+/// <summary>Provides a fixed piece of text typed by the user, such as the name in the Hello World workflow.</summary>
 [Widget("flowchemy.text-input", "Text Input", "Inputs", Icon = "TextFields",
     Description = "A fixed piece of text typed by the user.")]
 public sealed class TextInputWidget : WidgetBase
 {
-    /// <summary>The text passed downstream.</summary>
+    /// <summary>The text, passed downstream.</summary>
     [Output("Text")]
     public Output<string> Text { get; } = new();
 
     /// <summary>The text to provide.</summary>
-    [Property("Text", Editor = Editors.MultilineText, Required = true)]
-    public string Value { get; set; } = "World";
+    [Property("Text", Editor = Editors.MultilineText, Required = true, Placeholder = "e.g. World")]
+    public string Value { get; set; } = string.Empty;
 
     /// <inheritdoc />
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
@@ -34,16 +35,18 @@ public sealed class TextInputWidget : WidgetBase
     }
 }
 ```
-Its tests:
+Two of its tests (`tests/NeuRail.Widgets.Tests/Inputs/TextInputWidgetTests.cs`):
 ```csharp
 public sealed class TextInputWidgetTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public async Task Execute_WithValue_EmitsValue()
     {
         var harness = new WidgetTestHarness<TextInputWidget>(w => w.Value = "Hello");
 
-        await harness.ExecuteAsync();
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello", harness.Output(w => w.Text));
     }
@@ -53,82 +56,125 @@ public sealed class TextInputWidgetTests
         WidgetAssert.RoundTrips<TextInputWidget>(w => w.Value = "Hi");
 }
 ```
+`WidgetTestHarness` gives chat widgets the Echo client, and file widgets an in-memory store (`harness.Files`) and the plain-text parser. Engine and host tests can use the TestKit's fake widgets in `NeuRail.TestKit.SampleWidgets` (`test.failing`, `test.refusing`, `test.waiting`).
 
 ## 3. Ports
 - `[Input("Label")] public Input<T> Name { get; } = new();` with options `Required` (default true), `Multiple` (default false), `Description`.
 - `[Output("Label")] public Output<T> Name { get; } = new();`
 - The port id is the property name in camelCase (`Prompt` → `prompt`). Ids are part of the file format, so renaming a port is a breaking change (§7).
-- Built-in data types: `text` (`string`) and `documents` (`IReadOnlyList<Document>`). Linking different types needs a registered converter (documents → text exists). New types and converters are registered, never hard-coded (`ARCHITECTURE.md` §9).
+- Built-in data types: `text` (`string`) and `documents` (`IReadOnlyList<Document>`). Linking different types needs a registered converter; documents → text exists and joins the contents with a blank line, so a widget with a text input never sees documents. New types and converters are registered, never hard-coded (`ARCHITECTURE.md` §9).
 - Read inputs with `context.Get(port)` (one value) or `context.GetAll(port)` (`Multiple = true`); write outputs with `context.Set(port, value)`; show a result to the user with `context.Publish(value, title)`.
+- An input with several links gets their values as its **Combine** setting says (list, concatenate, merge by name, zip), so `GetAll` may return fewer values than there are links. Links to a named input ("+ input") also arrive through `context.GetNamed(port)`, as name and value pairs; the Prompt Template fills `{name}` placeholders from them: `foreach (var (name, value) in context.GetNamed(Input)) { values[name] = value; }`. In the harness: `.WithInput(w => w.Input, "who", "Ada")`.
 
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
-- Options: `Required`, `Description`, `Placeholder`, `Group = PropertyGroup.Advanced` (shown under "Additional parameters"), `Min`/`Max` for numbers, `Editor` to override the inferred editor.
-- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`.
+- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
+- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`).
+- **Requirements** (R1.54, DEC-051): a widget that needs something outside .NET says so on its class, for example `[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.", Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]` on Document Loader. A required component that the server lacks fails the step with FCH5008 before it runs; the Environment page lists the widget under the component. Known ids: `python`, `pwsh`, `ocr`, `libreoffice`, `network-isolation`.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
 - The property id is the property name in camelCase; it's the key in the workflow JSON.
 
 ## 5. Doing the work
-XML docs are omitted here for brevity; real widgets need them.
+The built-in HTTP Request (`src/NeuRail.Widgets/Tools/HttpRequestWidget.cs`), abridged; XML docs are omitted here for brevity, real widgets need them.
 ```csharp
-[Widget("flowchemy.llm-chat", "LLM Chat", "Models", Icon = "SmartToy",
-    Description = "Sends a prompt to a chat model and returns the reply.")]
-public sealed class LlmChatWidget : WidgetBase
+[Widget("flowchemy.http-request", "HTTP Request", "Tools", Icon = "Http",
+    Description = "Calls a web address, optionally with an API key, and returns the response as text.")]
+public sealed class HttpRequestWidget : WidgetBase
 {
-    [Input("Prompt")]
-    public Input<string> Prompt { get; } = new();
+    [Input("Body", Required = false)]
+    public Input<string> BodyInput { get; } = new();
 
     [Output("Response")]
     public Output<string> Response { get; } = new();
 
-    [Property("Connection", Required = true)]
-    public CredentialRef Credential { get; set; }
+    [Property("URL", Required = true, Placeholder = "e.g. https://api.openai.com/v1/models")]
+    public string Url { get; set; } = string.Empty;
 
-    [Property("Model", Required = true, Placeholder = "e.g. llama3.2")]
-    public string Model { get; set; } = "";
+    [Property("Method")]
+    public HttpMethodChoice Method { get; set; } = HttpMethodChoice.Get;
 
-    [Property("System prompt", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
-    public string? SystemPrompt { get; set; }
+    // $api: keys may go here, and only to the host of Url that the key is bound to (R1.51).
+    [Property("Authorization", SendsToServer = true, TargetHostProperty = nameof(Url), Placeholder = "e.g. Bearer $api:OpenAIKey")]
+    public string? Authorization { get; set; }
 
-    [Property("Temperature", Min = 0, Max = 2, Group = PropertyGroup.Advanced)]
-    public double Temperature { get; set; } = 0.7;
+    [Property("Headers", Group = PropertyGroup.Advanced)]
+    public Dictionary<string, string> Headers { get; set; } = [];
+
+    [Property("Body", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
+    public string? Body { get; set; }
 
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var chat = await context.Services.GetRequiredService<IChatClientProvider>()
-            .GetAsync(Credential, cancellationToken);
-
-        List<ChatMessage> messages = [];
-        if (!string.IsNullOrWhiteSpace(SystemPrompt))
+        if (!Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
         {
-            messages.Add(new(ChatRole.System, SystemPrompt));
+            throw new WidgetException("The URL isn't a web address.", "Write an address that starts with https://.");
         }
 
-        messages.Add(new(ChatRole.User, context.Get(Prompt)));
+        var headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(Authorization))
+        {
+            headers["Authorization"] = Authorization.Trim();
+        }
 
-        var reply = await chat.GetResponseAsync(
-            messages, new ChatOptions { ModelId = Model, Temperature = (float)Temperature }, cancellationToken);
-        context.Set(Response, reply.Text);
+        var request = new WidgetHttpRequest
+        {
+            Method = Method.ToString().ToUpperInvariant(),
+            Url = url,
+            Headers = headers,
+            Body = Method is HttpMethodChoice.Get or HttpMethodChoice.Delete ? null : context.Get(BodyInput) ?? Body,
+        };
+        var response = await context.Services.GetRequiredService<IWidgetHttp>().SendAsync(request, cancellationToken);
+        if (!response.IsSuccess)
+        {
+            throw new WidgetException($"{url.Host} answered {response.StatusCode}.", "Check the URL, the method and the body.");
+        }
+
+        context.Set(Response, response.Body);
     }
 }
 ```
-- Services come from `context.Services` (chat clients, file store, document parsers). Don't create `HttpClient`s or touch the file system.
+- The engine has already filled `$var:` and `$api:` references into the properties and evaluated Expression properties before `ExecuteCoreAsync` runs; the widget sees plain values.
+- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system: the build fails if you do (see below). `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them.
 - Pass `cancellationToken` to every async call.
-- Expected failures: `throw new WidgetException("Model 'x' isn't available on this server.", "Pull it with 'ollama pull x' or choose another model.");`
+- Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
+- The engine owns the rest of a run (DEC-044): caching a step by its inputs and properties, the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
+- A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
+
+### What a widget may not do
+A widget runs inside the server, with the server's rights, and .NET has no in-process sandbox. So the SDK rules are checked when the widget is built (R1.57, DEC-052): the analyzer in `src/NeuRail.Analyzers` turns each of these into a build error.
+
+| Rule | Blocks | Use instead |
+|---|---|---|
+| NR1001 | the network: `HttpClient` and its handlers, `WebClient`, `WebRequest`, `Dns`, and `System.Net.Sockets`, `.WebSockets`, `.Mail`, `.NetworkInformation`, `.Quic` | `IWidgetHttp`, which applies the outbound rules (SSRF guard, private networks setting) |
+| NR1002 | files: `File`, `FileInfo`, `Directory`, `DirectoryInfo`, `FileStream`, `DriveInfo`, `FileSystemWatcher`, `ZipFile`, `System.IO.MemoryMappedFiles`, and `StreamReader` or `StreamWriter` opened from a path | `IFileStore` for the project's files, `IDocumentStores` for a store, `DocumentParserRegistry` to read them |
+| NR1003 | processes: `Process`, `ProcessStartInfo` | `IToolRunner`, which runs a tool from the Tools page after the user confirms it |
+| NR1004 | emitting or loading code and native code: `System.Reflection.Emit`, `Assembly.Load*`, `System.Runtime.Loader`, `AppDomain`, `NativeLibrary`, `[DllImport]` and `[LibraryImport]` | the code the widget was built with |
+| NR1005 | `Environment` (except `Environment.NewLine`): variables, folders, the command line | properties, `$var:` and `$api:` references |
+
+- Any assembly that defines a `WidgetBase` subclass is checked whole, helper classes included, because they run with the widget's rights.
+- The check works on what the code calls, not on names: the Document Loader's `File` property is fine; `File.ReadAllText` isn't. Streams over other streams and `Path` are fine; they don't touch the disk by themselves.
+- The message says what to use instead, for example `error NR1002: 'File.ReadAllText' reads or writes files directly; a widget uses the project's files and document stores through IWidgetContext`.
+- Built-in widgets get the analyzer through `NeuRail.Widgets.csproj`. A widget assembly of your own adds the same reference:
+  ```xml
+  <ProjectReference Include="..\NeuRail.Analyzers\NeuRail.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  ```
+  A NuGet package of the analyzer for outside authors is on the ROADMAP.
+- Don't suppress these errors. If a widget truly needs something the context doesn't offer, add a brokered service in Infrastructure behind a Core contract (golden rule 1), with the owner's OK.
 
 ## 6. Validation
-Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else:
+Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
 ```csharp
-public override IEnumerable<ValidationIssue> Validate()
-{
-    foreach (var name in TemplateText.Placeholders(Template).Except(["input", .. Variables.Keys]))
-    {
-        yield return ValidationIssue.Warning("FCH3006", $"Placeholder {{{name}}} has no value.",
-            $"Add '{name}' under Variables, or remove it from the template.");
-    }
-}
+public override IEnumerable<ValidationIssue> Validate() =>
+    TemplateText.Placeholders(Template)
+        .Where(name => name != InputPlaceholder && !Variables.ContainsKey(name))
+        .Select(name => ValidationIssue.Warning(
+                IssueCodes.PlaceholderWithoutValue,
+                $"The placeholder {{{name}}} has no value.",
+                $"Add \"{name}\" under Variables, or remove it from the template.")
+            .AtPath("template"));
 ```
+Issue paths are property ids; the engine places them under `widgets[i].properties.` (`docs/WORKFLOW_FORMAT.md` §4). For a "Did you mean …?" hint, use `Suggestions.Closest(value, candidates)`.
 
 ## 7. Versions and migrations
 - Bump `[Widget(..., Version = 2)]` when ports or properties change incompatibly (rename, removal, type change). Adding an optional port or property isn't breaking.
@@ -148,7 +194,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 ## 10. Checklist
 - [ ] `[Widget]` with a stable type id, name, category, icon and description
 - [ ] XML docs on the class, ports and properties
-- [ ] No secrets in properties; services from the context; cancellation passed through
+- [ ] No secrets in properties; services from the context, no NR10xx errors; cancellation passed through
 - [ ] Shared logic moved to the base class or a helper when another widget has it (rule of two)
 - [ ] Tests: descriptor, JSON round-trip, happy path, expected failures, cancellation
 - [ ] Row added to the catalog below
@@ -156,8 +202,26 @@ The UI registry names are finalized in Iteration 1 · M4.
 ## 11. Built-in widget catalog
 | Type id | Name | Category | Inputs | Outputs | Since |
 |---|---|---|---|---|---|
-| `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 (planned) |
-| `flowchemy.document-loader` | Document Loader | Loaders | none | `documents`: documents | It 1 (planned) |
-| `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 (planned) |
-| `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text | `response`: text | It 1 (planned) |
-| `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 (planned) |
+| `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 |
+| `flowchemy.document-loader` | Document Loader | Loaders | none | `documents`: documents | It 1 |
+| `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
+| `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
+| `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text | `response`: text | It 1 |
+| `flowchemy.set-variable` | Set Variable | Logic | `input`: text, optional | `output`: text | It 1 |
+| `flowchemy.http-request` | HTTP Request | Tools | `body`: text, optional | `response`: text | It 1 |
+| `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 |
+| `flowchemy.run-tool` | Run Tool | Tools | `inputs`: text, multiple, optional (named) | `result`: text | It 1 · M7 |
+| `flowchemy.save-to-store` | Save to Store | Outputs | `text`: text | `savedPath`: text | It 1 · M7 |
+
+- **Document Loader** reads one uploaded file, or a file or folder of a store (`store` as `$store:Name`, `path` inside it; a folder loads every readable file directly in it, at most 200), with the `IDocumentParser` registered for each extension: `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.csv` and `.tsv`. A scanned PDF page loads as a note that it needs OCR. A missing file or path, or an unsupported type, fails with a recommendation.
+- **Run Tool** (R1.37) runs a tool from the Tools page. Picking the tool adds a named input for each of its inputs; an unnamed link fills its first input. `output` picks one of several outputs; empty passes the only output, or all of them as a JSON object. The runner's refusals (tools off, not confirmed, no interpreter or isolation, a key refused) fail the step with their advice.
+- **Save to Store** adds its text as a new file at `path` in a store that reads and adds. It never overwrites: `ifExists` adds a number (`summary (2).md`, up to 100) or stops. It outputs the path it saved.
+- **Prompt Template:**
+  - `{input}` is the linked text; several links are joined by a blank line.
+  - `{name}` comes from `variables`. A placeholder without a value stays as written, and FCH3006 warns about it.
+  - `{{` and `}}` give literal braces. Any other brace is plain text, so JSON in a prompt needs no escaping.
+  - The run fails if the template uses `{input}` but nothing is linked, unless a variable named `input` provides it.
+- **Brief** (R1.52) succeeds Prompt Template, which keeps working: the same placeholders, plus `versions`, the earlier texts (at most 10). The editor adds a version at Save when the text changed, and the Versions field restores one.
+- **LLM Chat** takes an `assistant` (R1.36) or a `credential` (shown as Connection) and a `model`, not both. `role` and `roleDials` override the assistant's role (R1.52); the role's instructions come first in the system prompt, then the assistant's and the widget's `systemPrompt`. `temperature` (0–2) and `maxOutputTokens` sit under "Additional parameters"; empty means the assistant's or the provider's default.
+- **Set Variable** (Logic) evaluates its `value` Expression and sets the runtime variable `name`; widgets after it read `$var:name`. It passes its input on, or the value when nothing is linked.
+- **HTTP Request** (Tools) calls a URL through `IWidgetHttp`. `authorization` may hold `$api:Name`, filled in only for a host the key is bound to (R1.51); a 401 or 403 recommends checking the key.

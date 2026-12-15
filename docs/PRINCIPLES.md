@@ -1,9 +1,9 @@
-# Flowchemy: objectives and principles
+# NeuRail: objectives and principles
 
 > **Owner:** the repository owner (mksonline). This file is the source of truth for *what* we build and *why*. Claude may propose changes but never changes the intent on its own. Other docs cite these IDs (P3, DV6, W5…).
 
 ## Vision
-Flowchemy is a Flowise-style application on a pure .NET stack: .NET 10 on the back end, Blazor (WebAssembly inside a Blazor Web App) on the front end for a lag-free experience. Users chain **widgets** on a canvas into workflows that analyse inputs and produce the outputs they need: presentations, professional documents, tabular data and more. Widgets and workflows will keep growing. The app must adapt quickly to workflow changes and show results clearly, so users can make informed decisions about the output.
+NeuRail is a Flowise-style application on a pure .NET stack: .NET 10 on the back end, Blazor (WebAssembly inside a Blazor Web App) on the front end for a lag-free experience. Users chain **widgets** on a canvas into workflows that analyse inputs and produce the outputs they need: presentations, professional documents, tabular data and more. Widgets and workflows will keep growing. The app must adapt quickly to workflow changes and show results clearly, so users can make informed decisions about the output.
 
 ## Core principles (P)
 | ID | Principle | In practice |
@@ -13,7 +13,7 @@ Flowchemy is a Flowise-style application on a pure .NET stack: .NET 10 on the ba
 | P3 | The community can add front-end or back-end features without circumventing the core principles. | UI registries (editors, node renderers, output renderers) and back-end contracts; nobody needs to fork the core. |
 | P4 | The community can add features easily, with minimal code change, through reusable interfaces. | A widget is one class plus tests; one line registers a widget assembly. |
 | P5 | Runs on Windows, macOS, Linux and Docker. | No OS-specific APIs; CI on all three OSes; one container image. |
-| P6 | One public code repository: https://github.com/mksonline/Flowchemy. | Code, docs and iteration history all live in the repo. |
+| P6 | One public code repository: https://github.com/mksonline/NeuRail. | Code, docs and iteration history all live in the repo. |
 | P7 | Very easy local installation and setup, standalone or with Docker. | `dotnet run` or `docker compose up` with zero configuration; first-run setup in the browser. |
 | P8 | Users can import and export projects as JSON (or a similarly simple template) that is easy to read and edit in Notepad++. Imports show detailed errors and recommendations. | `WORKFLOW_FORMAT.md`; every issue has a code, a location and a suggested fix. |
 | P9 | Runs locally and in the cloud (AWS, Azure, …). | Configuration via environment variables, containers, pluggable storage. |

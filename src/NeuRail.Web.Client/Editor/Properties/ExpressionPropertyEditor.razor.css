@@ -1,0 +1,14 @@
+.expression {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.expression ::deep .mud-input-control {
+    flex: 1;
+    margin: 0;
+}
+
+.expression ::deep .code input {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}

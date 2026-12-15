@@ -1,0 +1,16 @@
+.table {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 4px;
+    align-items: center;
+}
+
+.row ::deep .mud-input-control {
+    margin: 0;
+}

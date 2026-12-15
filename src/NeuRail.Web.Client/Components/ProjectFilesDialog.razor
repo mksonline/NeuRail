@@ -1,0 +1,50 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        @if (Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3" id="error">@Error</MudAlert>
+        }
+
+        @if (Limits is null)
+        {
+            @if (Error is null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+            }
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2" id="rules">@UploadRules</MudText>
+            <InputFile OnChange="UploadAsync" accept="@Accept" disabled="@Busy" aria-label="@($"Upload a file ({Accept})")" id="upload" />
+            @if (Busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" id="busy" />
+            }
+
+            @if (Files.Count == 0)
+            {
+                <MudText Class="mt-3" id="no-files">No files yet.</MudText>
+            }
+            else
+            {
+                <MudList T="string" Class="mt-2" id="files">
+                    @foreach (var file in Files)
+                    {
+                        <MudListItem T="string" @key="file.Id" Icon="@Icons.Material.Filled.Description">
+                            <MudStack Row="true" AlignItems="AlignItems.Center">
+                                <MudText Class="flex-grow-1">@file.FileName <MudText Typo="Typo.caption" Inline="true">(@SizeText(file.Length))</MudText></MudText>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="@($"Delete {file.FileName}")"
+                                               OnClick="() => DeleteFileAsync(file.Id)" Disabled="Busy" id="@($"delete-{file.Id}")" />
+                            </MudStack>
+                        </MudListItem>
+                    }
+                </MudList>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" id="files-close">Close</MudButton>
+    </DialogActions>
+</MudDialog>

@@ -1,0 +1,101 @@
+@page "/document-stores"
+@attribute [Authorize]
+@inherits PagedListPageBase<DocumentStorePageDto>
+
+<PageTitle>Document Stores · NeuRail</PageTitle>
+
+<ListPage Title="Document Stores" Subtitle="@Subtitle"
+          SearchText="@SearchText" SearchTextChanged="SearchAsync" SearchPlaceholder="Search name, description or location" SearchLabel="Search document stores"
+          View="View" ViewChanged="ChangeViewAsync" OnAdd="AddAsync" Busy="Busy" Error="@Error"
+          Total="Result?.Total" Page="Result?.Page ?? 1" PageSize="Result?.PageSize ?? PageSize" ItemCount="Result?.Items.Count ?? 0" PageChanged="GoToPageAsync"
+          EmptyText="No document stores yet. Press Add New to add one." NoMatchText="No document store matches the search.">
+    <Tiles>
+        @foreach (var store in Result!.Items)
+        {
+            <article class="@($"tile store accent-{AccentOf(store)}")" @key="store.Id">
+                <div class="tile-head">
+                    <button type="button" class="tile-link name" @onclick="() => EditAsync(store)" disabled="@Busy" title="@($"Edit {store.Name}")">@store.Name</button>
+                    <div class="actions">
+                        <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Small" OnClick="() => BrowseAsync(store)" Disabled="Busy"
+                                       aria-label="@($"Browse {store.Name}")" id="@($"browse-{store.Id}")" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(store)" Disabled="Busy"
+                                       aria-label="@($"Edit {store.Name}")" id="@($"edit-{store.Id}")" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(store)" Disabled="Busy"
+                                       aria-label="@($"Delete {store.Name}")" id="@($"delete-{store.Id}")" />
+                    </div>
+                </div>
+                <div class="chips">
+                    <span class="chip kind">@KindLabel(store.Kind)</span>
+                    <span class="chip access">@AccessLabel(store)</span>
+                    @if (store.IncludeSubfolders)
+                    {
+                        <span class="chip subfolders">Subfolders</span>
+                    }
+                    @if (store.Sensitivity != StoreSensitivity.Internal)
+                    {
+                        <span class="@($"chip sensitivity {store.Sensitivity.ToString().ToLowerInvariant()}")" id="@($"sensitivity-{store.Id}")">@store.Sensitivity</span>
+                    }
+                    @if (store.Connected == false)
+                    {
+                        <span class="chip warning">Not connected</span>
+                    }
+                </div>
+                <div class="location" title="@Location(store)">
+                    <MudIcon Icon="@KindIcon(store.Kind)" Size="Size.Small" Class="location-icon" />
+                    <span class="path">@Location(store)</span>
+                </div>
+                <MudText Typo="Typo.body2" Class="@($"description mud-text-secondary{(store.Description is null ? " none" : null)}")">@DescriptionText(store)</MudText>
+                <div class="tile-foot">
+                    <code class="reference" title="Write this in a widget's store field">@Reference(store)</code>
+                    @if (store.Connected == false)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => Connect(store)" Disabled="Busy" id="@($"connect-{store.Id}")">Connect</MudButton>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Updated @ListPage.Updated(store.UpdatedAt)</MudText>
+                    }
+                </div>
+            </article>
+        }
+    </Tiles>
+    <ListHead>
+        <tr>
+            <th>Name</th>
+            <th>Kind</th>
+            <th>Location</th>
+            <th>Access</th>
+            <th>Updated</th>
+            <th><span class="visually-hidden">Actions</span></th>
+        </tr>
+    </ListHead>
+    <ListRows>
+        @foreach (var store in Result!.Items)
+        {
+            <tr class="@($"row store accent-{AccentOf(store)}")" @key="store.Id">
+                <td>
+                    <span class="dot"></span>
+                    <button type="button" class="name" @onclick="() => EditAsync(store)" disabled="@Busy">@store.Name</button>
+                    <code class="reference description">@Reference(store)</code>
+                </td>
+                <td><span class="chip kind">@KindLabel(store.Kind)</span></td>
+                <td><span class="path">@Location(store)</span></td>
+                <td class="access">@AccessLabel(store)@(store.IncludeSubfolders ? ", subfolders" : null)@(store.Connected == false ? ", not connected" : null)@(store.Sensitivity != StoreSensitivity.Internal ? $", {store.Sensitivity}" : null)</td>
+                <td class="updated">@ListPage.Updated(store.UpdatedAt)</td>
+                <td class="actions">
+                    @if (store.Connected == false)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Link" Size="Size.Small" OnClick="() => Connect(store)" Disabled="Busy"
+                                       aria-label="@($"Connect {store.Name} to {DriveName(store.Kind)}")" id="@($"connect-{store.Id}")" />
+                    }
+                    <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Small" OnClick="() => BrowseAsync(store)" Disabled="Busy"
+                                   aria-label="@($"Browse {store.Name}")" id="@($"browse-{store.Id}")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(store)" Disabled="Busy"
+                                   aria-label="@($"Edit {store.Name}")" id="@($"edit-{store.Id}")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(store)" Disabled="Busy"
+                                   aria-label="@($"Delete {store.Name}")" id="@($"delete-{store.Id}")" />
+                </td>
+            </tr>
+        }
+    </ListRows>
+</ListPage>

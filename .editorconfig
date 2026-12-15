@@ -1,4 +1,4 @@
-# Flowchemy code style, enforced at build time (EnforceCodeStyleInBuild in Directory.Build.props).
+# NeuRail code style, enforced at build time (EnforceCodeStyleInBuild in Directory.Build.props).
 # Style lives in tooling rather than in prose instructions: it costs no tokens and can't drift.
 root = true
 
@@ -20,7 +20,8 @@ trim_trailing_whitespace = false
 end_of_line = crlf
 
 [*.cs]
-# Layout
+# Layout. IDE0055 makes the formatting options (indentation, braces, spacing) fail the build too.
+dotnet_diagnostic.IDE0055.severity = warning
 csharp_style_namespace_declarations = file_scoped:warning
 csharp_using_directive_placement = outside_namespace:warning
 dotnet_sort_system_directives_first = true

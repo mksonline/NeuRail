@@ -1,0 +1,18 @@
+// FCH2005: the link goes to "ghost", a widget that isn't in the workflow.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Unknown widget",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "name", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } }
+      ],
+      "links": [
+        { "from": "name.text", "to": "ghost.prompt" }
+      ]
+    }
+  ]
+}

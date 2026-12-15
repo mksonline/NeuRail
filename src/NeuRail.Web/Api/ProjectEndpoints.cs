@@ -1,0 +1,198 @@
+using NeuRail.Core.Catalog;
+using NeuRail.Core.Model;
+using NeuRail.Core.Serialization;
+using NeuRail.Infrastructure.Audit;
+using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Storage;
+using NeuRail.Web.Client.Api;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+
+namespace NeuRail.Web.Api;
+
+/// <summary>Projects of the current workspace: <c>/api/v1/projects</c> (R1.13), listed a page at a time (DEC-029).</summary>
+internal static class ProjectEndpoints
+{
+    /// <summary>The most projects a workspace may have.</summary>
+    public const int MaxPerWorkspace = 1000;
+
+    /// <summary>Maps the project endpoints.</summary>
+    /// <param name="api">The <c>/api/v1</c> group.</param>
+    public static void MapProjectEndpoints(this RouteGroupBuilder api)
+    {
+        api.MapGet("/projects", ListAsync);
+        api.MapGet("/projects/categories", CategoriesAsync);
+        api.MapPut("/projects/{id:guid}/configuration", ConfigureAsync);
+        api.MapPost("/projects", CreateAsync);
+        api.MapGet("/projects/{id:guid}", GetAsync);
+        api.MapPut("/projects/{id:guid}", UpdateAsync);
+        api.MapDelete("/projects/{id:guid}", DeleteAsync);
+    }
+
+    /// <summary>The API form of a project.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="workflows">Its workflows, to list the widgets it uses.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <returns>The project for the browser.</returns>
+    public static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog) => new(
+        project.Id,
+        project.Name,
+        project.Description,
+        ApiEndpoints.Utc(project.CreatedAt),
+        ApiEndpoints.Utc(project.UpdatedAt),
+        ProjectWidgets.Of(workflows, catalog),
+        project.Category,
+        ProjectConfigurations.Read(project.Configuration));
+
+    // The categories already in use, for the project dialog's suggestions (R1.13).
+    private static async Task<Ok<IReadOnlyList<string>>> CategoriesAsync(NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        var categories = await db.Projects.AsNoTracking().Where(project => project.Category != null).Select(project => project.Category!).ToListAsync(cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<string>>([.. categories.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]);
+    }
+
+    private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> ConfigureAsync(
+        Guid id, ProjectConfiguration input, NeuRailDbContext db, IWidgetCatalog catalog, Engine.EngineOptions engine, TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (project is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (ProjectConfigurations.Validate(input, engine.WidgetTimeoutSeconds) is { Count: > 0 } errors)
+        {
+            return TypedResults.ValidationProblem(errors, title: "The configuration has problems.");
+        }
+
+        project.Configuration = ProjectConfigurations.Write(input);
+        project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
+    }
+
+    // Only the served page's workflows are loaded, to list the widgets each project uses.
+    private static async Task<Results<ValidationProblem, Ok<ProjectPageDto>>> ListAsync(
+        string? search, int? page, int? pageSize, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
+    {
+        if (ListPaging.Validate(page, pageSize, "projects") is { } problem)
+        {
+            return problem;
+        }
+
+        var (items, total, served, size) = await ListPaging.PageAsync(
+            db.Projects,
+            search,
+            project => [project.Name, project.Description, project.Category],
+            rows => rows.OrderByDescending(project => project.UpdatedAt).ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase).ThenBy(project => project.Id),
+            page,
+            pageSize,
+            cancellationToken);
+        var ids = items.Select(project => project.Id).ToList();
+        var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
+            .ToLookup(workflow => workflow.ProjectId);
+        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog))], total, served, size));
+    }
+
+    private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken) =>
+        await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is { } project
+            ? TypedResults.Ok(ToDto(project, project.Workflows, catalog))
+            : TypedResults.NotFound();
+
+    private static async Task<Results<ValidationProblem, Created<ProjectDto>>> CreateAsync(
+        ProjectInputDto input, NeuRailDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var errors = Validate(input);
+        await ApiEndpoints.CheckCapAsync(db.Projects, MaxPerWorkspace, "projects", errors, cancellationToken);
+        if (errors.Count > 0)
+        {
+            return Problem(errors);
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            Name = input.Name.Trim(),
+            Description = ApiEndpoints.Optional(input.Description),
+            Category = ApiEndpoints.Optional(input.Category),
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        project.Workflows.Add(new ProjectWorkflow
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = project.Id,
+            WorkflowId = WorkflowDocument.MainId,
+            Document = WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }),
+            Version = 1,
+            UpdatedAt = now,
+        });
+        db.Projects.Add(project);
+        await db.SaveChangesAsync(cancellationToken);
+        return TypedResults.Created($"/api/v1/projects/{project.Id}", ToDto(project, project.Workflows, catalog));
+    }
+
+    private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> UpdateAsync(
+        Guid id, ProjectInputDto input, NeuRailDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (project is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (Validate(input) is { Count: > 0 } errors)
+        {
+            return Problem(errors);
+        }
+
+        project.Name = input.Name.Trim();
+        project.Description = ApiEndpoints.Optional(input.Description);
+        project.Category = ApiEndpoints.Optional(input.Category);
+        project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
+    }
+
+    private static async Task<Results<NotFound, NoContent>> DeleteAsync(
+        Guid id, HttpContext context, NeuRailDbContext db, WorkspaceFileStore files, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var project = await db.Projects.Include(row => row.Files).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (project is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var stored = project.Files.ToList();
+        db.Projects.Remove(project);
+        var actor = ApiEndpoints.Actor(context);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectDeleted, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress), cancellationToken);
+        files.DeleteContent(stored);
+        return TypedResults.NoContent();
+    }
+
+    private static ValidationProblem Problem(Dictionary<string, string[]> errors) => TypedResults.ValidationProblem(errors, title: "The project has problems.");
+
+    private static Dictionary<string, string[]> Validate(ProjectInputDto input)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (input.Name?.Trim() is not { Length: > 0 and <= Project.MaxNameLength })
+        {
+            errors["name"] = [$"Enter a name of 1 to {Project.MaxNameLength} characters."];
+        }
+
+        if (input.Description?.Length > Project.MaxDescriptionLength)
+        {
+            errors["description"] = [$"Keep the description to {Project.MaxDescriptionLength} characters."];
+        }
+
+        if (input.Category?.Trim().Length > Project.MaxCategoryLength)
+        {
+            errors["category"] = [$"Keep the category to {Project.MaxCategoryLength} characters."];
+        }
+
+        return errors;
+    }
+}

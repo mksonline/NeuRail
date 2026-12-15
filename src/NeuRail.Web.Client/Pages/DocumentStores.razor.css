@@ -1,0 +1,40 @@
+/* The shared header, tiles, rows, pager, name buttons, chips, kind chips and references are styled by ListPage; these
+   rules are the Document Stores page's own. */
+
+/* Where the store is: a root's name and a folder inside it, never the server's path. */
+.location {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--accent-ink);
+    font-size: 13px;
+}
+
+.location .path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.location ::deep .location-icon {
+    flex-shrink: 0;
+    font-size: 16px;
+}
+
+.chips .chip.warning {
+    background: color-mix(in srgb, var(--mud-palette-warning) 18%, transparent);
+    color: var(--mud-palette-text-primary);
+}
+
+.none,
+.tile ::deep .none {
+    font-style: italic;
+}
+
+/* Long names wrap between words, and only break inside one that can't fit at all. */
+.row .path {
+    overflow-wrap: break-word;
+}

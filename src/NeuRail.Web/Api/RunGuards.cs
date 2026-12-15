@@ -1,0 +1,290 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NeuRail.Core.Catalog;
+using NeuRail.Core.Descriptors;
+using NeuRail.Core.Model;
+using NeuRail.Core.References;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+using NeuRail.Infrastructure.Credentials;
+using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Network;
+using NeuRail.Infrastructure.Readiness;
+using NeuRail.Infrastructure.Tools;
+using NeuRail.Widgets.Logic;
+using Microsoft.EntityFrameworkCore;
+
+namespace NeuRail.Web.Api;
+
+/// <summary>
+/// The checks a run passes before it starts, besides <see cref="WorkflowReferences"/>:
+/// <list type="bullet">
+/// <item>tools (DEC-033): turned on (FCH5011) and confirmed by the project as they are now (FCH5010); the confirmed
+/// ones are allowed in the request's <see cref="ToolRunGate"/>, so nothing else runs;</item>
+/// <item>store sensitivity (R1.55, DEC-048): content from a Confidential store, and everything computed from it, goes
+/// only to local credentials and assistants, local hosts, Confidential stores and tools kept off the network (FCH5009).
+/// Content travels along links, and also without one: through <c>steps.</c> in an Expression and through the run
+/// variables a Set Variable sets.</item>
+/// </list>
+/// </summary>
+internal static class RunGuards
+{
+    /// <summary>Checks the workflow's tools and allows the confirmed ones.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="projectId">The project that runs it.</param>
+    /// <param name="options">The tool settings.</param>
+    /// <param name="gate">The request's gate, which receives the confirmed tools.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>The issues.</returns>
+    public static async Task<List<ValidationIssue>> ToolsAsync(
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, Guid projectId, ToolOptions options, ToolRunGate gate, CancellationToken cancellationToken)
+    {
+        var uses = Find(workflow, catalog, Editors.Tool).Where(found => Text(found.Value) is { Length: > 0 }).ToList();
+        if (uses.Count == 0)
+        {
+            return [];
+        }
+
+        if (!options.Enabled)
+        {
+            return [.. uses.Select(found => ValidationIssue.Error(
+                    IssueCodes.ToolsDisabled,
+                    "Tools are turned off on this server.",
+                    "The administrator turns them on with the setting Flowchemy:Tools:Enabled; until then, remove Run Tool to run the rest.")
+                .AtPath(found.Path))];
+        }
+
+        var names = uses.Select(found => Text(found.Value)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var tools = await db.Tools.AsNoTracking().Where(tool => names.Contains(tool.Name)).ToListAsync(cancellationToken);
+        var toolIds = tools.Select(tool => tool.Id).ToList();
+        var confirmed = await db.ToolConfirmations.AsNoTracking()
+            .Where(row => row.ProjectId == projectId && toolIds.Contains(row.ToolId))
+            .Select(row => new { row.ToolId, row.ScriptHash })
+            .ToListAsync(cancellationToken);
+        var issues = new List<ValidationIssue>();
+        foreach (var tool in tools)
+        {
+            // The hash is computed again, so a row changed outside the API can't pass as confirmed.
+            var hash = ToolDeclarations.Hash(tool);
+            if (confirmed.Any(row => row.ToolId == tool.Id && row.ScriptHash == hash))
+            {
+                gate.Allow(tool.Id, hash);
+                continue;
+            }
+
+            issues.AddRange(uses.Where(found => string.Equals(Text(found.Value), tool.Name, StringComparison.OrdinalIgnoreCase)).Select(found => ValidationIssue.Error(
+                    IssueCodes.ToolNotConfirmed,
+                    $"This project hasn't confirmed the tool {tool.Name}{(confirmed.Any(row => row.ToolId == tool.Id) ? " since it changed" : string.Empty)}.",
+                    "Read the tool's script and confirm it when NeuRail asks, then run again.")
+                .AtPath(found.Path)));
+        }
+
+        return issues;
+    }
+
+    /// <summary>Finds where content from a Confidential store would leave the machine or its network.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="credentials">The credential service, which knows which credentials are local.</param>
+    /// <param name="configuration">The project's Configuration, for its default assistant.</param>
+    /// <param name="environment">The server's components: a tool without network permission counts as one with network
+    /// where the server can't keep it off the network.</param>
+    /// <param name="severity">Error on a run.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>One issue per property that would send confidential content outside.</returns>
+    public static async Task<List<ValidationIssue>> ConfidentialAsync(
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialService credentials, ProjectConfiguration? configuration,
+        EnvironmentDetector environment, IssueSeverity severity, CancellationToken cancellationToken)
+    {
+        var storeNames = Find(workflow, catalog, Editors.Store)
+            .SelectMany(found => Text(found.Value) is { } text && ReferenceSyntax.Store.HasReferences(text) ? ReferenceSyntax.Store.ReferencedNames(text) : [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (storeNames.Count == 0)
+        {
+            return [];
+        }
+
+        var labels = await db.DocumentStores.AsNoTracking()
+            .Where(store => storeNames.Contains(store.Name))
+            .Select(store => new { store.Name, store.Sensitivity })
+            .ToListAsync(cancellationToken);
+        var confidential = labels.Where(store => store.Sensitivity == StoreSensitivity.Confidential).Select(store => store.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (confidential.Count == 0)
+        {
+            return [];
+        }
+
+        // Every widget that names a Confidential store is a source (also one that only writes to it: safe by default),
+        // and everything downstream of a source carries its content.
+        var sources = workflow.Widgets
+            .Select((node, index) => (node, index))
+            .Where(item => Find(item.node, catalog).Any(found => found.Property.Editor == Editors.Store
+                && Text(found.Value) is { } text && ReferenceSyntax.Store.ReferencedNames(text).Any(confidential.Contains)))
+            .Select(item => item.node.Id)
+            .ToList();
+        var tainted = Tainted(workflow, catalog, sources);
+
+        var summaries = await credentials.ListAsync(cancellationToken);
+        var assistants = await db.Assistants.AsNoTracking().Select(assistant => new { assistant.Name, assistant.CredentialName }).ToListAsync(cancellationToken);
+        var tools = await db.Tools.AsNoTracking().Select(tool => new { tool.Name, tool.AllowNetwork }).ToListAsync(cancellationToken);
+        var isolated = await environment.FindAsync(EnvironmentDetector.NetworkIsolation, cancellationToken) is { Found: true };
+        bool LocalCredential(string? name) => summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is { IsLocal: true };
+
+        var issues = new List<ValidationIssue>();
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            var node = workflow.Widgets[i];
+            if (!tainted.Contains(node.Id) || !catalog.TryGetDescriptor(node.Type, out var descriptor))
+            {
+                continue;
+            }
+
+            foreach (var property in descriptor.Properties)
+            {
+                var value = Text(node.Properties?[property.Id])?.Trim();
+                var path = $"widgets[{i}].properties.{property.Id}";
+                string? outside = property.Editor switch
+                {
+                    Editors.Credential when value is { Length: > 0 } && !LocalCredential(value) => $"the credential \"{value}\", which isn't local",
+                    Editors.Assistant when (value is { Length: > 0 } ? value : configuration?.DefaultAssistant) is { Length: > 0 } assistantName
+                        && !LocalCredential(assistants.FirstOrDefault(assistant => string.Equals(assistant.Name, assistantName, StringComparison.OrdinalIgnoreCase))?.CredentialName)
+                        => $"the assistant \"{assistantName}\", whose credential isn't local",
+                    Editors.Tool when value is { Length: > 0 } && tools.FirstOrDefault(tool => string.Equals(tool.Name, value, StringComparison.OrdinalIgnoreCase)) is { } tool
+                        && (tool.AllowNetwork || !isolated)
+                        => tool.AllowNetwork ? $"the tool \"{value}\", which may use the network" : $"the tool \"{value}\", which this server can't keep off the network",
+                    Editors.Store when value is { Length: > 0 } && ReferenceSyntax.Store.HasReferences(value)
+                        && ReferenceSyntax.Store.ReferencedNames(value).Where(name => !confidential.Contains(name) && labels.Any(store => string.Equals(store.Name, name, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } open
+                        => $"the store {string.Join(", ", open)}, which isn't labelled Confidential",
+                    _ when IsTargetHost(descriptor, property) && !IsLocalUrl(value) => $"\"{value}\", which isn't a local address",
+                    _ => null,
+                };
+                if (outside is not null)
+                {
+                    issues.Add(new ValidationIssue(
+                            IssueCodes.ConfidentialToExternal,
+                            severity,
+                            $"{Label(node, descriptor)} would send content from the Confidential store {string.Join(", ", confidential.Order(StringComparer.OrdinalIgnoreCase))} to {outside}.",
+                            "Use a local credential or assistant (Ollama, or one on a private address), or relabel the store if its content isn't confidential.")
+                        .AtPath(path));
+                }
+            }
+        }
+
+        return issues;
+    }
+
+    // The widgets that carry confidential content: downstream of a source by links, and also any widget whose Expression
+    // reads a carrying step (steps.<id or label>) or whose text reads a run variable a carrying Set Variable sets, and so
+    // on until nothing more is reached.
+    private static HashSet<string> Tainted(WorkflowDocument workflow, IWidgetCatalog catalog, IEnumerable<string> sources)
+    {
+        var tainted = Downstream(workflow, sources);
+        while (true)
+        {
+            var carriers = workflow.Widgets.Where(node => tainted.Contains(node.Id)).ToList();
+            var steps = carriers.SelectMany(node => string.IsNullOrWhiteSpace(node.Label) ? [node.Id] : new[] { node.Id, node.Label! }).ToList();
+            var variables = carriers.Where(node => node.Type == SetVariableWidget.TypeId)
+                .Select(node => Text(node.Properties?["name"])?.Trim())
+                .OfType<string>()
+                .ToHashSet(ReferenceNames.Comparer);
+            var more = workflow.Widgets
+                .Where(node => !tainted.Contains(node.Id) && Find(node, catalog).Any(found => Reads(found.Property, found.Value, steps, variables)))
+                .Select(node => node.Id)
+                .ToList();
+            if (more.Count == 0)
+            {
+                return tainted;
+            }
+
+            tainted = Downstream(workflow, tainted.Concat(more));
+        }
+    }
+
+    private static bool Reads(PropertyDescriptor property, JsonNode value, List<string> steps, HashSet<string> variables) =>
+        Strings(value).Any(text =>
+            (property.Editor == Editors.Expression && steps.Any(step => text.Contains("steps." + step, StringComparison.OrdinalIgnoreCase)))
+            || (variables.Count > 0 && ReferenceSyntax.Variable.HasReferences(text) && ReferenceSyntax.Variable.ReferencedNames(text).Any(variables.Contains)));
+
+    private static IEnumerable<string> Strings(JsonNode? node) => node switch
+    {
+        JsonObject values => values.SelectMany(pair => Strings(pair.Value)),
+        JsonArray items => items.SelectMany(Strings),
+        JsonValue when Text(node) is { } text => [text],
+        _ => [],
+    };
+
+    private static HashSet<string> Downstream(WorkflowDocument workflow, IEnumerable<string> sources)
+    {
+        var reached = new HashSet<string>(sources, StringComparer.Ordinal);
+        var queue = new Queue<string>(reached);
+        while (queue.Count > 0)
+        {
+            var from = queue.Dequeue();
+            foreach (var link in workflow.Links.Where(link => WidgetOf(link.From) == from))
+            {
+                if (reached.Add(WidgetOf(link.To)))
+                {
+                    queue.Enqueue(WidgetOf(link.To));
+                }
+            }
+        }
+
+        return reached;
+    }
+
+    private static string WidgetOf(string port) => port.Contains('.', StringComparison.Ordinal) ? port[..port.IndexOf('.', StringComparison.Ordinal)] : port;
+
+    // A property another property names as the host it sends to, such as HTTP Request's URL.
+    private static bool IsTargetHost(WidgetDescriptor descriptor, PropertyDescriptor property) =>
+        descriptor.Properties.Any(other => other.TargetHostProperty == property.Id);
+
+    // Only an address that is plainly on this machine or a private network counts as local; anything else, references
+    // included, counts as outside.
+    internal static bool IsLocalUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var url))
+        {
+            return false;
+        }
+
+        var host = url.IdnHost.ToLowerInvariant().TrimEnd('.');
+        return host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal)
+            || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && OutboundRequestGuard.IsLocalAddress(address));
+    }
+
+    private static string Label(WidgetNode node, WidgetDescriptor descriptor) => string.IsNullOrWhiteSpace(node.Label) ? descriptor.Name : node.Label!;
+
+    private static string? Text(JsonNode? node) => node?.GetValueKind() == JsonValueKind.String ? node.GetValue<string>() : null;
+
+    private static IEnumerable<(PropertyDescriptor Property, JsonNode Value)> Find(WidgetNode node, IWidgetCatalog catalog)
+    {
+        if (node.Properties is null || !catalog.TryGetDescriptor(node.Type, out var descriptor))
+        {
+            yield break;
+        }
+
+        foreach (var property in descriptor.Properties)
+        {
+            if (node.Properties[property.Id] is { } value)
+            {
+                yield return (property, value);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Path, JsonNode Value)> Find(WorkflowDocument workflow, IWidgetCatalog catalog, string editor)
+    {
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            foreach (var (property, value) in Find(workflow.Widgets[i], catalog).Where(found => found.Property.Editor == editor))
+            {
+                yield return ($"widgets[{i}].properties.{property.Id}", value);
+            }
+        }
+    }
+}

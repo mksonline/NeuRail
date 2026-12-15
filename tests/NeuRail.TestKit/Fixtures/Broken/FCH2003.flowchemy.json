@@ -1,0 +1,16 @@
+// FCH2003: "Hello World" isn't a valid id (spaces and capitals).
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Invalid id",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "Hello World", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } }
+      ],
+      "links": []
+    }
+  ]
+}

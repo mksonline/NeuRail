@@ -1,0 +1,423 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NeuRail.Core.Descriptors;
+using NeuRail.Core.Expressions;
+using NeuRail.Core.References;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+
+namespace NeuRail.Engine;
+
+/// <summary>
+/// One run's references (DEC-031): it fills <c>$var:</c> in text and key/value properties, evaluates Expression
+/// properties (R1.49) and, for properties that send their value to a server, fills <c>$api:</c> in last, after asking
+/// <see cref="IWorkspaceReferences"/> for each key with its target host (R1.51). Runtime variables that Set Variable
+/// writes (<see cref="IWidgetContext.SetVariable"/>) hide static ones until the run ends. Key values it fills in are
+/// kept so the run can redact them from what it shows.
+/// </summary>
+internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyList<AnalyzedWidget> widgets, Dictionary<(string WidgetId, string PortId), object> outputs)
+{
+    /// <summary>The longest value a runtime variable may hold, as for static variables.</summary>
+    public const int MaxVariableLength = 4000;
+
+    private readonly IReadOnlyList<AnalyzedWidget> _widgets = widgets;
+    private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = outputs;
+    private readonly Dictionary<string, string> _runtime = new(ReferenceNames.Comparer);
+    private readonly HashSet<string> _secrets = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, string>? _static;
+
+    /// <summary>The API key values filled in so far.</summary>
+    public IReadOnlyCollection<string> Secrets => _secrets;
+
+    /// <summary>Sets a runtime variable.</summary>
+    /// <exception cref="ArgumentException">The name isn't valid.</exception>
+    /// <exception cref="WidgetException">The value is too long or holds a reference.</exception>
+    public void SetVariable(string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        if (!ReferenceNames.IsValid(name))
+        {
+            throw new ArgumentException($"\"{name}\" isn't a valid variable name.", nameof(name));
+        }
+
+        if (value.Length > MaxVariableLength)
+        {
+            throw new WidgetException(
+                $"The value for {name} has {value.Length:N0} characters; a variable holds at most {MaxVariableLength:N0}.",
+                "Shorten the value, or keep the text in a step's output instead.");
+        }
+
+        if (ReferenceSyntax.FindAny(value) is { } syntax)
+        {
+            throw new WidgetException(
+                $"The value for {name} contains {syntax.Prefix}, which a variable's value can't hold.",
+                "Remove the reference from the value.");
+        }
+
+        _runtime[name] = value;
+    }
+
+    /// <summary>
+    /// Stamps the assistants and credentials the widget's properties name (see
+    /// <see cref="IWorkspaceReferences.GetSettingsStampAsync"/>), for the step cache key.
+    /// </summary>
+    /// <param name="widget">The widget about to run.</param>
+    /// <param name="properties">Its properties with variables filled in.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>One <c>property=stamp</c> entry per named assistant or credential, in descriptor order.</returns>
+    public async Task<IReadOnlyList<string>> StampSettingsAsync(AnalyzedWidget widget, JsonObject? properties, CancellationToken cancellationToken)
+    {
+        if (workspace is null || properties is null)
+        {
+            return [];
+        }
+
+        var stamps = new List<string>();
+        foreach (var property in widget.Descriptor.Properties)
+        {
+            if (property.Editor is Editors.Assistant or Editors.Credential
+                && properties[property.Id] is JsonValue value
+                && value.GetValueKind() == JsonValueKind.String
+                && value.GetValue<string>() is { Length: > 0 } name)
+            {
+                var stamp = await workspace.GetSettingsStampAsync(property.Editor, name, cancellationToken).ConfigureAwait(false);
+                stamps.Add($"{property.Id}={stamp}");
+            }
+        }
+
+        return stamps;
+    }
+
+    /// <summary>Fills a widget's properties in.</summary>
+    /// <returns>
+    /// The properties with variables and expressions filled in (for the cache key), the same with keys filled in too (to
+    /// bind), whether any key was used, or the failure.
+    /// </returns>
+    public async Task<FillResult> FillAsync(AnalyzedWidget widget, RunInfo run, CancellationToken cancellationToken)
+    {
+        var source = widget.Node.Properties;
+        if (source is null || source.Count == 0)
+        {
+            return new FillResult(source, source, false, null);
+        }
+
+        var filled = (JsonObject)source.DeepClone();
+        var keyed = new List<PropertyDescriptor>();
+        foreach (var property in widget.Descriptor.Properties)
+        {
+            var failure = filled[property.Id] switch
+            {
+                JsonValue value when value.GetValueKind() == JsonValueKind.String =>
+                    await FillTextAsync(widget, property, value.GetValue<string>(), filled, keyed, cancellationToken).ConfigureAwait(false),
+                JsonObject pairs => await FillPairsAsync(widget, property, pairs, cancellationToken).ConfigureAwait(false),
+                _ => null,
+            };
+            if (failure is not null)
+            {
+                return new FillResult(null, null, false, failure);
+            }
+        }
+
+        if (keyed.Count == 0)
+        {
+            return new FillResult(filled, filled, false, null);
+        }
+
+        var withKeys = (JsonObject)filled.DeepClone();
+        foreach (var property in keyed)
+        {
+            if (PlainHttpTarget(withKeys, property) is { } insecure)
+            {
+                return new FillResult(null, null, true, Fail(
+                    widget,
+                    IssueCodes.ApiKeyRefused,
+                    $"\"{property.Label}\" would send an API key over plain http to {insecure}, where anyone on the way could read it.",
+                    "Use an https address; plain http is allowed only for this computer or a private network address."));
+            }
+
+            var host = TargetHost(withKeys, property);
+            var text = withKeys[property.Id]!.GetValue<string>();
+            var result = new StringBuilder();
+            foreach (var token in ReferenceSyntax.ApiKey.Tokenize(text))
+            {
+                if (token.Kind != ReferenceTokenKind.Reference)
+                {
+                    result.Append(text, token.Start, token.Length);
+                    continue;
+                }
+
+                var use = new ApiKeyUse(run, widget.Descriptor.TypeId, property.Id, token.Name!, host);
+                var grant = workspace is null
+                    ? ApiKeyGrant.Missing(token.Name!)
+                    : await workspace.UseApiKeyAsync(use, cancellationToken).ConfigureAwait(false);
+                if (grant.Value is null)
+                {
+                    return new FillResult(null, null, true, Fail(
+                        widget,
+                        grant.Exists ? IssueCodes.ApiKeyRefused : IssueCodes.ApiKeyNotFound,
+                        $"\"{property.Label}\": {grant.Message}",
+                        grant.Recommendation));
+                }
+
+                _secrets.Add(grant.Value);
+                result.Append(grant.Value);
+            }
+
+            withKeys[property.Id] = result.ToString();
+        }
+
+        return new FillResult(filled, withKeys, true, null);
+    }
+
+    private async Task<Failure?> FillTextAsync(
+        AnalyzedWidget widget, PropertyDescriptor property, string text, JsonObject filled, List<PropertyDescriptor> keyed, CancellationToken cancellationToken)
+    {
+        if (property.Editor == Editors.Expression)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            try
+            {
+                var expression = Expression.Parse(text);
+                await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+                filled[property.Id] = ExpressionValues.ToText(expression.Evaluate(new Scope(this)));
+                return null;
+            }
+            catch (ExpressionException exception)
+            {
+                return Fail(widget, IssueCodes.InvalidExpression, $"\"{property.Label}\": {exception.Message}", "Correct the expression in the widget.");
+            }
+        }
+
+        if (ReferenceSyntax.ApiKey.HasReferences(text))
+        {
+            if (!property.SendsToServer)
+            {
+                return Fail(
+                    widget,
+                    IssueCodes.ApiKeyNotAllowedHere,
+                    $"\"{property.Label}\" refers to an API key, but it doesn't send its value to a server.",
+                    "Use $api: only in a property that sends to a server, such as an Authorization header.");
+            }
+
+            if (ReferenceSyntax.ApiKey.Tokenize(text).Any(token => token.Kind == ReferenceTokenKind.Invalid))
+            {
+                return Fail(widget, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $api: needs a key name right after it.", "Write $api:Name.");
+            }
+
+            keyed.Add(property);
+        }
+
+        var (value, failure) = await FillVariablesAsync(widget, property, text, cancellationToken).ConfigureAwait(false);
+        if (value is not null)
+        {
+            filled[property.Id] = value;
+        }
+
+        return failure;
+    }
+
+    private async Task<Failure?> FillPairsAsync(AnalyzedWidget widget, PropertyDescriptor property, JsonObject pairs, CancellationToken cancellationToken)
+    {
+        foreach (var name in pairs.Select(pair => pair.Key).ToList())
+        {
+            if (pairs[name] is not JsonValue value || value.GetValueKind() != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var text = value.GetValue<string>();
+            if (ReferenceSyntax.ApiKey.HasReferences(text))
+            {
+                return Fail(
+                    widget,
+                    IssueCodes.ApiKeyNotAllowedHere,
+                    $"\"{property.Label}\" refers to an API key, but it doesn't send its value to a server.",
+                    "Use $api: only in a property that sends to a server.");
+            }
+
+            var (filled, failure) = await FillVariablesAsync(widget, property, text, cancellationToken).ConfigureAwait(false);
+            if (failure is not null)
+            {
+                return failure;
+            }
+
+            pairs[name] = filled ?? text;
+        }
+
+        return null;
+    }
+
+    /// <summary>The text with <c>$var:</c> filled in, or <see langword="null"/> when it has no variables, or the failure.</summary>
+    private async Task<(string? Value, Failure? Failure)> FillVariablesAsync(
+        AnalyzedWidget widget, PropertyDescriptor property, string text, CancellationToken cancellationToken)
+    {
+        if (!ReferenceSyntax.Variable.HasReferences(text))
+        {
+            return (null, null);
+        }
+
+        await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+        var result = new StringBuilder();
+        foreach (var token in ReferenceSyntax.Variable.Tokenize(text))
+        {
+            switch (token.Kind)
+            {
+                case ReferenceTokenKind.Text:
+                    result.Append(text, token.Start, token.Length);
+                    break;
+                case ReferenceTokenKind.Invalid:
+                    return (null, Fail(widget, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $var: needs a variable name right after it.", "Write $var:Name."));
+                default:
+                    if (!TryGetVariable(token.Name!, out var value))
+                    {
+                        return (null, Fail(
+                            widget,
+                            IssueCodes.VariableNotFound,
+                            $"\"{property.Label}\" uses the variable {token.Name}, which has no value: it doesn't exist and no earlier step set it.",
+                            "Add it on the Variables page, or set it with a Set Variable widget that runs earlier."));
+                    }
+
+                    result.Append(value);
+                    break;
+            }
+        }
+
+        return (result.ToString(), null);
+    }
+
+    private bool TryGetVariable(string name, out string value)
+    {
+        if (_runtime.TryGetValue(name, out value!))
+        {
+            return true;
+        }
+
+        if (_static is not null && _static.FirstOrDefault(pair => ReferenceNames.Comparer.Equals(pair.Key, name)) is { Key: not null } found)
+        {
+            value = found.Value;
+            return true;
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    private async Task LoadStaticAsync(CancellationToken cancellationToken) =>
+        _static ??= workspace is null
+            ? new Dictionary<string, string>()
+            : await workspace.GetVariablesAsync(cancellationToken).ConfigureAwait(false);
+
+    private static string? TargetHost(JsonObject properties, PropertyDescriptor property) =>
+        property.TargetHostProperty is { } target
+        && properties[target] is JsonValue value
+        && value.GetValueKind() == JsonValueKind.String
+        && Uri.TryCreate(value.GetValue<string>().Trim(), UriKind.Absolute, out var url)
+        && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)
+            ? url.IdnHost.ToLowerInvariant()
+            : null;
+
+    /// <summary>The target's host when it is a plain http address outside this computer and the private networks.</summary>
+    private static string? PlainHttpTarget(JsonObject properties, PropertyDescriptor property)
+    {
+        if (property.TargetHostProperty is not { } target
+            || properties[target] is not JsonValue value
+            || value.GetValueKind() != JsonValueKind.String
+            || !Uri.TryCreate(value.GetValue<string>().Trim(), UriKind.Absolute, out var url)
+            || url.Scheme != Uri.UriSchemeHttp)
+        {
+            return null;
+        }
+
+        var host = url.IdnHost.ToLowerInvariant().TrimEnd('.');
+        if (host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return IPAddress.TryParse(host.Trim('[', ']'), out var address) && IsLocal(address) ? null : host;
+    }
+
+    private static bool IsLocal(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            return (address.GetAddressBytes()[0] & 0xFE) == 0xFC; // unique local fc00::/7
+        }
+
+        var bytes = address.GetAddressBytes();
+        return bytes[0] == 10 || (bytes[0] == 172 && (bytes[1] & 0xF0) == 16) || (bytes[0] == 192 && bytes[1] == 168);
+    }
+
+    private static Failure Fail(AnalyzedWidget widget, string code, string message, string? recommendation) =>
+        new(code, $"{widget.Label}: {message}", recommendation);
+
+    /// <summary>The result of <see cref="FillAsync"/>.</summary>
+    /// <param name="Filled">The properties with variables and expressions filled in; never key values.</param>
+    /// <param name="Bound">The properties to bind: <paramref name="Filled"/> with keys filled in.</param>
+    /// <param name="UsesKeys">Whether a key was asked for, so the step mustn't be cached.</param>
+    /// <param name="Failure">Why the step can't run, or <see langword="null"/>.</param>
+    public sealed record FillResult(JsonObject? Filled, JsonObject? Bound, bool UsesKeys, Failure? Failure);
+
+    /// <summary>Why a step's properties couldn't be filled in.</summary>
+    /// <param name="Code">The issue code.</param>
+    /// <param name="Message">What is wrong, never a value.</param>
+    /// <param name="Recommendation">What to do.</param>
+    public sealed record Failure(string Code, string Message, string? Recommendation);
+
+    /// <summary>What an expression reads: the run's variables and the results of steps that have run.</summary>
+    private sealed class Scope(RunReferences references) : IExpressionScope
+    {
+        public bool TryGetVariable(string name, out object? value)
+        {
+            if (references.TryGetVariable(name, out var text))
+            {
+                value = Typed(text);
+                return true;
+            }
+
+            value = null;
+            return false;
+        }
+
+        public bool TryGetStep(string step, string field, out object? value)
+        {
+            value = null;
+            var widget = references._widgets.FirstOrDefault(each => string.Equals(each.Id, step, StringComparison.OrdinalIgnoreCase))
+                ?? references._widgets.FirstOrDefault(each => string.Equals(each.Label, step, StringComparison.OrdinalIgnoreCase));
+            var port = widget?.Descriptor.Outputs.FirstOrDefault(each => string.Equals(each.Id, field, StringComparison.OrdinalIgnoreCase));
+            if (widget is null || port is null || !references._outputs.TryGetValue((widget.Id, port.Id), out var output))
+            {
+                return false;
+            }
+
+            value = output is string text ? Typed(text) : output;
+            return true;
+        }
+
+        // Variables and text outputs are text; a number or yes/no reads as one, so math and conditions work on them.
+        private static object Typed(string text) => Core.Variables.VariableTypes.Infer(text) switch
+        {
+            Core.Variables.VariableType.YesNo => bool.Parse(text.Trim()),
+            Core.Variables.VariableType.Number when decimal.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) => number,
+            _ => text,
+        };
+    }
+}

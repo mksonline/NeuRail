@@ -1,0 +1,353 @@
+using System.Text.Json.Nodes;
+using Bunit;
+using NeuRail.Core.Model;
+using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Editor;
+using NeuRail.Web.Client.Tests.TestDoubles;
+using Microsoft.AspNetCore.Components.Web;
+
+namespace NeuRail.Web.Client.Tests.Editor;
+
+/// <summary>
+/// The editor's components rendered from descriptors (golden rule 2): node cards (R1.27), named inputs (R1.48), the
+/// widget panel (R1.26) and the Designer and Expert views with Auto chips (R1.50).
+/// </summary>
+public sealed class EditorComponentTests : ClientTestContext
+{
+    private readonly EditorModel _model = new(TestWidgets.All);
+    private readonly EditorSession _session;
+
+    public EditorComponentTests()
+    {
+        _session = new EditorSession(_model, Guid.NewGuid());
+        _model.Load(EditorModelTests.HelloWorld());
+        _session.SetResources(["Echo", "Local Ollama"], [new StoredFileDto(Guid.NewGuid(), "sample.md", 10, FakeNeuRailApi.Now)], WorkspaceNames.Of(["Tone"], ["OpenAIKey"], ["Docs"]));
+    }
+
+    [Fact]
+    public async Task WorkflowCanvas_LinkReleasedFromAnOutputNothingTakes_SaysSo()
+    {
+        var model = new EditorModel([TestWidgets.TextInput]);
+        var source = model.AddNode(TestWidgets.TextInput.TypeId, 0, 0);
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(new EditorSession(model, Guid.NewGuid())));
+
+        await cut.InvokeAsync(() => cut.Instance.LinkReleased(source.Id, "text", 0, 0, 0, 0));
+
+        Assert.Equal("No widget takes this output yet.", cut.Find("#link-picker .picker-empty").TextContent);
+        Assert.Empty(cut.FindAll("#link-picker-search"));
+    }
+
+    [Fact]
+    public void NodeCard_RendersHeaderPortsAndBasicFields()
+    {
+        var cut = RenderCard("llm");
+
+        var card = cut.Find("[data-node=llm]");
+        Assert.Contains("left: 0px; top: 0px; --accent:", card.GetAttribute("style"), StringComparison.Ordinal);
+        Assert.Equal("LLM Chat", cut.Find("button.label").TextContent);
+        Assert.Equal(("prompt", "text"), (cut.Find("[data-port-in]").GetAttribute("data-port-in"), cut.Find("[data-port-in]").GetAttribute("data-type")));
+        Assert.Equal("response", cut.Find("[data-port-out]").GetAttribute("data-port-out"));
+        Assert.Equal(["Inputs", "Output"], cut.FindAll(".section-title").Select(title => title.TextContent));
+        Assert.Equal(["Connection *", "Model *"], cut.FindAll(".field-label label").Select(label => label.TextContent));
+        Assert.Empty(cut.FindAll(".badge"));
+    }
+
+    [Fact]
+    public void NodeCard_WithProblems_ShowsTheBadgeWithThem()
+    {
+        var node = _model.AddNode("flowchemy.llm-chat", 0, 0);
+
+        var cut = RenderCard(node.Id);
+
+        Assert.Contains("Prompt needs a link", cut.Find(".badge").GetAttribute("aria-label"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NodeCard_UnknownType_SaysSo()
+    {
+        _model.Load(new WorkflowDocument { Id = "main", Name = "Main", Widgets = [new WidgetNode { Id = "old", Type = "acme.gone", Version = 1, Position = new Position(0, 0) }] });
+
+        var cut = RenderCard("old");
+
+        Assert.Contains("doesn't offer the widget type acme.gone", cut.Find(".section").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NodeCard_DesignerView_ShowsAutoChipsThatExplain()
+    {
+        var cut = RenderCard("llm");
+
+        Assert.Equal(["Auto System prompt", "Auto Temperature", "Auto Max output tokens"], cut.FindAll(".auto .chip").Select(chip => chip.TextContent.Trim()));
+        cut.FindAll(".auto .chip")[1].Click();
+
+        Assert.Equal("Temperature: 0.7. The widget's default. Switch to Expert view to change it.", cut.Find(".reveal").TextContent.Trim());
+        Assert.Equal("true", cut.FindAll(".auto .chip")[1].GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void NodeCard_DesignerView_SetValueSaysWhere()
+    {
+        _model.SetProperty("llm", "temperature", JsonValue.Create(1.5));
+        var cut = RenderCard("llm");
+
+        cut.FindAll(".auto .chip")[1].Click();
+
+        Assert.Equal("Temperature: 1.5. Set in Expert view.", cut.Find(".reveal").TextContent.Trim());
+    }
+
+    [Fact]
+    public void NodeCard_ExpertView_ShowsAdditionalParametersOnRequest()
+    {
+        _session.View = EditorView.Expert;
+        var cut = RenderCard("llm");
+        Assert.Empty(cut.FindAll(".auto"));
+
+        cut.Find("button.additional").Click();
+
+        Assert.Equal("true", cut.Find("button.additional").GetAttribute("aria-expanded"));
+        Assert.Equal(["Connection *", "Model *", "System prompt", "Temperature", "Max output tokens"], cut.FindAll(".field-label label").Select(label => label.TextContent));
+    }
+
+    [Fact]
+    public void NodeCard_Rename_SetsTheLabelOnEnter()
+    {
+        var cut = RenderCard("llm");
+
+        cut.Find("button.label").DoubleClick();
+        cut.Find("input.label-input").Input("Writer");
+        cut.Find("input.label-input").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        Assert.Equal("Writer", _model.Find("llm")!.Label);
+        Assert.Equal("Writer", cut.Find("button.label").TextContent);
+    }
+
+    [Fact]
+    public void NodeCard_RenameToTheWidgetsName_ClearsTheLabel()
+    {
+        var cut = RenderCard("template");
+
+        cut.Find("button.label").KeyDown(new KeyboardEventArgs { Key = "F2" });
+        cut.Find("input.label-input").Input("Prompt Template");
+        cut.Find("input.label-input").Blur();
+
+        Assert.Null(_model.Find("template")!.Label);
+    }
+
+    [Fact]
+    public void NodeCard_RenameEscaped_KeepsTheLabel()
+    {
+        var cut = RenderCard("template");
+
+        cut.Find("button.label").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        cut.Find("input.label-input").Input("Other");
+        cut.Find("input.label-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.Equal("Greeting", _model.Find("template")!.Label);
+        Assert.Empty(cut.FindAll("input.label-input"));
+    }
+
+    [Fact]
+    public void NodeCard_ClickAndRemove_SelectAndRemoveTheWidget()
+    {
+        var cut = RenderCard("llm");
+
+        cut.Find("[data-node=llm]").Click();
+        Assert.Equal("llm", _session.Selected);
+
+        cut.Find("button[aria-label='Remove LLM Chat']").Click();
+        Assert.Null(_model.Find("llm"));
+    }
+
+    [Fact]
+    public void NodeCard_Unchanged_DoesntRenderAgain()
+    {
+        var cut = RenderCard("llm");
+        // A key/value field gets a new parameter object each time its card renders, so its render count shows the
+        // card's renders.
+        _session.View = EditorView.Expert;
+        cut = RenderCard("template");
+        cut.Find("button.additional").Click();
+        var field = cut.FindComponent<Client.Editor.Properties.KeyValuePropertyEditor>();
+        var renders = field.RenderCount;
+
+        cut.Render();
+        _model.SetLabel("greeting", "Other card");
+        cut.Render();
+        Assert.Equal(renders, field.RenderCount);
+
+        _model.SetLabel("template", "Writer");
+        cut.Render();
+        Assert.True(field.RenderCount > renders);
+        Assert.Equal("Writer", cut.Find("button.label").TextContent);
+    }
+
+    [Fact]
+    public void MultiInput_ShowsNamedInputsWithTheirSourcesAndHandles()
+    {
+        var cut = RenderCard("template");
+
+        Assert.Equal(["greeting", "tone"], cut.FindAll(".entry [data-port-name]").Select(handle => handle.GetAttribute("data-port-name")));
+        Assert.Equal(["← Text Input", "← Text Input"], cut.FindAll(".entry-source").Select(source => source.TextContent));
+    }
+
+    [Fact]
+    public async Task MultiInput_AddInput_AddsANamedInput()
+    {
+        var cut = RenderCard("template");
+
+        // Each event is awaited: under load the renderer can still be busy when a helper returns.
+        await cut.Find("#template-input-add-input").ClickAsync(new MouseEventArgs());
+        await cut.Find("#template-input-new-input").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "audience" });
+        await cut.Find("#template-input-new-input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+
+        Assert.Equal(["greeting", "tone", "audience"], _model.Find("template")!.NamesOf("input"));
+        Assert.Contains("not linked", cut.FindAll(".entry")[2].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MultiInput_BadName_ShowsWhyAndCancelKeepsNothing()
+    {
+        var cut = RenderCard("template");
+
+        cut.Find("#template-input-add-input").Click();
+        cut.Find("#template-input-new-input").Input("Tone");
+        cut.Find("button[aria-label='Add the input']").Click();
+        Assert.Contains("lowercase letter", cut.Find(".add-error").TextContent, StringComparison.Ordinal);
+
+        cut.Find("#template-input-new-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.Empty(cut.FindAll(".add-error"));
+        Assert.Equal(2, _model.Find("template")!.NamesOf("input").Count);
+    }
+
+    [Fact]
+    public void MultiInput_MoveUpAndDrop_Reorder()
+    {
+        var cut = RenderCard("template");
+
+        cut.Find("button[aria-label='Move tone up']").Click();
+        Assert.Equal(["tone", "greeting"], _model.Find("template")!.NamesOf("input"));
+
+        var entries = cut.FindAll(".entry");
+        entries[1].DragStart();
+        cut.FindAll(".entry")[0].DragEnter();
+        cut.FindAll(".entry")[0].Drop();
+
+        Assert.Equal(["greeting", "tone"], _model.Find("template")!.NamesOf("input"));
+        Assert.Equal(["greeting", "tone", null], _model.Links.Select(link => link.Name));
+    }
+
+    [Fact]
+    public void MultiInput_RemoveNamedAndUnnamed_RemovesThem()
+    {
+        _model.AddNode("flowchemy.text-input", 0, 0);
+        _model.Connect(new PortAddress("text-input", "text"), new PortAddress("template", "input"));
+        var cut = RenderCard("template");
+
+        cut.Find("button[aria-label='Remove the link from Text Input']").Click();
+        cut.Find("button[aria-label='Remove the input tone']").Click();
+
+        Assert.Equal(["greeting"], _model.Find("template")!.NamesOf("input"));
+        Assert.Equal(2, _model.Links.Count);
+    }
+
+    [Fact]
+    public void MultiInput_SettingsAsAutoChipsOrChoices()
+    {
+        var cut = RenderCard("template");
+        Assert.Equal(["Auto Combine", "Auto If a source fails", "Auto Variables"], cut.FindAll(".auto .chip").Select(chip => chip.TextContent.Trim()));
+        cut.FindAll(".auto .chip")[0].Click();
+        Assert.Contains("Linked values arrive as a list", cut.Find(".reveal").TextContent, StringComparison.Ordinal);
+
+        _session.View = EditorView.Expert;
+        cut = RenderCard("template");
+
+        Assert.Equal(["Combine", "If a source fails"], cut.FindAll(".settings label").Select(label => label.TextContent));
+    }
+
+    [Fact]
+    public void WidgetPanel_ListsCategoriesInOrderAndSearches()
+    {
+        var cut = RenderPanel();
+
+        Assert.Equal(["Inputs", "Loaders", "Prompts", "Models", "Outputs", "Testing"], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
+        cut.Find("#widget-search").Input("chat");
+        Assert.Equal(["LLM Chat"], cut.FindAll(".widget-name").Select(name => name.TextContent));
+        cut.Find("#widget-search").Input("outputs");
+        Assert.Equal(["Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent));
+        cut.Find("#widget-search").Input("nothing like this");
+        Assert.Contains("No widget matches", cut.Find("#no-widgets").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WidgetPanel_CollapseCategory_HidesItsWidgets()
+    {
+        var cut = RenderPanel();
+
+        cut.FindAll(".category-header")[0].Click();
+
+        Assert.Equal("false", cut.FindAll(".category-header")[0].GetAttribute("aria-expanded"));
+        Assert.DoesNotContain("Text Input", cut.FindAll(".widget-name").Select(name => name.TextContent));
+        cut.FindAll(".category-header")[0].Click();
+        Assert.Contains("Text Input", cut.FindAll(".widget-name").Select(name => name.TextContent));
+    }
+
+    [Fact]
+    public void WidgetPanel_ClickAndDrag_AddAndRememberTheType()
+    {
+        string? added = null;
+        var cut = RenderPanel(onAdd: type => added = type);
+
+        cut.Find("[data-widget='flowchemy.llm-chat']").Click();
+        cut.Find("[data-widget='flowchemy.text-output']").DragStart();
+
+        Assert.Equal("flowchemy.llm-chat", added);
+        Assert.Equal("flowchemy.text-output", _session.DraggedWidget);
+    }
+
+    [Fact]
+    public void WidgetPanel_PinAndView_ReportTheChoices()
+    {
+        WidgetPanelMode? mode = null;
+        EditorView? view = null;
+        var closed = false;
+        var cut = RenderPanel(onMode: chosen => mode = chosen, onView: chosen => view = chosen, onClose: () => closed = true);
+        Assert.Contains("floating", cut.Find("#widget-panel").ClassName, StringComparison.Ordinal);
+
+        cut.Find("#pin-panel").Click();
+        cut.Find("#view-expert").Click();
+        cut.Find("#close-panel").Click();
+
+        Assert.Equal((WidgetPanelMode.Docked, EditorView.Expert, true), (mode, view, closed));
+        Assert.Equal(EditorView.Expert, _session.View);
+        Assert.Equal("true", cut.Find("#view-expert").GetAttribute("aria-checked"));
+    }
+
+    [Fact]
+    public void WidgetPanel_Docked_OffersToFloat()
+    {
+        WidgetPanelMode? mode = null;
+        var cut = RenderPanel(WidgetPanelMode.Docked, onMode: chosen => mode = chosen);
+
+        Assert.Equal("Unpin the panel so it floats", cut.Find("#pin-panel").GetAttribute("aria-label"));
+        cut.Find("#pin-panel").Click();
+
+        Assert.Equal(WidgetPanelMode.Floating, mode);
+    }
+
+    private IRenderedComponent<NodeCard> RenderCard(string id) => Render<NodeCard>(parameters => parameters
+        .Add(card => card.Node, _model.Find(id)!)
+        .AddCascadingValue(_session));
+
+    private IRenderedComponent<WidgetPanel> RenderPanel(
+        WidgetPanelMode panelMode = WidgetPanelMode.Floating,
+        Action<string>? onAdd = null,
+        Action<WidgetPanelMode>? onMode = null,
+        Action<EditorView>? onView = null,
+        Action? onClose = null) => Render<WidgetPanel>(parameters => parameters
+        .Add(panel => panel.Mode, panelMode)
+        .Add(panel => panel.OnAdd, onAdd ?? (_ => { }))
+        .Add(panel => panel.ModeChanged, onMode ?? (_ => { }))
+        .Add(panel => panel.ViewChanged, onView ?? (_ => { }))
+        .Add(panel => panel.OnClose, onClose ?? (() => { }))
+        .AddCascadingValue(_session));
+}

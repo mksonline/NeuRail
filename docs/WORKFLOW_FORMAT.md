@@ -11,13 +11,13 @@
 Comments are explanatory: exports contain none, imports accept them. Exports write one property per line; the layout below is compacted for the page.
 ```jsonc
 {
-  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "$schema": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",
-  "description": "My first Flowchemy workflow",
+  "description": "My first NeuRail workflow",
   "exportedAt": "2026-11-15T22:00:00Z",   // informational, ignored on import
-  "exportedBy": "Flowchemy 0.1.0",        // informational, ignored on import
+  "exportedBy": "NeuRail 0.1.0",        // informational, ignored on import
   "workflows": [
     {
       "id": "main",
@@ -53,6 +53,8 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `formatVersion` | yes | integer; current = 1 |
 | | `name` | yes | 1–100 characters |
 | | `description` | no | |
+| | `category` | no | up to 50 characters; groups projects on the Projects page (Q16) |
+| | `configuration` | no | the project's Configuration (R1.24, DEC-058): `defaultAssistant` (up to 100 characters), `widgetTimeoutSeconds` (1–3600; a run uses the lower of it and the server's limit), and `credentials`, `assistants`, `stores` (at most 200 names each of up to 100 characters; absent = all the workspace's). Absent when nothing is set |
 | | `exportedAt`, `exportedBy` | no | informational |
 | | `workflows` | yes | at least one |
 | Workflow | `id` | yes | unique in the project; same rules as widget ids |
@@ -65,14 +67,24 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `label` | no | display name; defaults to the widget name |
 | | `position` | yes | `{ x, y }` |
 | | `properties` | no | only declared properties; omitted ones take their defaults |
+| | `inputs` | no | by input port id: `{ names, combine, ifSourceFails }` for an input that takes several links (R1.48) |
+| Input settings | `names` | no | the named inputs added with "+ input", in card order; each like a port id (`tone`), unique in the input |
+| | `combine` | no | `list` (default), `concatenate`, `mergeByName` or `zip` |
+| | `ifSourceFails` | no | `wait` (default), `continue` or `stop` |
 | Link | `from`, `to` | yes | `"<widgetId>.<portId>"` |
+| | `name` | no | the named input of the target it feeds; must be one of that input's `names` (FCH2004 otherwise) |
 
 Rules:
 - Ids: lowercase letters, digits and `-`, 1–64 characters. Generated from the label when a widget is added (`llm`, `llm-2`) and editable.
 - A link goes from an output port to an input port; the data types match or have a converter; an input takes one link unless its port allows multiple; no cycles.
+- An input that takes several links receives their values in the order of the `links` array (DEC-045); the editor writes links in the order the card shows them. `inputs`, `names` and a link's `name` are optional additions under `formatVersion` 1 (Q22): older files simply lack them.
 - Property values are plain JSON: string, number, boolean, object or array.
+- Variables are referenced by **name** inside text: `$var:Name` (owner decision Q18, DEC-041). The name runs to the first character that isn't an ASCII letter, digit or `_`, so `"Hello $var:Audience!"` refers to `Audience`. `$var:` is reserved in any case: it always starts a reference, there is no escape, and `$var:` without a valid name after it is an error. API keys are referenced the same way, `$api:Name` (Q19, DEC-042), with the same name rule and the same reservation, and only in properties that a widget marks as sending the value to a server. Document stores are referenced as `$store:Name` (Q20, DEC-043) in a widget's store field, with the path of a file inside the store in a field of its own. The engine fills references in from M6; the file stores them as written, never a key's value or a store's server path, so `formatVersion` stays 1.
+- API keys are referenced as `$api:Name`, only in properties that send their value to a server (FCH3008 elsewhere). The engine fills keys in on the server after validation, only for a host the key is bound to and within its limits (FCH5006); an export keeps `$api:Name`.
+- Expression properties (R1.49) hold NeuRail's expression language: numbers, text, `true`/`false`, `+ - * / %`, comparisons, `and`/`or`/`not`, `$var:Name`, `steps.<label>.<port>` and the allow-listed functions `abs`, `avg`, `ceiling`, `coalesce`, `concat`, `contains`, `count`, `floor`, `format`, `if`, `len`, `lower`, `max`, `min`, `now`, `pow`, `round`, `sqrt`, `sum`, `today`, `trim` and `upper`. A run evaluates them in a sandbox with limits on length, depth, steps and time.
+- Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials, and so are tools (`"tool": "WordCount"`, DEC-033; a tool name is letters, digits and `_`). Run Tool's named inputs follow the tool's declared inputs and are kept in `inputs.<port>.names` like any named input.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
-- Unknown top-level fields are ignored with a warning, for forward compatibility.
+- Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 
 ## 4. Import pipeline
 1. **Read:** size limit (5 MB by default), JSON parse with comments and trailing commas allowed, maximum depth 64. Syntax errors carry line and column.
@@ -95,35 +107,57 @@ Unknown widget type "flowchemy.promt-template".
 | Code | Severity | Meaning | Typical recommendation |
 |---|---|---|---|
 | FCH1001 | error | Not valid JSON | "Expected ',' or '}' — check for a missing comma after the previous property." |
-| FCH1002 | error | Not a Flowchemy file (`format` missing or different) | Export from Flowchemy, or add `"format": "flowchemy.project"`. |
-| FCH1003 | error | `formatVersion` newer than this app supports | Update Flowchemy. |
-| FCH1004 | error | File too large or nested too deeply | Split the project or remove unused workflows. |
+| FCH1002 | error | Not a NeuRail file (`format` missing or different) | Export from NeuRail, or add `"format": "flowchemy.project"`. |
+| FCH1003 | error | `formatVersion` newer than this app supports | Update NeuRail. |
+| FCH1004 | error | File too large or nested too deeply, more than 100 workflows, 500 widgets or 2000 links in a workflow, or more problems than are listed (the last issue sums up the rest) | Split the project or remove unused workflows. |
 | FCH2001 | error | Required field missing | Add the field, e.g. `"name": "…"`. |
 | FCH2002 | error | Duplicate id | Rename one of them. |
 | FCH2003 | error | Invalid id | Use lowercase letters, digits and `-`. |
 | FCH2004 | error | Link not in `widgetId.portId` form | e.g. `"llm.prompt"`. |
 | FCH2005 | error | Link refers to an unknown widget | Check the widget ids in this workflow. |
+| FCH2006 | warning | Unknown field (ignored) | Remove it, or check its spelling. |
+| FCH2007 | error | Field has the wrong JSON type or is out of bounds | e.g. "`position.x` must be a number." |
 | FCH3001 | error | Unknown widget type | Did you mean …? Or install the plugin that provides it. |
 | FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
 | FCH3003 | error | Property value has the wrong type or is out of range | e.g. "Expected a number from 0 to 2." |
 | FCH3004 | error | Required property missing or empty | Set it in the widget or in the file. |
 | FCH3005 | info | Older widget version, migrated | None needed; export again to save the new version. |
 | FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
+| FCH3007 | error | An Expression field can't be read; on a run, also an expression that fails (R1.49) | Fix the expression; the message names the position and the problem. |
+| FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
 | FCH4003 | error | Incompatible data types | Link a compatible port or add a converting widget. |
 | FCH4004 | error | Too many links into a single-value input | Remove the extra links or use a widget that accepts several. |
-| FCH4005 | error | Cycle (lists the widgets involved) | Remove one link in the cycle. |
+| FCH4005 | error | Cycle (shows its route, e.g. `a → b → a`; one cycle at a time) | Remove one link in the cycle. |
 | FCH4006 | warning | Required input not linked | Link an upstream widget to it. |
+| FCH4007 | error | More widgets than a run allows (runs only) | Split the workflow, or raise `Flowchemy:Limits:MaxWidgetsPerRun`. |
+| FCH4008 | warning | A widget ran without a source that failed, because its input is set to `continue` (runs only) | Fix the source, or set the input to `wait`. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
 | FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
+| FCH5003 | warning | Assistant not found in this workspace | Create the assistant on the Assistants page, or pick another one. |
+| FCH5004 | warning | `$var:` names a variable that doesn't exist and that no Set Variable widget sets | Add the variable on the Variables page, or set it earlier in the workflow. |
+| FCH5005 | warning | `$api:` names an API key that doesn't exist in this workspace | Add the key on the API Keys page. |
+| FCH5006 | error | An API key was refused for a step: its target host isn't bound to the key, or the key reached a usage limit (runs only, R1.51) | Add the host to the key, use another key, or wait for the limit to reset. |
+| FCH5007 | warning | The project's Configuration doesn't allow a credential, assistant or store the workflow uses | Allow it in Configuration, or pick an allowed one. |
+| FCH5008 | error | A widget needs a component the server doesn't have, such as Python for a Run Tool step (runs only, `[Requires]`, R1.54) | Install it as the Environment page says, or use another widget. |
+| FCH5009 | error | Content from a Confidential store would reach a model, assistant, tool or address that isn't local (runs only, R1.55) | Use a local credential or assistant, a tool without network, or change the store's label. |
+| FCH5010 | error | The project hasn't confirmed a tool as it is now: its first run, or the tool changed since (runs only, DEC-033) | Read the script in the confirmation dialog and confirm it. |
+| FCH5011 | error | The workflow runs a tool while tools are turned off on this server (runs only) | The administrator sets `Flowchemy:Tools:Enabled` to `true`. |
+| FCH5012 | error | A Tool property names a tool that doesn't exist in this workspace | Add the tool on the Tools page, or pick another one. |
+| FCH5013 | error | A store field names a store that doesn't exist in this workspace | Add the store on the Document Stores page, or pick another one. |
+| FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
+| FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
+| FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
 
-On **run**, FCH4006, FCH5001 and FCH5002 are errors. New codes are added here in the same change that introduces them, each with a test.
+On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 stop a run before it starts, and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
+- **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the schema file `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.
+- **`$schema` after the repository rename (DEC-062).** Exports write the URL of the `mksonline/NeuRail` repository. Import doesn't check `$schema`, so files that point to the old `mksonline/Flowchemy` repository import unchanged, and GitHub redirects their link.
 - `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.
 - Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node JSON from the previous version.
 - A file newer than the app is rejected with FCH1003; nothing is guessed.
 
 ## 7. JSON Schema
-`docs/schema/flowchemy-project.schema.json` (created in Iteration 1 · M5) describes the document structure so editors such as VS Code can validate as you type; exports reference it in `$schema`. Widget-specific property rules aren't in the schema; the import pipeline checks them.
+[`docs/schema/flowchemy-project.schema.json`](schema/flowchemy-project.schema.json) (JSON Schema 2020-12) describes the document structure so editors such as VS Code can validate as you type; exports reference it in `$schema`. Widget-specific property rules aren't in the schema; the import pipeline checks them. Unknown fields are allowed, as the reader only warns about them (FCH2006). `ProjectSchemaTests` keeps the schema's fields, choices, limits and id patterns in step with the model and the reader.

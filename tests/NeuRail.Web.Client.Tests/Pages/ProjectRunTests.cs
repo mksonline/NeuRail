@@ -1,0 +1,419 @@
+using System.Text.Json;
+using Bunit;
+using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
+using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Components;
+using NeuRail.Web.Client.Editor;
+using NeuRail.Web.Client.Pages;
+using NeuRail.Web.Client.Tests.Editor;
+using NeuRail.Web.Client.Tests.TestDoubles;
+using Microsoft.AspNetCore.Components.Forms;
+
+namespace NeuRail.Web.Client.Tests.Pages;
+
+/// <summary>
+/// M5 on the project page (demo steps 9 to 11 and 21): Run and the Step Inspector with Console, Step and Issues, Run this
+/// step, and the settings menu's Import, Export and Duplicate.
+/// </summary>
+public sealed class ProjectRunTests : ClientTestContext
+{
+    private readonly ProjectDto _project;
+
+    public ProjectRunTests()
+    {
+        _project = Api.AddProject("Hello World");
+        Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
+        Api.RunEvents.Clear();
+        Api.RunEvents.AddRange(
+        [
+            new RunStarted("run-1", "main"),
+            new WidgetStarted("greeting"),
+            new WidgetSucceeded("greeting", [new OutputPreview("text", "text", "Hello")], 4),
+            new WidgetStarted("llm"),
+            new WidgetSucceeded("llm", [new OutputPreview("response", "text", "ECHO: Hello")], 1500)
+            {
+                Inputs = [new InputPreview("prompt", null, "template", "prompt", "text", 5, "Hello")],
+            },
+            new ResultPublished("llm", "Greeting", "text", JsonSerializer.SerializeToElement("ECHO: Hello")),
+            new IssueRaised("llm", ValidationIssue.Info(IssueCodes.OutputRepeatsInput, "LLM Chat's output only repeats its input.", "Pick a real model.")),
+            new RunCompleted(RunStatus.Succeeded, [], 1600),
+        ]);
+    }
+
+    [Fact]
+    public void RunButton_Pressed_OpensTheInspectorInItsPlace()
+    {
+        var cut = RenderPage();
+
+        cut.Find("#run").Click();
+
+        Assert.NotNull(cut.Find("#inspector"));
+        Assert.Empty(cut.FindAll("#run"));
+        Assert.Equal("Press Run to run the workflow as it is on the canvas, unsaved changes included.", cut.Find("#run-status").TextContent);
+        cut.Find("#inspector-close").Click();
+        Assert.Empty(cut.FindAll("#inspector"));
+        Assert.NotNull(cut.Find("#run"));
+    }
+
+    [Fact]
+    public void Run_Pressed_SendsTheCanvasAndShowsTheResultConsoleAndStepStates()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Finished in 1.6 s.", cut.Find("#run-status").TextContent));
+        var request = Assert.Single(Api.RunRequests);
+        Assert.Equal((null, true, 4), (request.TargetWidgetId, request.UseCache, request.Document.Widgets.Count));
+        Assert.Equal("ECHO: Hello", cut.Find(".result-text").TextContent);
+        Assert.Contains("Greeting", cut.Find("#run-results").TextContent, StringComparison.Ordinal);
+        Assert.Equal(9, cut.FindAll("#console li").Count);
+        Assert.Contains("run-succeeded", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+        Assert.DoesNotContain("run-", cut.Find("[data-node=tone]").ClassName, StringComparison.Ordinal);
+        Assert.Contains("Issues (1)", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Run_CacheSwitchedOff_AsksForAFreshRun()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find(".inspector-options input").Change(false);
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).UseCache));
+    }
+
+    [Fact]
+    public void RunThisStep_OnTheSelectedWidget_RunsItWithCachedInputsAndShowsTheStep()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find(".inspector-options input").Change(false);
+        cut.Find("[data-node=llm]").Click();
+        StepTab(cut).Click();
+        Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent);
+        Assert.NotNull(cut.Find("#step-not-run"));
+
+        cut.Find("#run-step").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Miss: ran", cut.Find("#step-cache").TextContent));
+        var request = Assert.Single(Api.RunRequests);
+        Assert.Equal(("llm", true), (request.TargetWidgetId, request.UseCache));
+        Assert.Contains("prompt from Greeting · prompt · text · 5 characters", cut.Find("[data-kind=input]").TextContent, StringComparison.Ordinal);
+        Assert.Equal("ECHO: Hello", cut.Find("[data-kind=output] .preview").TextContent);
+    }
+
+    [Fact]
+    public void StepTab_WidgetSelectedOnTheCanvas_ShowsItsStep()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        StepTab(cut).Click();
+
+        cut.Find("[data-node=llm]").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent));
+    }
+
+    [Fact]
+    public void StepTab_WidgetHeaderPressedWithoutMoving_ShowsItsStep()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        StepTab(cut).Click();
+
+        cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.NodeClicked("llm"));
+
+        cut.WaitForAssertion(() => Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent));
+        Assert.Contains("selected", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Console_LineOfAWidget_ShowsItsStep()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
+
+        var line = cut.FindAll("#console button").Single(button => button.TextContent.EndsWith(" finished in 4 ms.", StringComparison.Ordinal));
+        var label = line.TextContent[..^" finished in 4 ms.".Length];
+
+        line.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(label, cut.Find("#step-title").TextContent));
+        Assert.Equal("4 ms", cut.FindAll("#step-facts dd")[1].TextContent);
+    }
+
+    [Fact]
+    public void Console_Search_FiltersTheLines()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
+
+        cut.Find("#console-search").Input("cached");
+        cut.Find("#console-search").Input("FCH6003");
+
+        cut.WaitForAssertion(() => Assert.Equal(["FCH6003: LLM Chat's output only repeats its input."], cut.FindAll("#console li").Select(line => line.TextContent.Trim())));
+    }
+
+    [Fact]
+    public void Issues_ShowStep_OpensTheWidgetsStep()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
+        cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Contains("Issues", StringComparison.Ordinal)).Click();
+        Assert.Contains("FCH6003 · LLM Chat", cut.Find("#issues").TextContent, StringComparison.Ordinal);
+
+        cut.FindAll("#issues button").Single(button => button.TextContent.Trim() == "Show step").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent));
+    }
+
+    [Fact]
+    public void Result_Copied_UsesTheClipboard()
+    {
+        RenderHosts();
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".result .copy")));
+
+        cut.Find(".result .copy").Click();
+
+        JSInterop.VerifyInvoke("navigator.clipboard.writeText");
+        Assert.Equal(["Copied."], SnackbarMessages);
+    }
+
+    [Fact]
+    public void Result_ClipboardRefused_SaysHowToCopy()
+    {
+        JSInterop.SetupVoid("navigator.clipboard.writeText", _ => true).SetException(new Microsoft.JSInterop.JSException("Denied"));
+        RenderHosts();
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".result .copy")));
+
+        cut.Find(".result .copy").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["The browser didn't allow copying. Select the text and copy it instead."], SnackbarMessages));
+    }
+
+    [Fact]
+    public void Run_Cancelled_EndsTheRunAndSaysSo()
+    {
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.RemoveRange(4, 4);
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.Contains("run-running", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal));
+
+        cut.Find("#run-cancel").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("The run was cancelled.", cut.Find("#run-status").TextContent));
+        Assert.DoesNotContain("run-running", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Run_StreamEndsEarly_SaysTheConnectionClosed()
+    {
+        Api.RunEvents.RemoveAt(Api.RunEvents.Count - 1);
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("The run failed. See Issues.", cut.Find("#run-status").TextContent));
+        Assert.Equal("The connection closed before the run finished. Run it again.", cut.FindAll("#console li")[^1].TextContent.Trim());
+    }
+
+    [Fact]
+    public void Run_Refused_ShowsTheServersProblem()
+    {
+        Api.FailWith(nameof(IEditorApi.RunWorkflowAsync), new ApiException("Bad", 400, new Dictionary<string, string[]> { ["document"] = ["Send the workflow."] }));
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Send the workflow.", cut.FindAll("#console li")[^1].TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Run_SignedOut_GoesToSignIn()
+    {
+        Api.FailWith(nameof(IEditorApi.RunWorkflowAsync), new ApiException("Unauthorized", ApiException.Unauthorized));
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("account/login", Navigation.Uri, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Import_FileWithWarnings_ShowsTheReportThenImportsAnyway()
+    {
+        Api.ImportIssues.Add(ValidationIssue.Warning(IssueCodes.CredentialNotFound, "No credential named \"Local Ollama\".", "Create it.").AtPath("workflows[0].widgets[2].properties.credential") with { Line = 45, Column = 13 });
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        OpenMenu(cut);
+        MenuItem("Import").Click();
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
+
+        dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
+        dialogs.WaitForAssertion(() => Assert.Equal("hello.flowchemy.json", dialogs.Find("#import-name").TextContent));
+        dialogs.Find("#import").Click();
+
+        dialogs.WaitForAssertion(() => Assert.Contains("warnings", dialogs.Find("#report-title").TextContent, StringComparison.Ordinal));
+        Assert.Equal("FCH5001 · warning · line 45, col 13 · workflows[0].widgets[2].properties.credential", dialogs.Find("#report code").TextContent);
+        dialogs.Find("#import-anyway").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith($"/projects/{Api.Projects[^1].Id}", Navigation.Uri, StringComparison.Ordinal));
+        Assert.Equal(["{ }", "{ }"], Api.Imports.Select(import => import.Text));
+        Assert.Equal([false, true], Api.Imports.Select(import => import.ImportAnyway));
+        Assert.Equal(["Imported as \"Imported\"."], SnackbarMessages);
+    }
+
+    [Fact]
+    public void Import_FileWithErrors_OffersNoImportAnyway()
+    {
+        Api.ImportIssues.Add(ValidationIssue.Error(IssueCodes.UnknownWidgetType, "Unknown widget type \"flowchemy.promt-template\".", "Did you mean flowchemy.prompt-template?"));
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        OpenMenu(cut);
+        MenuItem("Import").Click();
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
+        dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-name")));
+
+        dialogs.Find("#import").Click();
+
+        dialogs.WaitForAssertion(() => Assert.StartsWith("The file has errors", dialogs.Find("#report-title").TextContent.Trim(), StringComparison.Ordinal));
+        Assert.Empty(dialogs.FindAll("#import-anyway"));
+        Assert.Contains("Did you mean flowchemy.prompt-template?", dialogs.Find("#report").TextContent, StringComparison.Ordinal);
+        dialogs.Find("#import-cancel").Click();
+        dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#import-file")));
+        Assert.Empty(Navigation.History);
+    }
+
+    [Fact]
+    public void Import_FileOverFiveMegabytes_IsRefusedBeforeSending()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        OpenMenu(cut);
+        MenuItem("Import").Click();
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
+
+        dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(new byte[ImportDialog.MaxFileBytes + 1], "big.flowchemy.json"));
+
+        dialogs.WaitForAssertion(() => Assert.Equal("The file is larger than 5 MB.", dialogs.Find("#error").TextContent.Trim()));
+        Assert.True(dialogs.Find("#import").HasAttribute("disabled"));
+        Assert.Empty(Api.Imports);
+    }
+
+    [Fact]
+    public void Export_MenuItem_IsADownloadLinkToTheExport()
+    {
+        RenderHosts();
+        var cut = RenderPage();
+
+        OpenMenu(cut);
+
+        var export = Popovers.Find("#export-menu");
+        Assert.Equal($"api/v1/projects/{_project.Id}/export", export.GetAttribute("href"));
+        Assert.True(export.HasAttribute("download"));
+    }
+
+    [Fact]
+    public void Export_WithUnsavedChanges_SaysTheFileHasTheSavedVersion()
+    {
+        RenderHosts();
+        var cut = RenderPage();
+        cut.Find("#add-widget").Click();
+        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        OpenMenu(cut);
+
+        Popovers.Find("#export-menu").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["The export has the last saved version. Save first to include your latest changes."], SnackbarMessages));
+    }
+
+    [Fact]
+    public void Duplicate_MenuItem_OpensTheCopy()
+    {
+        RenderHosts();
+        var cut = RenderPage();
+        OpenMenu(cut);
+
+        MenuItem("Duplicate").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith($"/projects/{Api.Projects[^1].Id}", Navigation.Uri, StringComparison.Ordinal));
+        Assert.Equal("Hello World (copy)", Api.Projects[^1].Name);
+        Assert.Contains($"DuplicateProject {_project.Id}", Api.Calls);
+    }
+
+    [Fact]
+    public void Run_AnotherProjectOpened_LeavesTheLastRunBehind()
+    {
+        var other = Api.AddProject("Other");
+        Api.Workflows[other.Id] = (1, EditorModelTests.HelloWorld());
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
+
+        cut.Render(parameters => parameters.Add(page => page.Id, other.Id));
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Press Run", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
+        Assert.Empty(cut.FindAll("#console button"));
+    }
+
+    [Theory]
+    [InlineData(null, "—")]
+    [InlineData(999L, "999 ms")]
+    [InlineData(1500L, "1.5 s")]
+    [InlineData(2000L, "2.0 s")]
+    public void Seconds_Milliseconds_ReadsAsTime(long? milliseconds, string expected)
+    {
+        Assert.Equal(expected, StepInspector.Seconds(milliseconds));
+    }
+
+    [Theory]
+    [InlineData(3, 7, "workflows[0].name", "FCH2001 · error · line 3, col 7 · workflows[0].name")]
+    [InlineData(3, null, "", "FCH2001 · error · line 3")]
+    [InlineData(null, null, null, "FCH2001 · error")]
+    public void Heading_Issue_NamesCodeSeverityPositionAndPath(int? line, int? column, string? path, string expected)
+    {
+        var issue = ValidationIssue.Error("FCH2001", "Missing.") with { Line = line, Column = column, Path = path };
+
+        Assert.Equal(expected, ImportDialog.Heading(issue));
+    }
+
+    [Fact]
+    public async Task ImportDialog_NullArguments_Throw()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ImportDialog.ShowAsync(null!));
+        Assert.Throws<ArgumentNullException>(() => ImportDialog.Heading(null!));
+    }
+
+    private static AngleSharp.Dom.IElement StepTab(IRenderedComponent<ProjectPage> cut) =>
+        cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Step");
+
+    private static void OpenMenu(IRenderedComponent<ProjectPage> cut) => cut.Find("button[aria-label='Project settings']").Click();
+
+    private IRenderedComponent<ProjectPage> RenderPage() =>
+        Render<ProjectPage>(parameters => parameters.Add(page => page.Id, _project.Id));
+}

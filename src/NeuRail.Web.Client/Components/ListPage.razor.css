@@ -1,0 +1,279 @@
+/* The landing-style list pages (Projects, Variables). The header, states and pager are this component's own markup;
+   the tiles and rows come from the page, so their rules reach them through ::deep from .list-page. */
+
+/* The title on the left and the tools on the right, in one row while the title keeps room for 280px; the subtitle
+   wraps before the tools move below it (Q10 design). */
+.header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.title {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+
+/* The tools may shrink below the search box's width, so the page reflows down to 320px wide (WCAG 1.4.10). */
+.tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+/* Search with a search icon, a placeholder and the Ctrl+F hint inside the box (Q10 design). */
+.search {
+    position: relative;
+    width: 340px;
+    max-width: 100%;
+}
+
+.search ::deep .mud-input-control {
+    margin: 0;
+}
+
+/* As specific as MudBlazor's own input rules plus one, so the hint keeps its room and the text its size. */
+.search ::deep .mud-input > input.mud-input-root {
+    padding-inline-end: 60px;
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+}
+
+/* The placeholder is the box's only visible text, so it gets the readable secondary colour instead of MudBlazor's faded
+   one (WCAG 1.4.3). */
+.search ::deep .mud-input > input.mud-input-root::placeholder {
+    color: var(--mud-palette-text-secondary);
+    opacity: 1;
+}
+
+.shortcut {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    padding: 1px 6px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: var(--mud-palette-text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 16px;
+    pointer-events: none;
+}
+
+.view-toggle {
+    display: flex;
+    overflow: hidden;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 6px;
+    background: var(--mud-palette-surface);
+}
+
+.view-toggle ::deep .mud-icon-button {
+    border-radius: 0;
+}
+
+.view-toggle ::deep .selected {
+    background-color: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+}
+
+/* Tile colours: one of eight accents per item. Icons and dots use --accent-ink, the accent mixed with the text colour:
+   darker on the light theme's surfaces and lighter on the dark theme's, so they stay readable in both. */
+.list-page ::deep .accent-0 { --accent: #5B3FD1; }
+.list-page ::deep .accent-1 { --accent: #0F9D8A; }
+.list-page ::deep .accent-2 { --accent: #D9822B; }
+.list-page ::deep .accent-3 { --accent: #2F80ED; }
+.list-page ::deep .accent-4 { --accent: #C2417A; }
+.list-page ::deep .accent-5 { --accent: #6A9A1F; }
+.list-page ::deep .accent-6 { --accent: #8E5BD8; }
+.list-page ::deep .accent-7 { --accent: #D64545; }
+
+.list-page ::deep .tile,
+.list-page ::deep .row {
+    --accent-ink: color-mix(in srgb, var(--accent) 60%, var(--mud-palette-text-primary));
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 20px;
+}
+
+.list-page ::deep .tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 176px;
+    padding: 16px 16px 16px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-top: 4px solid var(--accent);
+    border-radius: var(--mud-default-borderradius);
+    background: color-mix(in srgb, var(--accent) 6%, var(--mud-palette-surface));
+    transition: box-shadow 0.15s ease-in-out;
+}
+
+.list-page ::deep .tile:hover,
+.list-page ::deep .tile:focus-within {
+    box-shadow: var(--mud-elevation-4);
+}
+
+.list-page ::deep .tile-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+/* The whole tile opens the item; the actions, chips and other controls sit above the stretched link. */
+.list-page ::deep .tile-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.list-page ::deep .tile .actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-shrink: 0;
+}
+
+/* One line on a tile, as in the design; the list view shows the whole text. */
+.list-page ::deep .tile .description {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.list-page ::deep .category,
+.list-page ::deep .chip {
+    align-self: flex-start;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+    color: var(--mud-palette-primary);
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+}
+
+/* A long chip ends in an ellipsis on a tile, with the whole text in its tooltip, so the chip sits above the stretched
+   link like the widget icons. The list view's column shows the whole text. */
+.list-page ::deep .tile .category,
+.list-page ::deep .tile .chip {
+    position: relative;
+    z-index: 1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.list-page ::deep .tile-foot {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.list-page ::deep .row .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--accent-ink);
+}
+
+.list-page ::deep .row .description {
+    display: block;
+}
+
+.list-page ::deep .row .actions {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.list-page ::deep .row .updated {
+    white-space: nowrap;
+}
+
+/* The pages of resources used by name (Variables, API Keys): the name opens the edit dialog, a button that looks like
+   the tile's title (the Projects tiles' link). */
+.list-page ::deep button.name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--mud-palette-primary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.list-page ::deep .tile button.name {
+    font-size: 1.25rem;
+    font-weight: 500;
+    line-height: 1.6;
+}
+
+.list-page ::deep button.name:hover,
+.list-page ::deep button.name:focus-visible {
+    text-decoration: underline;
+}
+
+.list-page ::deep .chips {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* A kind chip takes the tile's accent, such as a variable's static or runtime. */
+.list-page ::deep .chips .chip.kind,
+.list-page ::deep .row .chip.kind {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent-ink);
+}
+
+/* The reference to copy into a widget, such as $var:Audience, in the code font. */
+.list-page ::deep .reference {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--accent-ink);
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: all;
+}
+
+.list-page ::deep .row .reference {
+    display: block;
+}
+
+.list-page ::deep .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NeuRail.Analyzers\NeuRail.Analyzers.csproj" />
+    <!-- Snippets compile against the real Core, so WidgetBase is the one widget authors use. -->
+    <ProjectReference Include="..\..\src\NeuRail.Core\NeuRail.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+</Project>

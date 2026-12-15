@@ -1,0 +1,103 @@
+@page "/executions"
+@attribute [Authorize]
+@inherits ApiPageBase
+@using NeuRail.Core.Runs
+@using NeuRail.Web.Client.Editor
+
+<PageTitle>Executions · NeuRail</PageTitle>
+
+<MudStack Spacing="3" Class="executions-page">
+    <div class="heading">
+        <MudText Typo="Typo.h4" HtmlTag="h1">Executions</MudText>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync" Disabled="Busy" id="refresh">Refresh</MudButton>
+    </div>
+    <MudText Typo="Typo.body2">
+        Every run of every project, newest first. Open one to see each widget's status, results and issues in the Step Inspector, or pick two runs
+        of the same workflow to compare them step by step. The oldest runs go once the workspace has more than the server keeps (1000 by default).
+    </MudText>
+
+    @if (Error is not null)
+    {
+        <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+    }
+
+    <div class="filters">
+        <MudSelect T="Guid?" Value="_project" ValueChanged="FilterProjectAsync" Label="Project" Dense="true" Clearable="true" id="filter-project">
+            @foreach (var project in _projects)
+            {
+                <MudSelectItem T="Guid?" Value="@project.Id">@project.Name</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="RunStatus?" Value="_status" ValueChanged="FilterStatusAsync" Label="Status" Dense="true" Clearable="true" id="filter-status">
+            <MudSelectItem T="RunStatus?" Value="RunStatus.Succeeded">Succeeded</MudSelectItem>
+            <MudSelectItem T="RunStatus?" Value="RunStatus.Failed">Failed</MudSelectItem>
+            <MudSelectItem T="RunStatus?" Value="RunStatus.Cancelled">Cancelled</MudSelectItem>
+        </MudSelect>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CompareArrows" Href="@CompareHref" Disabled="@(CompareHref is null)"
+                   title="Pick two runs of the same workflow" id="compare">Compare</MudButton>
+        <span class="spacer"></span>
+        <MudDatePicker Date="_before" DateChanged="SetBefore" Label="Runs before" Margin="Margin.Dense" Editable="true" Clearable="true" id="before" />
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteSweep" OnClick="DeleteOlderAsync"
+                   Disabled="@(_before is null || Busy)" id="delete-older">Delete older</MudButton>
+    </div>
+
+    @if (Data is null)
+    {
+        @if (Error is null)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+    }
+    else if (Data.Items.Count == 0)
+    {
+        <div class="empty-state" id="empty">
+            <MudText Typo="Typo.subtitle1">@EmptyText</MudText>
+        </div>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true" id="runs">
+            <thead>
+                <tr>
+                    <th><span class="visually-hidden">Compare</span></th>
+                    <th>Project</th>
+                    <th>Workflow</th>
+                    <th>Status</th>
+                    <th>Started</th>
+                    <th>Duration</th>
+                    <th><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var run in Data.Items)
+                {
+                    <tr @key="run.Id" id="@($"run-{run.Id}")">
+                        <td>
+                            <MudCheckBox T="bool" Value="@_picked.Contains(run.Id)" ValueChanged="@(on => Pick(run.Id, on))" Size="Size.Small"
+                                         aria-label="@($"Pick the run from {RunMonitor.When(run.StartedAt)} to compare")" />
+                        </td>
+                        <td><MudLink Href="@($"projects/{run.ProjectId}")">@run.ProjectName</MudLink></td>
+                        <td>@WorkflowText(run)</td>
+                        <td>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(run.Status)">@run.Status</MudChip>
+                            @if (run.Message is { } message)
+                            {
+                                <div class="mud-text-secondary message">@message</div>
+                            }
+                        </td>
+                        <td>@RunMonitor.When(run.StartedAt)</td>
+                        <td>@StepInspector.Seconds(run.ElapsedMilliseconds)</td>
+                        <td class="actions">
+                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Href="@OpenHref(run)" aria-label="Open in the Step Inspector" Size="Size.Small" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteAsync(run))" Disabled="Busy" aria-label="Delete this run" Size="Size.Small" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (PageCount > 1)
+        {
+            <MudPagination Count="PageCount" Selected="CurrentPage" SelectedChanged="GoToPageAsync" Class="pages" id="pages" />
+        }
+    }
+</MudStack>

@@ -1,0 +1,10 @@
+// FCH2006: "colour" isn't part of the format; it is ignored with a warning and the file still reads.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Unknown field",
+  "colour": "blue",
+  "workflows": [
+    { "id": "main", "name": "Main", "widgets": [], "links": [] }
+  ]
+}

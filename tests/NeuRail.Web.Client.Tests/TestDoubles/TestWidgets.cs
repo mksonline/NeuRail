@@ -1,0 +1,141 @@
+using System.Text.Json.Nodes;
+using NeuRail.Core.Descriptors;
+using NeuRail.Core.Widgets;
+
+namespace NeuRail.Web.Client.Tests.TestDoubles;
+
+/// <summary>
+/// Widget descriptors as the server sends them: the five built-in widgets as they describe themselves, and two test
+/// widgets for what those don't have (a documents input, and fields for API keys, stores and expressions).
+/// </summary>
+public static class TestWidgets
+{
+    /// <summary>Text Input: a multi-line text, required.</summary>
+    public static WidgetDescriptor TextInput { get; } = Widget("flowchemy.text-input", "Text Input", "Inputs", "TextFields",
+        inputs: [], outputs: [Port("text", "Text", "text")], properties: [Property("value", "Text", Editors.MultilineText, required: true)]);
+
+    /// <summary>Document Loader: a file, required.</summary>
+    public static WidgetDescriptor DocumentLoader { get; } = Widget("flowchemy.document-loader", "Document Loader", "Loaders", "Description",
+        inputs: [], outputs: [Port("documents", "Documents", "documents")], properties: [Property("file", "File", Editors.File, "file", required: true)]);
+
+    /// <summary>Prompt Template: an optional input that takes several links, a template and advanced variables.</summary>
+    public static WidgetDescriptor PromptTemplate { get; } = Widget("flowchemy.prompt-template", "Prompt Template", "Prompts", "Notes",
+        inputs: [Port("input", "Input", "text", required: false, multiple: true)],
+        outputs: [Port("prompt", "Prompt", "text")],
+        properties:
+        [
+            Property("template", "Template", Editors.MultilineText, required: true),
+            Property("variables", "Variables", Editors.KeyValue, "dictionary", group: PropertyGroup.Advanced, defaultValue: new JsonObject(),
+                description: "Values for {name} placeholders other than {input}."),
+        ]);
+
+    /// <summary>LLM Chat: a prompt input, a credential and model, and advanced settings.</summary>
+    public static WidgetDescriptor LlmChat { get; } = Widget("flowchemy.llm-chat", "LLM Chat", "Models", "SmartToy",
+        inputs: [Port("prompt", "Prompt", "text")],
+        outputs: [Port("response", "Response", "text")],
+        properties:
+        [
+            Property("credential", "Connection", Editors.Credential, "credential", required: true),
+            Property("model", "Model", Editors.Text, required: true),
+            Property("systemPrompt", "System prompt", Editors.MultilineText, group: PropertyGroup.Advanced),
+            Property("temperature", "Temperature", Editors.Number, "number", group: PropertyGroup.Advanced, defaultValue: 0.7, min: 0, max: 2),
+            Property("maxOutputTokens", "Max output tokens", Editors.Number, "integer", group: PropertyGroup.Advanced, min: 1),
+        ]);
+
+    /// <summary>Text Output: a text input and a title.</summary>
+    public static WidgetDescriptor TextOutput { get; } = Widget("flowchemy.text-output", "Text Output", "Outputs", "Output",
+        inputs: [Port("text", "Text", "text")], outputs: [], properties: [Property("title", "Title", Editors.Text)]);
+
+    /// <summary>A test widget that takes documents only, so text can't be linked to it.</summary>
+    public static WidgetDescriptor DocumentSink { get; } = Widget("test.document-sink", "Document Sink", "Testing", null,
+        inputs: [Port("documents", "Documents", "documents", description: "The documents to keep.")], outputs: [], properties: []);
+
+    /// <summary>A test widget with a header sent to a server, a store field, a path, an expression, a toggle and a choice.</summary>
+    public static WidgetDescriptor Fields { get; } = Widget("test.fields", "Fields", "Testing", null,
+        inputs: [],
+        outputs: [Port("result", "Result", "text")],
+        properties:
+        [
+            Property("authorization", "Authorization", Editors.Text, sendsToServer: true),
+            Property("store", "Store", Editors.Store),
+            Property("path", "Path", Editors.Text),
+            Property("total", "Total", Editors.Expression),
+            Property("enabled", "Enabled", Editors.Toggle, "boolean", defaultValue: true),
+            Property("tone", "Tone", Editors.Select, "enum", defaultValue: "friendly", options: ["friendly", "veryFormal"]),
+        ]);
+
+    /// <summary>Every descriptor, in catalog order.</summary>
+    /// <summary>A Brief-like widget: its text, then its earlier versions (R1.52). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Brief { get; } = Widget("test.brief", "Brief", "Prompts", null,
+        inputs: [],
+        outputs: [Port("prompt", "Prompt", "text")],
+        properties:
+        [
+            Property("brief", "Brief", Editors.MultilineText, required: true),
+            Property("versions", "Versions", Editors.Versions, "dictionary", group: PropertyGroup.Advanced),
+        ]);
+
+    /// <summary>A widget with an assistant, a role and its dials (R1.36, R1.37). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Assisted { get; } = Widget("test.assisted", "Assisted", "Models", null,
+        inputs: [],
+        outputs: [Port("response", "Response", "text")],
+        properties:
+        [
+            Property("assistant", "Assistant", Editors.Assistant, "assistant"),
+            Property("credential", "Connection", Editors.Credential, "credential"),
+            Property("role", "Role", Editors.Role),
+            Property("roleDials", "Role dials", Editors.RoleDials, "dictionary"),
+        ]);
+
+    public static WidgetDescriptor RunTool { get; } = Widget("flowchemy.run-tool", "Run Tool", "Tools", "Terminal",
+        inputs: [Port("inputs", "Inputs", "text", required: false, multiple: true)],
+        outputs: [Port("result", "Result", "text")],
+        properties: [Property("tool", "Tool", Editors.Tool, "tool", required: true), Property("output", "Output", Editors.Text)]);
+
+    public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
+
+    private static WidgetDescriptor Widget(
+        string typeId, string name, string category, string? icon, IReadOnlyList<PortDescriptor> inputs, IReadOnlyList<PortDescriptor> outputs, IReadOnlyList<PropertyDescriptor> properties) => new()
+        {
+            TypeId = typeId,
+            Name = name,
+            Category = category,
+            Icon = icon,
+            Description = $"The {name} widget.",
+            Version = 1,
+            Inputs = inputs,
+            Outputs = outputs,
+            Properties = properties,
+        };
+
+    private static PortDescriptor Port(string id, string label, string dataType, bool required = true, bool multiple = false, string? description = null) =>
+        new(id, label, dataType, required, multiple, description);
+
+    private static PropertyDescriptor Property(
+        string id,
+        string label,
+        string editor,
+        string valueType = "string",
+        bool required = false,
+        PropertyGroup group = PropertyGroup.Basic,
+        JsonNode? defaultValue = null,
+        double? min = null,
+        double? max = null,
+        string? description = null,
+        IReadOnlyList<string>? options = null,
+        bool sendsToServer = false) => new()
+        {
+            Id = id,
+            Label = label,
+            Editor = editor,
+            ValueType = valueType,
+            Required = required,
+            Group = group,
+            Default = defaultValue,
+            Min = min,
+            Max = max,
+            Description = description,
+            Options = options,
+            SendsToServer = sendsToServer,
+        };
+}

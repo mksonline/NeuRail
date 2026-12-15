@@ -1,0 +1,299 @@
+using System.Globalization;
+using System.Text.Json;
+using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
+
+namespace NeuRail.Web.Client.Editor;
+
+/// <summary>
+/// The editor's view of the latest run (R1.29, R1.53), built from its <see cref="RunEvent"/> stream: each step's
+/// status, inputs, outputs, time and cache hit, the Console's entries, the Issues and the published results. The Step
+/// Inspector and the node cards render from it. It also shows a stored run from Executions (R1.41), event by event.
+/// </summary>
+/// <param name="labelOf">The label of a widget by id, for the Console's lines.</param>
+public sealed class RunMonitor(Func<string, string> labelOf)
+{
+    private readonly Dictionary<string, StepState> _steps = new(StringComparer.Ordinal);
+    private readonly List<ConsoleEntry> _console = [];
+    private readonly List<RunIssue> _issues = [];
+    private readonly List<RunResult> _results = [];
+    private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
+
+    /// <summary>Raised after every change.</summary>
+    public event Action? Changed;
+
+    /// <summary>Whether a run is in progress.</summary>
+    public bool IsRunning { get; private set; }
+
+    /// <summary>How the last run ended; <see langword="null"/> before the first run and while one runs.</summary>
+    public RunStatus? Status { get; private set; }
+
+    /// <summary>How long the last run took, in milliseconds.</summary>
+    public long? ElapsedMilliseconds { get; private set; }
+
+    /// <summary>The widget a "Run this step" run targets, or <see langword="null"/> for a whole run.</summary>
+    public string? TargetWidgetId { get; private set; }
+
+    /// <summary>The steps of the last run, by widget id.</summary>
+    public IReadOnlyDictionary<string, StepState> Steps => _steps;
+
+    /// <summary>The Console: every event of the last run as a line, in order.</summary>
+    public IReadOnlyList<ConsoleEntry> Console => _console;
+
+    /// <summary>The Issues: the checks' issues, failures and the recommendations after each step.</summary>
+    public IReadOnlyList<RunIssue> Issues => _issues;
+
+    /// <summary>The results published by output widgets, in order.</summary>
+    public IReadOnlyList<RunResult> Results => _results;
+
+    /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
+    public Api.RunSummaryDto? Stored { get; private set; }
+
+    /// <summary>Starts a new run: clears the last one's state.</summary>
+    /// <param name="targetWidgetId">The widget of a "Run this step" run, or <see langword="null"/>.</param>
+    public void Start(string? targetWidgetId)
+    {
+        Reset();
+        IsRunning = true;
+        TargetWidgetId = targetWidgetId;
+        Log(null, RunLevel.Info, targetWidgetId is null ? "Run requested." : $"Run this step requested for {LabelOf(targetWidgetId)}.");
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Shows a stored run (R1.41): its events are applied in order, and a run stored without its last event (cancelled,
+    /// or the connection closed) ends as cancelled. Widgets since removed from the canvas keep the labels the run saw.
+    /// </summary>
+    /// <param name="run">The stored run.</param>
+    public void Show(Api.RunDetailDto run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        Reset();
+        Stored = run.Run;
+        _storedLabels = run.Labels;
+        TargetWidgetId = run.Run.TargetWidgetId;
+        IsRunning = true;
+        Log(null, RunLevel.Info, $"Stored run from {When(run.Run.StartedAt)}.");
+        foreach (var runEvent in run.Events)
+        {
+            Apply(runEvent);
+        }
+
+        Stop(null);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Clears the run shown, so the panel is ready for a new one.</summary>
+    public void Clear()
+    {
+        Reset();
+        Changed?.Invoke();
+    }
+
+    /// <summary>A widget's label: as on the canvas, else as the stored run saw it, else its id.</summary>
+    /// <param name="widgetId">The widget.</param>
+    /// <returns>The label.</returns>
+    public string LabelOf(string widgetId) =>
+        labelOf(widgetId) is var label && label == widgetId && _storedLabels.TryGetValue(widgetId, out var stored) ? stored : label;
+
+    /// <summary>A run's start time as the Step Inspector and Executions show it, in the browser's time zone.</summary>
+    /// <param name="utc">The time (UTC).</param>
+    /// <returns>Such as <c>13 Dec 2026, 14:02</c>.</returns>
+    public static string When(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+
+    private void Reset()
+    {
+        _steps.Clear();
+        _console.Clear();
+        _issues.Clear();
+        _results.Clear();
+        IsRunning = false;
+        Status = null;
+        ElapsedMilliseconds = null;
+        TargetWidgetId = null;
+        Stored = null;
+        _storedLabels = new Dictionary<string, string>();
+    }
+
+    /// <summary>Applies one event of the run.</summary>
+    /// <param name="runEvent">The event.</param>
+    public void Apply(RunEvent runEvent)
+    {
+        ArgumentNullException.ThrowIfNull(runEvent);
+        switch (runEvent)
+        {
+            case RunStarted:
+                Log(null, RunLevel.Info, "Run started.");
+                break;
+            case WidgetStarted started:
+                _steps[started.WidgetId] = new StepState(started.WidgetId, StepStatus.Running);
+                Log(started.WidgetId, RunLevel.Info, $"{LabelOf(started.WidgetId)} started.");
+                break;
+            case WidgetSucceeded succeeded:
+                _steps[succeeded.WidgetId] = new StepState(succeeded.WidgetId, StepStatus.Succeeded)
+                {
+                    Inputs = succeeded.Inputs,
+                    Outputs = succeeded.Outputs,
+                    ElapsedMilliseconds = succeeded.ElapsedMilliseconds,
+                    FromCache = succeeded.FromCache,
+                };
+                Log(succeeded.WidgetId, RunLevel.Info, succeeded.FromCache
+                    ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
+                    : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.");
+                break;
+            case WidgetFailed failed:
+                _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation };
+                _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}");
+                break;
+            case WidgetSkipped skipped:
+                _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.Skipped) { Message = skipped.Reason };
+                Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}");
+                break;
+            case IssueRaised raised:
+                _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
+                Log(raised.WidgetId, raised.Issue.Severity == IssueSeverity.Warning ? RunLevel.Warning : RunLevel.Info, $"{raised.Issue.Code}: {raised.Issue.Message}");
+                break;
+            case ResultPublished published:
+                _results.Add(new RunResult(published.WidgetId, published.Title, TextOf(published.Value)));
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.");
+                break;
+            case RunCompleted completed:
+                Complete(completed);
+                break;
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>Ends a run that stopped without its last event: cancelled, or the connection failed.</summary>
+    /// <param name="message">What happened, or <see langword="null"/> when the user cancelled.</param>
+    public void Stop(string? message)
+    {
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        IsRunning = false;
+        Status = message is null ? RunStatus.Cancelled : RunStatus.Failed;
+        foreach (var running in _steps.Values.Where(step => step.Status == StepStatus.Running).ToList())
+        {
+            _steps[running.WidgetId] = running with { Status = StepStatus.Cancelled };
+        }
+
+        Log(null, message is null ? RunLevel.Warning : RunLevel.Error, message ?? "Run cancelled.");
+        Changed?.Invoke();
+    }
+
+    /// <summary>The state of a widget's step in the last run, or <see langword="null"/> when it didn't run.</summary>
+    /// <param name="widgetId">The widget id.</param>
+    /// <returns>The step.</returns>
+    public StepState? StepOf(string widgetId) => _steps.GetValueOrDefault(widgetId);
+
+    private void Complete(RunCompleted completed)
+    {
+        IsRunning = false;
+        Status = completed.Status;
+        ElapsedMilliseconds = completed.ElapsedMilliseconds;
+        _issues.InsertRange(0, completed.Issues.Select(issue => new RunIssue(null, issue)));
+        foreach (var issue in completed.Issues.Where(issue => issue.Severity == IssueSeverity.Error))
+        {
+            Log(null, RunLevel.Error, $"{issue.Code}: {issue.Message}");
+        }
+
+        Log(null, completed.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Error, completed.Status switch
+        {
+            RunStatus.Succeeded => $"Run finished in {completed.ElapsedMilliseconds} ms.",
+            RunStatus.Cancelled => "Run cancelled.",
+            _ => "Run failed.",
+        });
+    }
+
+    private void Log(string? widgetId, RunLevel level, string text) => _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text));
+
+    // Results arrive as JSON; text is shown as it is, anything else as its JSON.
+    private static string TextOf(object? value) => value switch
+    {
+        null => string.Empty,
+        string text => text,
+        JsonElement { ValueKind: JsonValueKind.String } element => element.GetString() ?? string.Empty,
+        JsonElement element => element.GetRawText(),
+        _ => value.ToString() ?? string.Empty,
+    };
+}
+
+/// <summary>A step's status in the editor.</summary>
+public enum StepStatus
+{
+    /// <summary>The widget is running.</summary>
+    Running,
+
+    /// <summary>The widget finished, or reused its cached result.</summary>
+    Succeeded,
+
+    /// <summary>The widget failed.</summary>
+    Failed,
+
+    /// <summary>The widget didn't run because a widget it needs failed.</summary>
+    Skipped,
+
+    /// <summary>The run was cancelled while the widget ran.</summary>
+    Cancelled,
+}
+
+/// <summary>How a Console line reads.</summary>
+public enum RunLevel
+{
+    /// <summary>Progress.</summary>
+    Info,
+
+    /// <summary>Something to look at.</summary>
+    Warning,
+
+    /// <summary>A failure.</summary>
+    Error,
+}
+
+/// <summary>One step of the last run.</summary>
+/// <param name="WidgetId">The widget id.</param>
+/// <param name="Status">Its status.</param>
+public sealed record StepState(string WidgetId, StepStatus Status)
+{
+    /// <summary>The values it received.</summary>
+    public IReadOnlyList<InputPreview> Inputs { get; init; } = [];
+
+    /// <summary>The values it sent.</summary>
+    public IReadOnlyList<OutputPreview> Outputs { get; init; } = [];
+
+    /// <summary>How long it ran.</summary>
+    public long? ElapsedMilliseconds { get; init; }
+
+    /// <summary>Whether its result came from the step cache.</summary>
+    public bool FromCache { get; init; }
+
+    /// <summary>Why it failed or was skipped.</summary>
+    public string? Message { get; init; }
+
+    /// <summary>What to do about a failure.</summary>
+    public string? Recommendation { get; init; }
+}
+
+/// <summary>A Console line.</summary>
+/// <param name="Number">Its position in the run, from 1.</param>
+/// <param name="WidgetId">The widget it is about, or <see langword="null"/> for the run.</param>
+/// <param name="Level">How it reads.</param>
+/// <param name="Text">The line.</param>
+public sealed record ConsoleEntry(int Number, string? WidgetId, RunLevel Level, string Text);
+
+/// <summary>An entry of the Issues tab.</summary>
+/// <param name="WidgetId">The widget it is about, or <see langword="null"/> for the workflow.</param>
+/// <param name="Issue">The issue.</param>
+public sealed record RunIssue(string? WidgetId, ValidationIssue Issue);
+
+/// <summary>A result an output widget published.</summary>
+/// <param name="WidgetId">The widget.</param>
+/// <param name="Title">The result's title, if it has one.</param>
+/// <param name="Text">The result as text.</param>
+public sealed record RunResult(string WidgetId, string? Title, string Text);

@@ -1,0 +1,39 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="variable-error">@Error</MudAlert>
+            }
+            <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@ReferenceNames.MaxLength" Required="true" AutoFocus="true"
+                          HelperText="@NameHelp" Error="@(NameError is not null)" ErrorText="@NameError" id="variable-name" />
+            <MudRadioGroup T="VariableKind" @bind-Value="Kind" id="variable-kind">
+                <MudRadio T="VariableKind" Value="VariableKind.Static" Color="Color.Primary" id="variable-static">Static: a value you type here</MudRadio>
+                <MudRadio T="VariableKind" Value="VariableKind.Runtime" Color="Color.Primary" id="variable-runtime">Runtime: no value; a run sets it</MudRadio>
+            </MudRadioGroup>
+            @if (Kind == VariableKind.Static)
+            {
+                <MudTextField @bind-Value="Value" Immediate="true" Label="Value" MaxLength="@MaxValueLength" Lines="3" Sizing="InputSizing.Auto" MaxLines="8"
+                              HelperText="@TypeHelp" Error="@(ValueError is not null)" ErrorText="@ValueError" id="variable-value" />
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="variable-runtime-note">
+                    A runtime variable starts each run without a value. The run sets it, as often as it needs, and its type comes from what it is given.
+                </MudText>
+            }
+            @if (Renamed)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" id="variable-renamed">
+                    Widgets that use @ReferenceSyntax.Variable.Prefix@Existing!.Name keep that name: change them to @ReferenceSyntax.Variable.Prefix@Name.Trim().
+                </MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="variable-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(!CanSave)" id="variable-save">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>

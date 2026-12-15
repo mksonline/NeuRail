@@ -1,0 +1,87 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Hello World",
+  "description": "My first Flowchemy workflow",
+  "exportedAt": "2026-11-15T22:00:00Z",
+  "exportedBy": "Flowchemy 0.1.0",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "name",
+          "type": "flowchemy.text-input",
+          "version": 1,
+          "label": "Name",
+          "position": {
+            "x": 80,
+            "y": 120
+          },
+          "properties": {
+            "value": "World"
+          }
+        },
+        {
+          "id": "greeting",
+          "type": "flowchemy.prompt-template",
+          "version": 1,
+          "position": {
+            "x": 380,
+            "y": 120
+          },
+          "properties": {
+            "template": "Write a cheerful one-line hello to {input}."
+          }
+        },
+        {
+          "id": "llm",
+          "type": "flowchemy.llm-chat",
+          "version": 1,
+          "position": {
+            "x": 680,
+            "y": 120
+          },
+          "properties": {
+            "credential": "Local Ollama",
+            "model": "llama3.2",
+            "temperature": 0.7
+          }
+        },
+        {
+          "id": "result",
+          "type": "flowchemy.text-output",
+          "version": 1,
+          "position": {
+            "x": 980,
+            "y": 120
+          },
+          "properties": {
+            "title": "Greeting"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": "name.text",
+          "to": "greeting.input"
+        },
+        {
+          "from": "greeting.prompt",
+          "to": "llm.prompt"
+        },
+        {
+          "from": "llm.response",
+          "to": "result.text"
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  ]
+}

@@ -17,24 +17,23 @@
     <!-- XML doc comments are the source of the generated documentation (DV4). -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
-    <!-- Supply chain: audit direct and transitive packages. High and critical advisories fail the build. -->
+    <!--
+      Supply chain: audit direct and transitive packages. High and critical advisories fail the build.
+      Low and moderate advisories (NU1901, NU1902) and an unreachable audit source (NU1900, e.g. offline) stay warnings.
+    -->
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900;NU1901;NU1902</WarningsNotAsErrors>
 
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
 
-    <Product>Flowchemy</Product>
-    <Authors>Flowchemy contributors</Authors>
-    <RepositoryUrl>https://github.com/mksonline/Flowchemy</RepositoryUrl>
+    <Product>NeuRail</Product>
+    <Authors>NeuRail contributors</Authors>
+    <RepositoryUrl>https://github.com/mksonline/NeuRail</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
-  <!-- Test projects and the test kit: never packed, and XML docs are optional. -->
-  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests')) or $(MSBuildProjectName.EndsWith('.TestKit'))">
-    <IsPackable>false</IsPackable>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
-  </PropertyGroup>
+  <!-- Projects under tests/ add their shared settings in tests/Directory.Build.props, which imports this file. -->
 </Project>

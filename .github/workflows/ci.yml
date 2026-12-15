@@ -1,0 +1,95 @@
+# Build and test on Linux, Windows and macOS; coverage gates on Linux; the Docker image built and probed (R1.3, R1.4).
+# Actions are pinned to full commit SHAs with the version in a comment; Dependabot proposes updates (DEC-063).
+name: CI
+
+on:
+  push:
+    branches: [main, "iteration/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  build-test:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      # Linux: the full check (build with warnings as errors, every test, the coverage gates of docs/CONVENTIONS.md).
+      - name: Full check
+        if: runner.os == 'Linux'
+        run: dotnet run scripts/check.cs
+
+      # Windows and macOS: the same build and tests, without the coverage gates.
+      - name: Build
+        if: runner.os != 'Linux'
+        run: dotnet build NeuRail.slnx -v q
+
+      - name: Test
+        if: runner.os != 'Linux'
+        run: dotnet test NeuRail.slnx --no-build -v q
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults/
+          retention-days: 7
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and start
+        run: docker compose up --build --detach --wait --wait-timeout 180
+
+      - name: Probe the running container
+        run: |
+          set -eu
+          # HTTPS answers with the self-signed certificate created in the data volume.
+          test "$(curl --fail --silent --insecure https://localhost:7080/healthz)" = "ok"
+          # Plain HTTP only redirects to the HTTPS port the browser sees.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost:5080/healthz)" = "307 https://localhost:7080/healthz"
+          # The first visit goes to the setup page.
+          test "$(curl --fail --silent --insecure --location --output /dev/null --write-out '%{url_effective}' https://localhost:7080/)" = "https://localhost:7080/setup"
+          # The server runs as a non-root user, and the certificate's key is readable by that user only.
+          test "$(docker compose exec -T neurail id -u)" != "0"
+          test "$(docker compose exec -T neurail stat -c '%a' /data/https/neurail.pfx)" = "600"
+          # The image's own health check reports healthy.
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q neurail)")" = "healthy"
+
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color
+
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes

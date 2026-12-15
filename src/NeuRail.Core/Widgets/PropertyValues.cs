@@ -1,0 +1,204 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace NeuRail.Core.Widgets;
+
+/// <summary>Converts widget property values to and from their JSON form in workflow files and descriptors.</summary>
+internal static class PropertyValues
+{
+    /// <summary>Converts a property value to JSON.</summary>
+    /// <param name="property">The property.</param>
+    /// <param name="value">Its current value.</param>
+    /// <returns>The JSON value, or <see langword="null"/> for a null value or an empty credential or file reference.</returns>
+    public static JsonNode? ToJson(PropertyMetadata property, object? value) => value is null ? null : property.Kind switch
+    {
+        PropertyKind.String => JsonValue.Create((string)value),
+        PropertyKind.Boolean => JsonValue.Create((bool)value),
+        PropertyKind.Integer => value is long number ? JsonValue.Create(number) : JsonValue.Create((int)value),
+        PropertyKind.Number => JsonValue.Create((double)value),
+        PropertyKind.Enum => JsonValue.Create(WidgetMetadata.ToId(value.ToString()!)),
+        PropertyKind.Credential => CredentialToJson((CredentialRef)value),
+        PropertyKind.Assistant => ((AssistantRef)value).IsEmpty ? null : JsonValue.Create(((AssistantRef)value).Name),
+        PropertyKind.Tool => ((ToolRef)value).IsEmpty ? null : JsonValue.Create(((ToolRef)value).Name),
+        PropertyKind.File => FileToJson((FileRef)value),
+        _ => new JsonObject(((IEnumerable<KeyValuePair<string, string>>)value)
+            .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))),
+    };
+
+    /// <summary>Converts JSON to a value for a property.</summary>
+    /// <param name="property">The property.</param>
+    /// <param name="node">The JSON value; not <see langword="null"/>.</param>
+    /// <param name="value">The converted value when the method returns <see langword="true"/>.</param>
+    /// <returns><see langword="false"/> when the JSON has the wrong type for the property.</returns>
+    public static bool TryFromJson(PropertyMetadata property, JsonNode node, out object? value)
+    {
+        value = null;
+        switch (property.Kind)
+        {
+            case PropertyKind.String when TryGetString(node, out var text):
+                value = text;
+                return true;
+            case PropertyKind.Boolean when node.GetValueKind() is JsonValueKind.True or JsonValueKind.False:
+                value = node.GetValue<bool>();
+                return true;
+            case PropertyKind.Integer when TryGetWholeNumber(node, out var whole):
+                return TryNarrow(property.ValueType, whole, out value);
+            case PropertyKind.Number when TryGetNumber(node, out var number):
+                value = number;
+                return true;
+            case PropertyKind.Enum when TryGetString(node, out var name) && TryParseEnum(property.ValueType, name, out var member):
+                value = member;
+                return true;
+            case PropertyKind.Credential when TryGetString(node, out var credential):
+                value = new CredentialRef(credential);
+                return true;
+            case PropertyKind.Assistant when TryGetString(node, out var assistant):
+                value = new AssistantRef(assistant);
+                return true;
+            case PropertyKind.Tool when TryGetString(node, out var tool):
+                value = new ToolRef(tool);
+                return true;
+            case PropertyKind.File when node is JsonObject file && TryGetString(file["id"], out var id) && TryGetString(file["name"], out var fileName):
+                value = new FileRef(id, fileName);
+                return true;
+            case PropertyKind.Dictionary when node is JsonObject pairs && TryGetStrings(pairs, out var dictionary):
+                value = dictionary;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Describes the JSON a property expects, for issue messages.</summary>
+    /// <param name="property">The property.</param>
+    /// <returns>For example "a whole number" or "one of: friendly, veryFormal".</returns>
+    public static string Describe(PropertyMetadata property) => property.Kind switch
+    {
+        PropertyKind.String => "text",
+        PropertyKind.Boolean => "true or false",
+        PropertyKind.Integer => "a whole number",
+        PropertyKind.Number => "a number",
+        PropertyKind.Enum => "one of: " + string.Join(", ", EnumNames(property.ValueType)),
+        PropertyKind.Credential => "a credential name",
+        PropertyKind.Assistant => "an assistant name",
+        PropertyKind.Tool => "a tool name",
+        PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",
+        _ => "an object of text values",
+    };
+
+    /// <summary>The JSON names of an enum's members, in declaration order.</summary>
+    /// <param name="enumType">The enum type.</param>
+    /// <returns>The camelCase member names.</returns>
+    public static IReadOnlyList<string> EnumNames(Type enumType) => [.. Enum.GetNames(enumType).Select(WidgetMetadata.ToId)];
+
+    private static JsonNode? CredentialToJson(CredentialRef credential) =>
+        credential.IsEmpty ? null : JsonValue.Create(credential.Name);
+
+    private static JsonNode? FileToJson(FileRef file) =>
+        file.IsEmpty ? null : new JsonObject { ["id"] = file.Id, ["name"] = file.Name };
+
+    private static bool TryGetString(JsonNode? node, out string text)
+    {
+        if (node is JsonValue value && value.GetValueKind() == JsonValueKind.String)
+        {
+            text = value.GetValue<string>();
+            return true;
+        }
+
+        text = string.Empty;
+        return false;
+    }
+
+    private static bool TryGetNumber(JsonNode node, out double number)
+    {
+        number = 0;
+        if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.Number)
+        {
+            return false;
+        }
+
+        // Values parsed from text convert freely; values created in code keep their CLR type.
+        if (value.TryGetValue(out number))
+        {
+            return true;
+        }
+
+        if (value.TryGetValue<long>(out var whole))
+        {
+            number = whole;
+            return true;
+        }
+
+        if (value.TryGetValue<int>(out var small))
+        {
+            number = small;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetWholeNumber(JsonNode node, out long whole)
+    {
+        whole = 0;
+        if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.Number)
+        {
+            return false;
+        }
+
+        if (value.TryGetValue(out whole))
+        {
+            return true;
+        }
+
+        if (value.TryGetValue<int>(out var small))
+        {
+            whole = small;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryNarrow(Type valueType, long whole, out object? value)
+    {
+        value = null;
+        if (valueType == typeof(long))
+        {
+            value = whole;
+            return true;
+        }
+
+        if (whole is < int.MinValue or > int.MaxValue)
+        {
+            return false;
+        }
+
+        value = (int)whole;
+        return true;
+    }
+
+    private static bool TryParseEnum(Type enumType, string name, out object? member)
+    {
+        member = Enum.GetValues(enumType)
+            .Cast<object>()
+            .FirstOrDefault(candidate => string.Equals(WidgetMetadata.ToId(candidate.ToString()!), name, StringComparison.OrdinalIgnoreCase));
+        return member is not null;
+    }
+
+    private static bool TryGetStrings(JsonObject pairs, out Dictionary<string, string> dictionary)
+    {
+        dictionary = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, node) in pairs)
+        {
+            if (!TryGetString(node, out var text))
+            {
+                return false;
+            }
+
+            dictionary[key] = text;
+        }
+
+        return true;
+    }
+}

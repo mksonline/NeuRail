@@ -1,0 +1,23 @@
+@inherits PropertyEditorBase
+
+<MudSelect T="string" Value="@Text" ValueChanged="SetText" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+           InputId="@FieldId" aria-label="@Property.Label" Placeholder="Choose a document store" Clearable="true"
+           Error="@(ErrorText is not null)" ErrorText="@ErrorText" HelperText="@Helper">
+    @foreach (var reference in References)
+    {
+        <MudSelectItem Value="@reference">@reference</MudSelectItem>
+    }
+</MudSelect>
+
+@code {
+    private IEnumerable<string> References
+    {
+        get
+        {
+            var stores = Session.Names.Stores.Order(StringComparer.OrdinalIgnoreCase).Select(ReferenceSyntax.Store.Reference).ToList();
+            return Text.Length > 0 && !stores.Contains(Text) ? [.. stores, Text] : stores;
+        }
+    }
+
+    private string? Helper => Session.Names.Stores.Count == 0 ? "No document stores yet: add one on the Document Stores page." : "The path inside the store goes in its own field.";
+}

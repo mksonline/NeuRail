@@ -1,0 +1,12 @@
+/* The shared header, tiles, rows and pager are styled by ListPage; these rules are the Marketplace's own. */
+
+.tile-title {
+    overflow-wrap: anywhere;
+}
+
+/* The widget icons and Use sit above the tile, like the Projects page's icons. */
+.tile-foot ::deep .widget-icon,
+.tile-foot ::deep .mud-button-root {
+    position: relative;
+    z-index: 1;
+}

@@ -1,0 +1,15 @@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="100" Required="true" AutoFocus="true" id="project-name" />
+            <MudTextField @bind-Value="Description" Label="Description (optional)" MaxLength="DescriptionMaxLength" Lines="3" id="project-description" />
+            <MudAutocomplete T="string" @bind-Value="Category" Label="Category (optional)" MaxLength="50" SearchFunc="SuggestAsync"
+                             CoerceValue="true" CoerceText="false" ResetValueOnEmptyText="true" ShowProgressIndicator="false" Clearable="true"
+                             HelperText="@CategoryHelp" id="project-category" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="project-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="@string.IsNullOrWhiteSpace(Name)" id="project-save">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>

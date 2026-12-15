@@ -1,0 +1,40 @@
+using Microsoft.Extensions.AI;
+
+namespace NeuRail.Infrastructure.Credentials;
+
+/// <summary>
+/// A kind of credential, such as Ollama: the fields its form shows, how to check them, and how to reach the model
+/// server. A new provider is a new kind plus a registration, with no Core or widget change (<c>docs/ARCHITECTURE.md</c> §9).
+/// </summary>
+public interface ICredentialKind
+{
+    /// <summary>The stable kind id stored with each credential, for example <c>ollama</c>.</summary>
+    string Id { get; }
+
+    /// <summary>The display name, for example <c>Ollama</c>.</summary>
+    string Name { get; }
+
+    /// <summary>The fields of the credential form, in order.</summary>
+    IReadOnlyList<CredentialField> Fields { get; }
+
+    /// <summary>Returns whether data sent with these values stays on the user's machine or network (badge "local").</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns><see langword="false"/> when data leaves for an external provider.</returns>
+    bool IsLocal(CredentialValues values);
+
+    /// <summary>Checks values beyond required fields, such as a URL the outbound guard would refuse.</summary>
+    /// <param name="values">The values to check.</param>
+    /// <returns>The problems found; none when the values are usable.</returns>
+    IEnumerable<CredentialProblem> Validate(CredentialValues values);
+
+    /// <summary>Creates a chat client for a credential; the model comes with each request.</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns>The client; the caller owns and disposes it.</returns>
+    IChatClient CreateChatClient(CredentialValues values);
+
+    /// <summary>Checks that the server answers, for the Test button.</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>Whether it worked, written for the user.</returns>
+    Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken);
+}

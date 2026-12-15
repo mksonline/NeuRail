@@ -1,0 +1,21 @@
+@inherits PropertyEditorBase
+
+<div class="picker">
+    <MudSelect T="string" Value="@Text" ValueChanged="SetText" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="@(!Property.Required)"
+               InputId="@FieldId" aria-label="@Property.Label" Placeholder="Choose an assistant"
+               Error="@(ErrorText is not null)" ErrorText="@ErrorText" HelperText="@Helper">
+        @foreach (var name in Names)
+        {
+            <MudSelectItem Value="@name">@name</MudSelectItem>
+        }
+    </MudSelect>
+    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Href="assistants" Target="_blank"
+                   aria-label="@($"Open the assistants for {Property.Label}")" />
+</div>
+
+@code {
+    // A name typed in an imported file stays listed, so the field shows it even when no assistant has it.
+    private IEnumerable<string> Names => Text.Length > 0 && !Session.Assistants.Contains(Text, StringComparer.OrdinalIgnoreCase) ? [.. Session.Assistants, Text] : Session.Assistants;
+
+    private string? Helper => Session.Assistants.Count == 0 ? "No assistants yet: add one on the Assistants page." : "Or leave it empty and set a credential and model.";
+}

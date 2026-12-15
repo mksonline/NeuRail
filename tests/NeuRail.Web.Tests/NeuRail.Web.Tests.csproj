@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NeuRail.Web\NeuRail.Web.csproj" />
+    <ProjectReference Include="..\NeuRail.TestKit\NeuRail.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>

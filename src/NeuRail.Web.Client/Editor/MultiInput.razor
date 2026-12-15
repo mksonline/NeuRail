@@ -1,0 +1,83 @@
+<div class="multi" role="list" aria-label="@($"Links into {Port.Label}")">
+    @for (var i = 0; i < Entries.Count; i++)
+    {
+        var index = i;
+        var entry = Entries[index];
+        <div class="@EntryClass(index)" role="listitem" draggable="true" title="Drag to change the order"
+             @ondragstart="@(() => StartDrag(index))" @ondragend="EndDrag"
+             @ondragenter="@(() => _over = index)" @ondragover:preventDefault="true" @ondrop="@(() => Drop(index))" @ondrop:stopPropagation="true">
+            @if (entry.Name is { } name)
+            {
+                <span class="@(entry.Link is null ? "port in named open" : "port in named")" data-port-in="@Port.Id" data-port-name="@name" data-type="@Port.DataType"
+                      tabindex="-1" aria-label="@($"{name} input of {Node.DisplayName}")"
+                      title="@($"{name}: takes {Port.DataType}")" style="@($"--port: {CategoryColors.OfDataType(Port.DataType)};")"></span>
+            }
+            <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Size="Size.Small" Class="grip" />
+            @if (entry.Name is { } shown)
+            {
+                <span class="entry-name">@shown</span>
+            }
+            <span class="entry-source">@(entry.Link is { } link ? $"← {Source(link)}" : "not linked")</span>
+            <span class="spacer"></span>
+            <button type="button" class="entry-move" disabled="@(index == 0)" @onclick="@(() => Move(index, index - 1))" aria-label="@($"Move {Describe(entry)} up")">↑</button>
+            @if (entry.Name is { } removable)
+            {
+                <button type="button" class="entry-move" @onclick="@(() => RemoveName(removable))" aria-label="@($"Remove the input {removable}")">×</button>
+            }
+            else if (entry.Link is { } unnamed)
+            {
+                <button type="button" class="entry-move" @onclick="@(() => Session.Model.RemoveLink(unnamed))" aria-label="@($"Remove the link from {Source(unnamed)}")">×</button>
+            }
+        </div>
+    }
+
+    @if (_adding)
+    {
+        <div class="add-row">
+            <input class="name-input" placeholder="name, e.g. tone" aria-label="@($"Name of the new input of {Port.Label}")" maxlength="64"
+                   @bind="_name" @bind:event="oninput" @onkeydown="NameKey" @ref="_nameInput" id="@($"{Node.Id}-{Port.Id}-new-input")" />
+            <button type="button" class="entry-move" @onclick="AddName" aria-label="Add the input">✓</button>
+            <button type="button" class="entry-move" @onclick="StopAdding" aria-label="Cancel">×</button>
+        </div>
+        @if (_error is { } error)
+        {
+            <div class="add-error" role="alert">@error</div>
+        }
+    }
+    else
+    {
+        <button type="button" class="add-input" @onclick="StartAdding" id="@($"{Node.Id}-{Port.Id}-add-input")">+ input</button>
+    }
+
+    @if (Entries.Count > 1 || Settings.Combine is not null || Settings.IfSourceFails is not null)
+    {
+        @if (Session.View == EditorView.Designer)
+        {
+            <div class="autos">
+                <AutoChip Label="Combine" Value="@Words.Humanize((Settings.Combine ?? InputCombine.List).ToString())"
+                          Reason="@(Settings.Combine is null ? "Linked values arrive as a list, in the order shown. Switch to Expert view to change it." : "Set in Expert view.")" />
+                <AutoChip Label="If a source fails" Value="@Words.Humanize((Settings.IfSourceFails ?? SourceFailure.Wait).ToString())"
+                          Reason="@(Settings.IfSourceFails is null ? "The widget waits for every source and stops if one fails. Switch to Expert view to change it." : "Set in Expert view.")" />
+            </div>
+        }
+        else
+        {
+            <div class="settings">
+                <MudSelect T="InputCombine" Value="@(Settings.Combine ?? InputCombine.List)" ValueChanged="@(value => Session.Model.SetCombine(Node.Id, Port.Id, value))"
+                           Label="Combine" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var choice in Enum.GetValues<InputCombine>())
+                    {
+                        <MudSelectItem Value="@choice">@Words.Humanize(choice.ToString())</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="SourceFailure" Value="@(Settings.IfSourceFails ?? SourceFailure.Wait)" ValueChanged="@(value => Session.Model.SetIfSourceFails(Node.Id, Port.Id, value))"
+                           Label="If a source fails" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var choice in Enum.GetValues<SourceFailure>())
+                    {
+                        <MudSelectItem Value="@choice">@Words.Humanize(choice.ToString())</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+        }
+    }
+</div>

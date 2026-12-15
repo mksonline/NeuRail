@@ -1,0 +1,82 @@
+using NeuRail.Web.Client.Editor;
+
+namespace NeuRail.Web.Client.Tests.Editor;
+
+/// <summary>The Expression field's check while typing (R1.49): syntax and names, never <c>$api:</c> or <c>$store:</c>.</summary>
+public sealed class ExpressionCheckTests
+{
+    private static readonly WorkspaceNames Names = WorkspaceNames.Of(["Price", "Count"], ["OpenAIKey"], ["Docs"]);
+    private static readonly string[] Steps = ["Summary", "llm"];
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("1 + 2 * 3")]
+    [InlineData("round($var:Price * 1.2, 2)")]
+    [InlineData("-$var:price + .5")]
+    [InlineData("if($var:Count >= 10 && !(index == 0), 'many', \"few\")")]
+    [InlineData("steps.Summary.text != null")]
+    [InlineData("max(item.total, round) % 3 ^ 2")]
+    [InlineData("now()")]
+    [InlineData("$var:Count > 1 ? 'yes' : 'no'")]
+    [InlineData("LEN(steps.llm.response) <= 280 || true")]
+    public void Check_ValidExpression_HasNoProblems(string expression)
+    {
+        Assert.Empty(ExpressionCheck.Check(expression, Names, Steps));
+    }
+
+    [Theory]
+    [InlineData("1 +", "ends with an operator")]
+    [InlineData("(1 + 2", "isn't closed")]
+    [InlineData("1 + 2)", "has no matching (")]
+    [InlineData("1 2", "An operator is missing before 2")]
+    [InlineData("* 2", "needs a value before it")]
+    [InlineData("max(1, )", "A value is missing before )")]
+    [InlineData("max(, 1)", "A value is missing before the comma")]
+    [InlineData("1, 2", "A comma only separates")]
+    [InlineData("'open", "isn't closed")]
+    [InlineData("1 # 2", "# isn't allowed")]
+    [InlineData("eval('x')", "eval isn't a function")]
+    [InlineData("2 max(1)", "An operator is missing before max")]
+    [InlineData("2 (1)", "An operator is missing before (")]
+    [InlineData("price * 2", "Write a variable as $var:price")]
+    [InlineData("steps.Summary", "write steps.<widget label>.<field>")]
+    [InlineData("steps.Missing.text", "no widget on the canvas has the label or id Missing")]
+    [InlineData("$api:OpenAIKey", "can't read API keys")]
+    [InlineData("$store:Docs", "can't read document stores")]
+    [InlineData("$var:", "needs a variable name")]
+    [InlineData("$var:Nobody + 1", "The variable Nobody doesn't exist")]
+    [InlineData("$x", "$ starts a reference")]
+    public void Check_Problem_SaysWhatToDo(string expression, string expected)
+    {
+        var problems = ExpressionCheck.Check(expression, Names, Steps);
+
+        Assert.Contains(problems, problem => problem.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Check_TooLong_SaysTheLimit()
+    {
+        Assert.Equal([$"Keep the expression to {ExpressionCheck.MaxLength} characters."], ExpressionCheck.Check(new string('1', ExpressionCheck.MaxLength + 1), Names, Steps));
+    }
+
+    [Fact]
+    public void Check_ManyProblems_ReportsAtMostThree()
+    {
+        Assert.Equal(3, ExpressionCheck.Check("a b c d e f", Names, Steps).Count);
+    }
+
+    [Fact]
+    public void Check_NamesNotLoaded_AcceptsAnyVariable()
+    {
+        Assert.Empty(ExpressionCheck.Check("$var:Anything", WorkspaceNames.Empty, []));
+    }
+
+    [Fact]
+    public void Check_NullArguments_Throw()
+    {
+        Assert.Throws<ArgumentNullException>(() => ExpressionCheck.Check("1", null!, Steps));
+        Assert.Throws<ArgumentNullException>(() => ExpressionCheck.Check("1", Names, null!));
+        Assert.Empty(ExpressionCheck.Check(null, Names, Steps));
+    }
+}

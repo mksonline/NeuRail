@@ -1,0 +1,121 @@
+using System.Text.Json;
+using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
+using NeuRail.Web.Client.Editor;
+
+namespace NeuRail.Web.Client.Tests.Editor;
+
+/// <summary>The Step Inspector's model: step states, the console, issues and results as run events arrive.</summary>
+public sealed class RunMonitorTests
+{
+    private readonly RunMonitor _monitor = new(id => id.ToUpperInvariant());
+
+    [Fact]
+    public void Start_AfterARun_ClearsItAndLogsTheRequest()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("a"));
+
+        _monitor.Start("b");
+
+        Assert.True(_monitor.IsRunning);
+        Assert.Equal("b", _monitor.TargetWidgetId);
+        Assert.Empty(_monitor.Steps);
+        Assert.Equal("Run this step requested for B.", Assert.Single(_monitor.Console).Text);
+    }
+
+    [Fact]
+    public void Apply_SuccessfulRun_RecordsEveryStepResultAndTheConsole()
+    {
+        var changes = 0;
+        _monitor.Changed += () => changes++;
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunStarted("r", "main"));
+        _monitor.Apply(new WidgetStarted("a"));
+        _monitor.Apply(new WidgetSucceeded("a", [new OutputPreview("text", "text", "Hi")], 12) { Inputs = [new InputPreview("in", null, "x", "out", "text", 2, "Hi")] });
+        _monitor.Apply(new WidgetStarted("b"));
+        _monitor.Apply(new WidgetSucceeded("b", [], 0) { FromCache = true });
+        _monitor.Apply(new ResultPublished("b", "Greeting", "text", JsonSerializer.SerializeToElement("Hello")));
+        _monitor.Apply(new ResultPublished("b", null, "documents", JsonSerializer.SerializeToElement(new[] { 1, 2 })));
+        _monitor.Apply(new RunCompleted(RunStatus.Succeeded, [], 40));
+
+        Assert.False(_monitor.IsRunning);
+        Assert.Equal((RunStatus.Succeeded, 40L), (_monitor.Status, _monitor.ElapsedMilliseconds));
+        var a = _monitor.StepOf("a")!;
+        Assert.Equal((StepStatus.Succeeded, 12L, false), (a.Status, a.ElapsedMilliseconds, a.FromCache));
+        Assert.Equal("Hi", Assert.Single(a.Inputs).Text);
+        Assert.True(_monitor.StepOf("b")!.FromCache);
+        Assert.Null(_monitor.StepOf("c"));
+        Assert.Equal([("Greeting", "Hello"), (null, "[1,2]")], _monitor.Results.Select(result => (result.Title, result.Text)));
+        Assert.Equal(
+            [
+                "Run requested.", "Run started.", "A started.", "A finished in 12 ms.", "B started.", "B reused its cached result.",
+                "B published a result.", "B published a result.", "Run finished in 40 ms.",
+            ],
+            _monitor.Console.Select(entry => entry.Text));
+        Assert.Equal(Enumerable.Range(1, 9), _monitor.Console.Select(entry => entry.Number));
+        Assert.Equal(9, changes);
+    }
+
+    [Fact]
+    public void Apply_FailureSkipAndIssues_ListsThemWithTheirLevels()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetStarted("a"));
+        _monitor.Apply(new WidgetFailed("a", "Broke.", "Fix it."));
+        _monitor.Apply(new WidgetSkipped("b", "It needs A."));
+        _monitor.Apply(new IssueRaised("c", ValidationIssue.Warning(IssueCodes.SourceFailedContinued, "Ran without A.", null)));
+        _monitor.Apply(new IssueRaised("c", ValidationIssue.Info(IssueCodes.SlowStep, "Slow.", null)));
+        _monitor.Apply(new RunCompleted(RunStatus.Failed, [ValidationIssue.Error(IssueCodes.CredentialNotFound, "No credential.", null)], 5));
+
+        Assert.Equal((StepStatus.Failed, "Broke.", "Fix it."), (_monitor.StepOf("a")!.Status, _monitor.StepOf("a")!.Message, _monitor.StepOf("a")!.Recommendation));
+        Assert.Equal((StepStatus.Skipped, "It needs A."), (_monitor.StepOf("b")!.Status, _monitor.StepOf("b")!.Message));
+        Assert.Equal([null, "a", "c", "c"], _monitor.Issues.Select(issue => issue.WidgetId));
+        Assert.Equal(
+            [RunLevel.Info, RunLevel.Info, RunLevel.Error, RunLevel.Warning, RunLevel.Warning, RunLevel.Info, RunLevel.Error, RunLevel.Error],
+            _monitor.Console.Select(entry => entry.Level));
+        Assert.Equal("Run failed.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_CancelledRun_SaysSo()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunCompleted(RunStatus.Cancelled, [], 5));
+
+        Assert.Equal("Run cancelled.", _monitor.Console[^1].Text);
+    }
+
+    [Theory]
+    [InlineData(null, RunStatus.Cancelled, "Run cancelled.", RunLevel.Warning)]
+    [InlineData("The server is gone.", RunStatus.Failed, "The server is gone.", RunLevel.Error)]
+    public void Stop_WhileRunning_EndsTheRunningSteps(string? message, RunStatus status, string text, RunLevel level)
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("a"));
+
+        _monitor.Stop(message);
+
+        Assert.Equal(status, _monitor.Status);
+        Assert.Equal(StepStatus.Cancelled, _monitor.StepOf("a")!.Status);
+        Assert.Equal((text, level), (_monitor.Console[^1].Text, _monitor.Console[^1].Level));
+    }
+
+    [Fact]
+    public void Stop_NotRunning_ChangesNothing()
+    {
+        _monitor.Stop("Late.");
+
+        Assert.Null(_monitor.Status);
+        Assert.Empty(_monitor.Console);
+    }
+
+    [Fact]
+    public void Apply_Null_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => _monitor.Apply(null!));
+    }
+}
