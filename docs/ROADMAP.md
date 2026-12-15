@@ -12,6 +12,14 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - OCR for scanned PDF pages through a user-installed Tesseract (`[Requires("ocr")]` already reports it, R1.54), and LibreOffice for older Office formats (.doc, .ppt, .xls).
 - Store files: default file types that follow the parsers (stores made before M7 offer `.md` and `.txt` unless edited), and a cap on the files and bytes one uploaded-files store may hold, for uploads and Save to Store (M7 security review, low).
 - Parsers (M7 security review, low): stream the Word body and XLSX shared strings with `OpenXmlReader`, a lower `MaxCharactersInPart`, a page cap and a time limit per parse, so a small, highly compressed file can't take gigabytes of memory.
+- Step Inspector: the Timeline tab (cut from Iteration 1, R1.53).
+- Iteration 1 audit and close reviews (2026-12-14), for Iteration 2's revisit:
+  - Widget analyzer: also ban `System.IO.Pipes`, `HttpListener` and the System.Xml loaders that take a path or URL (`XmlReader.Create(string)`, `XDocument.Load(string)`, `XmlDocument.Load(string)`, `XslCompiledTransform.Load(string)`), and catch `[DllImport]` on local functions.
+  - Credentials saved before the plain-http rule: run the same check in Test and before a run, so an old row can't send its secret over http to a public host; make the rule a non-virtual host check (`localhost` or an IP literal, not any `*.localhost`), and treat a public Ollama URL as external for FCH5009 and the badge.
+  - HTTPS certificate: delete leftover `*.tmp` files on start and keep the original error when the clean-up fails.
+  - Duplicate: a stored workflow over the new count limits fails with 422 instead of being dropped.
+  - One parser for Expression checks instead of the editor's `ExpressionCheck` tokenizer (Core API, the owner's call); whether `IWidgetCatalog` stays.
+  - Split `DocumentStoreEndpoints`, `ToolEndpoints` and `AccountService`; OAuth `RedirectUri` required outside Development; the upload limit from options; byte caps per stream for zip and PDF; a SHA-256 pin for the health check; clean-up of old reset-code mail; certificate renewal while running; a descriptor snapshot test for widget versions; `--blame-hang-timeout` in CI; a read-only root file system; lockout counted only when a code was issued; redaction of non-text outputs; cloud drives registered instead of hard-coded in `CloudDriveConnector`.
 
 ## Iterations 2 and 3 from the widget catalog (owner, 2026-12-09)
 The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the milestone numbering of Iteration 1. Each milestone is one session and ends in a demo.
