@@ -1,0 +1,53 @@
+.remembered-chats,
+.remembered-turns {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+}
+
+.remembered-chat {
+    border-top: 1px solid var(--mud-palette-lines-default);
+    padding: 6px 0;
+}
+
+.remembered-chat-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.remembered-chat-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.remembered-turns {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px 0 8px;
+}
+
+.remembered-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.chat-question {
+    align-self: flex-end;
+    margin-left: 15%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--mud-palette-primary-lighten, rgba(25, 118, 210, 0.12));
+    white-space: pre-wrap;
+}
+
+.chat-text {
+    margin: 0 10% 0 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--mud-palette-background-gray, rgba(0, 0, 0, 0.04));
+    white-space: pre-wrap;
+    font-family: inherit;
+}

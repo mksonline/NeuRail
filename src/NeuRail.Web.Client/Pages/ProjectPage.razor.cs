@@ -125,7 +125,30 @@ public sealed partial class ProjectPage : IDisposable
         model.Changed += OnEdited;
         _panelOpen = model.Nodes.Count == 0 || PanelMode == WidgetPanelMode.Docked;
         _ = LoadResourcesAsync(Session);
+        await RestoreChatAsync(Session);
         await ShowStoredRunsAsync(Session);
+    }
+
+    // Memory (R2.7): with it on, the Chat tab reopens this project's latest remembered chat; without it, nothing is asked.
+    private async Task RestoreChatAsync(EditorSession session)
+    {
+        if (!Preferences.Current.RememberChats)
+        {
+            return;
+        }
+
+        try
+        {
+            if ((await Api.GetConversationsAsync(Id, PageToken)).FirstOrDefault() is { } latest)
+            {
+                var conversation = await Api.GetConversationAsync(latest.Id, PageToken);
+                session.Chat.Restore(conversation.Id, conversation.Turns.Select(turn => new ChatEntry(turn.Question, turn.WidgetId, turn.Answer, null)));
+            }
+        }
+        catch (ApiException)
+        {
+            // The chat starts empty; the next message still joins a new remembered chat.
+        }
     }
 
     // Executions opens a run here (?run=), or two runs to compare (?run=&compare=): the Step Inspector shows them.
@@ -279,14 +302,15 @@ public sealed partial class ProjectPage : IDisposable
         {
             var credentials = Api.GetCredentialsAsync(PageToken);
             var files = Api.GetFilesAsync(Id, PageToken);
-            var variables = AllNamesAsync(async page => (await Api.GetVariablesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
-            var keys = AllNamesAsync(async page => (await Api.GetApiKeysAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
-            var stores = AllNamesAsync(async page => (await Api.GetDocumentStoresAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
-            var assistants = AllNamesAsync(async page => (await Api.GetAssistantsAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
+            var variables = AllAsync(async page => (await Api.GetVariablesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
+            var keys = AllAsync(async page => (await Api.GetApiKeysAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
+            var stores = AllAsync<DocumentStoreDto>(async page => (await Api.GetDocumentStoresAsync(null, page, PickerPageSize, PageToken)).Items, PageToken);
+            var assistants = AllAsync(async page => (await Api.GetAssistantsAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
+            session.SetStores(await stores);
             session.SetResources(
                 [.. (await credentials).Select(credential => credential.Name)],
                 await files,
-                WorkspaceNames.Of(await variables, await keys, await stores));
+                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)]));
             session.SetAssistants(await assistants);
             session.SetTools(await Api.GetToolsAsync(PageToken));
             await InvokeAsync(StateHasChanged);
@@ -301,9 +325,9 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
-    private static async Task<List<string>> AllNamesAsync(Func<int, Task<IEnumerable<string>>> page, CancellationToken cancellationToken)
+    private static async Task<List<T>> AllAsync<T>(Func<int, Task<IEnumerable<T>>> page, CancellationToken cancellationToken)
     {
-        var names = new List<string>();
+        var names = new List<T>();
         for (var number = 1; number <= PickerPages && !cancellationToken.IsCancellationRequested; number++)
         {
             var items = (await page(number)).ToList();
@@ -498,7 +522,7 @@ public sealed partial class ProjectPage : IDisposable
             return;
         }
 
-        await RunWorkflowAsync(null, new ChatRequestDto(message, session.Chat.History));
+        await RunWorkflowAsync(null, new ChatRequestDto(message, session.Chat.History, session.Chat.Id));
         var answer = session.Run.LastAnswer;
         var failure = session.Run.Steps.Values.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Message
             ?? session.Run.Issues.FirstOrDefault()?.Issue.Message

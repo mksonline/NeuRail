@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Bunit;
 using NeuRail.Core.Widgets;
@@ -227,6 +228,47 @@ public sealed class PropertyEditorTests : ClientTestContext
         Popovers.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "$store:Docs").Click();
 
         Assert.Equal("$store:Docs", Value("fields", "store"));
+    }
+
+    [Fact]
+    public void Store_ChosenStoreWithAnIndex_ShowsItsStatusAndAsksOnce()
+    {
+        var store = Api.AddDocumentStore("Docs");
+        Api.SearchIndex = new SearchIndexDto("Echo", "hash", new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc), 3, 4);
+        _session.SetStores([store]);
+        _model.SetProperty("fields", "store", "$store:Docs");
+
+        var cut = RenderField("fields", "store");
+        cut.WaitForAssertion(() => Assert.Contains("Search index: 3 files, 4 passages, built ", cut.Markup, StringComparison.Ordinal));
+        var again = RenderField("fields", "store");
+        again.WaitForAssertion(() => Assert.Contains("Search index: 3 files", again.Markup, StringComparison.Ordinal));
+
+        Assert.Single(Api.Calls, call => call == $"GetSearchIndex {store.Id}");
+    }
+
+    [Fact]
+    public void Store_IndexUnreadable_ShowsTheUsualHint()
+    {
+        var store = Api.AddDocumentStore("Docs");
+        Api.FailWith(nameof(INeuRailApi.GetSearchIndexAsync), new ApiException("The server answered 500.", 500));
+        _session.SetStores([store]);
+        _model.SetProperty("fields", "store", "$store:Docs");
+
+        var cut = RenderField("fields", "store");
+
+        cut.WaitForAssertion(() => Assert.Contains("The path inside the store goes in its own field.", cut.Markup, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(null, null, 0, 0, "No search index yet: build one on the Document Stores page to chat with this store.")]
+    [InlineData("Echo", null, 0, 0, "The search index isn't built yet: build it on the Document Stores page.")]
+    [InlineData("Echo", "2026-12-15T09:00:00Z", 1, 1, "Search index: 1 file, 1 passage, built ")]
+    [InlineData("Echo", "2026-12-15T09:00:00Z", 1200, 3400, "Search index: 1,200 files, 3,400 passages, built ")]
+    public void Store_IndexStatus_SaysWhatTheIndexHolds(string? credential, string? indexedAt, int files, int chunks, string expected)
+    {
+        DateTime? when = indexedAt is null ? null : DateTime.Parse(indexedAt, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
+
+        Assert.StartsWith(expected, StorePropertyEditor.IndexStatus(new SearchIndexDto(credential, "hash", when, files, chunks)), StringComparison.Ordinal);
     }
 
     [Fact]

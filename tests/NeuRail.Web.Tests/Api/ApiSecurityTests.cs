@@ -94,6 +94,10 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "GET", "/api/v1/limits" },
         { "GET", "/api/v1/preferences" },
         { "PUT", "/api/v1/preferences" },
+        { "GET", "/api/v1/conversations" },
+        { "GET", $"/api/v1/conversations/{Missing}" },
+        { "DELETE", $"/api/v1/conversations/{Missing}" },
+        { "DELETE", "/api/v1/conversations" },
     };
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;

@@ -122,4 +122,10 @@ public static class AuditEventTypes
 
     /// <summary>A user saved their profile; the values are personal data and stay out of the audit log (DEC-038).</summary>
     public const string ProfileUpdated = "account.profile-updated";
+
+    /// <summary>A user deleted one remembered chat (R2.7); the subject is its title.</summary>
+    public const string ConversationDeleted = "conversation.deleted";
+
+    /// <summary>A user deleted all their remembered chats (R2.7); the subject is how many.</summary>
+    public const string ConversationsDeleted = "conversation.deleted-all";
 }

@@ -131,6 +131,21 @@ public sealed class EditorSession
         Raise();
     }
 
+    /// <summary>Gets the workspace's document stores by name, for a Store field's index status (R2.3).</summary>
+    public IReadOnlyDictionary<string, Guid> StoreIds { get; private set; } = new Dictionary<string, Guid>();
+
+    /// <summary>Gets the search indexes the Store fields have read, by store id, so each store is asked once per page.</summary>
+    public Dictionary<Guid, SearchIndexDto> StoreIndexes { get; } = [];
+
+    /// <summary>Sets the workspace's document stores once they are loaded.</summary>
+    /// <param name="stores">The stores.</param>
+    public void SetStores(IEnumerable<DocumentStoreDto> stores)
+    {
+        ArgumentNullException.ThrowIfNull(stores);
+        StoreIds = stores.GroupBy(store => store.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Id, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Sets the workspace's assistants once they are loaded.</summary>
     /// <param name="assistants">The assistants' names.</param>
     public void SetAssistants(IReadOnlyList<string> assistants)

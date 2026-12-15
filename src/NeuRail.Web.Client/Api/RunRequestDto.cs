@@ -13,7 +13,11 @@ public sealed record RunRequestDto(WorkflowDocument Document, bool UseCache = tr
 /// <summary>A message from the run panel's Chat tab (R2.6): the run answers it, and Chat reads it through <c>IChatSession</c>.</summary>
 /// <param name="Message">The message.</param>
 /// <param name="History">The earlier turns, oldest first; the browser keeps them while the page is open.</param>
-public sealed record ChatRequestDto(string Message, IReadOnlyList<ChatTurn> History)
+/// <param name="ConversationId">
+/// The conversation the message belongs to. With Memory on (R2.7), the server remembers the answered turn under it;
+/// with Memory off it is ignored.
+/// </param>
+public sealed record ChatRequestDto(string Message, IReadOnlyList<ChatTurn> History, Guid? ConversationId = null)
 {
     /// <summary>The longest message.</summary>
     public const int MaxMessageLength = 4000;

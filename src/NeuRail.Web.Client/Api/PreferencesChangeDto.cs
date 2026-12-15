@@ -10,11 +10,13 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="ProjectView">The new Projects view, or <see langword="null"/> to keep it.</param>
 /// <param name="WidgetPanel">The new widget panel mode, or <see langword="null"/> to keep it.</param>
 /// <param name="EditorView">The new editor view, or <see langword="null"/> to keep it.</param>
+/// <param name="RememberChats">Whether to remember chats (R2.7), or <see langword="null"/> to keep it.</param>
 public sealed record PreferencesChangeDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ThemeMode? Theme = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ListView? ProjectView = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetPanelMode? WidgetPanel = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EditorView? EditorView = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EditorView? EditorView = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RememberChats = null)
 {
     /// <summary>Applies the change to a set of preferences.</summary>
     /// <param name="preferences">The preferences before the change.</param>
@@ -26,6 +28,7 @@ public sealed record PreferencesChangeDto(
             Theme ?? preferences.Theme,
             ProjectView ?? preferences.ProjectView,
             WidgetPanel ?? preferences.WidgetPanel,
-            EditorView ?? preferences.EditorView);
+            EditorView ?? preferences.EditorView,
+            RememberChats ?? preferences.RememberChats);
     }
 }

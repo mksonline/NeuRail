@@ -4,6 +4,7 @@ using Bunit;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Services;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Pages;
 using NeuRail.Web.Client.Tests.TestDoubles;
@@ -97,6 +98,74 @@ public sealed class ProjectChatTests : ClientTestContext
     }
 
     [Fact]
+    public void Send_CarriesTheConversationIdAndNewChatStartsAnother()
+    {
+        var cut = OpenChat();
+        Send(cut, "First?");
+        WaitForAnswers(cut, 1);
+        Send(cut, "Second?");
+        WaitForAnswers(cut, 2);
+
+        cut.Find("#chat-new").Click();
+        Send(cut, "Third?");
+        WaitForAnswers(cut, 1);
+
+        var ids = Api.RunRequests.Select(request => request.Chat!.ConversationId).ToList();
+        Assert.All(ids, id => Assert.NotNull(id));
+        Assert.Equal(ids[0], ids[1]);
+        Assert.NotEqual(ids[1], ids[2]);
+    }
+
+    [Fact]
+    public void Open_MemoryOn_ReopensTheLatestRememberedChat()
+    {
+        Preferences.Initialize(PreferencesDto.Default with { RememberChats = true });
+        var remembered = Api.AddConversation(_project.Id, "Which contracts end in 2027?");
+
+        var cut = OpenChat();
+        cut.WaitForAssertion(() => Assert.Contains("Which contracts end in 2027?", cut.Find("#chat-turns").TextContent, StringComparison.Ordinal));
+        Send(cut, "and their values?");
+        WaitForAnswers(cut, 2);
+
+        var chat = Assert.Single(Api.RunRequests).Chat!;
+        Assert.Equal(remembered.Id, chat.ConversationId);
+        Assert.Equal(new ChatTurn("Which contracts end in 2027?", "Answer to Which contracts end in 2027?"), Assert.Single(chat.History));
+    }
+
+    [Fact]
+    public void Open_MemoryOnWithoutRememberedChats_StartsEmptyAndSaysMemoryIsOn()
+    {
+        Preferences.Initialize(PreferencesDto.Default with { RememberChats = true });
+
+        var cut = OpenChat();
+
+        Assert.Contains("Memory is on", cut.Find("#chat-empty").TextContent, StringComparison.Ordinal);
+        Assert.Contains($"GetConversations {_project.Id}", Api.Calls);
+    }
+
+    [Fact]
+    public void Open_MemoryOnButTheListFails_StartsEmpty()
+    {
+        Preferences.Initialize(PreferencesDto.Default with { RememberChats = true });
+        Api.FailWith(nameof(INeuRailApi.GetConversationsAsync), new ApiException("The server answered 500.", 500));
+
+        var cut = OpenChat();
+
+        Assert.NotNull(cut.Find("#chat-empty"));
+    }
+
+    [Fact]
+    public void Open_MemoryOff_AsksForNoChatAndSaysChatsAreForgotten()
+    {
+        Api.AddConversation(_project.Id, "Remembered while Memory was on");
+
+        var cut = OpenChat();
+
+        Assert.DoesNotContain(Api.Calls, call => call.StartsWith("GetConversation", StringComparison.Ordinal));
+        Assert.Contains("forgotten when this page closes", cut.Find("#chat-empty").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ChatTab_QuestionLinked_SaysHowToAskHere()
     {
         Api.Workflows[_project.Id] = (1, ChatWorkflow(questionLinked: true));
@@ -124,6 +193,13 @@ public sealed class ProjectChatTests : ClientTestContext
         cut.Find("#chat-message").Input(message);
         cut.Find("#chat-send").Click();
     }
+
+    private static void WaitForAnswers(IRenderedComponent<ProjectPage> cut, int count) =>
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(count, cut.FindAll(".chat-answer").Count);
+            Assert.Empty(cut.FindAll("#chat-thinking"));
+        });
 
     private IRenderedComponent<ProjectPage> OpenChat()
     {

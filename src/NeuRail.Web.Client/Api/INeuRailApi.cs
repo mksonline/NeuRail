@@ -376,6 +376,29 @@ public interface INeuRailApi
     /// <returns>The preferences as stored after the change.</returns>
     Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken);
 
+    /// <summary>Lists the signed-in user's remembered chats (R2.7), the most recent first.</summary>
+    /// <param name="projectId">Only this project's chats; <see langword="null"/> for all.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The chats.</returns>
+    Task<IReadOnlyList<ConversationSummaryDto>> GetConversationsAsync(Guid? projectId, CancellationToken cancellationToken);
+
+    /// <summary>Gets a remembered chat with its turns.</summary>
+    /// <param name="id">The conversation id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The chat.</returns>
+    Task<ConversationDto> GetConversationAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a remembered chat.</summary>
+    /// <param name="id">The conversation id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it's deleted.</returns>
+    Task DeleteConversationAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Deletes all the signed-in user's remembered chats.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when they're deleted.</returns>
+    Task DeleteConversationsAsync(CancellationToken cancellationToken);
+
     /// <summary>Gets the signed-in user's account, for the Security and Profile pages (Q17).</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The account.</returns>

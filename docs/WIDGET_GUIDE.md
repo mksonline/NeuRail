@@ -204,7 +204,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 | Type id | Name | Category | Inputs | Outputs | Since |
 |---|---|---|---|---|---|
 | `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 |
-| `flowchemy.document-loader` | Document Loader | Loaders | none | `documents`: documents | It 1 |
+| `flowchemy.document-loader` | Document Loader | Loaders (Expert view's panel only, from It 2 · M10.1) | none | `documents`: documents | It 1 |
 | `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
 | `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
 | `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text | `response`: text | It 1 |

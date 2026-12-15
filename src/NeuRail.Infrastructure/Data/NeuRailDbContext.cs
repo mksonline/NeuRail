@@ -62,6 +62,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The stored runs (Executions, R1.41).</summary>
     public DbSet<RunRecord> Runs => Set<RunRecord>();
 
+    /// <summary>The remembered Chat tab conversations (R2.7), each its user's own.</summary>
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
     /// <summary>The workspace's own templates (R1.42).</summary>
     public DbSet<Template> Templates => Set<Template>();
 
@@ -245,6 +248,16 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             run.HasIndex(row => new { row.WorkspaceId, row.StartedAt });
             run.HasIndex(row => new { row.ProjectId, row.StartedAt });
             run.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Conversation>(conversation =>
+        {
+            conversation.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            conversation.Property(row => row.Title).HasMaxLength(Conversation.MaxTitleLength);
+            conversation.HasIndex(row => new { row.UserId, row.UpdatedAt });
+            conversation.HasIndex(row => new { row.ProjectId, row.UserId, row.UpdatedAt });
+            conversation.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            conversation.HasOne<NeuRailUser>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Template>(template =>

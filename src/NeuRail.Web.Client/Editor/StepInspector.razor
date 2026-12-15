@@ -175,7 +175,9 @@
                 @if (Session.Chat.Entries.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-empty">
-                        Each message runs the workflow. The conversation is kept while this page is open.
+                        @(Preferences.Current.RememberChats
+                            ? "Each message runs the workflow. Memory is on: the conversation is remembered until you delete it in Settings."
+                            : "Each message runs the workflow. The conversation is forgotten when this page closes; turn on Settings → Remember chats to keep it.")
                     </MudText>
                 }
                 <ol class="chat-turns" aria-label="Conversation" id="chat-turns">

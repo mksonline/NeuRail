@@ -8,10 +8,17 @@ namespace NeuRail.Web.Client.Editor;
 /// The widget panel (R1.26): opened with the round +, floating over the canvas or pinned to dock at its left; search
 /// over names, descriptions and categories; collapsible categories in a fixed order; click to add a widget in the
 /// middle of the canvas, or drag it onto the canvas. Its Designer and Expert toggle switches how cards show advanced
-/// settings (R1.50); both views offer the same widgets for now (Q25).
+/// settings (R1.50). Designer view leaves out the widgets in <see cref="ExpertOnly"/>, which a simpler widget replaces
+/// there (R2.3); a workflow that already has one still shows and runs it in either view.
 /// </summary>
 public sealed partial class WidgetPanel
 {
+    /// <summary>
+    /// The widgets the panel offers only in Expert view: Document Loader, which Data Source replaces in Designer view
+    /// (R2.3).
+    /// </summary>
+    public static readonly IReadOnlySet<string> ExpertOnly = new HashSet<string>(StringComparer.Ordinal) { "flowchemy.document-loader" };
+
     private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
     private string? _search;
 
@@ -52,6 +59,11 @@ public sealed partial class WidgetPanel
 
     private bool Matches(WidgetDescriptor widget)
     {
+        if (Session.View == EditorView.Designer && ExpertOnly.Contains(widget.TypeId))
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(_search))
         {
             return true;

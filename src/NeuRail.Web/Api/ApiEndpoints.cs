@@ -40,6 +40,7 @@ internal static class ApiEndpoints
         api.MapEnvironmentEndpoints();
         api.MapLimitsEndpoints();
         api.MapPreferencesEndpoints();
+        api.MapConversationEndpoints();
         api.MapAccountApiEndpoints();
         app.MapDriveCallbacks();
     }

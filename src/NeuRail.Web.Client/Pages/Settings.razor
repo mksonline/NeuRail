@@ -4,7 +4,7 @@
 
 <PageTitle>Settings · NeuRail</PageTitle>
 
-<SettingsPage Icon="@Icons.Material.Filled.Tune" Title="Settings" Description="How NeuRail looks and how the editor opens. Each choice is saved at once and follows you to every device.">
+<SettingsPage Icon="@Icons.Material.Filled.Tune" Title="Settings" Description="How NeuRail looks, how the editor opens and whether chats are remembered. Each choice is saved at once and follows you to every device.">
     @if (Error is not null)
     {
         <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
@@ -33,6 +33,68 @@
                 <MudRadio Value="EditorView.Designer" Color="Color.Primary">Designer: advanced settings sit behind Auto chips</MudRadio>
                 <MudRadio Value="EditorView.Expert" Color="Color.Primary">Expert: every setting, ready to change</MudRadio>
             </MudRadioGroup>
+        </MudPaper>
+    </section>
+
+    <section aria-labelledby="memory-title">
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.h6" HtmlTag="h2" id="memory-title">Memory</MudText>
+            <MudSwitch T="bool" Value="@Current.RememberChats" ValueChanged="@(on => SaveAsync(new PreferencesChangeDto(RememberChats: on)))" Color="Color.Primary" id="remember-chats">
+                Remember chats
+            </MudSwitch>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary" id="memory-hint">
+                Off by default. When it's on, each project's Chat tab conversations are kept for you alone and reopen with the project.
+                While it's off, nothing is stored and chats are forgotten when the page closes. Turning it off keeps what's already remembered; delete it below.
+            </MudText>
+
+            <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mt-4" id="remembered-title">Remembered chats</MudText>
+            @if (_conversations is null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            else if (_conversations.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="remembered-empty">No chats are remembered.</MudText>
+            }
+            else
+            {
+                <ul class="remembered-chats" aria-labelledby="remembered-title" id="remembered-chats">
+                    @foreach (var conversation in _conversations)
+                    {
+                        <li @key="conversation.Id" class="remembered-chat">
+                            <div class="remembered-chat-row">
+                                <div class="remembered-chat-text">
+                                    <MudText Typo="Typo.body1" Class="remembered-chat-title">@conversation.Title</MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        @conversation.ProjectName · @(conversation.TurnCount == 1 ? "1 turn" : $"{conversation.TurnCount} turns") · @RunMonitor.When(conversation.UpdatedAt)
+                                    </MudText>
+                                </div>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ToggleAsync(conversation))" Class="remembered-show"
+                                           aria-expanded="@(_shown?.Id == conversation.Id ? "true" : "false")">
+                                    @(_shown?.Id == conversation.Id ? "Hide" : "Show")
+                                </MudButton>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="@(() => DeleteAsync(conversation))"
+                                               aria-label="@($"Delete the chat \"{conversation.Title}\"")" Class="remembered-delete" />
+                            </div>
+                            @if (_shown?.Id == conversation.Id)
+                            {
+                                <ol class="remembered-turns" aria-label="Turns">
+                                    @foreach (var turn in _shown.Turns)
+                                    {
+                                        <li class="remembered-turn">
+                                            <div class="chat-question">@turn.Question</div>
+                                            <pre class="chat-text">@turn.Answer</pre>
+                                        </li>
+                                    }
+                                </ol>
+                            }
+                        </li>
+                    }
+                </ul>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="DeleteAllAsync" Class="mt-2" id="remembered-delete-all">
+                    Delete all
+                </MudButton>
+            }
         </MudPaper>
     </section>
 </SettingsPage>

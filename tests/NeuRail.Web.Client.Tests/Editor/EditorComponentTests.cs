@@ -267,6 +267,8 @@ public sealed class EditorComponentTests : ClientTestContext
     [Fact]
     public void WidgetPanel_ListsCategoriesInOrderAndSearches()
     {
+        // Expert view offers every widget; Designer view leaves out Document Loader (below).
+        _session.View = EditorView.Expert;
         var cut = RenderPanel();
 
         Assert.Equal(["Inputs", "Loaders", "Prompts", "Models", "Outputs", "Testing"], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
@@ -276,6 +278,22 @@ public sealed class EditorComponentTests : ClientTestContext
         Assert.Equal(["Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent));
         cut.Find("#widget-search").Input("nothing like this");
         Assert.Contains("No widget matches", cut.Find("#no-widgets").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WidgetPanel_DesignerView_OffersDataSourceInsteadOfDocumentLoader()
+    {
+        var session = new EditorSession(new EditorModel([.. TestWidgets.All, TestWidgets.DataSource]), Guid.NewGuid());
+        var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
+
+        var designer = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
+        cut.Find("#view-expert").Click();
+        var expert = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
+
+        Assert.Contains("Data Source", designer);
+        Assert.DoesNotContain("Document Loader", designer);
+        Assert.Contains("Document Loader", expert);
+        Assert.Contains("Data Source", expert);
     }
 
     [Fact]

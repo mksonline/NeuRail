@@ -66,8 +66,9 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - Structured extraction: LLM → JSON schema → table.
 
 ## AI
-- Embeddings and a local vector store; retrieval (RAG) chains.
-- A chat interface for a workflow, with opt-in memory (P12): view and delete memories.
+- Embeddings and a local vector store; retrieval (RAG) chains. → Iteration 2 (M10)
+- A chat interface for a workflow, with opt-in memory (P12): view and delete memories. → Iteration 2 (M10, M10.1)
+- The Embedding Model widget (Expert view): a workflow that searches a store with another embedding model than the store's. A question's vector only matches vectors from the same model, so this needs one index per store and model. Moved from Iteration 2, M10.1 (owner, 2026-12-15).
 - Agents and tools, only with allowlists, approvals and sandboxing (`SECURITY.md` §4).
 - More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock.
 

@@ -51,6 +51,7 @@ internal static class RunEndpoints
         RunChecks checks,
         RunHistory history,
         RunChatSession chat,
+        ChatMemory memory,
         CancellationToken cancellationToken)
     {
         var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
@@ -93,6 +94,12 @@ internal static class RunEndpoints
         var events = issues.Count > 0
             ? Refuse(workflow!, issues)
             : runner.RunAsync(workflow!, workspaceId, options, context.RequestAborted);
+        if (input.Chat is { ConversationId: { } conversationId })
+        {
+            // Memory (R2.7): the answered turn is remembered only if the user has Memory on when it arrives.
+            events = memory.RememberAsync(context.User, id, conversationId, chat.Message, events, context.RequestAborted);
+        }
+
         return TypedResults.ServerSentEvents(history.RecordAsync(id, workflow!, input.TargetWidgetId, events, context.RequestAborted));
     }
 

@@ -86,6 +86,9 @@ public sealed partial class StepInspector : IDisposable
     [Inject]
     private ISnackbar Snackbar { get; set; } = default!;
 
+    [Inject]
+    private UserPreferencesState Preferences { get; set; } = default!;
+
     private RunMonitor Run => Session.Run;
 
     /// <inheritdoc />
