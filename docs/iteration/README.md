@@ -12,6 +12,7 @@ The condensed memory of every iteration. Claude reads it at the start of each it
 | N | Date | Title | Status | Summary | Key decisions |
 |---|---|---|---|---|---|
 | 1 | 2026-11-15 | [Foundation: Flowise-style shell, security, workspace, canvas and Hello World](iteration_1_2026-11-15.md) | Done | Secure .NET 10 Flowise-style builder: canvas editor, sealed engine with Step Inspector, workspace resources (assistants, tools, variables, keys, stores, runs, templates), HTTPS, Docker, CI on 3 OSes. 2733 tests, 94.2% line coverage; renamed NeuRail. | DEC-002/003 Blazor+MudBlazor, 027 HTTPS, 041–043 references, 044/056 sealed run, 052 analyzer, 061–062 rename, 064 import limits |
+| 2 | 2026-12-14 | [Data: chat over your documents, tables, numbers and Extract](iteration_2_2026-12-14.md) | In progress | n/a | n/a |
 
 Status flow: Planned → In progress → Done (or Dropped).
 

@@ -13,7 +13,7 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - Store files: default file types that follow the parsers (stores made before M7 offer `.md` and `.txt` unless edited), and a cap on the files and bytes one uploaded-files store may hold, for uploads and Save to Store (M7 security review, low).
 - Parsers (M7 security review, low): stream the Word body and XLSX shared strings with `OpenXmlReader`, a lower `MaxCharactersInPart`, a page cap and a time limit per parse, so a small, highly compressed file can't take gigabytes of memory.
 - Step Inspector: the Timeline tab (cut from Iteration 1, R1.53).
-- Iteration 1 audit and close reviews (2026-12-14), for Iteration 2's revisit:
+- Iteration 1 audit and close reviews (2026-12-14), for Iteration 2's revisit. The first four bullets → Iteration 2 (§7); the expression parser goes with M11 (Q8), and the last bullet stays here until a milestone touches its code:
   - Widget analyzer: also ban `System.IO.Pipes`, `HttpListener` and the System.Xml loaders that take a path or URL (`XmlReader.Create(string)`, `XDocument.Load(string)`, `XmlDocument.Load(string)`, `XslCompiledTransform.Load(string)`), and catch `[DllImport]` on local functions.
   - Credentials saved before the plain-http rule: run the same check in Test and before a run, so an old row can't send its secret over http to a public host; make the rule a non-virtual host check (`localhost` or an IP literal, not any `*.localhost`), and treat a public Ollama URL as external for FCH5009 and the badge.
   - HTTPS certificate: delete leftover `*.tmp` files on start and keep the original error when the clean-up fails.
@@ -26,8 +26,8 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 
 | M | Iteration | Goal | Adds | Demo |
 |---|---|---|---|---|
-| M10 | 2 (Data) | Data Source and Chat | Data Source (automatic parsing and chunking; the search index belongs to the store); Embedding Model; a SQLite vector index; Chat with sources; opt-in Memory; Confidential stores only to local assistants | The screenshot's CSV chat rebuilt on generic widgets; chat over a mixed folder, with citations |
-| M11 | 2 (Data) | Data, numbers and Extract | Data Table (SQLite, SQL Server, CSV); Calculate; Extract; Chart; Spreadsheet Writer; the Start, End, If / Else and For Each shapes | Contracts turned into a table with Extract, totals joined with invoices, a chart and an .xlsx; If / Else flags a low margin |
+| M10 | 2 (Data) → Iteration 2 | Data Source and Chat | Data Source (automatic parsing and chunking; the search index belongs to the store); Embedding Model; a search index in SQLite (vectors searched in process, no extension); Chat with sources; opt-in Memory; Confidential stores only to local assistants | The screenshot's CSV chat rebuilt on generic widgets; chat over a mixed folder, with citations |
+| M11 | 2 (Data) → Iteration 2 (M11 and M11.1) | Data, numbers and Extract | Data Table (SQLite, SQL Server, CSV); Calculate; Extract; Chart; Spreadsheet Writer; the Start, End, If / Else and For Each shapes | Contracts turned into a table with Extract, totals joined with invoices, a chart and an .xlsx; If / Else flags a low margin |
 | M12 | 3 (Creative) | Storyboard, review and documents | Storyboard; Review with partial re-run; Repeat Until; Slide Builder on a template; Document Writer; Deliver to a read-and-add store | Documents become a storyboard behind a Proof Reader gate; one scene is tweaked and only it re-runs; a deck is saved to the store |
 | M13 | 3 (Creative) | Media and the doodle video | Speech; Audio Mixer; a Doodle Renderer that traces PPTX shapes; Video Composer with a user-installed FFmpeg (DEC-053) and the readiness message | Use case 1: the architecture deck from a store becomes a narrated doodle video |
 
