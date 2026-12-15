@@ -170,7 +170,8 @@ internal static class ProjectTransferEndpoints
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        var read = ProjectSerializer.Read(text, new ProjectReadOptions { MaxBytes = limits.ImportBytes });
+        var options = new ProjectReadOptions { MaxBytes = limits.ImportBytes };
+        var read = ProjectSerializer.Read(text, options);
         var issues = read.Issues.ToList();
         var widgetIssues = new List<ValidationIssue>();
         if (read.Project is { } project)
@@ -201,6 +202,7 @@ internal static class ProjectTransferEndpoints
         }
 
         var blocking = issues.Exists(issue => issue.Severity == IssueSeverity.Error && !(template && widgetIssues.Contains(issue)));
+        options.CapIssues(issues);
         var positions = JsonPositions.Index(text);
         issues = [.. issues.Select(issue => issue.Line is null && positions.Find(issue.Path) is { } position
             ? issue with { Line = position.Line, Column = position.Column }

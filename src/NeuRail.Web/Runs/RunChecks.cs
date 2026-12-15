@@ -1,6 +1,7 @@
 using System.Globalization;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
+using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Credentials;
@@ -60,7 +61,7 @@ internal sealed class RunChecks(
     /// <param name="projectId">The project it belongs to.</param>
     /// <param name="configuration">The project's Configuration.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
-    /// <returns>The issues, in the order a run would meet them.</returns>
+    /// <returns>The issues, in the order a run would meet them, at most <see cref="ProjectReadOptions.MaxIssues"/> of them.</returns>
     public async Task<List<ValidationIssue>> CheckAsync(
         WorkflowDocument workflow, Guid projectId, ProjectConfiguration? configuration, CancellationToken cancellationToken)
     {
@@ -98,6 +99,7 @@ internal sealed class RunChecks(
             }
         }
 
+        ProjectReadOptions.Default.CapIssues(issues);
         return issues;
     }
 

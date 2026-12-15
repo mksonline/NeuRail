@@ -242,6 +242,17 @@ public sealed class ProjectSerializerTests
     }
 
     [Fact]
+    public void CapIssues_OnlyWarningsPastTheLimit_SumsThemUpAsAWarning()
+    {
+        List<ValidationIssue> issues = [ValidationIssue.Error(IssueCodes.InvalidId, "first"), .. Enumerable.Range(0, 3).Select(i => ValidationIssue.Warning(IssueCodes.UnknownField, $"w{i}"))];
+
+        new ProjectReadOptions { MaxIssues = 2 }.CapIssues(issues);
+
+        Assert.Equal(3, issues.Count);
+        Assert.Equal((IssueCodes.TooLargeOrTooDeep, IssueSeverity.Warning, "There are 2 more problems, not listed."), (issues[2].Code, issues[2].Severity, issues[2].Message));
+    }
+
+    [Fact]
     public void Default_CountLimits_MatchTheEditor()
     {
         var options = ProjectReadOptions.Default;

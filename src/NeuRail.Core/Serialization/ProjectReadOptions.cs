@@ -1,3 +1,5 @@
+using NeuRail.Core.Validation;
+
 namespace NeuRail.Core.Serialization;
 
 /// <summary>Limits applied when a project file is read (<c>docs/SECURITY.md</c>, input limits).</summary>
@@ -41,4 +43,26 @@ public sealed record ProjectReadOptions
     /// an answer of any size.
     /// </summary>
     public int MaxIssues { get; init; } = DefaultMaxIssues;
+
+    /// <summary>
+    /// Keeps the first <see cref="MaxIssues"/> issues and sums up the rest in one last issue (FCH1004), an error when any
+    /// of them is. The readers apply it to their own issues; a caller that adds more checks applies it to the final list.
+    /// </summary>
+    /// <param name="issues">The issues found, cut in place.</param>
+    public void CapIssues(List<ValidationIssue> issues)
+    {
+        ArgumentNullException.ThrowIfNull(issues);
+        if (issues.Count <= MaxIssues)
+        {
+            return;
+        }
+
+        var rest = issues.GetRange(MaxIssues, issues.Count - MaxIssues);
+        issues.RemoveRange(MaxIssues, rest.Count);
+        var message = $"There are {rest.Count} more problems, not listed.";
+        const string recommendation = "Fix the problems listed, then try again to see the rest.";
+        issues.Add(rest.Exists(issue => issue.Severity == IssueSeverity.Error)
+            ? ValidationIssue.Error(IssueCodes.TooLargeOrTooDeep, message, recommendation)
+            : ValidationIssue.Warning(IssueCodes.TooLargeOrTooDeep, message, recommendation));
+    }
 }

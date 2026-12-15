@@ -96,28 +96,6 @@ internal static class ProjectStructureValidator
     }
 
     /// <summary>
-    /// Keeps the first <see cref="ProjectReadOptions.MaxIssues"/> issues and sums up the rest in one last issue, an error
-    /// when any of them is.
-    /// </summary>
-    /// <param name="issues">The issues found, cut in place.</param>
-    /// <param name="options">The limit.</param>
-    public static void Cap(List<ValidationIssue> issues, ProjectReadOptions options)
-    {
-        if (issues.Count <= options.MaxIssues)
-        {
-            return;
-        }
-
-        var rest = issues.GetRange(options.MaxIssues, issues.Count - options.MaxIssues);
-        issues.RemoveRange(options.MaxIssues, rest.Count);
-        var message = $"There are {rest.Count} more problems, not listed.";
-        const string recommendation = "Fix the problems listed, then try again to see the rest.";
-        issues.Add(rest.Exists(issue => issue.Severity == IssueSeverity.Error)
-            ? ValidationIssue.Error(IssueCodes.TooLargeOrTooDeep, message, recommendation)
-            : ValidationIssue.Warning(IssueCodes.TooLargeOrTooDeep, message, recommendation));
-    }
-
-    /// <summary>
     /// Adds every structural issue in a single workflow (<see cref="Serialization.WorkflowSerializer"/>) to
     /// <paramref name="issues"/>; paths start at the workflow.
     /// </summary>

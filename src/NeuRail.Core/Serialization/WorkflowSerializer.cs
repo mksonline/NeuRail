@@ -45,7 +45,7 @@ public static class WorkflowSerializer
         }
 
         ProjectStructureValidator.ValidateWorkflowDocument(root, issues, options);
-        ProjectStructureValidator.Cap(issues, options);
+        options.CapIssues(issues);
         return issues.Exists(issue => issue.Severity == IssueSeverity.Error)
             ? new WorkflowReadResult(null, issues)
             : new WorkflowReadResult(root!.Deserialize(NeuRailJsonContext.Default.WorkflowDocument), issues);

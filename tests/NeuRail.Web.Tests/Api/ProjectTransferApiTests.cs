@@ -81,6 +81,32 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Import_MoreProblemsThanTheLimit_ListsTheFirstAndSumsUpTheRest()
+    {
+        var widgets = new JsonArray([.. Enumerable.Range(0, 260).Select(i => (JsonNode)new JsonObject
+        {
+            ["id"] = $"w{i}",
+            ["type"] = "flowchemy.nope",
+            ["version"] = 1,
+            ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+        })]);
+        var text = new JsonObject
+        {
+            ["format"] = "flowchemy.project",
+            ["formatVersion"] = 1,
+            ["name"] = "Many problems",
+            ["workflows"] = new JsonArray(new JsonObject { ["id"] = "main", ["name"] = "Main", ["widgets"] = widgets, ["links"] = new JsonArray() }),
+        }.ToJsonString();
+
+        var result = await ImportAsync(text, importAnyway: true);
+
+        Assert.Null(result.Project);
+        Assert.Equal(ProjectReadOptions.DefaultMaxIssues + 1, result.Issues.Count);
+        Assert.Equal("There are 60 more problems, not listed.", result.Issues[^1].Message);
+        Assert.Equal(IssueSeverity.Error, result.Issues[^1].Severity);
+    }
+
+    [Fact]
     public async Task Import_InvalidJson_ReportsTheParsersPosition()
     {
         var result = await ImportAsync("{\n  \"format\": \"flowchemy.project\",\n  oops\n}");

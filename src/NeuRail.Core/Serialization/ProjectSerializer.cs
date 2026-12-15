@@ -44,7 +44,7 @@ public static class ProjectSerializer
         }
 
         ProjectStructureValidator.Validate(root, issues, options);
-        ProjectStructureValidator.Cap(issues, options);
+        options.CapIssues(issues);
         return issues.Exists(issue => issue.Severity == IssueSeverity.Error)
             ? new ProjectReadResult(null, issues)
             : new ProjectReadResult(root!.Deserialize(NeuRailJsonContext.Default.ProjectDocument), issues);

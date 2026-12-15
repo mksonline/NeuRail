@@ -92,6 +92,13 @@ public sealed class StorePathsTests
         Assert.DoesNotContain('\u001b', problem!);
     }
 
+    [Theory]
+    [InlineData("", "/")]
+    [InlineData("a", "a")]
+    [InlineData("a/b.md", "a/b.md")]
+    public void Shown_NormalizedPath_ShowsTheRootAsASlash(string normalized, string expected) =>
+        Assert.Equal(expected, StorePaths.Shown(normalized));
+
     [Fact]
     public void Names_And_Combine_WorkWithTheEmptyPath()
     {

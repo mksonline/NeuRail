@@ -187,6 +187,17 @@ public sealed class EditorModelTests
         Assert.Contains(reason, problem, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("text", "text", true)]
+    [InlineData("documents", "text", true)]
+    [InlineData("text", "documents", false)]
+    public void CanLink_DataTypes_FollowsTheModelsRegistry(string from, string to, bool expected) =>
+        Assert.Equal(expected, _model.CanLink(from, to));
+
+    [Fact]
+    public void MaxWidgets_IsTheLimitTheServerReads() =>
+        Assert.Equal(ProjectReadOptions.DefaultMaxWidgetsPerWorkflow, EditorModel.MaxWidgets);
+
     [Fact]
     public void CheckLink_DocumentsIntoText_IsAllowedThroughTheConverter()
     {

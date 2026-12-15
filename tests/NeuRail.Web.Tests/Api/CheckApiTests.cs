@@ -43,6 +43,22 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_MoreProblemsThanTheLimit_ListsTheFirstAndSumsUpTheRest()
+    {
+        var workflow = new WorkflowDocument
+        {
+            Id = "main",
+            Name = "Main",
+            Widgets = [.. Enumerable.Range(0, 150).Select(i => Node($"out{i}", "flowchemy.text-output")), .. Enumerable.Range(0, 60).Select(i => Node($"x{i}", "flowchemy.nope"))],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.Equal(ProjectReadOptions.DefaultMaxIssues + 1, result.Issues.Count);
+        Assert.Equal((IssueCodes.TooLargeOrTooDeep, IssueSeverity.Error), (result.Issues[^1].Issue.Code, result.Issues[^1].Issue.Severity));
+    }
+
+    [Fact]
     public async Task Check_ReadyWorkflowBeforeAnyRun_CountsModelCallsWithoutInputTokens()
     {
         await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
