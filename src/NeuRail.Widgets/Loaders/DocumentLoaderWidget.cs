@@ -2,6 +2,7 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Loaders;
@@ -18,7 +19,7 @@ namespace NeuRail.Widgets.Loaders;
 public sealed class DocumentLoaderWidget : WidgetBase
 {
     /// <summary>The most files one folder load reads.</summary>
-    public const int MaxFolderFiles = 200;
+    public const int MaxFolderFiles = StoreDocuments.MaxFolderFiles;
 
     /// <summary>The loaded documents: one for a file, one per readable file for a folder.</summary>
     [Output("Documents")]
@@ -67,7 +68,8 @@ public sealed class DocumentLoaderWidget : WidgetBase
         var parsers = context.Services.GetRequiredService<DocumentParserRegistry>();
         if (StoreField.NameOf(Store) is { } store)
         {
-            context.Set(Documents, await LoadFromStoreAsync(context.Services.GetRequiredService<IDocumentStores>(), parsers, store, cancellationToken));
+            context.Set(Documents, await StoreDocuments.LoadAsync(
+                context.Services.GetRequiredService<IDocumentStores>(), parsers, store, StoreField.Normalize(Path), _ => true, cancellationToken));
             return;
         }
 
@@ -75,51 +77,6 @@ public sealed class DocumentLoaderWidget : WidgetBase
             $"NeuRail can't read \"{File.Name}\".", $"Upload a file of one of these types instead: {string.Join(", ", parsers.Extensions)}.");
         await using var content = await OpenAsync(context.Services.GetRequiredService<IFileStore>(), cancellationToken);
         context.Set(Documents, [await parser.ParseAsync(content, File.Name, cancellationToken)]);
-    }
-
-    private async Task<IReadOnlyList<Document>> LoadFromStoreAsync(IDocumentStores stores, DocumentParserRegistry parsers, string store, CancellationToken cancellationToken)
-    {
-        var path = StoreField.Normalize(Path);
-        var parent = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : string.Empty;
-        var item = path.Length == 0 ? null : (await stores.ListAsync(store, parent, cancellationToken)).FirstOrDefault(entry => string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (path.Length > 0 && item is null)
-        {
-            throw new WidgetException($"The store \"{store}\" has no file or folder \"{path}\" that it offers.", "Browse the store on the Document Stores page, and pick a path it lists.");
-        }
-
-        if (item is { IsFolder: false })
-        {
-            var parser = parsers.Find(item.Path) ?? throw new WidgetException(
-                $"NeuRail can't read \"{item.Path}\".", $"Pick a file of one of these types: {string.Join(", ", parsers.Extensions)}.");
-            return [await ReadAsync(stores, store, parser, item.Path, cancellationToken)];
-        }
-
-        var files = (await stores.ListAsync(store, path, cancellationToken)).Where(entry => !entry.IsFolder && parsers.Find(entry.Path) is not null).ToList();
-        if (files.Count == 0)
-        {
-            throw new WidgetException(
-                $"The folder \"{(path.Length == 0 ? "/" : path)}\" of \"{store}\" has no file NeuRail can read.",
-                $"Add files of these types: {string.Join(", ", parsers.Extensions)}, or allow them in the store's file types.");
-        }
-
-        if (files.Count > MaxFolderFiles)
-        {
-            throw new WidgetException($"The folder has {files.Count} files; one Document Loader reads at most {MaxFolderFiles}.", "Pick a smaller folder, or a single file.");
-        }
-
-        var documents = new List<Document>(files.Count);
-        foreach (var file in files)
-        {
-            documents.Add(await ReadAsync(stores, store, parsers.Find(file.Path)!, file.Path, cancellationToken));
-        }
-
-        return documents;
-    }
-
-    private static async Task<Document> ReadAsync(IDocumentStores stores, string store, IDocumentParser parser, string path, CancellationToken cancellationToken)
-    {
-        await using var content = await stores.OpenReadAsync(store, path, cancellationToken);
-        return await parser.ParseAsync(content, path, cancellationToken);
     }
 
     private async Task<Stream> OpenAsync(IFileStore files, CancellationToken cancellationToken)

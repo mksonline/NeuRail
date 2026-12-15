@@ -2,7 +2,7 @@ using System.Text;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
-using NeuRail.Widgets.Loaders;
+using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Stores;
