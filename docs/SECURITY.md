@@ -116,7 +116,8 @@ One `HttpClient` pipeline for user-supplied URLs:
 ## 4. AI-specific
 - LLM output and document content are untrusted input: encoded on display, never executed, never used as a file path or URL without validation.
 - Prompt injection: no agent chooses tools; Run Tool runs only the tool the workflow names, after the project confirmed it, so injected text can change a tool's input but not which code runs. Tools should treat their inputs as untrusted.
-- Sovereignty: each credential is marked **local** (Echo, Ollama, or any endpoint on a loopback or private address) or **external**. The LLM widget shows a badge when it will send data off the machine.
+- Sovereignty: each credential is marked **local** or **external**. Echo is local. Any other kind, Ollama included, is local only when its base URL is `localhost`, a loopback or private IP address, or an endpoint listed in `Flowchemy:Network:AllowedPrivateEndpoints` (such as `host.docker.internal:11434` in the Docker image). Other host names are external, since DNS could point them anywhere. The LLM widget shows a badge when it will send data off the machine, and FCH5009 keeps Confidential content on local credentials.
+- A stored credential is checked again with the save rules each time it is used (Test, Check, run), so a credential saved before a rule existed, such as no secrets over plain http to a public host, can't get around it.
 - Chat memory (P12): opt-in and off by default; users can view and delete what is remembered.
 
 ## 5. Privacy

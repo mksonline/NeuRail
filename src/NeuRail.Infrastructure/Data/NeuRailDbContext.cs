@@ -47,6 +47,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The document stores of the current workspace (R1.40); their tokens are encrypted.</summary>
     public DbSet<DocumentStore> DocumentStores => Set<DocumentStore>();
 
+    /// <summary>The passages of the stores' search indexes.</summary>
+    public DbSet<SearchChunk> SearchChunks => Set<SearchChunk>();
+
     /// <summary>The workspace's tools (R1.37).</summary>
     public DbSet<Tool> Tools => Set<Tool>();
 
@@ -185,10 +188,22 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             store.Property(row => row.Folder).HasMaxLength(global::NeuRail.Infrastructure.DocumentStores.StorePaths.MaxLength);
             store.Property(row => row.FileTypes).HasMaxLength(DocumentStore.MaxFileTypesLength);
             store.Property(row => row.Account).HasMaxLength(DocumentStore.MaxAccountLength);
+            store.Property(row => row.IndexCredential).HasMaxLength(Credential.MaxNameLength);
+            store.Property(row => row.IndexModel).HasMaxLength(DocumentStore.MaxModelLength);
             store.Property(row => row.Sensitivity).HasConversion<string>().HasMaxLength(16).HasDefaultValue(StoreSensitivity.Internal).HasSentinel((StoreSensitivity)(-1));
             store.Ignore(row => row.FileTypeList);
             store.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             store.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SearchChunk>(chunk =>
+        {
+            chunk.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            chunk.Property(row => row.Path).HasMaxLength(global::NeuRail.Infrastructure.DocumentStores.StorePaths.MaxLength);
+            chunk.Property(row => row.FileHash).HasMaxLength(SearchChunk.FileHashLength);
+            chunk.Property(row => row.Location).HasMaxLength(SearchChunk.MaxLocationLength);
+            chunk.HasIndex(row => new { row.StoreId, row.Path });
+            chunk.HasOne<DocumentStore>().WithMany().HasForeignKey(row => row.StoreId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Tool>(tool =>

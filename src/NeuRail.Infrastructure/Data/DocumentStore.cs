@@ -19,6 +19,9 @@ public sealed class DocumentStore : IWorkspaceOwned
     /// <summary>The longest connected account name.</summary>
     public const int MaxAccountLength = 256;
 
+    /// <summary>The longest embedding model name.</summary>
+    public const int MaxModelLength = 128;
+
     /// <summary>The store id.</summary>
     public Guid Id { get; set; }
 
@@ -63,6 +66,15 @@ public sealed class DocumentStore : IWorkspaceOwned
     /// credentials, assistants and hosts, and the run checks every branch before it starts.
     /// </summary>
     public StoreSensitivity Sensitivity { get; set; } = StoreSensitivity.Internal;
+
+    /// <summary>The credential that makes the search index's embeddings, by name; <see langword="null"/> when the store has no index.</summary>
+    public string? IndexCredential { get; set; }
+
+    /// <summary>The embedding model of the search index, such as <c>nomic-embed-text</c>.</summary>
+    public string? IndexModel { get; set; }
+
+    /// <summary>When the search index was last built or refreshed; <see langword="null"/> before the first build.</summary>
+    public DateTime? IndexedAt { get; set; }
 
     /// <summary>When the store was created (UTC).</summary>
     public DateTime CreatedAt { get; set; }

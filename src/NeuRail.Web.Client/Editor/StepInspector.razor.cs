@@ -3,6 +3,7 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 
@@ -23,12 +24,17 @@ public sealed partial class StepInspector : IDisposable
     /// <summary>The index of the Issues tab, where Check shows what it found.</summary>
     public const int IssuesTab = 2;
 
-    /// <summary>The index of the Compare tab, shown while two runs are compared (R1.58).</summary>
-    public const int CompareTab = 3;
+    /// <summary>The index of the Chat tab (R2.6).</summary>
+    public const int ChatTab = 3;
+
+    /// <summary>The index of the Compare tab, shown while two runs are compared (R1.58); last, so the others keep theirs.</summary>
+    public const int CompareTab = 4;
 
     private string? _widgetFilter;
     private RunLevel? _levelFilter;
     private string _search = string.Empty;
+    private string _chatMessage = string.Empty;
+    private readonly HashSet<(int Entry, int Number)> _openCitations = [];
 
     /// <summary>Gets or sets the editor session.</summary>
     [CascadingParameter]
@@ -54,7 +60,11 @@ public sealed partial class StepInspector : IDisposable
     [Parameter]
     public EventCallback OnClose { get; set; }
 
-    /// <summary>Gets or sets the open tab: 0 Console, 1 Step, 2 Issues.</summary>
+    /// <summary>Raised with a Chat tab message: the page runs the workflow to answer it (R2.6).</summary>
+    [Parameter]
+    public EventCallback<string> OnChat { get; set; }
+
+    /// <summary>Gets or sets the open tab: 0 Console, 1 Step, 2 Issues, 3 Chat, 4 Compare.</summary>
     [Parameter]
     public int Tab { get; set; }
 
@@ -198,6 +208,44 @@ public sealed partial class StepInspector : IDisposable
         $"{LabelOf(input.FromWidgetId)} · {input.FromPortId}" + (input.Name is { } name ? $" → {name}" : string.Empty);
 
     private Task RunAllAsync() => OnRun.InvokeAsync(null);
+
+    // Whether the canvas has a Chat widget that takes its question from this tab.
+    private bool HasChat => Session.Model.Nodes.Any(node => node.Type == "flowchemy.chat"
+        && !Session.Model.Links.Any(link => link.To.WidgetId == node.Id && link.To.PortId == "question"));
+
+    private async Task SendChatAsync()
+    {
+        var message = _chatMessage.Trim();
+        if (message.Length == 0 || Run.IsRunning)
+        {
+            return;
+        }
+
+        _chatMessage = string.Empty;
+        await OnChat.InvokeAsync(message.Length <= ChatRequestDto.MaxMessageLength ? message : message[..ChatRequestDto.MaxMessageLength]);
+    }
+
+    private async Task ChatKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !args.ShiftKey)
+        {
+            await SendChatAsync();
+        }
+    }
+
+    private void NewChat()
+    {
+        Session.Chat.Clear();
+        _openCitations.Clear();
+    }
+
+    private void ToggleCitation(int entry, int number)
+    {
+        if (!_openCitations.Remove((entry, number)))
+        {
+            _openCitations.Add((entry, number));
+        }
+    }
 
     private Task RunStepAsync() => OnRun.InvokeAsync(Session.Selected);
 

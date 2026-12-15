@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 
@@ -48,6 +49,9 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
     public Api.RunSummaryDto? Stored { get; private set; }
+
+    /// <summary>The answer a Chat widget published for the Chat tab in this run, with the widget's id (R2.6).</summary>
+    public (string WidgetId, Answer Answer)? LastAnswer { get; private set; }
 
     /// <summary>Starts a new run: clears the last one's state.</summary>
     /// <param name="targetWidgetId">The widget of a "Run this step" run, or <see langword="null"/>.</param>
@@ -113,6 +117,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         ElapsedMilliseconds = null;
         TargetWidgetId = null;
         Stored = null;
+        LastAnswer = null;
         _storedLabels = new Dictionary<string, string>();
     }
 
@@ -154,6 +159,11 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
                 Log(raised.WidgetId, raised.Issue.Severity == IssueSeverity.Warning ? RunLevel.Warning : RunLevel.Info, $"{raised.Issue.Code}: {raised.Issue.Message}");
+                break;
+            case ResultPublished { DataType: "answer" } published when AnswerOf(published.Value) is { } answer:
+                LastAnswer = (published.WidgetId, answer);
+                _results.Add(new RunResult(published.WidgetId, published.Title, answer.ToString()));
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} answered.");
                 break;
             case ResultPublished published:
                 _results.Add(new RunResult(published.WidgetId, published.Title, TextOf(published.Value)));
@@ -214,6 +224,23 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     private void Log(string? widgetId, RunLevel level, string text) => _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text));
 
     // Results arrive as JSON; text is shown as it is, anything else as its JSON.
+    private static Answer? AnswerOf(object? value)
+    {
+        try
+        {
+            return value switch
+            {
+                Answer answer => answer,
+                JsonElement { ValueKind: JsonValueKind.Object } element => element.Deserialize<Answer>(JsonSerializerOptions.Web),
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static string TextOf(object? value) => value switch
     {
         null => string.Empty,

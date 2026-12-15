@@ -260,8 +260,11 @@ public sealed class WorkflowRunner
         }
 
         // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool or reads
-        // or writes a document store acts on the world outside the run, whose state the key can't see.
-        var cacheable = !fill.UsesKeys && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool or Editors.Store);
+        // or writes a document store acts on the world outside the run, whose state the key can't see. A step that
+        // searches Knowledge reads a store's index too, and Chat also answers the Chat tab's message, which isn't an input.
+        var cacheable = !fill.UsesKeys
+            && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool or Editors.Store)
+            && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
         useCache &= cacheable;
         var inputs = RunWidgetContext.Inputs(widget, outputs);
         var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);

@@ -1,3 +1,4 @@
+using NeuRail.Core.Widgets;
 using Microsoft.Extensions.AI;
 
 namespace NeuRail.Infrastructure.Credentials;
@@ -31,6 +32,13 @@ public interface ICredentialKind
     /// <param name="values">The credential's values.</param>
     /// <returns>The client; the caller owns and disposes it.</returns>
     IChatClient CreateChatClient(CredentialValues values);
+
+    /// <summary>Creates an embedding generator for the search index; the model comes with each request.</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns>The generator; the caller disposes it.</returns>
+    /// <exception cref="WidgetException">The kind can't make embeddings.</exception>
+    IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values) =>
+        throw new WidgetException($"{Name} credentials can't make embeddings.", "Pick an Ollama or OpenAI-compatible credential for the search index.");
 
     /// <summary>Checks that the server answers, for the Test button.</summary>
     /// <param name="values">The credential's values.</param>

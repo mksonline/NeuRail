@@ -64,6 +64,19 @@ public sealed class RequirementsTests
     }
 
     [Fact]
+    public async Task RunAsync_StepThatReadsKnowledge_IsNeverCached()
+    {
+        var harness = new EngineHarness();
+        var workflow = Workflow([Node("k", "test.knowledge"), Node("a", "test.ask")], ("k.knowledge", "a.knowledge"));
+        var options = new RunOptions { UseCache = true };
+
+        await harness.RunAsync(workflow, options, Token);
+        var second = await harness.RunAsync(workflow, options, Token);
+
+        Assert.Equal([("k", true), ("a", false)], second.OfType<WidgetSucceeded>().Select(step => (step.WidgetId, step.FromCache)));
+    }
+
+    [Fact]
     public async Task RunAsync_OrdinaryStep_IsStillCached()
     {
         var harness = new EngineHarness();

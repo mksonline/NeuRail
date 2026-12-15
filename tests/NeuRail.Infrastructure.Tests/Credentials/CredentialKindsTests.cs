@@ -23,8 +23,9 @@ public sealed class CredentialKindsTests : IAsyncLifetime
     private CredentialKindRegistry Kinds => _host.Services.GetRequiredService<CredentialKindRegistry>();
 
     public async ValueTask InitializeAsync() =>
-        _host = await TestHost.StartAsync(services => services.AddSingleton<IHostResolver>(
-            new FakeHostResolver(new() { ["evil.test"] = [IPAddress.Parse("169.254.169.254")] })));
+        _host = await TestHost.StartAsync(services => services
+            .AddSingleton<IHostResolver>(new FakeHostResolver(new() { ["evil.test"] = [IPAddress.Parse("169.254.169.254")] }))
+            .Configure<NetworkOptions>(options => options.AllowedPrivateEndpoints.Add("host.docker.internal:11434")));
 
     public ValueTask DisposeAsync() => _host.DisposeAsync();
 
@@ -58,10 +59,16 @@ public sealed class CredentialKindsTests : IAsyncLifetime
         Assert.Equal(("baseUrl", true, false, "http://localhost:11434"), (field.Id, field.Required, field.Secret, field.DefaultValue));
     }
 
-    [Fact]
-    public void Ollama_AnyBaseUrl_CountsAsLocal()
+    [Theory]
+    [InlineData("http://localhost:11434", true)]
+    [InlineData("http://192.168.1.20:11434", true)]
+    [InlineData("http://host.docker.internal:11434", true)]
+    [InlineData("http://host.docker.internal:8080", false)]
+    [InlineData("https://ollama.example.com", false)]
+    [InlineData("http://ollama.localhost:11434", false)]
+    public void Ollama_BaseUrl_IsLocalOnlyByItsAddressOrTheAllowedEndpoints(string baseUrl, bool local)
     {
-        Assert.True(Kinds.Find("ollama")!.IsLocal(Values("https://ollama.example.com")));
+        Assert.Equal(local, Kinds.Find("ollama")!.IsLocal(Values(baseUrl)));
     }
 
     [Theory]
@@ -187,7 +194,7 @@ public sealed class CredentialKindsTests : IAsyncLifetime
 
     [Theory]
     [InlineData("http://localhost:1234/v1", true)]
-    [InlineData("http://lmstudio.localhost/v1", true)]
+    [InlineData("http://lmstudio.localhost/v1", false)]
     [InlineData("http://192.168.1.20:8000/v1", true)]
     [InlineData("http://[::1]:8000/v1", true)]
     [InlineData("https://api.openai.com/v1", false)]

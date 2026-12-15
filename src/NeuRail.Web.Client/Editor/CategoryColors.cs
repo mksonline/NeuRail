@@ -23,6 +23,8 @@ public static class CategoryColors
     {
         ["text"] = "#1E88E5",
         ["documents"] = "#00897B",
+        ["knowledge"] = "#6D4C41",
+        ["answer"] = "#8E24AA",
     };
 
     /// <summary>Gets a category's colour.</summary>

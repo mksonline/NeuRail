@@ -92,6 +92,18 @@ public static class TestWidgets
         outputs: [Port("result", "Result", "text")],
         properties: [Property("tool", "Tool", Editors.Tool, "tool", required: true), Property("output", "Output", Editors.Text)]);
 
+    /// <summary>Data Source (R2.3). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor DataSource { get; } = Widget("flowchemy.data-source", "Data Source", "Loaders", "Storage",
+        inputs: [],
+        outputs: [Port("documents", "Documents", "documents"), Port("knowledge", "Knowledge", "knowledge")],
+        properties: [Property("store", "Store", Editors.Store, required: true), Property("path", "Path", Editors.Path)]);
+
+    /// <summary>Chat (R2.5). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Chat { get; } = Widget("flowchemy.chat", "Chat", "Models", "Forum",
+        inputs: [Port("knowledge", "Knowledge", "knowledge", multiple: true), Port("question", "Question", "text", required: false)],
+        outputs: [Port("answer", "Answer", "answer")],
+        properties: [Property("credential", "Connection", Editors.Credential, "credential"), Property("model", "Model", Editors.Text)]);
+
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 
     private static WidgetDescriptor Widget(

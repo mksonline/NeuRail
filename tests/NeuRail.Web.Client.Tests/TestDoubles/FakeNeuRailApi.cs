@@ -49,6 +49,12 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
     /// <summary>What Test answers.</summary>
     public StoreTestDto StoreTest { get; set; } = new(true, "The folder can be read.");
 
+    /// <summary>The search index <see cref="GetSearchIndexAsync"/> returns and the setters change.</summary>
+    public SearchIndexDto SearchIndex { get; set; } = new(null, null, null, 0, 0);
+
+    /// <summary>What <see cref="BuildSearchIndexAsync"/> reports.</summary>
+    public IReadOnlyList<IndexFileProblemDto> BuildProblems { get; set; } = [];
+
     /// <summary>The files per project.</summary>
     public Dictionary<Guid, List<StoredFileDto>> Files { get; } = [];
 
@@ -411,6 +417,37 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
     {
         Record($"TestDocumentStore {id}", cancellationToken);
         return Task.FromResult(StoreTest);
+    }
+
+    /// <inheritdoc />
+    public Task<SearchIndexDto> GetSearchIndexAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"GetSearchIndex {id}", cancellationToken);
+        return Task.FromResult(SearchIndex);
+    }
+
+    /// <inheritdoc />
+    public Task<SearchIndexDto> SetSearchIndexAsync(Guid id, SearchIndexInputDto input, CancellationToken cancellationToken)
+    {
+        Record($"SetSearchIndex {id} {input.Credential} {input.Model}", cancellationToken);
+        SearchIndex = new SearchIndexDto(input.Credential, input.Model, null, 0, 0);
+        return Task.FromResult(SearchIndex);
+    }
+
+    /// <inheritdoc />
+    public Task RemoveSearchIndexAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"RemoveSearchIndex {id}", cancellationToken);
+        SearchIndex = new SearchIndexDto(null, null, null, 0, 0);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<IndexBuildDto> BuildSearchIndexAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"BuildSearchIndex {id}", cancellationToken);
+        SearchIndex = SearchIndex with { IndexedAt = Now, Files = 3, Chunks = 12 };
+        return Task.FromResult(new IndexBuildDto(3 + BuildProblems.Count, 3, 0, 0, SearchIndex, BuildProblems, 1.5));
     }
 
     /// <inheritdoc />

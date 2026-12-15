@@ -191,6 +191,22 @@ public sealed class NeuRailApi(HttpClient http, AntiforgeryStateProvider antifor
         SendAsync<StoreTestDto>(HttpMethod.Post, $"document-stores/{id}/test", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<SearchIndexDto> GetSearchIndexAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<SearchIndexDto>(HttpMethod.Get, $"document-stores/{id}/index", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<SearchIndexDto> SetSearchIndexAsync(Guid id, SearchIndexInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<SearchIndexDto>(HttpMethod.Put, $"document-stores/{id}/index", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task RemoveSearchIndexAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"document-stores/{id}/index", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IndexBuildDto> BuildSearchIndexAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<IndexBuildDto>(HttpMethod.Post, $"document-stores/{id}/index/build", null, cancellationToken);
+
+    /// <inheritdoc />
     public Task<StoreEntryDto> UploadStoreFileAsync(Guid id, string? folder, string fileName, Stream content, CancellationToken cancellationToken)
     {
         var form = new MultipartFormDataContent { { new StreamContent(content), "file", fileName } };

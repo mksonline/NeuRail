@@ -7,13 +7,15 @@ namespace NeuRail.Widgets.Tests;
 public sealed class BuiltInWidgetsTests
 {
     [Fact]
-    public void Catalog_WidgetsAssembly_HasTheIterationOneWidgets()
+    public void Catalog_WidgetsAssembly_HasTheBuiltInWidgets()
     {
         var catalog = WidgetCatalog.FromAssemblies([typeof(TextInputWidget).Assembly]);
 
         Assert.Equal(
             [
                 ("flowchemy.brief", "Brief", "Prompts"),
+                ("flowchemy.chat", "Chat", "Models"),
+                ("flowchemy.data-source", "Data Source", "Loaders"),
                 ("flowchemy.document-loader", "Document Loader", "Loaders"),
                 ("flowchemy.http-request", "HTTP Request", "Tools"),
                 ("flowchemy.llm-chat", "LLM Chat", "Models"),

@@ -165,6 +165,8 @@ public sealed partial class DocumentStores
 
     private Task BrowseAsync(DocumentStoreDto store) => StoreBrowseDialog.ShowAsync(Dialogs, store);
 
+    private Task IndexAsync(DocumentStoreDto store) => SearchIndexDialog.ShowAsync(Dialogs, store);
+
     // The confirmation names the projects whose saved workflows still refer to the store (section K).
     private async Task DeleteAsync(DocumentStoreDto store)
     {

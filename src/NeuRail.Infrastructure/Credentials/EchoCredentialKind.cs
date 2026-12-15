@@ -28,6 +28,10 @@ internal sealed class EchoCredentialKind : ICredentialKind
     public IChatClient CreateChatClient(CredentialValues values) => new EchoChatClient();
 
     /// <inheritdoc />
+    /// <remarks>Word hashing, offline (<see cref="HashingEmbeddingGenerator"/>).</remarks>
+    public IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values) => new HashingEmbeddingGenerator();
+
+    /// <inheritdoc />
     public Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken) =>
         Task.FromResult(CredentialTestResult.Passed("Echo works offline: it answers with the prompt it receives."));
 }

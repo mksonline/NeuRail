@@ -164,6 +164,74 @@
             }
             @IssueList(Run.Issues, "issues")
         </MudTabPanel>
+        <MudTabPanel Text="Chat">
+            <div class="chat" id="chat">
+                @if (!HasChat)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-hint">
+                        Add a Chat widget, link a Data Source's Knowledge to it and leave its Question unlinked, then ask here.
+                    </MudText>
+                }
+                @if (Session.Chat.Entries.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-empty">
+                        Each message runs the workflow. The conversation is kept while this page is open.
+                    </MudText>
+                }
+                <ol class="chat-turns" aria-label="Conversation" id="chat-turns">
+                    @for (var i = 0; i < Session.Chat.Entries.Count; i++)
+                    {
+                        var index = i;
+                        var entry = Session.Chat.Entries[index];
+                        <li class="chat-turn" @key="index">
+                            <div class="chat-question">@entry.Question</div>
+                            @if (entry.Answer is { } answer)
+                            {
+                                <div class="chat-answer">
+                                    <pre class="chat-text">@answer.Text</pre>
+                                    @if (answer.Citations.Count > 0)
+                                    {
+                                        <ul class="citations" aria-label="Sources">
+                                            @foreach (var citation in answer.Citations)
+                                            {
+                                                var open = _openCitations.Contains((index, citation.Number));
+                                                <li class="citation">
+                                                    <button type="button" class="link" aria-expanded="@(open ? "true" : "false")"
+                                                            @onclick="@(() => ToggleCitation(index, citation.Number))">[@citation.Number] @citation.Source</button>
+                                                    @if (open)
+                                                    {
+                                                        <blockquote class="passage">@citation.Passage</blockquote>
+                                                        <button type="button" class="link small" @onclick="@(() => ShowStepAsync(entry.WidgetId))">Show the step</button>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true" Class="chat-error">@entry.Error</MudAlert>
+                            }
+                        </li>
+                    }
+                </ol>
+                @if (Run.IsRunning && Tab == ChatTab)
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="chat-thinking" />
+                }
+                <div class="chat-compose">
+                    <MudTextField T="string" @bind-Value="_chatMessage" Immediate="true" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Placeholder="Ask about the knowledge linked to Chat" OnKeyDown="ChatKeyAsync" Disabled="@(!HasChat)"
+                                  MaxLength="@ChatRequestDto.MaxMessageLength" aria-label="Message" id="chat-message" />
+                    <div class="chat-actions">
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="NewChat" Disabled="@(Run.IsRunning || Session.Chat.Entries.Count == 0)" id="chat-new">New chat</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="SendChatAsync"
+                                   Disabled="@(Run.IsRunning || !HasChat || string.IsNullOrWhiteSpace(_chatMessage))" id="chat-send">Send</MudButton>
+                    </div>
+                </div>
+            </div>
+        </MudTabPanel>
         @if (Session.Compare is { } other)
         {
             <MudTabPanel Text="Compare">

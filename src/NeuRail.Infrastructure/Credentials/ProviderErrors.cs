@@ -1,3 +1,4 @@
+using NeuRail.Core.Widgets;
 using System.ClientModel;
 using NeuRail.Infrastructure.Network;
 using OllamaSharp.Models.Exceptions;
@@ -48,6 +49,32 @@ internal static class ProviderErrors
     /// <summary>The recommendation shown when the outbound request guard refuses an address.</summary>
     public const string BlockedRecommendation =
         "Use another address in the credential, or ask whoever runs this NeuRail server about Flowchemy:Network:AllowPrivateNetworks.";
+
+    /// <summary>Turns a classified failure of a credential's model server into the message a widget shows.</summary>
+    /// <param name="failure">The failure.</param>
+    /// <param name="credentialName">The credential's name.</param>
+    /// <param name="model">The model asked for, if any.</param>
+    /// <returns>The exception to throw.</returns>
+    public static WidgetException Describe(ProviderFailure failure, string credentialName, string? model) => failure.Kind switch
+    {
+        ProviderFailureKind.Blocked => new WidgetException(failure.Detail!, ProviderErrors.BlockedRecommendation),
+        ProviderFailureKind.Unreachable => new WidgetException(
+            $"Couldn't reach the model server of \"{credentialName}\".",
+            "Check that the server is running and that the credential's base URL is right, then press Test under Credentials."),
+        ProviderFailureKind.TimedOut => new WidgetException(
+            $"The model server of \"{credentialName}\" didn't answer in time.", "Try again, or choose a smaller model."),
+        ProviderFailureKind.Refused => new WidgetException(
+            $"The model server refused the credential \"{credentialName}\".", "Check its API key under Credentials."),
+        ProviderFailureKind.NotFound => new WidgetException(
+            $"The model \"{model}\" isn't available on the server of \"{credentialName}\".",
+            $"Check the model name in the widget. For Ollama, install it with: ollama pull {model}"),
+        ProviderFailureKind.Busy => new WidgetException(
+            $"The model server of \"{credentialName}\" is busy or out of quota.", "Wait a moment and try again, or check your plan with the provider."),
+        ProviderFailureKind.Ollama => new WidgetException(
+            $"Ollama couldn't answer: {failure.Detail}", "Check the model name, and that Ollama is up to date."),
+        _ => new WidgetException(
+            $"The model server of \"{credentialName}\" answered with an error ({failure.Status}).", "Try again. If it keeps failing, check the server's logs."),
+    };
 
     /// <summary>Classifies a failure.</summary>
     /// <param name="exception">What the provider threw.</param>

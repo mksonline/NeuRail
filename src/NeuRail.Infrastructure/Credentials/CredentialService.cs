@@ -276,7 +276,7 @@ public sealed class CredentialService(
     private CredentialSummary Summarize(Credential row)
     {
         var settings = CredentialRows.ReadSettings(row);
-        var isLocal = kinds.Find(row.Kind)?.IsLocal(new CredentialValues(settings, new Dictionary<string, string>())) ?? false;
+        var isLocal = CredentialRows.IsLocal(row, kinds);
         return new CredentialSummary(row.Id, row.Name, row.Kind, settings, row.ProtectedSecrets is not null, isLocal, row.UpdatedAt);
     }
 

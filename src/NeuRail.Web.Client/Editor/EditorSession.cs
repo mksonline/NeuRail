@@ -38,6 +38,9 @@ public sealed class EditorSession
     /// <summary>The stored run the shown run is compared with (R1.58), or <see langword="null"/>.</summary>
     public RunMonitor? Compare { get; private set; }
 
+    /// <summary>The Chat tab's conversation (R2.6).</summary>
+    public ChatConversation Chat { get; } = new();
+
     /// <summary>What the last Check found (R1.24, R1.58), or <see langword="null"/> before the first Check.</summary>
     public CheckResultDto? Check { get; private set; }
 

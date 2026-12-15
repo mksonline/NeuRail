@@ -44,14 +44,15 @@ internal sealed class OpenAICompatibleCredentialKind(IHttpClientFactory httpClie
     /// <inheritdoc />
     public override IChatClient CreateChatClient(CredentialValues values)
     {
-        var options = new OpenAIClientOptions
-        {
-            Endpoint = BaseUrl(values),
-            OrganizationId = NonEmpty(values.Get(OrganizationField)),
-            Transport = new HttpClientPipelineTransport(CreateHttpClient(values)),
-        };
-        var client = new OpenAIClient(new ApiKeyCredential(NonEmpty(values.Get(ApiKeyField)) ?? "none"), options);
+        var client = OpenAiClient(values);
         return new ModelRoutingChatClient(model => client.GetChatClient(model).AsIChatClient());
+    }
+
+    /// <inheritdoc />
+    public override IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values)
+    {
+        var client = OpenAiClient(values);
+        return new ModelRoutingEmbeddingGenerator(model => client.GetEmbeddingClient(model).AsIEmbeddingGenerator());
     }
 
     /// <inheritdoc />
@@ -74,6 +75,17 @@ internal sealed class OpenAICompatibleCredentialKind(IHttpClientFactory httpClie
                 $"The server answered {(int)response.StatusCode} for {client.BaseAddress}models.",
                 "Check the base URL; for OpenAI-compatible servers it usually ends in /v1."),
         };
+    }
+
+    private OpenAIClient OpenAiClient(CredentialValues values)
+    {
+        var options = new OpenAIClientOptions
+        {
+            Endpoint = BaseUrl(values),
+            OrganizationId = NonEmpty(values.Get(OrganizationField)),
+            Transport = new HttpClientPipelineTransport(CreateHttpClient(values)),
+        };
+        return new OpenAIClient(new ApiKeyCredential(NonEmpty(values.Get(ApiKeyField)) ?? "none"), options);
     }
 
     private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

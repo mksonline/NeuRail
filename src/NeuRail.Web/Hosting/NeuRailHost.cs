@@ -166,6 +166,8 @@ internal static class NeuRailHost
         services.AddScoped<NeuRail.Engine.IRequirementChecker, Runs.RequirementChecker>();
         services.AddScoped<Runs.RunChecks>();
         services.AddScoped<Runs.RunHistory>();
+        services.AddScoped<Runs.RunChatSession>();
+        services.AddScoped<NeuRail.Core.Services.IChatSession>(provider => provider.GetRequiredService<Runs.RunChatSession>());
         services.AddScoped<Runs.CostEstimator>();
         services.AddSingleton<AccountMailQueue>();
         services.AddHostedService<AccountMailWorker>();

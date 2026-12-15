@@ -2,6 +2,7 @@ using NeuRail.Core.References;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.DocumentStores;
+using NeuRail.Infrastructure.Search;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -45,34 +46,20 @@ internal static class DocumentStoreEndpoints
         api.MapGet("/document-stores/{id:guid}", GetAsync);
         api.MapPut("/document-stores/{id:guid}", UpdateAsync);
         api.MapDelete("/document-stores/{id:guid}", DeleteAsync);
-        api.MapGet("/document-stores/{id:guid}/usage", UsageAsync);
-        api.MapGet("/document-stores/{id:guid}/browse", BrowseAsync);
+        api.MapGet("/document-stores/{id:guid}/usage", DocumentStoreFileEndpoints.UsageAsync);
+        api.MapGet("/document-stores/{id:guid}/browse", DocumentStoreFileEndpoints.BrowseAsync);
         api.MapPost("/document-stores/{id:guid}/test", TestAsync).RequireRateLimiting(RateLimits.DocumentStore);
-        api.MapGet("/document-stores/{id:guid}/connect", ConnectAsync).RequireRateLimiting(RateLimits.DocumentStore);
-        api.MapPost("/document-stores/{id:guid}/files", UploadAsync)
+        api.MapGet("/document-stores/{id:guid}/connect", DocumentStoreConnectEndpoints.ConnectAsync).RequireRateLimiting(RateLimits.DocumentStore);
+        api.MapPost("/document-stores/{id:guid}/files", DocumentStoreFileEndpoints.UploadAsync)
             .DisableAntiforgery()
             .RequireRateLimiting(RateLimits.DocumentStore)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(UploadRequestLimit));
-        api.MapDelete("/document-stores/{id:guid}/files", DeleteFileAsync);
+        api.MapDelete("/document-stores/{id:guid}/files", DocumentStoreFileEndpoints.DeleteFileAsync);
+        api.MapDocumentStoreIndexEndpoints();
     }
 
     /// <summary>The largest upload request: the largest store file the default settings allow, plus the form's overhead.</summary>
     public const long UploadRequestLimit = (64L * 1024 * 1024) + (64 * 1024);
-
-    /// <summary>
-    /// Maps the OneDrive and Google Drive callbacks. The provider's redirect is a cross-site navigation, so NeuRail's
-    /// SameSite=Strict cookie isn't sent: the one-time state alone says which store it is for.
-    /// </summary>
-    /// <param name="app">The application.</param>
-    public static void MapDriveCallbacks(this WebApplication app)
-    {
-        app.MapGet(OneDriveCallbackPath, (string? state, string? code, string? error, HttpContext context, CloudDriveConnector connector, CancellationToken cancellationToken) =>
-                CallbackAsync(StoreKind.OneDrive, state, code, error, context, connector, cancellationToken))
-            .AllowAnonymous().RequireRateLimiting(RateLimits.DocumentStore);
-        app.MapGet(GoogleDriveCallbackPath, (string? state, string? code, string? error, HttpContext context, CloudDriveConnector connector, CancellationToken cancellationToken) =>
-                CallbackAsync(StoreKind.GoogleDrive, state, code, error, context, connector, cancellationToken))
-            .AllowAnonymous().RequireRateLimiting(RateLimits.DocumentStore);
-    }
 
     private static DocumentStoreDto ToDto(DocumentStore store) => new(
         store.Id,
@@ -148,7 +135,7 @@ internal static class DocumentStoreEndpoints
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<DocumentStoreDto>>> UpdateAsync(
         Guid id, DocumentStoreInputDto input, HttpContext context, NeuRailDbContext db, DocumentStoreRoots roots, IOptions<DocumentStoreOptions> options,
-        AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
+        AuditLog audit, SearchIndexBuilder indexes, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var store = await db.DocumentStores.FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (store is null)
@@ -157,6 +144,11 @@ internal static class DocumentStoreEndpoints
         }
 
         var (errors, folder, types) = await ValidateAsync(input, store, db, roots, options.Value, cancellationToken);
+        if (await DocumentStoreIndexEndpoints.SensitivityProblemAsync(
+            store, (Infrastructure.Data.StoreSensitivity)input.Sensitivity, indexes, cancellationToken) is { } sensitivity)
+        {
+            errors["sensitivity"] = [sensitivity];
+        }
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
@@ -188,109 +180,6 @@ internal static class DocumentStoreEndpoints
         return TypedResults.NoContent();
     }
 
-    // An upload to an uploaded-files store, into its top folder or a folder in it. The antiforgery token is checked by
-    // the API group's filter (header), so form binding doesn't check it again.
-    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Created<StoreEntryDto>>> UploadAsync(
-        Guid id, string? folder, IFormFile? file, HttpContext context, NeuRailDbContext db, DocumentStoreProviders providers,
-        IOptions<DocumentStoreOptions> options, AuditLog audit, CancellationToken cancellationToken)
-    {
-        var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        if (store is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        var fileName = FileEndpoints.FileNameOf(file);
-        var limit = options.Value.MaxFileBytes;
-        var problem = store.Kind != StoreKind.Uploaded ? "Only uploaded-files stores take uploads."
-            : file is null || file.Length == 0 ? "Choose a file that isn't empty."
-            : file.Length > limit ? $"The file is larger than {limit / (1024 * 1024.0):0.#} MB, the limit."
-            : fileName.Length == 0 || fileName.Any(char.IsControl) ? "The file name is empty or has control characters."
-            : null;
-        if (problem is not null)
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["file"] = [problem] }, title: "The file can't be uploaded.");
-        }
-
-        var path = string.IsNullOrWhiteSpace(folder) ? fileName : $"{folder.Trim().Trim('/')}/{fileName}";
-        try
-        {
-            await using var content = file!.OpenReadStream();
-            await providers.For(store.Kind).UploadAsync(store, path, content, cancellationToken);
-        }
-        catch (DocumentStoreException exception)
-        {
-            return Problem(exception);
-        }
-
-        await AuditFileAsync(AuditEventTypes.DocumentStoreFileAdded, store, path, context, db, audit, cancellationToken);
-        StorePaths.TryNormalize(path, out var normalized, out _);
-        return TypedResults.Created(
-            $"/api/v1/document-stores/{id}/browse", new StoreEntryDto(fileName, normalized, false, file!.Length, null));
-    }
-
-    private static async Task<Results<NotFound, ProblemHttpResult, NoContent>> DeleteFileAsync(
-        Guid id, string? path, HttpContext context, NeuRailDbContext db, FolderStoreProvider folders, AuditLog audit, CancellationToken cancellationToken)
-    {
-        var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        if (store is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        try
-        {
-            folders.DeleteUpload(store, path ?? string.Empty);
-        }
-        catch (DocumentStoreException exception)
-        {
-            return Problem(exception);
-        }
-
-        await AuditFileAsync(AuditEventTypes.DocumentStoreFileDeleted, store, path!, context, db, audit, cancellationToken);
-        return TypedResults.NoContent();
-    }
-
-    // The subject is the store's name and the file's path inside it, cut to the audit subject's length.
-    private static Task AuditFileAsync(
-        string type, DocumentStore store, string path, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
-    {
-        var actor = ApiEndpoints.Actor(context);
-        var subject = $"{store.Name}: {path}";
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken);
-    }
-
-    // The projects whose saved workflows refer to the store in any text, for the delete confirmation (section K).
-    private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)
-    {
-        var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        return store is null
-            ? TypedResults.NotFound()
-            : TypedResults.Ok(new UsageDto(await ReferenceUsage.ProjectsAsync(db, ReferenceSyntax.Store, store.Name, cancellationToken)));
-    }
-
-    private static async Task<Results<NotFound, ProblemHttpResult, Ok<StoreBrowseDto>>> BrowseAsync(
-        Guid id, string? path, NeuRailDbContext db, DocumentStoreProviders providers, CancellationToken cancellationToken)
-    {
-        // Tracked: a OneDrive refresh may renew the stored token.
-        var store = await db.DocumentStores.FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        if (store is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        try
-        {
-            var entries = await providers.For(store.Kind).BrowseAsync(store, path, cancellationToken);
-            StorePaths.TryNormalize(path, out var folder, out _);
-            return TypedResults.Ok(new StoreBrowseDto(folder, [.. entries.Select(entry => new StoreEntryDto(entry.Name, entry.Path, entry.IsFolder, entry.Size, entry.ModifiedAt))]));
-        }
-        catch (DocumentStoreException exception)
-        {
-            return Problem(exception);
-        }
-    }
-
     private static async Task<Results<NotFound, Ok<StoreTestDto>>> TestAsync(
         Guid id, NeuRailDbContext db, DocumentStoreProviders providers, CancellationToken cancellationToken)
     {
@@ -304,77 +193,10 @@ internal static class DocumentStoreEndpoints
         return TypedResults.Ok(new StoreTestDto(result.Success, result.Message));
     }
 
-    // A top-level navigation from the page (same-site, so signed in): it starts the sign-in and sends the browser to
-    // Microsoft.
-    private static async Task<Results<NotFound, ProblemHttpResult, RedirectHttpResult>> ConnectAsync(
-        Guid id, HttpContext context, NeuRailDbContext db, CloudDriveConnector connector, IOptions<DocumentStoreOptions> options, CancellationToken cancellationToken)
-    {
-        var store = await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        if (store is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        if (!CloudDriveConnector.Connects(store.Kind))
-        {
-            return TypedResults.Problem("Only OneDrive and Google Drive stores connect.", statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        try
-        {
-            var request = context.Request;
-            var (configured, path) = store.Kind == StoreKind.OneDrive
-                ? (options.Value.OneDrive.RedirectUri, OneDriveCallbackPath)
-                : (options.Value.GoogleDrive.RedirectUri, GoogleDriveCallbackPath);
-            var redirectUri = configured ?? $"{request.Scheme}://{request.Host}{request.PathBase}{path}";
-            var nonce = CloudSignIns.Random();
-            var target = connector.Begin(store, ApiEndpoints.Actor(context).UserId, redirectUri, nonce);
-            context.Response.Cookies.Append(DriveBrowserCookie, nonce, new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.Lax,
-                Path = "/",
-                MaxAge = CloudSignIns.Lifetime,
-                IsEssential = true,
-            });
-            return TypedResults.Redirect(target.AbsoluteUri);
-        }
-        catch (DocumentStoreException exception)
-        {
-            return Problem(exception);
-        }
-    }
-
-    // Answers with a small page that moves on to the Document Stores page by itself: a navigation started by our own
-    // page carries the cookie again. No referrer leaves this page, so the code and state stay out of later requests.
-    private static async Task<ContentHttpResult> CallbackAsync(
-        StoreKind kind, string? state, string? code, string? error, HttpContext context, CloudDriveConnector connector, CancellationToken cancellationToken)
-    {
-        var nonce = context.Request.Cookies[DriveBrowserCookie];
-        context.Response.Cookies.Delete(DriveBrowserCookie, new CookieOptions { Secure = true, Path = "/", SameSite = SameSiteMode.Lax });
-        var outcome = await connector.CompleteAsync(kind, state, code, error, nonce, context.Connection.RemoteIpAddress?.ToString(), cancellationToken);
-        var (service, query) = kind == StoreKind.OneDrive ? ("OneDrive", "onedrive") : ("Google Drive", "googledrive");
-        var (word, text) = outcome switch
-        {
-            CloudConnectOutcome.Connected => ("connected", $"{service} is connected."),
-            CloudConnectOutcome.Cancelled => ("cancelled", $"The {service} sign-in was cancelled."),
-            CloudConnectOutcome.Expired => ("expired", "This sign-in link has expired or was already used."),
-            _ => ("failed", $"{service} couldn't be connected."),
-        };
-        var target = $"{context.Request.PathBase}/document-stores?{query}={word}";
-        context.Response.Headers.CacheControl = "no-store";
-        context.Response.Headers["Referrer-Policy"] = "no-referrer";
-        var html = $"""
-            <!DOCTYPE html>
-            <html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url={target}">
-            <title>{service} · NeuRail</title></head>
-            <body><p>{text} <a href="{target}">Back to Document Stores</a></p></body></html>
-            """;
-        return TypedResults.Content(html, "text/html; charset=utf-8");
-    }
-
-    private static ProblemHttpResult Problem(DocumentStoreException exception) => TypedResults.Problem(
+    /// <summary>The answer for a store failure: its message with the matching status.</summary>
+    /// <param name="exception">The failure.</param>
+    /// <returns>The problem.</returns>
+    internal static ProblemHttpResult Problem(DocumentStoreException exception) => TypedResults.Problem(
         exception.Message,
         statusCode: exception.Error switch
         {
@@ -490,8 +312,15 @@ internal static class DocumentStoreEndpoints
         string type, DocumentStore store, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken) =>
         UniqueNames.SaveAsync(() => AuditAsync(type, store, context, db, audit, cancellationToken), NameInUse(store.Name), ProblemTitle);
 
-    // The audit log saves the change with its entry; the subject is the store's name.
-    private static Task AuditAsync(string type, DocumentStore store, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
+    /// <summary>Writes an audit entry about a store; the audit log saves the change with it, and the subject is the store's name.</summary>
+    /// <param name="type">The event type.</param>
+    /// <param name="store">The store.</param>
+    /// <param name="context">The request.</param>
+    /// <param name="db">The database.</param>
+    /// <param name="audit">The audit log.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes when the entry and the change are saved.</returns>
+    internal static Task AuditAsync(string type, DocumentStore store, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
         return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, store.Name, actor.IpAddress), cancellationToken);

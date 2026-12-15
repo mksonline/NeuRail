@@ -18,6 +18,8 @@
                     <div class="actions">
                         <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Small" OnClick="() => BrowseAsync(store)" Disabled="Busy"
                                        aria-label="@($"Browse {store.Name}")" id="@($"browse-{store.Id}")" />
+                        <MudIconButton Icon="@Icons.Material.Filled.ManageSearch" Size="Size.Small" OnClick="() => IndexAsync(store)" Disabled="Busy"
+                                       aria-label="@($"Search index of {store.Name}")" id="@($"index-{store.Id}")" />
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(store)" Disabled="Busy"
                                        aria-label="@($"Edit {store.Name}")" id="@($"edit-{store.Id}")" />
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(store)" Disabled="Busy"
@@ -90,6 +92,8 @@
                     }
                     <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Small" OnClick="() => BrowseAsync(store)" Disabled="Busy"
                                    aria-label="@($"Browse {store.Name}")" id="@($"browse-{store.Id}")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.ManageSearch" Size="Size.Small" OnClick="() => IndexAsync(store)" Disabled="Busy"
+                                   aria-label="@($"Search index of {store.Name}")" id="@($"index-{store.Id}")" />
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(store)" Disabled="Busy"
                                    aria-label="@($"Edit {store.Name}")" id="@($"edit-{store.Id}")" />
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(store)" Disabled="Busy"

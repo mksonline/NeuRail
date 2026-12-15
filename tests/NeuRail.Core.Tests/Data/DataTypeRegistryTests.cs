@@ -14,7 +14,10 @@ public sealed class DataTypeRegistryTests
         Assert.Null(registry.Find(typeof(int)));
         Assert.Same(BuiltInDataTypes.Text, registry.FindById("text"));
         Assert.Null(registry.FindById("table"));
-        Assert.Same(BuiltInDataTypes.DocumentsToText, Assert.Single(registry.Converters));
+        Assert.Same(BuiltInDataTypes.Knowledge, registry.Find(typeof(Knowledge)));
+        Assert.Same(BuiltInDataTypes.Answer, registry.FindById("answer"));
+        Assert.Equal([BuiltInDataTypes.DocumentsToText, BuiltInDataTypes.AnswerToText], registry.Converters);
+        Assert.Same(BuiltInDataTypes.AnswerToText, registry.FindConverter("answer", "text"));
     }
 
     [Fact]

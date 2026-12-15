@@ -1,6 +1,8 @@
 using System.Text.Json;
+using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
+using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Editor;
 
 namespace NeuRail.Web.Client.Tests.Editor;
@@ -117,5 +119,50 @@ public sealed class RunMonitorTests
     public void Apply_Null_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => _monitor.Apply(null!));
+    }
+
+    [Fact]
+    public void Apply_AnswerPublished_KeepsItAndShowsItsSources()
+    {
+        _monitor.Start(null);
+        var answer = new Answer("Acme [1].", [new Citation(1, "Contracts", "acme.pdf", null, "Acme ends in 2027.")]);
+
+        _monitor.Apply(new ResultPublished("chat", "Answer", "answer", JsonSerializer.SerializeToElement(answer, JsonSerializerOptions.Web)));
+
+        var (widgetId, kept) = _monitor.LastAnswer!.Value;
+        Assert.Equal(("chat", "Acme [1].", "Contracts/acme.pdf"), (widgetId, kept.Text, Assert.Single(kept.Citations).Source));
+        Assert.Equal("Acme [1].\n\nSources:\n[1] Contracts/acme.pdf", Assert.Single(_monitor.Results).Text);
+        _monitor.Start(null);
+        Assert.Null(_monitor.LastAnswer);
+    }
+
+    [Fact]
+    public void Apply_AnswerThatIsNotAnObject_IsShownAsText()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new ResultPublished("chat", null, "answer", JsonSerializer.SerializeToElement("plain")));
+
+        Assert.Null(_monitor.LastAnswer);
+        Assert.Equal("plain", Assert.Single(_monitor.Results).Text);
+    }
+
+    [Fact]
+    public void ChatConversation_History_HasOnlyAnsweredTurnsAndTheLatestOnes()
+    {
+        var chat = new ChatConversation();
+        chat.Add(new ChatEntry("failed", null, null, "No index."));
+        for (var turn = 0; turn < ChatRequestDto.MaxTurns + 2; turn++)
+        {
+            chat.Add(new ChatEntry($"q{turn}", "chat", new Answer(turn == 0 ? new string('a', ChatRequestDto.MaxTurnLength + 5) : $"a{turn}", []), null));
+        }
+
+        var history = chat.History;
+
+        Assert.Equal(ChatRequestDto.MaxTurns, history.Count);
+        Assert.Equal("q2", history[0].Question);
+        Assert.All(history, turn => Assert.True(turn.Answer.Length <= ChatRequestDto.MaxTurnLength));
+        chat.Clear();
+        Assert.Empty(chat.Entries);
     }
 }

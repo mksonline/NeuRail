@@ -42,7 +42,9 @@ public sealed class DataTypeRegistry
 
     /// <summary>A registry with the built-in data types and converters (<see cref="BuiltInDataTypes"/>).</summary>
     public static DataTypeRegistry Default { get; } =
-        new([BuiltInDataTypes.Text, BuiltInDataTypes.Documents], [BuiltInDataTypes.DocumentsToText]);
+        new(
+            [BuiltInDataTypes.Text, BuiltInDataTypes.Documents, BuiltInDataTypes.Knowledge, BuiltInDataTypes.Answer],
+            [BuiltInDataTypes.DocumentsToText, BuiltInDataTypes.AnswerToText]);
 
     /// <summary>The registered data types.</summary>
     public IReadOnlyList<DataType> DataTypes { get; }

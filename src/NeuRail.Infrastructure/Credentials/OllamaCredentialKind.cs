@@ -4,7 +4,7 @@ using OllamaSharp;
 
 namespace NeuRail.Infrastructure.Credentials;
 
-/// <summary>A local Ollama server, reached with OllamaSharp (DEC-005).</summary>
+/// <summary>An Ollama server, reached with OllamaSharp (DEC-005); local only when its base URL is (see <see cref="HttpCredentialKind.IsLocal"/>).</summary>
 /// <param name="httpClients">Creates the guarded HTTP clients.</param>
 /// <param name="guard">Checks the base URL.</param>
 /// <param name="timeProvider">The clock for the Test timeout.</param>
@@ -33,11 +33,11 @@ internal sealed class OllamaCredentialKind(IHttpClientFactory httpClients, Outbo
     ];
 
     /// <inheritdoc />
-    /// <remarks>Ollama runs on the user's own machine or network, so it always counts as local (<c>docs/SECURITY.md</c> §4).</remarks>
-    public override bool IsLocal(CredentialValues values) => true;
+    public override IChatClient CreateChatClient(CredentialValues values) => new OllamaApiClient(CreateHttpClient(values));
 
     /// <inheritdoc />
-    public override IChatClient CreateChatClient(CredentialValues values) => new OllamaApiClient(CreateHttpClient(values));
+    public override IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values) =>
+        new OllamaApiClient(CreateHttpClient(values));
 
     /// <inheritdoc />
     protected override async Task<CredentialTestResult> ProbeAsync(CredentialValues values, CancellationToken cancellationToken)

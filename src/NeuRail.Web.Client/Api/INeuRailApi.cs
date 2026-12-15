@@ -206,6 +206,31 @@ public interface INeuRailApi
     /// <returns>What the check found.</returns>
     Task<StoreTestDto> TestDocumentStoreAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Reads a store's search index (R2.1).</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The index's settings and size.</returns>
+    Task<SearchIndexDto> GetSearchIndexAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Sets a store's search index model; a new model removes the old passages.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="input">The connection and model.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The index.</returns>
+    Task<SearchIndexDto> SetSearchIndexAsync(Guid id, SearchIndexInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Removes a store's search index.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is removed.</returns>
+    Task RemoveSearchIndexAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Builds or refreshes a store's search index.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What the build did.</returns>
+    Task<IndexBuildDto> BuildSearchIndexAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>Uploads a file to an uploaded-files store.</summary>
     /// <param name="id">The store id.</param>
     /// <param name="folder">The folder inside the store; empty for its top folder.</param>

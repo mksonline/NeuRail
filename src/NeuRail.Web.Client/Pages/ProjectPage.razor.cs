@@ -488,7 +488,26 @@ public sealed partial class ProjectPage : IDisposable
     /// Runs the workflow as it is on the canvas and feeds the Step Inspector as the events arrive. "Run this step"
     /// (<paramref name="target"/>) always reuses the cached steps before it.
     /// </summary>
-    private async Task RunWorkflowAsync(string? target)
+    private Task RunWorkflowAsync(string? target) => RunWorkflowAsync(target, null);
+
+    // A Chat tab message (R2.6): one run, with the conversation so far; its answer, or why there is none, joins the conversation.
+    private async Task ChatAsync(string message)
+    {
+        if (Session is not { } session || session.Run.IsRunning)
+        {
+            return;
+        }
+
+        await RunWorkflowAsync(null, new ChatRequestDto(message, session.Chat.History));
+        var answer = session.Run.LastAnswer;
+        var failure = session.Run.Steps.Values.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Message
+            ?? session.Run.Issues.FirstOrDefault()?.Issue.Message
+            ?? "No Chat widget answered. Check that Chat's Question isn't linked.";
+        session.Chat.Add(new ChatEntry(message, answer?.WidgetId, answer?.Answer, answer is null ? failure : null));
+        _inspectorTab = StepInspector.ChatTab;
+    }
+
+    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat)
     {
         if (Session is not { } session || session.Run.IsRunning)
         {
@@ -499,11 +518,11 @@ public sealed partial class ProjectPage : IDisposable
         _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
         var token = _run.Token;
         session.Run.Start(target);
-        _inspectorTab = target is null ? 0 : StepInspector.StepTab;
+        _inspectorTab = chat is not null ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
         var confirmTools = false;
         try
         {
-            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target);
+            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target, chat);
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
                 session.Run.Apply(runEvent);
@@ -533,7 +552,7 @@ public sealed partial class ProjectPage : IDisposable
         // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
         {
-            await RunWorkflowAsync(target);
+            await RunWorkflowAsync(target, chat);
         }
     }
 

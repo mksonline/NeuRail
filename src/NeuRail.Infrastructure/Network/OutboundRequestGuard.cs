@@ -131,6 +131,22 @@ public sealed class OutboundRequestGuard
         return address.Equals(IPAddress.Broadcast) || BlockedRanges.Any(range => InRange(address, range.Network, range.PrefixLength));
     }
 
+    /// <summary>
+    /// Returns whether a URL's server is on this computer or the private network, judged from the URL alone:
+    /// <c>localhost</c>, a loopback or private IP address, or an endpoint listed in
+    /// <see cref="NetworkOptions.AllowedPrivateEndpoints"/>. Any other host name counts as external, since DNS could
+    /// point it anywhere.
+    /// </summary>
+    /// <param name="url">The URL.</param>
+    /// <returns><see langword="true"/> when data sent there stays on the user's own computer or network.</returns>
+    public bool IsLocalUrl(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return url.IsLoopback
+            || (IPAddress.TryParse(url.IdnHost.Trim('[', ']'), out var address) && IsLocalAddress(address))
+            || _options.Value.IsAllowedPrivateEndpoint(url.IdnHost, url.Port);
+    }
+
     /// <summary>Returns whether an address is on this machine or a private network: loopback, private, shared or unique local.</summary>
     /// <param name="address">The address.</param>
     /// <returns><see langword="true"/> for local addresses; data sent there stays on the user's own network.</returns>

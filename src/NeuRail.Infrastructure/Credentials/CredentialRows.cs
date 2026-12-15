@@ -16,14 +16,31 @@ internal static class CredentialRows
     /// <param name="kinds">The kinds this server offers.</param>
     /// <param name="vault">Decrypts the secrets.</param>
     /// <returns>The kind and the values.</returns>
-    /// <exception cref="WidgetException">The kind is unknown, or the secrets can't be decrypted.</exception>
+    /// <exception cref="WidgetException">The kind is unknown, the secrets can't be decrypted, or the values break a rule a save checks.</exception>
     public static (ICredentialKind Kind, CredentialValues Values) Open(Credential row, CredentialKindRegistry kinds, CredentialVault vault)
     {
         var kind = kinds.Find(row.Kind) ?? throw new WidgetException(
             $"The credential \"{row.Name}\" has the kind \"{row.Kind}\", which this server doesn't offer.",
             "Create the credential again with one of the available kinds.");
-        return (kind, new CredentialValues(ReadSettings(row), ReadSecrets(row, vault)));
+        var values = new CredentialValues(ReadSettings(row), ReadSecrets(row, vault));
+
+        // The checks of a save run again: a row saved before a rule existed, such as no secrets over plain http, must
+        // not get around it.
+        if (kind.Validate(values).FirstOrDefault() is { } problem)
+        {
+            throw new WidgetException(
+                $"The credential \"{row.Name}\" can't be used: {problem.Message}", "Edit the credential under Credentials and save it again.");
+        }
+
+        return (kind, values);
     }
+
+    /// <summary>Returns whether a stored credential keeps data on this computer or the private network (sovereignty).</summary>
+    /// <param name="row">The stored credential.</param>
+    /// <param name="kinds">The kinds this server offers.</param>
+    /// <returns><see langword="false"/> for an external credential or an unknown kind.</returns>
+    public static bool IsLocal(Credential row, CredentialKindRegistry kinds) =>
+        kinds.Find(row.Kind)?.IsLocal(new CredentialValues(ReadSettings(row), new Dictionary<string, string>())) ?? false;
 
     /// <summary>Reads a credential's non-secret values.</summary>
     /// <param name="row">The stored credential.</param>

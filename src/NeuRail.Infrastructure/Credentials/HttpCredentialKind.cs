@@ -1,4 +1,3 @@
-using System.Net;
 using NeuRail.Infrastructure.Network;
 using Microsoft.Extensions.AI;
 
@@ -33,12 +32,13 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
     public abstract IReadOnlyList<CredentialField> Fields { get; }
 
     /// <inheritdoc />
-    /// <remarks>Local when the base URL is <c>localhost</c> or a loopback or private address.</remarks>
-    public virtual bool IsLocal(CredentialValues values) =>
-        Uri.TryCreate(values.Get(BaseUrlField), UriKind.Absolute, out var url)
-        && (url.IsLoopback
-            || url.IdnHost.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(url.IdnHost, out var address) && OutboundRequestGuard.IsLocalAddress(address)));
+    /// <remarks>
+    /// Local when the base URL is <c>localhost</c>, a loopback or private address, or an endpoint the administrator
+    /// listed as private (<see cref="OutboundRequestGuard.IsLocalUrl"/>). The same rule for every kind: a kind can't
+    /// declare itself local.
+    /// </remarks>
+    public bool IsLocal(CredentialValues values) =>
+        Uri.TryCreate(values.Get(BaseUrlField), UriKind.Absolute, out var url) && guard.IsLocalUrl(url);
 
     /// <inheritdoc />
     /// <remarks>
@@ -63,6 +63,9 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
 
     /// <inheritdoc />
     public abstract IChatClient CreateChatClient(CredentialValues values);
+
+    /// <inheritdoc />
+    public abstract IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values);
 
     /// <inheritdoc />
     public async Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken)

@@ -50,12 +50,31 @@ internal static class RunEndpoints
         NeuRailLimits limits,
         RunChecks checks,
         RunHistory history,
+        RunChatSession chat,
         CancellationToken cancellationToken)
     {
         var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
+        }
+
+        if (input.Chat is { } message)
+        {
+            if (string.IsNullOrWhiteSpace(message.Message) || message.Message.Length > ChatRequestDto.MaxMessageLength)
+            {
+                return Problem("chat.message", $"Write a message of at most {ChatRequestDto.MaxMessageLength:N0} characters.");
+            }
+
+            var turns = message.History ?? [];
+            if (turns.Count > ChatRequestDto.MaxTurns
+                || turns.Any(turn => turn is null || turn.Question is null || turn.Answer is null
+                    || turn.Question.Length > ChatRequestDto.MaxTurnLength || turn.Answer.Length > ChatRequestDto.MaxTurnLength))
+            {
+                return Problem("chat.history", $"Send at most {ChatRequestDto.MaxTurns} earlier turns of at most {ChatRequestDto.MaxTurnLength:N0} characters each.");
+            }
+
+            chat.Start(message.Message.Trim(), turns);
         }
 
         if (input.TargetWidgetId is { } target && !workflow!.Widgets.Any(widget => widget.Id == target))

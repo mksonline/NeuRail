@@ -119,6 +119,23 @@ public sealed class CredentialChatClientProviderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetAsync_SecretSavedForPlainHttpToAPublicHost_IsRefusedBeforeAnyCall()
+    {
+        await using (var setup = _host.CreateScope())
+        {
+            // Saved before the rule existed: a save would refuse it now.
+            var secrets = setup.ServiceProvider.GetRequiredService<CredentialVault>().Protect("{\"apiKey\":\"sk-old\"}");
+            await AddAsync("Old", "openai-compatible", "{\"baseUrl\":\"http://8.8.8.8/v1\"}", secrets);
+        }
+
+        await using var scope = _host.CreateScope();
+        var exception = await Assert.ThrowsAsync<WidgetException>(
+            () => scope.ServiceProvider.GetRequiredService<IChatClientProvider>().GetAsync(new CredentialRef("Old"), Token));
+
+        Assert.StartsWith("The credential \"Old\" can't be used: Use an https address", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetAsync_Cancelled_Throws()
     {
         await using var scope = _host.CreateScope();
