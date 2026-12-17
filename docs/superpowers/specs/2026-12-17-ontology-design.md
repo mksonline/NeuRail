@@ -1,0 +1,185 @@
+# Ontology: describe your data and how it connects (design)
+
+- **Status:** design agreed with the owner in a brainstorming session, 2026-12-17. Planned as **M11.1** (Iteration 2, Data), after M11.
+- **Owner decisions:** see §8. **Decision record:** DEC-065 (Proposed until M11.1 starts).
+- **Not decided here:** the iteration-2 document itself; `/iteration-new 2` copies the requirements from §5 into it.
+
+## 1. Intent and the why
+A workflow can link several sources (Data Table for structured data, Data Source for files in a Document Store) into one Chat or Assistant widget (fan-in, see `WIDGET_CATALOG.md`). Each source can describe its own data, but nothing can tell how one source relates to another: that `orders.customer_id` in a database is the same customer as `customerRef` in a folder of contracts.
+
+The **Ontology** lets a user describe what their data means and how it connects, **a little at a time, while building a workflow**, and lets the Chat or Assistant use that description to route each part of a question to the right source, join results on confirmed relations only, and use the user's business words consistently. It also keeps prompts small (P13): the model gets a compact description, not whole schemas.
+
+It is for two kinds of people at once:
+- **Non-technical users**: describing data is a conversation and drawing relations is drag and drop. They never see a schema language.
+- **Advanced users**: they edit the same ontology as YAML or JSON in a published standard, with continuous validation.
+
+## 2. Goals, non-goals and anti-goals
+**Goals**
+- G1. Simple view: describe a source in plain words and draw relations between sources on a map; no technical vocabulary.
+- G2. Advanced view: the same ontology as YAML or JSON (LinkML subset), switchable instantly, with live diagnostics.
+- G3. One model, two views: an edit in either view shows in the other at once; nothing is lost switching views or formats (golden rule 5).
+- G4. Progressive: four optional levels (Discovered, Named, Linked, Ruled); each adds value on its own.
+- G5. Shared: an ontology belongs to the workspace and is reused by every workflow that references it.
+- G6. Chat and Assistant consume a compact, merged *context pack* built from the ontologies of the sources linked to them.
+- G7. Delightful: the Data Map is the best-looking surface in NeuRail (§6).
+
+**Non-goals (M11.1)**
+- OWL reasoning, a triple store or a SPARQL endpoint.
+- Versioned shared ontologies (owner decision Q-O4: edit in place with a warning; versions later).
+- Editing source data. Writing back to databases.
+- Exports to OWL, SHACL and JSON-LD (ROADMAP); JSON Schema export is in scope only if it falls out of the validator for free.
+
+**Anti-goals (a failure even if it works)**
+- A user must learn ontology words to get value.
+- Chat or Assistant joins two sources on a relation nobody confirmed.
+- An ontology holds a connection string, a credential, a secret or sample rows (golden rule 4; same rule as `$var:`, `$api:`, `$store:`).
+- Switching views or YAML/JSON silently drops anything.
+- The Data Map feels like a database admin tool.
+
+## 3. Constraints
+- Pure .NET 10; `NeuRail.Core` stays WASM-safe (no ASP.NET, EF or provider SDKs). Licences MIT, Apache-2.0, BSD only.
+- Workflow JSON keeps `formatVersion` 1: widgets refer to an ontology by name (`$onto:`), so the workflow file changes only additively.
+- Human-editable import and export with line and column diagnostics (P8).
+- Offline and local-first (P11): discovery and suggestions work with a local LLM or none (heuristics only).
+- Every endpoint authorized and scoped to the workspace; input size-limited (an ontology document gets caps like DEC-064).
+
+## 4. Approaches considered
+**Format advanced users edit** (owner asked for the most widely used, very simple standard with instant YAML↔JSON):
+- **LinkML subset (chosen).** A LinkML schema *is* a YAML or JSON document, so conversion is lossless under §5.4's rule; classes, slots, ranges, cardinality, identifiers, aliases and imports map to tables, graphs and documents. Caveat stated to the owner: it is the simplest real *standard*, not the most adopted one; adoption is covered by exports later.
+- OWL/RDF (Turtle) + SHACL: most official, too hard for the audience, awkward to sync with a drawing.
+- JSON Schema + JSON-LD context: very widely used, weak at relations between things and cardinality.
+- NeuRail-only JSON: full control, not a standard.
+
+**Where relations live:**
+- (a) a Data Map widget per workflow: discoverable, but work is lost between workflows.
+- (b) a workspace Ontologies page only: reusable, invisible while building.
+- **(c) both (chosen):** the Data Map widget on the canvas is a view onto a shared workspace ontology; the Ontologies page edits the same thing.
+
+**Where the code lives** (owner: "move Ontology to Core"):
+- **Model, parser, writer, validator and context-pack builder in `NeuRail.Core` (chosen).** WASM-safe, so the browser validates on every keystroke without a server round trip, the server re-validates the same way on save and run, and community widgets can read ontologies through a public contract.
+- Server-only service: simpler Core, but the editor would wait on the network for feedback.
+
+## 5. Design
+### 5.1 Concepts and names
+| Thing | What the user sees | Under the hood |
+|---|---|---|
+| Data Table (M11) | structured source: table, view, SQLite, SQL Server, CSV, Excel, parameterized query | widget; owns a `$onto:` field |
+| Data Source (M10) | files in a Document Store | widget; owns a `$onto:` field |
+| **Ontology** | "what your data means", on the Ontologies page | workspace resource, LinkML-subset document, referenced as `$onto:<name>` |
+| **Data Map** (new widget) | a map of the things in your linked sources and how they connect | widget: sources in, `ontology` out; opens the Data Map editor over the shared ontology |
+| Thing | a card such as Customer, Order, Contract | LinkML class |
+| Detail | a field on a card: name, city | LinkML slot |
+| Link | a line between two things: "Each Order belongs to one Customer" | slot whose range is another class, with cardinality |
+| Where it lives | "dbo.orders in Sales DB" | `neurail.*` annotations (§5.4) |
+
+The catalog names stay as they are (owner decision Q-O1): structured data is **Data Table**, files are **Data Source**.
+
+### 5.2 The four levels
+1. **Discovered** (automatic). When a source is linked, NeuRail drafts its part of the ontology: tables, keys and foreign keys from a database; columns and types from CSV and Excel; entities proposed by the LLM from a small, redacted document sample (or nothing, offline without a model). Drafts show as faded cards marked *draft*.
+2. **Named.** The user confirms or edits a plain-language sentence per thing ("One row per customer: name, city, signup date"), gives business names (`cust_mstr` → Customer) and synonyms (client, account holder).
+3. **Linked.** The user drags from one thing to another; NeuRail turns the line into a sentence to confirm and checks it on a sample ("matched on customer number, 97% of values line up"). NeuRail may suggest links (key-name match, value overlap) as dotted lines. **Only solid, confirmed links reach Chat or Assistant.**
+4. **Ruled** (optional). Plain-language rules ("every Contract has exactly one Customer") stored as cardinality and required flags; checked on samples.
+
+### 5.3 Shared edits
+An ontology is shared by name across the workspace. Saving a change to a thing or link that other workflows use shows "This changes 3 workflows: …" first, then edits in place (owner decision Q-O4). Versioning is ROADMAP.
+
+### 5.4 The document (Advanced view)
+LinkML subset, YAML or JSON, one document per ontology. Supported: `id`, `name`, `description`, `imports` (other workspace ontologies by name, and `linkml:types`), `default_range`, `classes` (`description`, `aliases`, `is_a`, `slots`, `slot_usage`, `annotations`), `slots` (`description`, `range`, `identifier`, `required`, `multivalued`, `minimum_cardinality`, `maximum_cardinality`, `pattern`, `annotations`), `types` (built-ins only), `enums` (`permissible_values`). Anything else is reported as unsupported (warning), kept and written back unchanged.
+
+**Where things live:** LinkML has no physical mapping, so NeuRail uses namespaced annotations, R2RML-inspired: `neurail.source` (a `$store:` or Data Table connection reference by name), `neurail.table`, `neurail.column`, `neurail.label` (graph), `neurail.path` (document field or JSON path), `neurail.status` (`draft` or `confirmed`), `neurail.match` (last measured overlap). Never a connection string or credential: a value that looks like one is an error.
+
+**YAML↔JSON rule:** no YAML anchors, aliases, merge keys or custom tags (error); comments are not kept, so the editor warns on the first comment and suggests `description`. Under this rule the two formats round-trip exactly; a test proves it on every fixture.
+
+```yaml
+id: https://neurail.local/onto/sales
+name: sales
+description: Customers, their orders and their contracts.
+imports: [linkml:types]
+default_range: string
+classes:
+  Customer:
+    description: One person or company that buys from us.
+    aliases: [client, account holder]
+    slots: [customer_number, name, city]
+    annotations: { neurail.source: sales-db, neurail.table: dbo.cust_mstr, neurail.status: confirmed }
+  Order:
+    description: One purchase by one customer.
+    slots: [order_number, customer, total]
+    annotations: { neurail.source: sales-db, neurail.table: dbo.orders, neurail.status: confirmed }
+  Contract:
+    description: A signed agreement with a customer.
+    slots: [contract_id, customer]
+    annotations: { neurail.source: $store:contracts, neurail.status: draft }
+slots:
+  customer_number: { identifier: true, annotations: { neurail.column: cust_no } }
+  order_number:    { identifier: true }
+  contract_id:     { identifier: true }
+  name: {}
+  city: {}
+  total: { range: decimal }
+  customer:
+    range: Customer
+    required: true
+    multivalued: false
+    annotations: { neurail.status: confirmed, neurail.match: "0.97" }
+```
+
+### 5.5 Continuous validation
+Runs in the browser on every change (debounced) and again on the server on save and run, with the same code. Codes are **FCH7xxx**, added to `WORKFLOW_FORMAT.md` with a test each; every message is plain language, and the Simple view shows the same issues as hints on the card or line they belong to.
+
+| Layer | Examples | When |
+|---|---|---|
+| 1. Syntax | invalid YAML or JSON; unknown or unsupported key; anchors or tags; wrong value type | every keystroke |
+| 2. References | undefined class, slot, range or import; duplicate names; a link to a class with no identifier; `neurail.source` naming a source that doesn't exist; a column that the source doesn't have | every keystroke (source metadata cached) |
+| 3. Contradictions | cardinality that disagrees between `slots` and `slot_usage`; `is_a` cycle; min > max; joining a number to text; two identifiers on one class; an alias used by two things | every keystroke |
+| 4. Real data | sample rows break a rule ("12% of Orders have no Customer"); a link's overlap fell below 50% | on demand and on save, never blocking typing |
+
+Caps like DEC-064: document size, classes (500), slots (2000), imports depth (5), issues listed (200).
+
+### 5.6 Core contracts (DEC-065, owner OK needed at M11.1 start per golden rule 1)
+In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
+- `OntologyDocument` and its parts: an immutable model that keeps unknown keys for round-trip.
+- `OntologySerializer`: reads and writes YAML (YamlDotNet) and JSON (System.Text.Json) with line and column positions.
+- `OntologyValidator` with `IOntologyRule` (extension point: a community package can add rules) and the built-in rules for layers 1–3.
+- `IOntologyIntrospector` (contract only): drafts classes from a source. Implementations live in Infrastructure: SQLite, SQL Server, CSV/Excel, Document Store (LLM-assisted).
+- `IOntologySampleChecker` (contract only): layer 4 and link overlap; implementations in Infrastructure.
+- `OntologyContextPackBuilder`: merges the ontologies reaching a Chat or Assistant, keeps confirmed links only, selects the things a question touches (by name and alias; by embedding when M10's Embedding Model is linked) and renders compact text within a token budget.
+- `OntologyReference` and the `$onto:` reference kind, alongside `$var:`, `$api:` and `$store:` (DEC-041–043).
+
+### 5.7 Run time
+Data Map passes an `ontology` value downstream. Chat and Assistant, when one or more ontologies reach them, add the context pack to the system prompt, use it to route sub-questions per source, and only join results across sources on confirmed links. The Step Inspector shows the context pack that was sent, so users can see what the model was told.
+
+## 6. Frontend design (owner: "awesome frontend design")
+Direction: **a calm, living map, not a database diagram.** It stays inside the owner's Figma design and the shared `MudTheme` (they win), and uses the Frontend design skill when the milestone builds it.
+- **Cards as characters.** Each thing is a soft card with an icon chosen from its meaning (person, receipt, document), its business name large, a one-line meaning beneath, and a small source chip ("Sales DB", "Contracts folder") in the source's colour. Draft cards are faded with a dashed outline and a quiet *Confirm* button.
+- **Lines that read as sentences.** Confirmed links are solid curves with a pill label: "belongs to · one". Suggested links are dotted, slowly breathing, with ✓ and ✕ on hover. Hovering a line shows the match ("97% of order rows find their customer") as a small bar.
+- **Drawing a link** snaps magnetically like the workflow canvas; on release a sentence builder pops up: *Each [Order] belongs to [one ▾] [Customer]*, matched on [customer number ▾].
+- **Progress you can feel.** A coverage ring in the header ("Your assistant understands 6 of 9 things") fills as cards are named and linked; a short, tasteful celebration when it reaches 100%, never confetti spam.
+- **Try a question.** A docked box at the bottom: type a question, see which cards light up and which sources would be asked, before running the workflow.
+- **Advanced view** slides in as a split pane (map left, editor right, both live). BlazorMonaco with YAML/JSON toggle, inline squiggles, hover help that explains each key in plain words, autocomplete for class and slot names, and a problems list; clicking a problem selects the card or line on the map, and selecting a card scrolls the editor.
+- Motion is short and meaningful (150–250 ms, reduced-motion respected); keyboard-only users can add, link and confirm (accessible by default, `.claude/rules/ui.md`); dark and light themes both first-class.
+- The canvas stays fast: CSS transforms, `@key`, no re-render per pointer move; the editor and map share one model in memory, synchronised on debounce.
+
+## 7. M11.1 milestone (one session, ends in a demo)
+**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view.
+
+**Demo:** link Data Table (invoices, SQLite) and Data Source (contracts folder) into a Data Map; the map drafts Customer, Invoice and Contract; the user names them, drags Invoice → Customer and Contract → Customer and confirms; Advanced view shows the YAML, a typo in a range is underlined at once with FCH7xxx; switching to JSON and back changes nothing; Chat answers "total invoiced for customers whose contract renews in March" by asking both sources and joining on the confirmed links; the Step Inspector shows the context pack.
+
+**Packages (owner OK in principle, Q-O3; licence check and `DECISIONS.md` rows at start):** YamlDotNet (MIT) in Core; BlazorMonaco (MIT, bundles Monaco, MIT) in Web.Client.
+
+**Cut list if it runs long, in order:** the 100% celebration; Try a question; the LLM-assisted Document Store introspector (manual cards only); layer 4 checks on save (on demand only).
+
+## 8. Owner decisions (2026-12-17)
+| # | Question | Answer |
+|---|---|---|
+| Q-O1 | Names for the structured widget | Keep the catalog's **Data Table**; files stay **Data Source**. |
+| Q-O2 | Where the Ontology goes | A new **M11.1** after M11; M11 unchanged. |
+| Q-O3 | New packages | **YamlDotNet + BlazorMonaco** (both MIT), licence-checked at M11.1 start. |
+| Q-O4 | Edits to a shared term | **Edit in place with a warning** listing affected workflows; versions later. |
+| Q-O5 | Standard | **LinkML subset**, YAML and JSON, instant lossless conversion. |
+| Q-O6 | Where relations live | **Data Map widget as a view onto a shared workspace ontology** (assumed in the session; confirm at M11.1 start). |
+| Q-O7 | Where the code lives | **`NeuRail.Core`** for model, serializer, validator and context pack; contracts for introspection and sample checks with implementations in Infrastructure. |
+| Q-O8 | Frontend | §6 direction; owner's Figma design and theme win. |
+
+## 9. Left to the builder
+Exact class and file layout inside `NeuRail.Core.Ontology`; the FCH7xxx catalogue and messages; EF Core storage of ontologies (one row per ontology, document as text, workspace-scoped, audited like other resources); how many sample rows layer 4 reads (default 1,000) and value-overlap limits; the context pack's token budget default; icon choice for cards.

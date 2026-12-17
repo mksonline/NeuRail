@@ -28,12 +28,14 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 |---|---|---|---|---|
 | M10 | 2 (Data) | Data Source and Chat | Data Source (automatic parsing and chunking; the search index belongs to the store); Embedding Model; a SQLite vector index; Chat with sources; opt-in Memory; Confidential stores only to local assistants | The screenshot's CSV chat rebuilt on generic widgets; chat over a mixed folder, with citations |
 | M11 | 2 (Data) | Data, numbers and Extract | Data Table (SQLite, SQL Server, CSV); Calculate; Extract; Chart; Spreadsheet Writer; the Start, End, If / Else and For Each shapes | Contracts turned into a table with Extract, totals joined with invoices, a chart and an .xlsx; If / Else flags a low margin |
+| M11.1 | 2 (Data) | Ontology: describe your data and how it connects | `NeuRail.Core.Ontology` (LinkML subset, YAML and JSON, FCH7xxx validation in the browser and on the server); Ontologies workspace page and `$onto:` references; Data Map widget with a Simple map and an Advanced YAML/JSON editor; introspectors for SQLite, SQL Server, CSV/Excel and Document Stores; context pack in Chat and Assistant (DEC-065, design: `docs/superpowers/specs/2026-12-17-ontology-design.md`) | Invoices (Data Table) and contracts (Data Source) linked on a Data Map; Chat joins them on confirmed links; a typo in the YAML is underlined at once |
 | M12 | 3 (Creative) | Storyboard, review and documents | Storyboard; Review with partial re-run; Repeat Until; Slide Builder on a template; Document Writer; Deliver to a read-and-add store | Documents become a storyboard behind a Proof Reader gate; one scene is tweaked and only it re-runs; a deck is saved to the store |
 | M13 | 3 (Creative) | Media and the doodle video | Speech; Audio Mixer; a Doodle Renderer that traces PPTX shapes; Video Composer with a user-installed FFmpeg (DEC-053) and the readiness message | Use case 1: the architecture deck from a store becomes a narrated doodle video |
 
 **Already decided:**
 - Chunking is automatic inside Data Source. Document Loader keeps an optional Splitter port in Expert view.
 - FFmpeg is never bundled (DEC-053).
+- Ontology (owner, 2026-12-17): a new M11.1 after M11; structured data keeps the name Data Table; LinkML subset; shared edits in place with a warning (DEC-065).
 
 **Open, for those iterations:**
 - Is Storyboard the right single intermediate for all media, or does Slide Builder need a richer Outline type?

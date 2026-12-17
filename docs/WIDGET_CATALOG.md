@@ -728,10 +728,11 @@ M1–M3.6 are done on `iteration/1-foundation` (as of 7 December 2026). Ten more
 | M9 | Ship Iteration 1 | old M6 and M9's Definition of Done: Docker with HTTPS; CI; docs; `CONTRIBUTING.md` | Roslyn analyzer banning raw I/O in widget assemblies; `WIDGET_GUIDE.md` updated with the SDK rules | the whole demo script from `docker compose up`; a test widget calling `File.ReadAllText` fails the build |
 | M10 | Data Source and Chat | none | Data Source (automatic parsing and chunking, index owned by the store); Embedding Model; SQLite vector index; Chat with sources; opt-in Memory; Confidential stores only to local assistants | the screenshot's CSV chat rebuilt on generic widgets; chat over a mixed folder with citations |
 | M11 | Data, numbers and Extract | none | Data Table (SQLite, SQL Server, CSV); Calculate; Extract; Chart; Spreadsheet Writer; Start, End, If / Else and For Each | contracts to a table with Extract, totals joined with invoices, a chart and an .xlsx; If / Else flags low margin |
+| M11.1 | Ontology | none | Data Map widget over a shared workspace ontology (LinkML subset, YAML/JSON, live validation, Core); `$onto:` on Data Table and Data Source; context pack in Chat and Assistant (owner, 2026-12-17; DEC-065) | invoices and contracts linked on a Data Map; Chat joins them on confirmed links |
 | M12 | Storyboard, review and documents | none | Storyboard; Review with partial re-run; Repeat Until; Slide Builder on a template; Document Writer; Deliver to a read-and-add store | documents to a storyboard, a Proof Reader gate, one scene tweaked and only it re-run, a deck saved to the store |
 | M13 | Media and the doodle video | none | Speech; Audio Mixer; Doodle Renderer tracing PPTX shapes; Video Composer with a user-installed FFmpeg and the readiness message | use case 1: the architecture deck from a store becomes a narrated doodle video |
 
-**Suggested iteration split:** Iteration 1 (Foundation) = M4–M9; Iteration 2 (Data) = M10–M11; Iteration 3 (Creative) = M12–M13.
+**Suggested iteration split:** Iteration 1 (Foundation) = M4–M9; Iteration 2 (Data) = M10–M11.1; Iteration 3 (Creative) = M12–M13.
 
 **Rules for every milestone**
 
