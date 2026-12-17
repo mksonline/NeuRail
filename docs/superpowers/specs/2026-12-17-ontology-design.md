@@ -1,8 +1,8 @@
 # Ontology: describe your data and how it connects (design)
 
-- **Status:** design agreed with the owner in a brainstorming session, 2026-12-17. Planned as **M11.1** (Iteration 2, Data), after M11.
-- **Owner decisions:** see §8. **Decision record:** DEC-065 (Proposed until M11.1 starts).
-- **Not decided here:** the iteration-2 document itself; `/iteration-new 2` copies the requirements from §5 into it.
+- **Status:** design agreed with the owner in a brainstorming session, 2026-12-17. Planned as **M11.2** (Iteration 2, Data), after M11 (data widgets) and M11.1 (flow shapes) of `docs/iteration/iteration_2_2026-12-14.md`; the Live Terminal follows as **M12**.
+- **Owner decisions:** see §8. **Decision record:** DEC-069 (Proposed until M11.2 starts).
+- **Integration:** §10 lists the edits to the iteration-2 document, ROADMAP, WIDGET_CATALOG and DECISIONS, applied on `iteration/2-data`.
 
 ## 1. Intent and the why
 A workflow can link several sources (Data Table for structured data, Data Source for files in a Document Store) into one Chat or Assistant widget (fan-in, see `WIDGET_CATALOG.md`). Each source can describe its own data, but nothing can tell how one source relates to another: that `orders.customer_id` in a database is the same customer as `customerRef` in a folder of contracts.
@@ -23,7 +23,7 @@ It is for two kinds of people at once:
 - G6. Chat and Assistant consume a compact, merged *context pack* built from the ontologies of the sources linked to them.
 - G7. Delightful: the Data Map is the best-looking surface in NeuRail (§6).
 
-**Non-goals (M11.1)**
+**Non-goals (M11.2)**
 - OWL reasoning, a triple store or a SPARQL endpoint.
 - Versioned shared ontologies (owner decision Q-O4: edit in place with a warning; versions later).
 - Editing source data. Writing back to databases.
@@ -91,7 +91,7 @@ An ontology is shared by name across the workspace. Saving a change to a thing o
 - **Things NeuRail never suggested** (added by hand) have no reset; the menu says so.
 - **When the suggestion moves on** (the source changed and Refresh found something new), cards show a quiet "NeuRail has a newer suggestion" dot; the user's edits are never overwritten without a reset.
 
-### 5.3a User-friendly helpers (owner, 2026-12-17; in M11.1)
+### 5.3a User-friendly helpers (owner, 2026-12-17; in M11.2)
 - **Edit by typing.** A box on the Data Map takes plain sentences ("a customer can have many contracts", "call cust_mstr Customer"); NeuRail turns each into a proposed change shown on the map, which the user confirms or rejects. Works with a local LLM; offline without a model it understands a small fixed grammar ("X has many Y", "rename X to Y").
 - **Explain before acting (on a button).** *Explain* on Chat, Assistant and Data Map shows in plain words what would happen for a question, without running it: the sources asked, the links used, and the query with its parameters. Nothing runs until the user presses *Run*.
 - **Peek at real data.** A popup on hover or focus of a card shows up to three sample rows; on a link, one matched pair and the match percentage. Confidential details are masked in the popup (§5.5b).
@@ -152,7 +152,7 @@ Runs in the browser on every change (debounced) and again on the server on save 
 
 Caps like DEC-064: document size, classes (500), slots (2000), imports depth (5), issues listed (200).
 
-### 5.5a Safe queries: SQL and Cypher (owner, 2026-12-17; in M11.1)
+### 5.5a Safe queries: SQL and Cypher (owner, 2026-12-17; in M11.2)
 Generated queries never reach a database as typed. Every query, from a template or written by the model, goes through one gate in Core (`QueryGuard`, per dialect: SQLite, SQL Server, Cypher), which parses it and returns warnings and errors with FCH7xxx codes, shown with ⚠ and ⛔ in the editor, in *Explain* and in the run trace.
 
 **Errors ⛔ (strictly not allowed; the query never runs):**
@@ -166,7 +166,7 @@ Generated queries never reach a database as typed. Every query, from a template 
 
 **Always:** read-only connection or transaction; row cap and time limit per query; parameters bound by NeuRail; templates (the Data Table's Parameterized Query) are preferred, and free-form generated queries can be switched off per workspace. Document text is untrusted data and can't change the plan.
 
-### 5.5b Sensitive data: how it is captured, hidden and reviewed (owner, 2026-12-17; in M11.1)
+### 5.5b Sensitive data: how it is captured, hidden and reviewed (owner, 2026-12-17; in M11.2)
 **Labels.** Public, Internal (default), Confidential: the labels Document Stores already use. They move into Core as one shared `Sensitivity` type, replacing the two copies in Infrastructure and Web.Client (rule of two).
 
 **Captured in three places, each with one job:**
@@ -183,9 +183,9 @@ Effective label = the stricter of the source floor and the detail's label.
 **A constant warning for reviews.** Every lowered label keeps a warning (FCH7xxx, severity warning) that can't be dismissed or suppressed while the override stands. It shows:
 - on the card and in the Data Map's problems list, and on the widget's health dot (amber at least);
 - in Check, in Explain and at the start of every run's trace;
-- in a machine-readable report for peer review and quality tools: Check can export **SARIF 2.1.0** (the OASIS standard that SonarQube, GitHub code scanning and Azure DevOps import as external issues), plus a plain JSON summary. A CLI form for CI is ROADMAP; in M11.1 the export is a button on Check and an authorized API endpoint.
+- in a machine-readable report for peer review and quality tools: Check can export **SARIF 2.1.0** (the OASIS standard that SonarQube, GitHub code scanning and Azure DevOps import as external issues), plus a plain JSON summary. A CLI form for CI is ROADMAP; in M11.2 the export is a button on Check and an authorized API endpoint.
 
-### 5.6 Core contracts (DEC-065, owner OK needed at M11.1 start per golden rule 1)
+### 5.6 Core contracts (DEC-069, owner OK needed at M11.2 start per golden rule 1)
 In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
 - `OntologyDocument` and its parts: an immutable model that keeps unknown keys for round-trip.
 - `OntologySerializer`: reads and writes YAML (YamlDotNet) and JSON (System.Text.Json) with line and column positions.
@@ -200,12 +200,12 @@ In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
 ### 5.7 Run time
 Data Map passes an `ontology` value downstream. Chat and Assistant, when one or more ontologies reach them, add the context pack to the system prompt, use it to route sub-questions per source, and only join results across sources on confirmed links. The Step Inspector shows the context pack that was sent, so users can see what the model was told.
 
-### 5.8 Provision for the Live Terminal (M11.1 adds the plumbing; M12 adds the terminal)
+### 5.8 Provision for the Live Terminal (M11.2 adds the plumbing; M12 adds the terminal)
 Owner, 2026-12-17: widgets send what they do to a live terminal, and breakpoints are common to all widgets. Both go into the base widget so no widget writes this by hand (golden rule 3).
 - **Trace in the base.** `WidgetBase.RunAsync` (the sealed lifecycle, DEC-044/056) already wraps every run; it now also emits trace entries for start, inputs (previews, redacted), outputs, timing and failure. Widgets add their own moments with one protected call, `Trace(kind, message, details)`, where kind is `Step`, `Input`, `Output`, `Decision`, `Query`, `Warning`, `NeedsYou` or `Info`, and details is a small structured object (never secrets: the same redaction as Step Inspector previews).
 - **Run event.** A new `TraceRaised(WidgetId, TraceEntry)` run event (additive to `RunEvent`) travels on the existing SSE stream and is stored with the run, capped per run, so Executions can replay it. The Step Inspector's Console shows the entries as plain lines until M12.
-- **Breakpoints in the base.** `IWidgetContext` gains a breakpoint gate; `RunAsync` awaits it before `ExecuteCoreAsync` and widgets can mark inner checkpoints with `await CheckpointAsync(name)` (for example before running a query or after choosing sources). In M11.1 the gate is a no-op by default and breakpoints are saved on widgets (workflow JSON, additive, round-trip tested); M12 makes them pause.
-- **Widgets adjusted in M11.1:** Data Table, Data Source, Data Map, Chat and Assistant emit `Decision` and `Query` entries (sources chosen, links used, query with parameter names and values redacted per sensitivity) and checkpoints; existing widgets get the base entries for free and are checked by a descriptor test.
+- **Breakpoints in the base.** `IWidgetContext` gains a breakpoint gate; `RunAsync` awaits it before `ExecuteCoreAsync` and widgets can mark inner checkpoints with `await CheckpointAsync(name)` (for example before running a query or after choosing sources). In M11.2 the gate is a no-op by default and breakpoints are saved on widgets (workflow JSON, additive, round-trip tested); M12 makes them pause.
+- **Widgets adjusted in M11.2:** Data Table, Data Source, Data Map, Chat and Assistant emit `Decision` and `Query` entries (sources chosen, links used, query with parameter names and values redacted per sensitivity) and checkpoints; existing widgets get the base entries for free and are checked by a descriptor test.
 
 ## 6. Frontend design (owner: "awesome frontend design")
 Direction: **a calm, living map, not a database diagram.** It stays inside the owner's Figma design and the shared `MudTheme` (they win), and uses the Frontend design skill when the milestone builds it.
@@ -218,7 +218,7 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 - Motion is short and meaningful (150–250 ms, reduced-motion respected); keyboard-only users can add, link and confirm (accessible by default, `.claude/rules/ui.md`); dark and light themes both first-class.
 - The canvas stays fast: CSS transforms, `@key`, no re-render per pointer move; the editor and map share one model in memory, synchronised on debounce.
 
-## 7. M11.1 milestone (one session, ends in a demo)
+## 7. M11.2 milestone (one session, ends in a demo)
 **Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); reset to suggested and discard (§5.3); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view; the helpers in §5.3a; `QueryGuard` (§5.5a); sensitivity capture, masking, overrides and the SARIF export (§5.5b); the trace and breakpoint plumbing in the base widget (§5.8).
 
 **Demo:** link Data Table (invoices, SQLite) and Data Source (contracts folder) into a Data Map; the map drafts Customer, Invoice and Contract; the user names them, drags Invoice → Customer and Contract → Customer and confirms; Advanced view shows the YAML, a typo in a range is underlined at once with FCH7xxx; switching to JSON and back changes nothing; Chat answers "total invoiced for customers whose contract renews in March" by asking both sources and joining on the confirmed links; the Step Inspector shows the context pack.
@@ -231,17 +231,32 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 | # | Question | Answer |
 |---|---|---|
 | Q-O1 | Names for the structured widget | Keep the catalog's **Data Table**; files stay **Data Source**. |
-| Q-O2 | Where the Ontology goes | A new **M11.1** after M11; M11 unchanged. |
-| Q-O3 | New packages | **YamlDotNet + BlazorMonaco** (both MIT), licence-checked at M11.1 start. |
+| Q-O2 | Where the Ontology goes | A new milestone after M11 and M11.1 (flow shapes), now **M11.2**; M11 and M11.1 unchanged. |
+| Q-O3 | New packages | **YamlDotNet + BlazorMonaco** (both MIT), licence-checked at M11.2 start. |
 | Q-O4 | Edits to a shared term | **Edit in place with a warning** listing affected workflows; versions later. Users can always **reset to suggested** (one detail, thing, link, source or the whole ontology) and discard unsaved changes (§5.3). |
 | Q-O5 | Standard | **LinkML subset**, YAML and JSON, instant lossless conversion. |
-| Q-O6 | Where relations live | **Data Map widget as a view onto a shared workspace ontology** (assumed in the session; confirm at M11.1 start). |
+| Q-O6 | Where relations live | **Data Map widget as a view onto a shared workspace ontology** (assumed in the session; confirm at M11.2 start). |
 | Q-O7 | Where the code lives | **`NeuRail.Core`** for model, serializer, validator and context pack; contracts for introspection and sample checks with implementations in Infrastructure. |
 | Q-O8 | Frontend | §6 direction; owner's Figma design and theme win. |
-| Q-O9 | Helpers in M11.1 | Edit by typing; Explain on a button; Peek popup; Why?; health dots; changes in colour (§5.3a). |
+| Q-O9 | Helpers in M11.2 | Edit by typing; Explain on a button; Peek popup; Why?; health dots; changes in colour (§5.3a). |
 | Q-O10 | Safe queries | Errors for anything but reads, query-building queries and injection shapes; warnings for likely mistakes (§5.5a). |
 | Q-O12 | Sensitive data | System suggests, source sets a floor, ontology records per detail; masked in every display during execution; users may override; a lowered label keeps a warning that can't be suppressed and is exported as SARIF for review tools (§5.5b). |
-| Q-O11 | Live terminal | Trace and breakpoints in the base widget in M11.1 (§5.8); the Live Terminal itself in M12. |
+| Q-O11 | Live terminal | Trace and breakpoints in the base widget in M11.2 (§5.8); the Live Terminal itself in M12. |
 
 ## 9. Left to the builder
 Exact class and file layout inside `NeuRail.Core.Ontology`; how the suggested baseline is stored (default: a second document column on the ontology row) and diffed; the FCH7xxx catalogue and messages; EF Core storage of ontologies (one row per ontology, document as text, workspace-scoped, audited like other resources); how many sample rows layer 4 reads (default 1,000) and value-overlap limits; the context pack's token budget default; icon choice for cards.
+
+## 10. Integration into Iteration 2 (apply on `iteration/2-data`)
+This spec was written on a branch made from `iteration/1-foundation`, before the M10/M10.1 work on `iteration/2-data` was pushed. Apply these edits there, in one docs commit, without changing M10–M11.1:
+1. **`docs/iteration/iteration_2_2026-12-14.md`**
+   - Owner decisions: add one row, "Q10 · Ontology and Live Terminal (owner, 2026-12-17)", pointing to this spec's §8 (Q-O1–Q-O12).
+   - Goal and scope: add describing data and cross-source links (Ontology) and the Live Terminal; out of scope as in §2 here.
+   - Demo script: add the ontology steps (Data Map drafts cards with 🔒, edit by typing, confirm a link with its match, Peek masked, Advanced view typo underlined, YAML ↔ JSON unchanged, reset to suggested, Explain with a parameterized query, a forced `DELETE` refused, a lowered 🔒 kept as a warning and exported as SARIF) and the terminal step (breakpoint, colour trace, step, continue, replay masked).
+   - Requirements: a new section for M11.2 from §5.1–§5.8 (Core ontology, Ontologies page, Data Map, discovery, helpers, QueryGuard, sensitivity, trace and breakpoint plumbing) and one for M12 (Live Terminal: pretty print with colours, icons, indentation; Simple and Developer detail; pause, step over, step into; replay; redaction; absorbs the Timeline tab).
+   - Core changes: §5.6 and §5.8 here (DEC-069, DEC-070), all additive, `formatVersion` 1.
+   - Milestones: add `M11.2 | Ontology (this spec §7) | demo steps … | [ ]` and `M12 | Live Terminal with pause and step, replay; then the iteration's Definition of Done | … | [ ]`; the cut list gains §7's list.
+   - Tests, security, docs, risks: from §5.5a, §5.5b and §7 here (QueryGuard corpus, redaction scan over every event type, security review after M11.2, packages YamlDotNet, BlazorMonaco, ScriptDom).
+   - Progress log: a dated planning line.
+2. **`docs/ROADMAP.md`**: rows M11.2 (Ontology) and M12 (Live Terminal) in Iteration 2; Storyboard becomes M13 and Media M14 (Iteration 3); the Step Inspector's Timeline tab → M12; "Already decided" lines for the Ontology and the terminal.
+3. **`docs/WIDGET_CATALOG.md`**: the same rows in the Updated delivery plan; the iteration split reads Iteration 2 = M10–M12, Iteration 3 = M13–M14.
+4. **`docs/DECISIONS.md`**: DEC-069 (Ontology in Core, LinkML subset, `$onto:`, Data Map over a shared ontology, edits in place with a warning and reset to suggested via `OntologyDiff`, the shared `Sensitivity` type with suggestion, floor, per-detail record, redaction at the source, audited overrides and an unsuppressible warning exported as SARIF 2.1.0) and DEC-070 (trace entries and breakpoints in `WidgetBase`, the `TraceRaised` run event, breakpoints saved on widgets, the Live Terminal in M12), both Proposed until M11.2 starts. Use the next free numbers if DEC-069/070 are taken by then.
