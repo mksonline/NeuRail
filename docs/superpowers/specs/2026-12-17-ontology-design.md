@@ -91,6 +91,14 @@ An ontology is shared by name across the workspace. Saving a change to a thing o
 - **Things NeuRail never suggested** (added by hand) have no reset; the menu says so.
 - **When the suggestion moves on** (the source changed and Refresh found something new), cards show a quiet "NeuRail has a newer suggestion" dot; the user's edits are never overwritten without a reset.
 
+### 5.3a User-friendly helpers (owner, 2026-12-17; in M11.1)
+- **Edit by typing.** A box on the Data Map takes plain sentences ("a customer can have many contracts", "call cust_mstr Customer"); NeuRail turns each into a proposed change shown on the map, which the user confirms or rejects. Works with a local LLM; offline without a model it understands a small fixed grammar ("X has many Y", "rename X to Y").
+- **Explain before acting (on a button).** *Explain* on Chat, Assistant and Data Map shows in plain words what would happen for a question, without running it: the sources asked, the links used, and the query with its parameters. Nothing runs until the user presses *Run*.
+- **Peek at real data.** A popup on hover or focus of a card shows up to three sample rows; on a link, one matched pair and the match percentage. Confidential details are masked in the popup (§5.5a).
+- **Why?** Every warning and error has a *Why?* that explains it in one or two sentences, with a one-click fix where there is one.
+- **Health dots.** Data Table, Data Source and Data Map show a dot on the canvas: green (described, no problems), amber (drafts left or warnings), red (errors). The tooltip says what to do next.
+- **Changes in colour.** Unsaved changes, and differences from NeuRail's suggestion, are coloured on the map and in the editor: added (green), changed (amber), removed (struck through, red), with a legend; colours also have icons and text so they never rely on colour alone. A source change found by Refresh shows as "new in source" (blue).
+
 ### 5.4 The document (Advanced view)
 LinkML subset, YAML or JSON, one document per ontology. Supported: `id`, `name`, `description`, `imports` (other workspace ontologies by name, and `linkml:types`), `default_range`, `classes` (`description`, `aliases`, `is_a`, `slots`, `slot_usage`, `annotations`), `slots` (`description`, `range`, `identifier`, `required`, `multivalued`, `minimum_cardinality`, `maximum_cardinality`, `pattern`, `annotations`), `types` (built-ins only), `enums` (`permissible_values`). Anything else is reported as unsupported (warning), kept and written back unchanged.
 
@@ -144,6 +152,20 @@ Runs in the browser on every change (debounced) and again on the server on save 
 
 Caps like DEC-064: document size, classes (500), slots (2000), imports depth (5), issues listed (200).
 
+### 5.5a Safe queries: SQL and Cypher (owner, 2026-12-17; in M11.1)
+Generated queries never reach a database as typed. Every query, from a template or written by the model, goes through one gate in Core (`QueryGuard`, per dialect: SQLite, SQL Server, Cypher), which parses it and returns warnings and errors with FCH7xxx codes, shown with ⚠ and ⛔ in the editor, in *Explain* and in the run trace.
+
+**Errors ⛔ (strictly not allowed; the query never runs):**
+- Anything but a read: only `SELECT` (with `WITH` and set operations) for SQL; only `MATCH`/`OPTIONAL MATCH`/`WITH`/`WHERE`/`RETURN`/`ORDER BY`/`SKIP`/`LIMIT`/`UNWIND` for Cypher. No `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `SET`, `REMOVE`, `DROP`, `ALTER`, `EXEC`, `CALL` procedures, `LOAD CSV`, `apoc.*`, transactions or `PRAGMA`.
+- Queries that build queries: dynamic SQL (`EXEC(@sql)`, `sp_executesql`), string concatenation into identifiers, Cypher string-built labels.
+- Injection shapes: more than one statement; comments hiding code; literal values where a parameter is required (values must be `@name` / `$name`, filled by NeuRail, never pasted in); system tables and catalogs.
+- Anything outside the confirmed ontology: a table, column, label or relationship type that isn't a confirmed thing, detail or link (drafts don't count); a join on a link that isn't confirmed.
+- Confidential details returned to a cloud model.
+
+**Warnings ⚠ (likely accidental; runs, but shown):** no `LIMIT`/`TOP` (NeuRail adds the workspace row cap); `SELECT *`; a join likely to multiply rows (many-to-many with no filter); a filter on an unindexed column of a large table; a cross product; comparing a number to text; a date filter without a range.
+
+**Always:** read-only connection or transaction; row cap and time limit per query; parameters bound by NeuRail; templates (the Data Table's Parameterized Query) are preferred, and free-form generated queries can be switched off per workspace. Document text is untrusted data and can't change the plan.
+
 ### 5.6 Core contracts (DEC-065, owner OK needed at M11.1 start per golden rule 1)
 In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
 - `OntologyDocument` and its parts: an immutable model that keeps unknown keys for round-trip.
@@ -153,10 +175,18 @@ In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
 - `IOntologySampleChecker` (contract only): layer 4 and link overlap; implementations in Infrastructure.
 - `OntologyDiff`: compares the document with the suggested baseline per class, slot and link, and applies a chosen scope back (reset to suggested).
 - `OntologyContextPackBuilder`: merges the ontologies reaching a Chat or Assistant, keeps confirmed links only, selects the things a question touches (by name and alias; by embedding when M10's Embedding Model is linked) and renders compact text within a token budget.
+- `QueryGuard` with `IQueryDialect` (SQLite, SQL Server, Cypher): parse, check against the confirmed ontology and the rules in §5.5a, bind parameters. Dialects that need a parser package ask first (golden rule: packages).
 - `OntologyReference` and the `$onto:` reference kind, alongside `$var:`, `$api:` and `$store:` (DEC-041–043).
 
 ### 5.7 Run time
 Data Map passes an `ontology` value downstream. Chat and Assistant, when one or more ontologies reach them, add the context pack to the system prompt, use it to route sub-questions per source, and only join results across sources on confirmed links. The Step Inspector shows the context pack that was sent, so users can see what the model was told.
+
+### 5.8 Provision for the Live Terminal (M11.1 adds the plumbing; M12 adds the terminal)
+Owner, 2026-12-17: widgets send what they do to a live terminal, and breakpoints are common to all widgets. Both go into the base widget so no widget writes this by hand (golden rule 3).
+- **Trace in the base.** `WidgetBase.RunAsync` (the sealed lifecycle, DEC-044/056) already wraps every run; it now also emits trace entries for start, inputs (previews, redacted), outputs, timing and failure. Widgets add their own moments with one protected call, `Trace(kind, message, details)`, where kind is `Step`, `Input`, `Output`, `Decision`, `Query`, `Warning`, `NeedsYou` or `Info`, and details is a small structured object (never secrets: the same redaction as Step Inspector previews).
+- **Run event.** A new `TraceRaised(WidgetId, TraceEntry)` run event (additive to `RunEvent`) travels on the existing SSE stream and is stored with the run, capped per run, so Executions can replay it. The Step Inspector's Console shows the entries as plain lines until M12.
+- **Breakpoints in the base.** `IWidgetContext` gains a breakpoint gate; `RunAsync` awaits it before `ExecuteCoreAsync` and widgets can mark inner checkpoints with `await CheckpointAsync(name)` (for example before running a query or after choosing sources). In M11.1 the gate is a no-op by default and breakpoints are saved on widgets (workflow JSON, additive, round-trip tested); M12 makes them pause.
+- **Widgets adjusted in M11.1:** Data Table, Data Source, Data Map, Chat and Assistant emit `Decision` and `Query` entries (sources chosen, links used, query with parameter names and values redacted per sensitivity) and checkpoints; existing widgets get the base entries for free and are checked by a descriptor test.
 
 ## 6. Frontend design (owner: "awesome frontend design")
 Direction: **a calm, living map, not a database diagram.** It stays inside the owner's Figma design and the shared `MudTheme` (they win), and uses the Frontend design skill when the milestone builds it.
@@ -170,13 +200,13 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 - The canvas stays fast: CSS transforms, `@key`, no re-render per pointer move; the editor and map share one model in memory, synchronised on debounce.
 
 ## 7. M11.1 milestone (one session, ends in a demo)
-**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); reset to suggested and discard (§5.3); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view.
+**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); reset to suggested and discard (§5.3); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view; the helpers in §5.3a; `QueryGuard` (§5.5a); the trace and breakpoint plumbing in the base widget (§5.8).
 
 **Demo:** link Data Table (invoices, SQLite) and Data Source (contracts folder) into a Data Map; the map drafts Customer, Invoice and Contract; the user names them, drags Invoice → Customer and Contract → Customer and confirms; Advanced view shows the YAML, a typo in a range is underlined at once with FCH7xxx; switching to JSON and back changes nothing; Chat answers "total invoiced for customers whose contract renews in March" by asking both sources and joining on the confirmed links; the Step Inspector shows the context pack.
 
 **Packages (owner OK in principle, Q-O3; licence check and `DECISIONS.md` rows at start):** YamlDotNet (MIT) in Core; BlazorMonaco (MIT, bundles Monaco, MIT) in Web.Client.
 
-**Cut list if it runs long, in order:** the 100% celebration; Try a question; the LLM-assisted Document Store introspector (manual cards only); layer 4 checks on save (on demand only).
+**Cut list if it runs long, in order:** the 100% celebration; Try a question; edit by typing beyond the fixed grammar; the LLM-assisted Document Store introspector (manual cards only); layer 4 checks on save (on demand only).
 
 ## 8. Owner decisions (2026-12-17)
 | # | Question | Answer |
@@ -189,6 +219,9 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 | Q-O6 | Where relations live | **Data Map widget as a view onto a shared workspace ontology** (assumed in the session; confirm at M11.1 start). |
 | Q-O7 | Where the code lives | **`NeuRail.Core`** for model, serializer, validator and context pack; contracts for introspection and sample checks with implementations in Infrastructure. |
 | Q-O8 | Frontend | §6 direction; owner's Figma design and theme win. |
+| Q-O9 | Helpers in M11.1 | Edit by typing; Explain on a button; Peek popup; Why?; health dots; changes in colour (§5.3a). |
+| Q-O10 | Safe queries | Errors for anything but reads, query-building queries and injection shapes; warnings for likely mistakes (§5.5a). |
+| Q-O11 | Live terminal | Trace and breakpoints in the base widget in M11.1 (§5.8); the Live Terminal itself in M12. |
 
 ## 9. Left to the builder
 Exact class and file layout inside `NeuRail.Core.Ontology`; how the suggested baseline is stored (default: a second document column on the ontology row) and diffed; the FCH7xxx catalogue and messages; EF Core storage of ontologies (one row per ontology, document as text, workspace-scoped, audited like other resources); how many sample rows layer 4 reads (default 1,000) and value-overlap limits; the context pack's token budget default; icon choice for cards.
