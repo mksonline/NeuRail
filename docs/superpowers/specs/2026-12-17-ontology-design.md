@@ -80,8 +80,16 @@ The catalog names stay as they are (owner decision Q-O1): structured data is **D
 3. **Linked.** The user drags from one thing to another; NeuRail turns the line into a sentence to confirm and checks it on a sample ("matched on customer number, 97% of values line up"). NeuRail may suggest links (key-name match, value overlap) as dotted lines. **Only solid, confirmed links reach Chat or Assistant.**
 4. **Ruled** (optional). Plain-language rules ("every Contract has exactly one Customer") stored as cardinality and required flags; checked on samples.
 
-### 5.3 Shared edits
+### 5.3 Shared edits and reset to suggested
 An ontology is shared by name across the workspace. Saving a change to a thing or link that other workflows use shows "This changes 3 workflows: …" first, then edits in place (owner decision Q-O4). Versioning is ROADMAP.
+
+**Reset to suggested** (owner, 2026-12-17). Whatever the user changes, they can fall back to what NeuRail suggested:
+- **The suggestion is kept apart.** Each time Discovered runs (when a source is linked, or on *Refresh suggestions*), NeuRail stores its draft as the ontology's *suggested baseline*, separate from the user's document, so the YAML stays clean and the baseline never leaks into exports unless asked.
+- **Reset at any scope:** one detail, one thing, one link, everything from one source, or the whole ontology. In the Simple view it is *Reset to suggested* on the card's or line's menu; in the Advanced view a *Compare with suggested* diff with per-block *Use suggested*.
+- **Discard unsaved changes** returns to the last saved version; it is separate from reset.
+- **What reset does:** it replaces only the chosen scope with the baseline; links the user added that the baseline doesn't have are kept unless the scope is the whole ontology, where the user chooses keep or remove. A reset is an edit like any other: it shows the same affected-workflows warning before saving and can be undone at once (one step).
+- **Things NeuRail never suggested** (added by hand) have no reset; the menu says so.
+- **When the suggestion moves on** (the source changed and Refresh found something new), cards show a quiet "NeuRail has a newer suggestion" dot; the user's edits are never overwritten without a reset.
 
 ### 5.4 The document (Advanced view)
 LinkML subset, YAML or JSON, one document per ontology. Supported: `id`, `name`, `description`, `imports` (other workspace ontologies by name, and `linkml:types`), `default_range`, `classes` (`description`, `aliases`, `is_a`, `slots`, `slot_usage`, `annotations`), `slots` (`description`, `range`, `identifier`, `required`, `multivalued`, `minimum_cardinality`, `maximum_cardinality`, `pattern`, `annotations`), `types` (built-ins only), `enums` (`permissible_values`). Anything else is reported as unsupported (warning), kept and written back unchanged.
@@ -143,6 +151,7 @@ In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
 - `OntologyValidator` with `IOntologyRule` (extension point: a community package can add rules) and the built-in rules for layers 1–3.
 - `IOntologyIntrospector` (contract only): drafts classes from a source. Implementations live in Infrastructure: SQLite, SQL Server, CSV/Excel, Document Store (LLM-assisted).
 - `IOntologySampleChecker` (contract only): layer 4 and link overlap; implementations in Infrastructure.
+- `OntologyDiff`: compares the document with the suggested baseline per class, slot and link, and applies a chosen scope back (reset to suggested).
 - `OntologyContextPackBuilder`: merges the ontologies reaching a Chat or Assistant, keeps confirmed links only, selects the things a question touches (by name and alias; by embedding when M10's Embedding Model is linked) and renders compact text within a token budget.
 - `OntologyReference` and the `$onto:` reference kind, alongside `$var:`, `$api:` and `$store:` (DEC-041–043).
 
@@ -161,7 +170,7 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 - The canvas stays fast: CSS transforms, `@key`, no re-render per pointer move; the editor and map share one model in memory, synchronised on debounce.
 
 ## 7. M11.1 milestone (one session, ends in a demo)
-**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view.
+**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); reset to suggested and discard (§5.3); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view.
 
 **Demo:** link Data Table (invoices, SQLite) and Data Source (contracts folder) into a Data Map; the map drafts Customer, Invoice and Contract; the user names them, drags Invoice → Customer and Contract → Customer and confirms; Advanced view shows the YAML, a typo in a range is underlined at once with FCH7xxx; switching to JSON and back changes nothing; Chat answers "total invoiced for customers whose contract renews in March" by asking both sources and joining on the confirmed links; the Step Inspector shows the context pack.
 
@@ -175,11 +184,11 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 | Q-O1 | Names for the structured widget | Keep the catalog's **Data Table**; files stay **Data Source**. |
 | Q-O2 | Where the Ontology goes | A new **M11.1** after M11; M11 unchanged. |
 | Q-O3 | New packages | **YamlDotNet + BlazorMonaco** (both MIT), licence-checked at M11.1 start. |
-| Q-O4 | Edits to a shared term | **Edit in place with a warning** listing affected workflows; versions later. |
+| Q-O4 | Edits to a shared term | **Edit in place with a warning** listing affected workflows; versions later. Users can always **reset to suggested** (one detail, thing, link, source or the whole ontology) and discard unsaved changes (§5.3). |
 | Q-O5 | Standard | **LinkML subset**, YAML and JSON, instant lossless conversion. |
 | Q-O6 | Where relations live | **Data Map widget as a view onto a shared workspace ontology** (assumed in the session; confirm at M11.1 start). |
 | Q-O7 | Where the code lives | **`NeuRail.Core`** for model, serializer, validator and context pack; contracts for introspection and sample checks with implementations in Infrastructure. |
 | Q-O8 | Frontend | §6 direction; owner's Figma design and theme win. |
 
 ## 9. Left to the builder
-Exact class and file layout inside `NeuRail.Core.Ontology`; the FCH7xxx catalogue and messages; EF Core storage of ontologies (one row per ontology, document as text, workspace-scoped, audited like other resources); how many sample rows layer 4 reads (default 1,000) and value-overlap limits; the context pack's token budget default; icon choice for cards.
+Exact class and file layout inside `NeuRail.Core.Ontology`; how the suggested baseline is stored (default: a second document column on the ontology row) and diffed; the FCH7xxx catalogue and messages; EF Core storage of ontologies (one row per ontology, document as text, workspace-scoped, audited like other resources); how many sample rows layer 4 reads (default 1,000) and value-overlap limits; the context pack's token budget default; icon choice for cards.
