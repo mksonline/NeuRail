@@ -94,7 +94,7 @@ An ontology is shared by name across the workspace. Saving a change to a thing o
 ### 5.3a User-friendly helpers (owner, 2026-12-17; in M11.1)
 - **Edit by typing.** A box on the Data Map takes plain sentences ("a customer can have many contracts", "call cust_mstr Customer"); NeuRail turns each into a proposed change shown on the map, which the user confirms or rejects. Works with a local LLM; offline without a model it understands a small fixed grammar ("X has many Y", "rename X to Y").
 - **Explain before acting (on a button).** *Explain* on Chat, Assistant and Data Map shows in plain words what would happen for a question, without running it: the sources asked, the links used, and the query with its parameters. Nothing runs until the user presses *Run*.
-- **Peek at real data.** A popup on hover or focus of a card shows up to three sample rows; on a link, one matched pair and the match percentage. Confidential details are masked in the popup (§5.5a).
+- **Peek at real data.** A popup on hover or focus of a card shows up to three sample rows; on a link, one matched pair and the match percentage. Confidential details are masked in the popup (§5.5b).
 - **Why?** Every warning and error has a *Why?* that explains it in one or two sentences, with a one-click fix where there is one.
 - **Health dots.** Data Table, Data Source and Data Map show a dot on the canvas: green (described, no problems), amber (drafts left or warnings), red (errors). The tooltip says what to do next.
 - **Changes in colour.** Unsaved changes, and differences from NeuRail's suggestion, are coloured on the map and in the editor: added (green), changed (amber), removed (struck through, red), with a legend; colours also have icons and text so they never rely on colour alone. A source change found by Refresh shows as "new in source" (blue).
@@ -166,6 +166,25 @@ Generated queries never reach a database as typed. Every query, from a template 
 
 **Always:** read-only connection or transaction; row cap and time limit per query; parameters bound by NeuRail; templates (the Data Table's Parameterized Query) are preferred, and free-form generated queries can be switched off per workspace. Document text is untrusted data and can't change the plan.
 
+### 5.5b Sensitive data: how it is captured, hidden and reviewed (owner, 2026-12-17; in M11.1)
+**Labels.** Public, Internal (default), Confidential: the labels Document Stores already use. They move into Core as one shared `Sensitivity` type, replacing the two copies in Infrastructure and Web.Client (rule of two).
+
+**Captured in three places, each with one job:**
+1. **The system suggests.** Discovery flags likely-sensitive details from column names (email, phone, SIN/SSN, salary, birth date, address, card, password, token) and from sample values (email, phone, card-number and government-ID patterns). A flagged detail gets a 🔒 chip and counts as Confidential until a user lowers it (safe by default).
+2. **Data Table and Data Source set a floor** for the whole source with one dropdown, as Document Stores do today.
+3. **The Ontology is the record** per detail: `neurail.sensitivity: confidential` (Simple view: the 🔒 on the card). `QueryGuard`, Peek, Explain, the context pack and the trace all read it from here.
+
+Effective label = the stricter of the source floor and the detail's label.
+
+**Users can override** what the system suggested, in both directions, including lowering a 🔒 or a source floor. A lowering asks for a short reason, is audited (who, when, from, to, why) and is written into the document as `neurail.sensitivity_override: { from: confidential, reason: "…" }` so it shows in diffs and reviews.
+
+**Masked or redacted in every display during execution:** the Live Terminal and trace entries, Step Inspector inputs and outputs, Explain, Peek, output previews, run history in Executions, logs and exports. Confidential values show as `••••` with the detail name (for example `email: ••••@••••`); they are redacted at the source (in `WidgetBase.RunAsync`'s trace and preview path and in `QueryGuard`'s results), never only hidden by the UI. Confidential values are never sent to a cloud model; Internal values go to cloud models only if the workspace allows it.
+
+**A constant warning for reviews.** Every lowered label keeps a warning (FCH7xxx, severity warning) that can't be dismissed or suppressed while the override stands. It shows:
+- on the card and in the Data Map's problems list, and on the widget's health dot (amber at least);
+- in Check, in Explain and at the start of every run's trace;
+- in a machine-readable report for peer review and quality tools: Check can export **SARIF 2.1.0** (the OASIS standard that SonarQube, GitHub code scanning and Azure DevOps import as external issues), plus a plain JSON summary. A CLI form for CI is ROADMAP; in M11.1 the export is a button on Check and an authorized API endpoint.
+
 ### 5.6 Core contracts (DEC-065, owner OK needed at M11.1 start per golden rule 1)
 In `NeuRail.Core`, namespace `NeuRail.Core.Ontology`, all additive:
 - `OntologyDocument` and its parts: an immutable model that keeps unknown keys for round-trip.
@@ -200,7 +219,7 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 - The canvas stays fast: CSS transforms, `@key`, no re-render per pointer move; the editor and map share one model in memory, synchronised on debounce.
 
 ## 7. M11.1 milestone (one session, ends in a demo)
-**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); reset to suggested and discard (§5.3); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view; the helpers in §5.3a; `QueryGuard` (§5.5a); the trace and breakpoint plumbing in the base widget (§5.8).
+**Adds:** `NeuRail.Core.Ontology` (§5.6) with FCH7xxx; the Ontologies workspace page (list, create, import, export YAML/JSON); reset to suggested and discard (§5.3); the `$onto:` picker on Data Table and Data Source; the Data Map widget and editor (Simple and Advanced views, §6); introspectors for SQLite, SQL Server and CSV/Excel; the LLM-assisted Document Store introspector; sample checks; the context pack in Chat and Assistant with the Step Inspector view; the helpers in §5.3a; `QueryGuard` (§5.5a); sensitivity capture, masking, overrides and the SARIF export (§5.5b); the trace and breakpoint plumbing in the base widget (§5.8).
 
 **Demo:** link Data Table (invoices, SQLite) and Data Source (contracts folder) into a Data Map; the map drafts Customer, Invoice and Contract; the user names them, drags Invoice → Customer and Contract → Customer and confirms; Advanced view shows the YAML, a typo in a range is underlined at once with FCH7xxx; switching to JSON and back changes nothing; Chat answers "total invoiced for customers whose contract renews in March" by asking both sources and joining on the confirmed links; the Step Inspector shows the context pack.
 
@@ -221,6 +240,7 @@ Direction: **a calm, living map, not a database diagram.** It stays inside the o
 | Q-O8 | Frontend | §6 direction; owner's Figma design and theme win. |
 | Q-O9 | Helpers in M11.1 | Edit by typing; Explain on a button; Peek popup; Why?; health dots; changes in colour (§5.3a). |
 | Q-O10 | Safe queries | Errors for anything but reads, query-building queries and injection shapes; warnings for likely mistakes (§5.5a). |
+| Q-O12 | Sensitive data | System suggests, source sets a floor, ontology records per detail; masked in every display during execution; users may override; a lowered label keeps a warning that can't be suppressed and is exported as SARIF for review tools (§5.5b). |
 | Q-O11 | Live terminal | Trace and breakpoints in the base widget in M11.1 (§5.8); the Live Terminal itself in M12. |
 
 ## 9. Left to the builder
