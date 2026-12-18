@@ -9,14 +9,15 @@ namespace NeuRail.Widgets.Stores;
 
 /// <summary>
 /// Adds text as a new file to a document store that reads and adds (R1.40, DEC-043), through
-/// <see cref="IDocumentStores"/>. It never overwrites: when the file exists it adds a number to the name, or stops.
+/// <see cref="IDocumentStores"/>. It never overwrites: when the file exists it adds a number to the name, or stops
+/// (<see cref="StoreFileSaver"/>).
 /// </summary>
 [Widget("flowchemy.save-to-store", "Save to Store", "Outputs", Icon = "SaveAlt",
     Description = "Adds the text it receives as a new file to a document store that reads and adds. It never overwrites a file.")]
 public sealed class SaveToStoreWidget : WidgetBase
 {
     /// <summary>The most numbered names tried when the file exists and the widget adds a number.</summary>
-    public const int MaxNumberedNames = 100;
+    public const int MaxNumberedNames = StoreFileSaver.MaxNumberedNames;
 
     /// <summary>The text to save, written as UTF-8.</summary>
     [Input("Text")]
@@ -55,42 +56,7 @@ public sealed class SaveToStoreWidget : WidgetBase
         var stores = context.Services.GetRequiredService<IDocumentStores>();
         var bytes = Encoding.UTF8.GetBytes(context.Get(Text) ?? string.Empty);
         var path = StoreField.Normalize(Path);
-        var taken = await TakenNamesAsync(stores, store, path, cancellationToken);
-        var chosen = Candidates(path).Take(IfExists == ExistingFile.AddNumber ? MaxNumberedNames : 1).FirstOrDefault(candidate => !taken.Contains(candidate))
-            ?? throw new WidgetException(
-                $"\"{path}\" already exists in \"{store}\".",
-                IfExists == ExistingFile.AddNumber ? "Choose another file name." : "Choose another file name, or set \"If the file exists\" to add a number.");
-        using var content = new MemoryStream(bytes, writable: false);
-        await stores.AddAsync(store, chosen, content, cancellationToken);
-        context.Set(SavedPath, chosen);
-    }
-
-    // The names already in the target folder; folders the store doesn't list count as empty.
-    private static async Task<HashSet<string>> TakenNamesAsync(IDocumentStores stores, string store, string path, CancellationToken cancellationToken)
-    {
-        var folder = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : string.Empty;
-        try
-        {
-            return [.. (await stores.ListAsync(store, folder, cancellationToken)).Select(item => item.Path)];
-        }
-        catch (WidgetException) when (folder.Length > 0)
-        {
-            return [];
-        }
-    }
-
-    // "a/b.md", then "a/b (2).md", "a/b (3).md" …
-    internal static IEnumerable<string> Candidates(string path)
-    {
-        yield return path;
-        var slash = path.LastIndexOf('/');
-        var name = path[(slash + 1)..];
-        var dot = name.LastIndexOf('.');
-        var (stem, extension) = dot > 0 ? (name[..dot], name[dot..]) : (name, string.Empty);
-        for (var number = 2; ; number++)
-        {
-            yield return $"{path[..(slash + 1)]}{stem} ({number}){extension}";
-        }
+        context.Set(SavedPath, await StoreFileSaver.SaveAsync(stores, store, path, IfExists, bytes, cancellationToken));
     }
 }
 

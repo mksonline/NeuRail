@@ -1,10 +1,11 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Validation;
 
 namespace NeuRail.Engine;
 
 /// <summary>
 /// The rule-based recommendations that run after each step (R1.53): a slow step (FCH6001), an empty output (FCH6002)
-/// and an output that only repeats its input (FCH6003). Each rule looks at the step's text only.
+/// an output that only repeats its input (FCH6003), and empty values in a table that cites its sources (FCH6004).
 /// </summary>
 internal static class StepAdvisor
 {
@@ -47,6 +48,32 @@ internal static class StepAdvisor
                     IssueCodes.OutputRepeatsInput,
                     $"{widget.Label}'s output on \"{portId}\" only repeats its input.",
                     "If it's a model, the Echo test model repeats prompts: pick an Ollama or OpenAI-compatible credential for real answers. Otherwise the step may not be needed.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// FCH6004: a table output whose cells cite their sources (Extract's) with empty values, which the sources didn't
+    /// give (R2.11). Tables without sources, such as a database's, may be empty anywhere and aren't counted.
+    /// </summary>
+    /// <param name="widget">The step's widget.</param>
+    /// <param name="outputs">The values of the outputs it set.</param>
+    /// <returns>A warning per such table, possibly none.</returns>
+    public static IEnumerable<ValidationIssue> AdviseTables(AnalyzedWidget widget, IReadOnlyList<object> outputs)
+    {
+        foreach (var table in outputs.OfType<Table>().Where(table => table.Sources is not null))
+        {
+            // A column the widget looked values up for has a cited or an empty cell; one it filled itself (Extract's
+            // document column) has neither.
+            var empty = table.Rows.Sum(row => row.Count(cell => cell is null));
+            var lookedUp = table.Columns.Where((_, c) => table.Sources!.Any(row => row[c] is not null) || table.Rows.Any(row => row[c] is null)).Count();
+            var asked = lookedUp * table.Rows.Count;
+            if (empty > 0)
+            {
+                yield return ValidationIssue.Warning(
+                    IssueCodes.EmptyCitedValues,
+                    $"{widget.Label}: {empty} of {asked} values in \"{table.Name}\" came back empty, because the documents didn't state them.",
+                    "Empty values are never guessed. Check that the fields' descriptions match the documents' words, or fill the gaps by hand.");
             }
         }
     }

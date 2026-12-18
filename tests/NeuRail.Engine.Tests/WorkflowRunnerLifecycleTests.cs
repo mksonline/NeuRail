@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
@@ -297,6 +298,18 @@ public sealed class WorkflowRunnerLifecycleTests
     }
 
     [Fact]
+    public async Task RunAsync_SecretInAPublishedChart_IsRedactedInItsTextAndSvg()
+    {
+        var chart = Assert.IsType<Chart>(await PublishedAsync(Workflow(
+            [Source("a", "key sk-abcdefghijklmnopqrstuvwx"), Node("c", "test.chart")], ("a.text", "c.text"))));
+
+        Assert.All(
+            [chart.Spec.Title, chart.Spec.XLabel, chart.Spec.YLabel, chart.Spec.Labels.Single(), chart.Spec.Series.Single().Name],
+            text => Assert.Equal("key [redacted]", text));
+        Assert.Equal("<svg><title>key [redacted]</title></svg>", chart.Svg);
+    }
+
+    [Fact]
     public async Task RunAsync_SecretInText_ReachesTheNextWidgetUnchanged()
     {
         var events = await new EngineHarness().RunAsync(
@@ -341,6 +354,24 @@ public sealed class WorkflowRunnerLifecycleTests
 
         Assert.Equal(["run of main started", "j started", "j succeeded: text=", "j FCH6002", "run Succeeded"], events.Select(EngineHarness.Describe));
         Assert.Equal(IssueSeverity.Warning, Assert.Single(events.OfType<IssueRaised>()).Issue.Severity);
+    }
+
+    [Fact]
+    public async Task RunAsync_CitedTableWithEmptyValues_CountsThemInAWarning()
+    {
+        var events = await new EngineHarness().RunAsync(Workflow([Node("t", "test.table", new JsonObject { ["cited"] = true })]), Token);
+
+        var issue = Assert.Single(events.OfType<IssueRaised>()).Issue;
+        Assert.Equal((IssueCodes.EmptyCitedValues, IssueSeverity.Warning), (issue.Code, issue.Severity));
+        Assert.Contains("3 of 6 values in \"Contracts\" came back empty", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_TableWithoutSources_IsNotCounted()
+    {
+        var events = await new EngineHarness().RunAsync(Workflow([Node("t", "test.table")]), Token);
+
+        Assert.Empty(events.OfType<IssueRaised>());
     }
 
     [Theory]

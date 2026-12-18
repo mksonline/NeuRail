@@ -76,6 +76,7 @@ internal sealed class TableToTextConverter : IDataConverter
     };
 
     // Keeps each cell on its line and inside its column.
-    private static string Cell(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("|", "\\|", StringComparison.Ordinal)
+    /// <summary>Text for a Markdown table cell: <c>\</c> and <c>|</c> escaped, line ends as spaces. The chart converter uses it too.</summary>
+    internal static string Cell(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("|", "\\|", StringComparison.Ordinal)
         .Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
 }

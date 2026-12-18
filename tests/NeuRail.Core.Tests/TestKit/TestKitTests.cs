@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using NeuRail.Core.Services;
 using NeuRail.Core.Tests.SampleWidgets;
 using NeuRail.Core.Widgets;
@@ -66,7 +67,9 @@ public sealed class TestKitTests
 
         using var client = await provider.GetAsync(new CredentialRef("Local Ollama"), Token);
 
-        Assert.IsType<EchoChatClient>(client);
+        var reply = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")], cancellationToken: Token);
+        Assert.Equal(EchoChatClient.Prefix + "hi", reply.Text);
+        Assert.Equal("hi", Assert.Single(Assert.Single(harness.ChatClients.Sent)).Text);
         Assert.Equal(new CredentialRef("Local Ollama"), Assert.Single(harness.ChatClients.Requests));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.GetAsync(default, new CancellationToken(canceled: true)));
     }

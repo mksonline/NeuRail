@@ -151,6 +151,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
+| FCH6004 | warning | A table whose cells cite their sources, such as Extract's, has empty values: the documents didn't state them; the message counts them (runs only, R2.11) | Check that the fields' descriptions match the documents' words, or fill the gaps by hand. Empty values are never guessed. |
 
 On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 stop a run before it starts, and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 

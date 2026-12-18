@@ -41,6 +41,13 @@
     padding: 4px 8px;
 }
 
+.result-chart {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+}
+
 pre {
     margin: 0;
     white-space: pre-wrap;

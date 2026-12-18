@@ -141,8 +141,28 @@ internal sealed class RunWidgetContext(
     {
         var dataType = dataTypes.Find(typeof(T))
             ?? throw new InvalidOperationException($"A {typeof(T).Name} can't be published: it has no registered data type.");
-        object? shown = value is string text ? SecretRedactor.Redact(text, references.Secrets) : value;
+        object? shown = value switch
+        {
+            string text => SecretRedactor.Redact(text, references.Secrets),
+            Chart chart => Redacted(chart),
+            _ => value,
+        };
         _published.Add(new ResultPublished(widget.Id, title, dataType.Id, shown));
+    }
+
+    // A chart's labels and title come from data and the run's text, so a secret in them is masked like any published text.
+    private Chart Redacted(Chart chart)
+    {
+        string Mask(string text) => SecretRedactor.Redact(text, references.Secrets);
+        var spec = chart.Spec with
+        {
+            Title = Mask(chart.Spec.Title),
+            XLabel = Mask(chart.Spec.XLabel),
+            YLabel = Mask(chart.Spec.YLabel),
+            Labels = [.. chart.Spec.Labels.Select(Mask)],
+            Series = [.. chart.Spec.Series.Select(series => series with { Name = Mask(series.Name) })],
+        };
+        return new Chart(spec, Mask(chart.Svg));
     }
 
     private List<(string? Name, object Value)> Linked(string portId) =>

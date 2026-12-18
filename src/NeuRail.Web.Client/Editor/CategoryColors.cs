@@ -28,6 +28,7 @@ public static class CategoryColors
         ["knowledge"] = "#6D4C41",
         ["answer"] = "#8E24AA",
         ["table"] = "#00838F",
+        ["chart"] = "#C62828",
     };
 
     /// <summary>Gets a category's colour.</summary>

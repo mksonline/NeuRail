@@ -26,6 +26,18 @@ public sealed class EchoChatClientTests
     }
 
     [Fact]
+    public async Task GetResponseAsync_JsonMode_AnswersAnEmptyObject()
+    {
+        using var client = new EchoChatClient();
+
+        var plain = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "x")], new ChatOptions { ResponseFormat = ChatResponseFormat.Json }, Token);
+        var schema = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "x")], new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(System.Text.Json.JsonDocument.Parse("{}").RootElement) }, Token);
+        var text = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "x")], new ChatOptions { ResponseFormat = ChatResponseFormat.Text }, Token);
+
+        Assert.Equal((EchoChatClient.JsonReply, EchoChatClient.JsonReply, "ECHO: x"), (plain.Text, schema.Text, text.Text));
+    }
+
+    [Fact]
     public async Task GetResponseAsync_ModelInOptions_IsReported()
     {
         using var client = new EchoChatClient();

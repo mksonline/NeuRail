@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bunit;
+using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Web.Client.Api;
@@ -379,6 +380,24 @@ public sealed class ProjectRunTests : ClientTestContext
 
         cut.WaitForAssertion(() => Assert.StartsWith("Press Run", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("#console button"));
+    }
+
+    [Fact]
+    public void Run_ChartPublished_ShowsItsSvgAsAnImage()
+    {
+        var spec = new ChartSpec(ChartKind.Bar, "Remaining by client", "client", "Remaining", ["Acme"], [new ChartSeries("Remaining", [299.5m])]);
+        var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>&lt;script&gt;</text></svg>";
+        Api.RunEvents.Insert(Api.RunEvents.Count - 1, new ResultPublished("llm", "Remaining by client", "chart", JsonSerializer.SerializeToElement(new Chart(spec, svg), JsonSerializerOptions.Web)));
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("img.result-chart")));
+        var image = cut.Find("img.result-chart");
+        Assert.Equal("data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg)), image.GetAttribute("src"));
+        Assert.Equal("Remaining by client", image.GetAttribute("alt"));
+        Assert.Empty(cut.FindAll("#run-results svg text")); // never inline; the icons are the only SVG
     }
 
     [Theory]

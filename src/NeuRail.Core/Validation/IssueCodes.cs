@@ -137,4 +137,10 @@ public static class IssueCodes
 
     /// <summary>FCH6003: a recommendation after a step: an output only repeats its input.</summary>
     public const string OutputRepeatsInput = "FCH6003";
+
+    /// <summary>
+    /// FCH6004: a recommendation after a step: a table whose cells cite their sources, such as Extract's, has empty
+    /// values, because the source didn't give them (R2.11). The message counts them.
+    /// </summary>
+    public const string EmptyCitedValues = "FCH6004";
 }

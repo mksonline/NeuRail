@@ -354,6 +354,9 @@ public sealed class WorkflowRunner
             FromCache = fromCache,
         };
         var advice = StepAdvisor.Advise(widget, inputTexts, [.. outputTexts.Select(output => (output.Id, output.Text))], fromCache ? 0 : elapsed, _options).ToList();
+        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. widget.Descriptor.Outputs
+            .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
+            .Select(port => outputs[(widget.Id, port.Id)])]));
         return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, published, advice);
     }
 

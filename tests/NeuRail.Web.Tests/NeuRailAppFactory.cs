@@ -60,6 +60,9 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     /// <summary>Whether the OneDrive app is configured, against a fake authority that is never called.</summary>
     public bool OneDriveConfigured { get; init; }
 
+    /// <summary>A chat model provider in place of the credentials' (such as an <see cref="TestKit.EchoChatClientProvider"/> with scripted JSON); <see langword="null"/> keeps the real one.</summary>
+    public NeuRail.Core.Services.IChatClientProvider? ChatClients { get; init; }
+
     /// <summary>Gets whether tools are turned on (Flowchemy:Tools:Enabled).</summary>
     public bool ToolsEnabled { get; init; }
 
@@ -234,6 +237,10 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<IMailSender>(Mail);
             services.AddSingleton(PinnedEnvironment(NetworkIsolation));
+            if (ChatClients is { } chatClients)
+            {
+                services.AddSingleton(chatClients);
+            }
             if (Time is { } time)
             {
                 services.AddSingleton(time);

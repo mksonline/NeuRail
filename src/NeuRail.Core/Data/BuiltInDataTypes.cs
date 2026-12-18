@@ -18,6 +18,12 @@ public static class BuiltInDataTypes
     /// <summary><c>table</c>: a <see cref="Data.Table"/>, rows with a typed schema.</summary>
     public static DataType Table { get; } = new("table", typeof(Table), "Table");
 
+    /// <summary><c>chart</c>: a <see cref="Data.Chart"/>, a chart's spec and its SVG drawing.</summary>
+    public static DataType Chart { get; } = new("chart", typeof(Chart), "Chart");
+
+    /// <summary>Converts <c>chart</c> to <c>text</c>: the kind and title, then the chart's data as a Markdown table.</summary>
+    public static IDataConverter ChartToText { get; } = new ChartToTextConverter();
+
     /// <summary>Converts <c>table</c> to <c>text</c>: the name, row count and schema, then the rows as a Markdown table.</summary>
     public static IDataConverter TableToText { get; } = new TableToTextConverter();
 

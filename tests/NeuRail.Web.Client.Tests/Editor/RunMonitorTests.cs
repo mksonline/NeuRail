@@ -137,6 +137,21 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Apply_ChartPublished_KeepsItsSvgAndItsTextForm()
+    {
+        _monitor.Start(null);
+        var chart = new Chart(new ChartSpec(ChartKind.Pie, "Shares", "name", "share", ["a"], [new ChartSeries("share", [1m])]), "<svg/>");
+
+        _monitor.Apply(new ResultPublished("c", "Shares", "chart", JsonSerializer.SerializeToElement(chart, JsonSerializerOptions.Web)));
+        _monitor.Apply(new ResultPublished("c", null, "chart", JsonSerializer.SerializeToElement("not a chart")));
+
+        var (drawn, plain) = (_monitor.Results[0], _monitor.Results[1]);
+        Assert.Equal(("<svg/>", "data:image/svg+xml;base64,PHN2Zy8+"), (drawn.Svg, drawn.SvgDataUri));
+        Assert.StartsWith("Chart · pie · Shares", drawn.Text, StringComparison.Ordinal);
+        Assert.Equal(("not a chart", null), (plain.Text, plain.Svg));
+    }
+
+    [Fact]
     public void Apply_AnswerThatIsNotAnObject_IsShownAsText()
     {
         _monitor.Start(null);

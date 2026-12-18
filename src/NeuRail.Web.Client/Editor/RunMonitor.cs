@@ -165,6 +165,10 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 _results.Add(new RunResult(published.WidgetId, published.Title, answer.ToString()));
                 Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} answered.");
                 break;
+            case ResultPublished { DataType: "chart" } published when ChartOf(published.Value) is { } chart:
+                _results.Add(new RunResult(published.WidgetId, published.Title, (string)BuiltInDataTypes.ChartToText.Convert(chart)) { Svg = chart.Svg });
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} drew a chart.");
+                break;
             case ResultPublished published:
                 _results.Add(new RunResult(published.WidgetId, published.Title, TextOf(published.Value)));
                 Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.");
@@ -232,6 +236,23 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             {
                 Answer answer => answer,
                 JsonElement { ValueKind: JsonValueKind.Object } element => element.Deserialize<Answer>(JsonSerializerOptions.Web),
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static Chart? ChartOf(object? value)
+    {
+        try
+        {
+            return value switch
+            {
+                Chart chart => chart,
+                JsonElement { ValueKind: JsonValueKind.Object } element => element.Deserialize<Chart>(JsonSerializerOptions.Web),
                 _ => null,
             };
         }
@@ -323,4 +344,11 @@ public sealed record RunIssue(string? WidgetId, ValidationIssue Issue);
 /// <param name="WidgetId">The widget.</param>
 /// <param name="Title">The result's title, if it has one.</param>
 /// <param name="Text">The result as text.</param>
-public sealed record RunResult(string WidgetId, string? Title, string Text);
+public sealed record RunResult(string WidgetId, string? Title, string Text)
+{
+    /// <summary>A chart's SVG drawing, shown as an image; <see langword="null"/> for other results.</summary>
+    public string? Svg { get; init; }
+
+    /// <summary>The SVG as a <c>data:</c> URI for an <c>&lt;img&gt;</c>; <see langword="null"/> without one.</summary>
+    public string? SvgDataUri => Svg is null ? null : "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Svg));
+}

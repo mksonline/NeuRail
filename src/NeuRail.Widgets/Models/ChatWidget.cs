@@ -5,6 +5,7 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -117,9 +118,9 @@ public sealed partial class ChatWidget : ModelWidgetBase
         for (var index = 0; index < passages.Count; index++)
         {
             var passage = passages[index];
-            var location = passage.Location is null ? string.Empty : $" location=\"{Attribute(passage.Location)}\"";
-            text.Append(CultureInfo.InvariantCulture, $"<source id=\"{index + 1}\" file=\"{Attribute(passage.Store + "/" + passage.Path)}\"{location}>\n")
-                .Append(Quote(passage.Text))
+            var location = passage.Location is null ? string.Empty : $" location=\"{PromptQuoting.Attribute(passage.Location)}\"";
+            text.Append(CultureInfo.InvariantCulture, $"<source id=\"{index + 1}\" file=\"{PromptQuoting.Attribute(passage.Store + "/" + passage.Path)}\"{location}>\n")
+                .Append(PromptQuoting.Quote(passage.Text, "source"))
                 .Append("\n</source>\n");
         }
 
@@ -165,14 +166,7 @@ public sealed partial class ChatWidget : ModelWidgetBase
         return rewritten.Length is > 0 and <= 1000 ? rewritten : question;
     }
 
-    private static string Attribute(string value) => value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal);
-
-    // A passage can't close its own tag and pretend what follows is the user's.
-    private static string Quote(string text) => SourceTag().Replace(text, match => match.Value.Replace("<", "&lt;", StringComparison.Ordinal));
-
     [GeneratedRegex(@"\[(\d{1,2})\]")]
     private static partial Regex CitationNumber();
 
-    [GeneratedRegex(@"</?\s*source\b", RegexOptions.IgnoreCase)]
-    private static partial Regex SourceTag();
 }
