@@ -176,6 +176,71 @@ public sealed class CheckApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Check_ConfidentialListIntoForEach_TaintsEveryWidgetInItsFrame()
+    {
+        // The chat inside the frame isn't linked to the item, but it can read {{item}}: frame membership carries the taint (DEC-074).
+        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        var workflow = HelloWorld with
+        {
+            Widgets =
+            [
+                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("each", "flowchemy.for-each"),
+                Node("ask", "flowchemy.text-input", new JsonObject { ["value"] = "Summarise {{item}}" }),
+                Node("chat", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Hosted" }),
+            ],
+            Links = [new Link("loader.documents", "each.documents"), new Link("ask.text", "chat.prompt"), new Link("chat.response", "each.result")],
+            Frames = [new Frame { Id = "f", Owner = "each", Position = new Position(0, 0), Size = new CanvasSize(400, 200), Widgets = ["ask", "chat"] }],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.Contains(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal && issue.WidgetId == "chat");
+    }
+
+    [Fact]
+    public async Task Check_ConfidentialInsideAFrame_FollowsTheLoopBackToTheResults()
+    {
+        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        var workflow = HelloWorld with
+        {
+            Widgets =
+            [
+                Node("list", "flowchemy.text-input", new JsonObject { ["value"] = "a" }),
+                Node("each", "flowchemy.for-each"),
+                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("chat", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Hosted" }),
+            ],
+            Links = [new Link("list.text", "each.list"), new Link("loader.documents", "each.result"), new Link("each.results", "chat.prompt")],
+            Frames = [new Frame { Id = "f", Owner = "each", Position = new Position(0, 0), Size = new CanvasSize(400, 200), Widgets = ["loader"] }],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.Contains(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal && issue.WidgetId == "chat");
+    }
+
+    [Fact]
+    public async Task Check_StartInput_CountsAsAKnownVariable()
+    {
+        var workflow = HelloWorld with
+        {
+            Widgets =
+            [
+                Node("start", "flowchemy.start", new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number" } }),
+                Node("if", "flowchemy.if-else", new JsonObject { ["condition"] = "$var:margin < 0.10" }),
+            ],
+            Links = [],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.DoesNotContain(result.Issues, issue => issue.Issue.Code == IssueCodes.VariableNotFound);
+    }
+
     private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
         new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
 

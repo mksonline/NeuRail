@@ -335,6 +335,8 @@ public sealed class ProjectSerializerTests
     [InlineData(IssueCodes.LinkToUnknownWidget, "workflows[0].links[0].to")]
     [InlineData(IssueCodes.UnknownField, "colour")]
     [InlineData(IssueCodes.InvalidFieldValue, "workflows")]
+    [InlineData(IssueCodes.FrameWidgetUnknown, "workflows[0].frames[0].widgets[0]")]
+    [InlineData(IssueCodes.FrameOverlap, "workflows[0].frames[1].widgets[0]")]
     public void Read_BrokenFixture_ReportsItsCodeAtItsPath(string code, string? path)
     {
         var result = ProjectSerializer.Read(Fixtures.ReadBroken(code));

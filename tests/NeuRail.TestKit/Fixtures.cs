@@ -15,6 +15,9 @@ public static class Fixtures
     /// <summary>The Markdown file that <see cref="DocumentSummary"/> loads; also the file to upload in demo step 11.</summary>
     public const string SampleDocument = "sample.md";
 
+    /// <summary>Demo step 11 (M11.1): Start, If / Else, For Each with its frame, and two Ends; it needs no model.</summary>
+    public const string FlowShapes = "flow-shapes";
+
     private const string Extension = ".flowchemy.json";
 
     /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>

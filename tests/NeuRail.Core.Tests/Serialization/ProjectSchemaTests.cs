@@ -24,6 +24,8 @@ public sealed class ProjectSchemaTests
         { "link", typeof(Link) },
         { "position", typeof(Position) },
         { "viewport", typeof(Viewport) },
+        { "frame", typeof(Frame) },
+        { "size", typeof(CanvasSize) },
     };
 
     [Theory]

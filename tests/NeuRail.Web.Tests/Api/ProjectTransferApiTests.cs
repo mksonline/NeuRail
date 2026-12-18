@@ -210,6 +210,46 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExportImportExport_FlowShapesWithFrames_RoundTrip()
+    {
+        var imported = await ImportAsync(Fixtures.Read(Fixtures.FlowShapes));
+        Assert.Empty(imported.Issues);
+        var first = await _client.GetStringAsync($"api/v1/projects/{imported.Project!.Id}/export", Ct);
+        _time.Advance(TimeSpan.FromHours(1));
+
+        var copy = (await ImportAsync(first)).Project!.Id;
+        var second = await _client.GetStringAsync($"api/v1/projects/{copy}/export", Ct);
+
+        Assert.Equal(WithoutExportTime(first), WithoutExportTime(second));
+        var frame = Assert.Single(ProjectSerializer.Read(second).Project!.Workflows[0].Frames!);
+        Assert.Equal(("each", "line"), (frame.Owner, Assert.Single(frame.Widgets)));
+    }
+
+    [Theory]
+    [InlineData(IssueCodes.FrameWidgetUnknown, "workflows[0].frames[0].widgets[0]", 15)]
+    [InlineData(IssueCodes.FrameOverlap, "workflows[0].frames[1].widgets[0]", 18)]
+    [InlineData(IssueCodes.DuplicateRunInput, "workflows[0].widgets[1].properties.inputs", 12)]
+    public async Task Import_BrokenFrameOrRunInput_IsAnErrorAtItsLine(string code, string path, int line)
+    {
+        var result = await ImportAsync(Fixtures.ReadBroken(code), importAnyway: true);
+
+        Assert.Null(result.Project);
+        var issue = Assert.Single(result.Issues, issue => issue.Code == code);
+        Assert.Equal((IssueSeverity.Error, path, line), (issue.Severity, issue.Path, issue.Line));
+    }
+
+    [Fact]
+    public async Task Import_FrameLinkThatDoesntFit_IsFch4010AtItsLine()
+    {
+        var text = Fixtures.Read(Fixtures.FlowShapes).Replace("{ \"from\": \"each.results\", \"to\": \"review.result\" }", "{ \"from\": \"line.prompt\", \"to\": \"review.result\" }", StringComparison.Ordinal);
+
+        var result = await ImportAsync(text, importAnyway: true);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.InvalidFrame);
+        Assert.Equal(("workflows[0].links[5]", 74), (issue.Path, issue.Line));
+    }
+
+    [Fact]
     public async Task ExportImport_KeepsTheCategory()
     {
         var text = Fixtures.Read(Fixtures.HelloWorld).Replace(

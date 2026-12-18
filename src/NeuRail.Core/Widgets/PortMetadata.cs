@@ -13,6 +13,9 @@ namespace NeuRail.Core.Widgets;
 internal sealed record PortMetadata(
     string Id, PropertyInfo Property, Type ValueType, string Label, bool Required, bool Multiple, string? Description)
 {
+    /// <summary>Whether an output is a branch output (<see cref="OutputAttribute.Branch"/>); always <see langword="false"/> for inputs.</summary>
+    public bool Branch { get; init; }
+
     /// <summary>Gets the port instance of a widget.</summary>
     /// <param name="widget">The widget.</param>
     /// <returns>The port, or <see langword="null"/> when the property wasn't initialized.</returns>

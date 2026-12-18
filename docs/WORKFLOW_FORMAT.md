@@ -60,6 +60,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | Workflow | `id` | yes | unique in the project; same rules as widget ids |
 | | `name` | yes | |
 | | `widgets`, `links` | yes | may be empty |
+| | `frames` | no | at most 50 (FCH1004); absent when the workflow has none (R2.17, DEC-074) |
 | | `viewport` | no | `{ x, y, zoom }` |
 | Widget | `id` | yes | unique in the workflow |
 | | `type` | yes | widget type id, e.g. `flowchemy.llm-chat` |
@@ -73,6 +74,11 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `ifSourceFails` | no | `wait` (default), `continue` or `stop` |
 | Link | `from`, `to` | yes | `"<widgetId>.<portId>"` |
 | | `name` | no | the named input of the target it feeds; must be one of that input's `names` (FCH2004 otherwise) |
+| Frame | `id` | yes | unique among the workflow's frames; same rules as widget ids |
+| | `owner` | yes | the frame widget that runs it, such as For Each; owns at most one frame (FCH2009) |
+| | `position` | yes | `{ x, y }` of the box on the canvas |
+| | `size` | yes | `{ width, height }`, each above 0 and at most 100,000 |
+| | `widgets` | yes | the ids of the widgets inside; each in at most one frame, never the owner, and no frame inside a frame (FCH2008, FCH2009) |
 
 Rules:
 - Ids: lowercase letters, digits and `-`, 1–64 characters. Generated from the label when a widget is added (`llm`, `llm-2`) and editable.
@@ -85,6 +91,7 @@ Rules:
 - Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials, and so are tools (`"tool": "WordCount"`, DEC-033; a tool name is letters, digits and `_`). Run Tool's named inputs follow the tool's declared inputs and are kept in `inputs.<port>.names` like any named input.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
+- Flow (R2.15–R2.18, DEC-074): an output marked as a branch, such as If / Else's `yes` and `no`, carries the run on only when the widget sets it. A widget fed only by outputs that weren't taken, or whose required input has only such links, is skipped as **not taken** (`widgetSkipped` with `"kind": "notTaken"`), and so is everything after it; a widget where branches meet runs with the links that were taken. A frame's owner runs its widgets once per item, one item at a time (`iterationStarted`/`iterationCompleted` events); inside, `{{item}}` and `{{index}}` (from 1) fill templates and `item`/`index` work in expressions. Links between the frame and the outside go only through the owner: the item output into the frame, the loop-back link from the frame into the owner's result input, and the owner's other outputs out (FCH4010 otherwise). The loop-back link isn't a cycle. Start's `inputs` declare run inputs as `"name": "type[, required][= default]"` with `text`, `number` or `yes/no`; names are unique ignoring case (FCH2010).
 
 ## 4. Import pipeline
 1. **Read:** size limit (5 MB by default), JSON parse with comments and trailing commas allowed, maximum depth 64. Syntax errors carry line and column.
@@ -117,6 +124,9 @@ Unknown widget type "flowchemy.promt-template".
 | FCH2005 | error | Link refers to an unknown widget | Check the widget ids in this workflow. |
 | FCH2006 | warning | Unknown field (ignored) | Remove it, or check its spelling. |
 | FCH2007 | error | Field has the wrong JSON type or is out of bounds | e.g. "`position.x` must be a number." |
+| FCH2008 | error | A frame names a widget that isn't in the workflow (owner or member) | Check the widget ids in the frame. |
+| FCH2009 | error | Frames overlap: a widget in two frames, an owner inside a frame or of two frames, or an owner listed as its own member (frames inside frames aren't supported) | Move the widget out of one frame. |
+| FCH2010 | error | Start declares the same run input twice (names compare ignoring case) | Rename one of them. |
 | FCH3001 | error | Unknown widget type | Did you mean …? Or install the plugin that provides it. |
 | FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
 | FCH3003 | error | Property value has the wrong type or is out of range | e.g. "Expected a number from 0 to 2." |
@@ -134,7 +144,9 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4005 | error | Cycle (shows its route, e.g. `a → b → a`; one cycle at a time) | Remove one link in the cycle. |
 | FCH4006 | warning | Required input not linked | Link an upstream widget to it. |
 | FCH4007 | error | More widgets than a run allows (runs only) | Split the workflow, or raise `Flowchemy:Limits:MaxWidgetsPerRun`. |
-| FCH4008 | warning | A widget ran without a source that failed, because its input is set to `continue` (runs only) | Fix the source, or set the input to `wait`. |
+| FCH4008 | warning | A widget ran without a source that failed, because its input is set to `continue` (runs only); also an item of a For Each that failed while "Continue when an item fails" is on | Fix the source, or set the input to `wait`. |
+| FCH4009 | error | A For Each got more items than a run allows (1,000 by default), or the run would pass the cap on widget runs (10,000) (runs only) | Split the list, or raise `Flowchemy:Limits:MaxItemsPerFrame` / `MaxWidgetRunsPerRun`. |
+| FCH4010 | error | A frame doesn't fit: its owner isn't a frame widget, or a link crosses the frame other than through the owner's item output, result input or other outputs | Link widgets inside the frame through the owner. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
 | FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
 | FCH5003 | warning | Assistant not found in this workspace | Create the assistant on the Assistants page, or pick another one. |

@@ -278,3 +278,14 @@ pre {
     justify-content: flex-end;
     gap: 8px;
 }
+
+.items {
+    margin: 0 0 8px;
+    padding-left: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+}
+
+.items .item.failed {
+    color: var(--mud-palette-error);
+}

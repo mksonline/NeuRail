@@ -69,6 +69,41 @@ public sealed class WorkflowSerializerTests
     }
 
     [Fact]
+    public void Read_FramesAndFlowWidgets_RoundTripByteForByte()
+    {
+        var workflow = new WorkflowDocument
+        {
+            Id = "main",
+            Name = "Main",
+            Widgets =
+            [
+                new WidgetNode { Id = "start", Type = "flowchemy.start", Version = 1, Position = new Position(0, 0), Properties = new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required = 0.10" } } },
+                new WidgetNode { Id = "each", Type = "flowchemy.for-each", Version = 1, Position = new Position(200, 0), Properties = new JsonObject { ["continueOnFailure"] = true } },
+                new WidgetNode { Id = "sum", Type = "flowchemy.llm-chat", Version = 1, Position = new Position(420, 40) },
+                new WidgetNode { Id = "if", Type = "flowchemy.if-else", Version = 1, Position = new Position(700, 0), Properties = new JsonObject { ["condition"] = "$var:margin < 0.10" } },
+                new WidgetNode { Id = "end", Type = "flowchemy.end", Version = 1, Position = new Position(900, 0), Properties = new JsonObject { ["name"] = "Review" } },
+            ],
+            Links = [new Link("each.item", "sum.prompt"), new Link("sum.response", "each.result"), new Link("if.yes", "end.result")],
+            Frames = [new Frame { Id = "frame-1", Owner = "each", Position = new Position(380, 0), Size = new CanvasSize(260.5, 180), Widgets = ["sum"] }],
+        };
+        var text = WorkflowSerializer.Write(workflow);
+
+        var read = WorkflowSerializer.Read(text);
+
+        Assert.Empty(read.Issues);
+        Assert.Equal(text, WorkflowSerializer.Write(read.Workflow!));
+        var frame = Assert.Single(read.Workflow!.Frames!);
+        Assert.Equal(("frame-1", "each", new CanvasSize(260.5, 180), "sum"), (frame.Id, frame.Owner, frame.Size, Assert.Single(frame.Widgets)));
+        Assert.Contains("\"frames\": [", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Write_WithoutFrames_LeavesTheFieldOut()
+    {
+        Assert.DoesNotContain("frames", WorkflowSerializer.Write(NamedInputs), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Write_SameAsTheWorkflowInsideAProjectFile()
     {
         var project = ProjectSerializer.Write(new ProjectDocument { Name = "P", Workflows = [NamedInputs] });

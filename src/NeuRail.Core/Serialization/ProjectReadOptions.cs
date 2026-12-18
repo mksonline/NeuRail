@@ -20,6 +20,9 @@ public sealed record ProjectReadOptions
     /// <summary>The default for <see cref="MaxLinksPerWorkflow"/>.</summary>
     public const int DefaultMaxLinksPerWorkflow = 2000;
 
+    /// <summary>The default for <see cref="MaxFramesPerWorkflow"/>.</summary>
+    public const int DefaultMaxFramesPerWorkflow = 50;
+
     /// <summary>The default for <see cref="MaxIssues"/>.</summary>
     public const int DefaultMaxIssues = 200;
 
@@ -37,6 +40,9 @@ public sealed record ProjectReadOptions
 
     /// <summary>The most links a workflow may hold; more is rejected with FCH1004.</summary>
     public int MaxLinksPerWorkflow { get; init; } = DefaultMaxLinksPerWorkflow;
+
+    /// <summary>The most frames a workflow may hold (DEC-064, DEC-074); more is rejected with FCH1004.</summary>
+    public int MaxFramesPerWorkflow { get; init; } = DefaultMaxFramesPerWorkflow;
 
     /// <summary>
     /// The most issues a read reports; past it, the rest are summed up in one last issue, so a broken file can't produce

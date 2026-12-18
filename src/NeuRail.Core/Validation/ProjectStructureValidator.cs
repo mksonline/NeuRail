@@ -15,12 +15,17 @@ internal static class ProjectStructureValidator
 {
     private const int MaxNameLength = 100;
 
+    // The largest width or height a frame may have, in canvas units.
+    private const double MaxCanvasExtent = 100_000;
+
     private static readonly string[] ProjectFields =
         ["$schema", "format", "formatVersion", "name", "description", "category", "configuration", "exportedAt", "exportedBy", "workflows"];
 
     private static readonly string[] ConfigurationFields = ["defaultAssistant", "widgetTimeoutSeconds", "credentials", "assistants", "stores"];
 
-    private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "viewport"];
+    private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "frames", "viewport"];
+    private static readonly string[] FrameFields = ["id", "owner", "position", "size", "widgets"];
+    private static readonly string[] SizeFields = ["width", "height"];
     private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs"];
     private static readonly string[] LinkEnds = ["from", "to"];
     private static readonly string[] LinkFields = ["from", "to", "name"];
@@ -201,6 +206,8 @@ internal static class ProjectStructureValidator
             ValidateLink(links[i], Join(path, $"links[{i}]"), widgetIds, inputNames, issues);
         }
 
+        ValidateFrames(workflow, path, widgetIds, issues, options);
+
         var viewport = OptionalObject(workflow, "viewport", path, issues);
         if (viewport is not null)
         {
@@ -209,6 +216,127 @@ internal static class ProjectStructureValidator
             RequireNumber(viewport, "x", viewportPath, issues);
             RequireNumber(viewport, "y", viewportPath, issues);
             RequireNumber(viewport, "zoom", viewportPath, issues);
+        }
+    }
+
+    // Frames (DEC-074): optional; each names its owner and member widgets by id. A widget sits in at most one frame,
+    // an owner is never inside a frame (frames don't nest) and owns one frame at most.
+    private static void ValidateFrames(JsonObject workflow, string path, HashSet<string> widgetIds, List<ValidationIssue> issues, ProjectReadOptions options)
+    {
+        if (workflow["frames"] is not { } node)
+        {
+            return;
+        }
+
+        var framesPath = Join(path, "frames");
+        if (node is not JsonArray frames)
+        {
+            issues.Add(WrongType(framesPath, "an array"));
+            return;
+        }
+
+        if (frames.Count > options.MaxFramesPerWorkflow)
+        {
+            issues.Add(TooMany(framesPath, frames.Count, options.MaxFramesPerWorkflow, "frames", "Remove some For Each frames, or split the workflow."));
+            return;
+        }
+
+        var frameIds = new HashSet<string>(StringComparer.Ordinal);
+        var memberOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        var parsed = new List<(string Path, string? Owner)>();
+        for (var i = 0; i < frames.Count; i++)
+        {
+            var framePath = $"{framesPath}[{i}]";
+            if (frames[i] is not JsonObject frame)
+            {
+                issues.Add(WrongType(framePath, "an object"));
+                continue;
+            }
+
+            ReportUnknownFields(frame, FrameFields, framePath, issues);
+            RequireId(frame, framePath, frameIds, issues);
+            var frameId = frame["id"] is JsonValue idValue && idValue.GetValueKind() == JsonValueKind.String ? idValue.GetValue<string>() : $"#{i}";
+            var owner = RequireString(frame, "owner", framePath, issues);
+            if (owner is not null && !widgetIds.Contains(owner))
+            {
+                issues.Add(Error(IssueCodes.FrameWidgetUnknown, Join(framePath, "owner"), $"The frame \"{frameId}\" belongs to widget \"{owner}\", which isn't in this workflow.", "Check the widget ids in this workflow, or remove the frame."));
+                owner = null;
+            }
+            else if (owner is not null && !owners.TryAdd(owner, frameId))
+            {
+                issues.Add(Error(IssueCodes.FrameOverlap, Join(framePath, "owner"), $"Widget \"{owner}\" owns two frames, \"{owners[owner]}\" and \"{frameId}\".", "Remove one of the frames."));
+            }
+
+            var position = RequireObject(frame, "position", framePath, issues);
+            if (position is not null)
+            {
+                var positionPath = Join(framePath, "position");
+                ReportUnknownFields(position, PositionFields, positionPath, issues);
+                RequireNumber(position, "x", positionPath, issues);
+                RequireNumber(position, "y", positionPath, issues);
+            }
+
+            var size = RequireObject(frame, "size", framePath, issues);
+            if (size is not null)
+            {
+                var sizePath = Join(framePath, "size");
+                ReportUnknownFields(size, SizeFields, sizePath, issues);
+                RequirePositive(size, "width", sizePath, issues);
+                RequirePositive(size, "height", sizePath, issues);
+            }
+
+            var members = RequireArray(frame, "widgets", framePath, issues);
+            if (members is not null && members.Count > options.MaxWidgetsPerWorkflow)
+            {
+                // A frame can't hold more widgets than its workflow, so a huge list stops here, before an issue per entry.
+                issues.Add(TooMany(Join(framePath, "widgets"), members.Count, options.MaxWidgetsPerWorkflow, "widgets", "List each widget of the workflow at most once."));
+                continue;
+            }
+
+            for (var j = 0; members is not null && j < members.Count; j++)
+            {
+                var memberPath = $"{Join(framePath, "widgets")}[{j}]";
+                if (members[j] is not JsonValue value || value.GetValueKind() != JsonValueKind.String)
+                {
+                    issues.Add(WrongType(memberPath, "a string"));
+                    continue;
+                }
+
+                var member = value.GetValue<string>();
+                if (!widgetIds.Contains(member))
+                {
+                    issues.Add(Error(IssueCodes.FrameWidgetUnknown, memberPath, $"The frame \"{frameId}\" holds widget \"{member}\", which isn't in this workflow.", "Check the widget ids in this workflow."));
+                }
+                else if (member == owner)
+                {
+                    issues.Add(Error(IssueCodes.FrameOverlap, memberPath, $"Widget \"{member}\" owns the frame \"{frameId}\", so it can't also be inside it.", "Move the widget out of its own frame."));
+                }
+                else if (!memberOf.TryAdd(member, frameId))
+                {
+                    issues.Add(Error(IssueCodes.FrameOverlap, memberPath, $"Widget \"{member}\" is in two frames, \"{memberOf[member]}\" and \"{frameId}\".", "Keep it in one frame."));
+                }
+            }
+
+            parsed.Add((framePath, owner));
+        }
+
+        foreach (var (framePath, owner) in parsed)
+        {
+            if (owner is not null && memberOf.TryGetValue(owner, out var outer))
+            {
+                issues.Add(Error(IssueCodes.FrameOverlap, Join(framePath, "owner"), $"Widget \"{owner}\" owns a frame but sits inside the frame \"{outer}\"; frames don't nest.", "Move the widget out of the outer frame, or remove one of the frames."));
+            }
+        }
+    }
+
+    private static void RequirePositive(JsonObject parent, string name, string parentPath, List<ValidationIssue> issues)
+    {
+        var path = Join(parentPath, name);
+        if (TryGetRequired(parent, name, path, issues, out var node)
+            && (node.GetValueKind() != JsonValueKind.Number || !node.AsValue().TryGetValue<double>(out var value) || value <= 0 || value > MaxCanvasExtent))
+        {
+            issues.Add(WrongType(path, $"a number above 0 and at most {MaxCanvasExtent}"));
         }
     }
 

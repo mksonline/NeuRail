@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
+using NeuRail.Core.References;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Data;
@@ -52,6 +54,7 @@ internal static class RunEndpoints
         RunHistory history,
         RunChatSession chat,
         ChatMemory memory,
+        IWidgetCatalog catalog,
         CancellationToken cancellationToken)
     {
         var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
@@ -83,6 +86,11 @@ internal static class RunEndpoints
             return Problem("targetWidgetId", $"The workflow has no widget \"{target}\".");
         }
 
+        if (RunInputProblem(input.Inputs, workflow!, catalog) is { } inputProblem)
+        {
+            return Problem("inputs", inputProblem);
+        }
+
         var issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
         var workspaceId = db.CurrentWorkspaceId!.Value.ToString();
         var options = new RunOptions
@@ -90,6 +98,7 @@ internal static class RunEndpoints
             UseCache = input.UseCache,
             TargetWidgetId = input.TargetWidgetId,
             WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
+            Inputs = input.Inputs ?? new Dictionary<string, string>(),
         };
         var events = issues.Count > 0
             ? Refuse(workflow!, issues)
@@ -174,6 +183,47 @@ internal static class RunEndpoints
         cancellationToken.ThrowIfCancellationRequested();
         yield return new RunStarted(Guid.NewGuid().ToString("N"), workflow.Id);
         yield return new RunCompleted(RunStatus.Failed, issues, 0);
+    }
+
+    // Run inputs (R2.15, DEC-074): few, short, free of references, and each one a Start widget of the workflow asks
+    // for. The types are Start's to check, where the run shows the failure on the widget.
+    private static string? RunInputProblem(IReadOnlyDictionary<string, string>? inputs, WorkflowDocument workflow, IWidgetCatalog catalog)
+    {
+        if (inputs is null || inputs.Count == 0)
+        {
+            return null;
+        }
+
+        if (inputs.Count > RunInput.MaxInputs)
+        {
+            return $"Send at most {RunInput.MaxInputs} run inputs.";
+        }
+
+        var declared = workflow.Widgets
+            .SelectMany(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.IsStarter
+                ? descriptor.VariableNames(node.Properties)
+                : [])
+            .ToHashSet(ReferenceNames.Comparer);
+        var seen = new HashSet<string>(ReferenceNames.Comparer);
+        foreach (var (name, value) in inputs)
+        {
+            if (!ReferenceNames.IsValid(name) || !seen.Add(name))
+            {
+                return "Each run input needs a valid name, given once.";
+            }
+
+            if (!declared.Contains(name))
+            {
+                return $"No Start widget asks for the run input \"{name}\".";
+            }
+
+            if (value is null || value.Length > RunInput.MaxValueLength || ReferenceSyntax.FindAny(value) is not null)
+            {
+                return $"The run input \"{name}\" needs a value of at most {RunInput.MaxValueLength:N0} characters, without references.";
+            }
+        }
+
+        return null;
     }
 
     private static ValidationProblem Problem(string field, string message) =>

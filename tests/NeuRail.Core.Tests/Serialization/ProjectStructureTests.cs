@@ -96,6 +96,40 @@ public sealed class ProjectStructureTests
         ["link name without names"] = (p => FirstLink(p)["name"] = "tone", IssueCodes.InvalidLink, "workflows[0].links[0].name"),
         ["viewport not object"] = (p => Workflow(p)["viewport"] = "x", IssueCodes.InvalidFieldValue, "workflows[0].viewport"),
         ["viewport zoom missing"] = (p => Workflow(p)["viewport"] = new JsonObject { ["x"] = 0, ["y"] = 0 }, IssueCodes.RequiredFieldMissing, "workflows[0].viewport.zoom"),
+        ["frames not array"] = (p => Workflow(p)["frames"] = "f", IssueCodes.InvalidFieldValue, "workflows[0].frames"),
+        ["frame not object"] = (p => Workflow(p)["frames"] = new JsonArray(1), IssueCodes.InvalidFieldValue, "workflows[0].frames[0]"),
+        ["frame id invalid"] = (p => Frames(p, f => f["id"] = "F 1"), IssueCodes.InvalidId, "workflows[0].frames[0].id"),
+        ["frame owner missing"] = (p => Frames(p, f => f.Remove("owner")), IssueCodes.RequiredFieldMissing, "workflows[0].frames[0].owner"),
+        ["frame owner unknown"] = (p => Frames(p, f => f["owner"] = "ghost"), IssueCodes.FrameWidgetUnknown, "workflows[0].frames[0].owner"),
+        ["frame member unknown"] = (p => Frames(p, f => f["widgets"] = new JsonArray("ghost")), IssueCodes.FrameWidgetUnknown, "workflows[0].frames[0].widgets[0]"),
+        ["frame member not text"] = (p => Frames(p, f => f["widgets"] = new JsonArray(1)), IssueCodes.InvalidFieldValue, "workflows[0].frames[0].widgets[0]"),
+        ["frame holds its owner"] = (p => Frames(p, f => f["widgets"] = new JsonArray("a")), IssueCodes.FrameOverlap, "workflows[0].frames[0].widgets[0]"),
+        ["frame size zero"] = (p => Frames(p, f => f["size"] = new JsonObject { ["width"] = 0, ["height"] = 10 }), IssueCodes.InvalidFieldValue, "workflows[0].frames[0].size.width"),
+        ["frame lists too many widgets"] = (p => Frames(p, f => f["widgets"] = new JsonArray([.. Enumerable.Range(0, 501).Select(_ => (JsonNode?)JsonValue.Create("b"))])), IssueCodes.TooLargeOrTooDeep, "workflows[0].frames[0].widgets"),
+        ["frame size huge"] = (p => Frames(p, f => f["size"] = new JsonObject { ["width"] = 10, ["height"] = 1e9 }), IssueCodes.InvalidFieldValue, "workflows[0].frames[0].size.height"),
+        ["frame position missing"] = (p => Frames(p, f => f.Remove("position")), IssueCodes.RequiredFieldMissing, "workflows[0].frames[0].position"),
+        ["frames with one id twice"] = (p => Workflow(p)["frames"] = new JsonArray(Frame("f", "a", []), Frame("f", "b", [])), IssueCodes.DuplicateId, "workflows[0].frames[1].id"),
+        ["widget in two frames"] = (p => Workflow(p)["frames"] = new JsonArray(Frame("f", "a", ["b"]), Frame("g", "c", ["b"])), IssueCodes.FrameOverlap, "workflows[0].frames[1].widgets[0]"),
+        ["owner owns two frames"] = (p => Workflow(p)["frames"] = new JsonArray(Frame("f", "a", []), Frame("g", "a", [])), IssueCodes.FrameOverlap, "workflows[0].frames[1].owner"),
+        ["frames nested"] = (p => Workflow(p)["frames"] = new JsonArray(Frame("f", "a", ["b"]), Frame("g", "b", [])), IssueCodes.FrameOverlap, "workflows[0].frames[1].owner"),
+        ["frames too many"] = (p => Workflow(p)["frames"] = new JsonArray([.. Enumerable.Range(0, 51).Select(i => (JsonNode)Frame($"f{i}", "a", []))]), IssueCodes.TooLargeOrTooDeep, "workflows[0].frames"),
+    };
+
+    // One frame owned by "a" around nothing, changed by the case.
+    private static void Frames(JsonObject project, Action<JsonObject> change)
+    {
+        var frame = Frame("f", "a", []);
+        change(frame);
+        Workflow(project)["frames"] = new JsonArray(frame);
+    }
+
+    private static JsonObject Frame(string id, string owner, string[] widgets) => new()
+    {
+        ["id"] = id,
+        ["owner"] = owner,
+        ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+        ["size"] = new JsonObject { ["width"] = 300, ["height"] = 200 },
+        ["widgets"] = new JsonArray([.. widgets.Select(widget => (JsonNode)widget)]),
     };
 
     private static readonly Dictionary<string, (Action<JsonObject> Extend, string Path)> UnknownFields = new()
@@ -107,6 +141,8 @@ public sealed class ProjectStructureTests
         ["link"] = (p => FirstLink(p)["kind"] = "data", "workflows[0].links[0].kind"),
         ["input settings"] = (p => Input(p)["merge"] = true, "workflows[0].widgets[1].inputs.in.merge"),
         ["viewport"] = (p => Workflow(p)["viewport"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["zoom"] = 1, ["angle"] = 0 }, "workflows[0].viewport.angle"),
+        ["frame"] = (p => Frames(p, f => f["colour"] = "blue"), "workflows[0].frames[0].colour"),
+        ["frame size"] = (p => Frames(p, f => f["size"]!["depth"] = 1), "workflows[0].frames[0].size.depth"),
     };
 
     public static TheoryData<string> ErrorCases => new(Errors.Keys);

@@ -74,6 +74,8 @@ internal static class NeuRailHost
         services.AddNeuRailEngine(new EngineOptions
         {
             MaxWidgetsPerRun = limits.MaxWidgetsPerRun,
+            MaxItemsPerFrame = limits.MaxItemsPerFrame,
+            MaxWidgetRunsPerRun = limits.MaxWidgetRunsPerRun,
             WidgetTimeoutSeconds = limits.WidgetTimeoutSeconds,
             MaxPreviewLength = limits.MaxPreviewLength,
             MaxOutputCharacters = limits.MaxOutputCharacters,

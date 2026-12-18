@@ -18,6 +18,8 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     private readonly List<ConsoleEntry> _console = [];
     private readonly List<RunIssue> _issues = [];
     private readonly List<RunResult> _results = [];
+    private readonly List<IterationState> _iterations = [];
+    private IterationState? _current;
     private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
 
     /// <summary>Raised after every change.</summary>
@@ -46,6 +48,9 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     /// <summary>The results published by output widgets, in order.</summary>
     public IReadOnlyList<RunResult> Results => _results;
+
+    /// <summary>The items a For Each ran in the last run, in order, each with its steps (R2.17).</summary>
+    public IReadOnlyList<IterationState> Iterations => _iterations;
 
     /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
     public Api.RunSummaryDto? Stored { get; private set; }
@@ -112,6 +117,8 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         _console.Clear();
         _issues.Clear();
         _results.Clear();
+        _iterations.Clear();
+        _current = null;
         IsRunning = false;
         Status = null;
         ElapsedMilliseconds = null;
@@ -152,9 +159,28 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
                 Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}");
                 break;
+            case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
+                _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.NotTaken) { Message = skipped.Reason };
+                Log(skipped.WidgetId, RunLevel.Info, $"{LabelOf(skipped.WidgetId)} was not taken: {skipped.Reason}");
+                break;
             case WidgetSkipped skipped:
                 _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.Skipped) { Message = skipped.Reason };
                 Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}");
+                break;
+            case IterationStarted iteration:
+                _current = new IterationState(iteration.FrameId, iteration.Index);
+                _iterations.Add(_current);
+                Log(iteration.FrameId, RunLevel.Info, $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} started.");
+                break;
+            case IterationCompleted iteration:
+                if (_current is { } item && item.FrameId == iteration.FrameId && item.Index == iteration.Index)
+                {
+                    item.Status = iteration.Status;
+                }
+
+                _current = null;
+                Log(iteration.FrameId, iteration.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Warning,
+                    $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.");
                 break;
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
@@ -176,6 +202,12 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             case RunCompleted completed:
                 Complete(completed);
                 break;
+        }
+
+        // A step inside a For Each's item is kept per item too, so the Step Inspector can group them (R2.17).
+        if (_current is { } current && StepIdOf(runEvent) is { } id && id != current.FrameId && _steps.TryGetValue(id, out var step))
+        {
+            current.Steps[id] = step;
         }
 
         Changed?.Invoke();
@@ -224,6 +256,15 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             _ => "Run failed.",
         });
     }
+
+    private static string? StepIdOf(RunEvent runEvent) => runEvent switch
+    {
+        WidgetStarted e => e.WidgetId,
+        WidgetSucceeded e => e.WidgetId,
+        WidgetFailed e => e.WidgetId,
+        WidgetSkipped e => e.WidgetId,
+        _ => null,
+    };
 
     private void Log(string? widgetId, RunLevel level, string text) => _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text));
 
@@ -287,6 +328,9 @@ public enum StepStatus
     /// <summary>The widget didn't run because a widget it needs failed.</summary>
     Skipped,
 
+    /// <summary>The widget didn't run because the run went down another branch (R2.16).</summary>
+    NotTaken,
+
     /// <summary>The run was cancelled while the widget ran.</summary>
     Cancelled,
 }
@@ -326,6 +370,24 @@ public sealed record StepState(string WidgetId, StepStatus Status)
 
     /// <summary>What to do about a failure.</summary>
     public string? Recommendation { get; init; }
+}
+
+/// <summary>One item a For Each ran (R2.17).</summary>
+/// <param name="FrameId">The For Each widget's id.</param>
+/// <param name="Index">The item's position, from 0.</param>
+public sealed class IterationState(string FrameId, int Index)
+{
+    /// <summary>The For Each widget's id.</summary>
+    public string FrameId { get; } = FrameId;
+
+    /// <summary>The item's position, from 0.</summary>
+    public int Index { get; } = Index;
+
+    /// <summary>How the item ended; <see langword="null"/> while it runs.</summary>
+    public RunStatus? Status { get; set; }
+
+    /// <summary>The steps of the frame's widgets for this item, by widget id.</summary>
+    public Dictionary<string, StepState> Steps { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>A Console line.</summary>

@@ -26,4 +26,13 @@ public sealed record EngineOptions
 
     /// <summary>A step that takes at least this long gets a recommendation (FCH6001); 30 seconds by default.</summary>
     public int SlowStepSeconds { get; init; } = 30;
+
+    /// <summary>The most items one frame, such as a For Each, may run in a run (FCH4009 beyond it); 1,000 by default.</summary>
+    public int MaxItemsPerFrame { get; init; } = 1000;
+
+    /// <summary>
+    /// The most widget runs one run may have, counting each widget inside a frame once per item (FCH4009 beyond it);
+    /// 10,000 by default.
+    /// </summary>
+    public int MaxWidgetRunsPerRun { get; init; } = 10_000;
 }

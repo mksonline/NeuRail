@@ -1,0 +1,22 @@
+// FCH2009: "summary" is in two frames.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Overlapping frames",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "each", "type": "flowchemy.for-each", "version": 1, "position": { "x": 0, "y": 0 } },
+        { "id": "again", "type": "flowchemy.for-each", "version": 1, "position": { "x": 0, "y": 300 } },
+        { "id": "summary", "type": "flowchemy.prompt-template", "version": 1, "position": { "x": 250, "y": 40 } }
+      ],
+      "links": [],
+      "frames": [
+        { "id": "frame-1", "owner": "each", "position": { "x": 200, "y": 0 }, "size": { "width": 300, "height": 200 }, "widgets": ["summary"] },
+        { "id": "frame-2", "owner": "again", "position": { "x": 200, "y": 300 }, "size": { "width": 300, "height": 200 }, "widgets": ["summary"] }
+      ]
+    }
+  ]
+}

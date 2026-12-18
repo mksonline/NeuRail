@@ -106,6 +106,7 @@ public sealed partial class EditorModel
             }
         }
 
+        LoadFrames(workflow.Frames);
         Viewport = workflow.Viewport ?? new Viewport(0, 0, 1);
         IsDirty = false;
         Changed?.Invoke();
@@ -119,6 +120,7 @@ public sealed partial class EditorModel
         Name = _name,
         Widgets = [.. _nodes.Select(node => node.ToWidgetNode())],
         Links = [.. _links.Select(link => new Link(link.From.ToString(), link.To.ToString()) { Name = link.Name })],
+        Frames = FramesToDocument(),
         Viewport = Viewport,
     };
 
@@ -163,6 +165,8 @@ public sealed partial class EditorModel
             throw new InvalidOperationException($"A workflow holds at most {MaxWidgets} widgets.");
         }
 
+        CheckFrameRoom(typeId);
+
         // A new widget with an assistant field starts with the project's default assistant (R1.24).
         JsonObject? properties = null;
         if (DefaultAssistant is { Length: > 0 } assistant
@@ -173,6 +177,7 @@ public sealed partial class EditorModel
 
         var node = new EditorNode(NewId(typeId), typeId, descriptor.Version, descriptor, new Position(Snap(x), Snap(y)), properties, null);
         _nodes.Add(node);
+        AddedNode(node);
         Touch(node);
         return node;
     }
@@ -190,6 +195,7 @@ public sealed partial class EditorModel
 
         node.X = Snap(x);
         node.Y = Snap(y);
+        UpdateMembership(node);
         Touch(node);
     }
 
@@ -203,6 +209,7 @@ public sealed partial class EditorModel
         }
 
         _nodes.Remove(node);
+        RemovedNode(id);
         foreach (var link in _links.Where(link => link.From.WidgetId == id || link.To.WidgetId == id).ToList())
         {
             _links.Remove(link);
@@ -310,7 +317,7 @@ public sealed partial class EditorModel
             return $"The input {name} already has a link. Remove it first, or add another input with + input.";
         }
 
-        if (Reaches(to.WidgetId, from.WidgetId))
+        if (!IsLoopBack(from, to) && Reaches(to.WidgetId, from.WidgetId))
         {
             return $"This link would make a loop: {target.DisplayName} already feeds {source.DisplayName}.";
         }
@@ -567,7 +574,7 @@ public sealed partial class EditorModel
 
             if (seen.Add(current))
             {
-                foreach (var link in _links.Where(link => link.From.WidgetId == current))
+                foreach (var link in _links.Where(link => link.From.WidgetId == current && !IsLoopBack(link.From, link.To)))
                 {
                     pending.Push(link.To.WidgetId);
                 }

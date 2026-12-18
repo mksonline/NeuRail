@@ -53,6 +53,8 @@ public sealed class WorkflowRunner
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxPreviewLength, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxOutputCharacters, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SlowStepSeconds, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxItemsPerFrame, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxWidgetRunsPerRun, 1, nameof(options));
         _catalog = catalog;
         _services = services;
         _options = options;
@@ -116,11 +118,14 @@ public sealed class WorkflowRunner
         }
 
         var outputs = new Dictionary<(string WidgetId, string PortId), object>();
-        var references = new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, order, outputs);
-        var timeoutSeconds = Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds);
-        var stopped = new HashSet<string>(StringComparer.Ordinal);
-        // A failure that every input after it absorbs with "continue" doesn't fail the run; a skipped widget does.
-        var status = RunStatus.Succeeded;
+        var state = new RunState(
+            runId,
+            workspaceId,
+            options,
+            outputs,
+            new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs),
+            new RunServices(_services, options.Inputs),
+            Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds));
         foreach (var widget in order)
         {
             if (cancellationToken.IsCancellationRequested)
@@ -129,63 +134,331 @@ public sealed class WorkflowRunner
                 yield break;
             }
 
-            if (widget.Incoming.FirstOrDefault(link => stopped.Contains(link.From.Id) && !Continues(link)) is { } blocked)
+            var steps = widget.OwnedFrame is { } frame
+                ? RunFrameAsync(state, frame, cancellationToken)
+                : RunStepAsync(state, widget, frame: null, cancellationToken);
+            await foreach (var step in steps.ConfigureAwait(false))
             {
-                stopped.Add(widget.Id);
-                status = RunStatus.Failed;
-                yield return new WidgetSkipped(widget.Id, $"It needs {blocked.From.Label}, which failed or was skipped.");
-                continue;
+                yield return step;
             }
 
-            foreach (var source in widget.Incoming.Where(link => stopped.Contains(link.From.Id)).Select(link => link.From).Distinct())
+            if (state.End is { } end)
             {
-                yield return new IssueRaised(widget.Id, ValidationIssue.Warning(
-                    IssueCodes.SourceFailedContinued,
-                    $"{widget.Label} ran without {source.Label}, which failed.",
-                    $"Fix {source.Label}, or set the input to \"wait\" so a failed source stops this widget."));
-            }
-
-            yield return new WidgetStarted(widget.Id);
-            var run = new RunInfo(runId, workspaceId, widget.Id);
-            var useCache = options.UseCache && widget.Id != options.TargetWidgetId;
-            var outcome = await ExecuteAsync(widget, run, outputs, references, useCache, timeoutSeconds, cancellationToken).ConfigureAwait(false);
-            if (outcome.Status == RunStatus.Cancelled)
-            {
-                yield return Complete(runId, RunStatus.Cancelled, issues, started);
+                yield return Complete(runId, end, issues, started);
                 yield break;
             }
+        }
 
-            if (outcome.Status == RunStatus.Failed)
-            {
-                foreach (var issue in outcome.Advice)
-                {
-                    yield return new IssueRaised(widget.Id, issue);
-                }
+        yield return Complete(runId, state.Status, issues, started);
+    }
 
-                yield return outcome.Failure!;
-                stopped.Add(widget.Id);
-                if (!widget.Outgoing.Any(Continues))
-                {
-                    yield return Complete(runId, RunStatus.Failed, issues, started);
-                    yield break;
-                }
+    // The outer blocks and every frame's members, so steps.<label> finds any widget that has run.
+    private static List<AnalyzedWidget> AllWidgets(IReadOnlyList<AnalyzedWidget> order) =>
+        [.. order.SelectMany(widget => widget.OwnedFrame is { } frame ? frame.Order.Prepend(widget) : [widget])];
 
-                continue;
-            }
+    /// <summary>
+    /// Runs one widget: skips it when a widget it needs failed (blocked) or when every link it depends on was not taken
+    /// (DEC-074), otherwise executes it. Inside a frame, a failure fails the item instead of the run.
+    /// </summary>
+    private async IAsyncEnumerable<RunEvent> RunStepAsync(
+        RunState state, AnalyzedWidget widget, FrameInfo? frame, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var incoming = Incoming(widget);
+        if (incoming.FirstOrDefault(link => state.Stopped.Contains(link.From.Id) && !Continues(link)) is { } blocked)
+        {
+            state.Stopped.Add(widget.Id);
+            state.Fail(frame);
+            yield return new WidgetSkipped(widget.Id, $"It needs {blocked.From.Label}, which failed or was skipped.");
+            yield break;
+        }
 
-            yield return outcome.Succeeded!;
-            foreach (var result in outcome.Published)
-            {
-                yield return result;
-            }
+        if (IsNotTaken(state, widget, incoming))
+        {
+            state.NotTaken.Add(widget.Id);
+            yield return new WidgetSkipped(widget.Id, "The run went down another branch.") { Kind = SkipKind.NotTaken };
+            yield break;
+        }
 
+        foreach (var source in incoming.Where(link => state.Stopped.Contains(link.From.Id)).Select(link => link.From).Distinct())
+        {
+            yield return new IssueRaised(widget.Id, ValidationIssue.Warning(
+                IssueCodes.SourceFailedContinued,
+                $"{widget.Label} ran without {source.Label}, which failed.",
+                $"Fix {source.Label}, or set the input to \"wait\" so a failed source stops this widget."));
+        }
+
+        yield return new WidgetStarted(widget.Id);
+        state.WidgetRuns++;
+        var run = new RunInfo(state.RunId, state.WorkspaceId, widget.Id);
+        var useCache = state.Options.UseCache && widget.Id != state.Options.TargetWidgetId;
+        var outcome = await ExecuteAsync(widget, run, state, useCache, state.LoopKey, cancellationToken).ConfigureAwait(false);
+        foreach (var step in Report(state, widget, frame, outcome))
+        {
+            yield return step;
+        }
+    }
+
+    // A frame's owner never counts its own loop-back link as an input it waits for.
+    private static IReadOnlyList<ResolvedLink> Incoming(AnalyzedWidget widget) =>
+        widget.OwnedFrame is { } frame ? [.. widget.Incoming.Where(link => !frame.IsInner(link))] : widget.Incoming;
+
+    /// <summary>The events for an executed widget's outcome, recording a failure in the run's state.</summary>
+    private static IEnumerable<RunEvent> Report(RunState state, AnalyzedWidget widget, FrameInfo? frame, WidgetOutcome outcome)
+    {
+        if (outcome.Status == RunStatus.Cancelled)
+        {
+            state.End = RunStatus.Cancelled;
+            yield break;
+        }
+
+        if (outcome.Status == RunStatus.Failed)
+        {
             foreach (var issue in outcome.Advice)
             {
                 yield return new IssueRaised(widget.Id, issue);
             }
+
+            yield return outcome.Failure!;
+            state.Stopped.Add(widget.Id);
+            if (!widget.Outgoing.Any(Continues))
+            {
+                state.Stop(frame);
+            }
+
+            yield break;
         }
 
-        yield return Complete(runId, status, issues, started);
+        yield return outcome.Succeeded!;
+        foreach (var result in outcome.Published)
+        {
+            yield return result;
+        }
+
+        foreach (var issue in outcome.Advice)
+        {
+            yield return new IssueRaised(widget.Id, issue);
+        }
+    }
+
+    /// <summary>
+    /// Whether a widget is skipped as not taken (DEC-074): it has links, and every one of them, or every link into one of
+    /// its required inputs, is not taken. A link is not taken when it comes from a widget that was not taken, or from a
+    /// branch output its widget left empty. Otherwise the widget runs with the links that were taken, so both exits of an
+    /// If / Else can merge into one widget.
+    /// </summary>
+    private static bool IsNotTaken(RunState state, AnalyzedWidget widget, IReadOnlyList<ResolvedLink> incoming)
+    {
+        if (incoming.Count == 0)
+        {
+            return false;
+        }
+
+        bool NotTaken(ResolvedLink link) =>
+            state.NotTaken.Contains(link.From.Id)
+            || (link.FromPort.Branch && !state.Stopped.Contains(link.From.Id) && !state.Outputs.ContainsKey((link.From.Id, link.FromPort.Id)));
+
+        return incoming.All(NotTaken)
+            || widget.Descriptor.Inputs.Any(input => input.Required
+                && incoming.Any(link => link.ToPort.Id == input.Id)
+                && incoming.Where(link => link.ToPort.Id == input.Id).All(NotTaken));
+    }
+
+    /// <summary>
+    /// Runs a frame (DEC-074): asks its owner for the items, runs the members once per item between
+    /// <see cref="IterationStarted"/> and <see cref="IterationCompleted"/>, hands the owner the results and runs the owner's
+    /// lifecycle. Items run one at a time; a failed item fails the owner unless it continues when an item fails.
+    /// </summary>
+    private async IAsyncEnumerable<RunEvent> RunFrameAsync(RunState state, FrameInfo frame, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var owner = frame.Owner;
+        var incoming = Incoming(owner);
+        var skip = incoming.FirstOrDefault(link => state.Stopped.Contains(link.From.Id) && !Continues(link)) is { } blocked
+            ? new WidgetSkipped(owner.Id, $"It needs {blocked.From.Label}, which failed or was skipped.")
+            : IsNotTaken(state, owner, incoming) ? new WidgetSkipped(owner.Id, "The run went down another branch.") { Kind = SkipKind.NotTaken } : null;
+        if (skip is not null)
+        {
+            // The widgets inside are skipped the same way, so none of them looks as if it were still waiting.
+            var notTaken = skip.Kind == SkipKind.NotTaken;
+            foreach (var widget in frame.Order.Prepend(owner))
+            {
+                (notTaken ? state.NotTaken : state.Stopped).Add(widget.Id);
+                yield return skip with { WidgetId = widget.Id };
+            }
+
+            if (!notTaken)
+            {
+                state.Fail(frame: null);
+            }
+
+            yield break;
+        }
+
+        yield return new WidgetStarted(owner.Id);
+        state.WidgetRuns++;
+        var run = new RunInfo(state.RunId, state.WorkspaceId, owner.Id);
+        var context = new RunWidgetContext(
+            owner, state.Outputs, _catalog.DataTypes, state.Services, _loggers.CreateLogger(owner.Widget.GetType()), run, _options.MaxOutputCharacters, state.References);
+        var (items, refused) = GetItems(frame, context, state);
+        if (refused is not null)
+        {
+            foreach (var step in Report(state, owner, frame: null, refused))
+            {
+                yield return step;
+            }
+
+            yield break;
+        }
+
+        var results = new List<FrameItemResult>(items!.Count);
+        var itemType = owner.Descriptor.Outputs.First(port => port.Id == frame.Contract.ItemOutput.Id).DataType;
+        var resultType = owner.Descriptor.Inputs.First(port => port.Id == frame.Contract.ResultInput.Id).DataType;
+        long resultCharacters = 0;
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                state.End = RunStatus.Cancelled;
+                yield break;
+            }
+
+            yield return new IterationStarted(frame.Id, index);
+            var item = items[index];
+            ResetMembers(state, frame);
+            state.Outputs[(owner.Id, frame.Contract.ItemOutput.Id)] = item;
+            state.References.EnterItem(Text(item, itemType), index);
+            state.LoopKey = $"{frame.Id}#{index}";
+            state.ItemFailed = false;
+            foreach (var member in frame.Order)
+            {
+                await foreach (var step in RunStepAsync(state, member, frame, cancellationToken).ConfigureAwait(false))
+                {
+                    yield return step;
+                }
+
+                if (state.End is not null)
+                {
+                    yield return new IterationCompleted(frame.Id, index, RunStatus.Cancelled);
+                    yield break;
+                }
+            }
+
+            var status = state.ItemFailed ? RunStatus.Failed : RunStatus.Succeeded;
+            var result = owner.Incoming.FirstOrDefault(link => frame.Contains(link.From) && link.ToPort.Id == frame.Contract.ResultInput.Id) is { } back
+                && state.Outputs.TryGetValue((back.From.Id, back.FromPort.Id), out var value)
+                    ? back.Converter is null ? value : back.Converter.Convert(value)
+                    : null;
+            results.Add(new FrameItemResult(index, item, status, state.ItemFailed ? null : result));
+            yield return new IterationCompleted(frame.Id, index, status);
+
+            // The results are held until the last item, so their size is capped like one output's (security review).
+            resultCharacters += state.ItemFailed || result is null ? 0 : Text(result, resultType).Length;
+            if (resultCharacters > _options.MaxOutputCharacters)
+            {
+                EndItems(state, frame);
+                var tooLarge = Failed(
+                    owner,
+                    $"{owner.Label}: the results of {index + 1} items passed {_options.MaxOutputCharacters:N0} characters, the most one step may give.",
+                    "Make each item's result shorter, or give the frame fewer items.");
+                foreach (var step in Report(state, owner, frame: null, tooLarge))
+                {
+                    yield return step;
+                }
+
+                yield break;
+            }
+
+            if (state.ItemFailed && !frame.Contract.ContinueWhenItemFails)
+            {
+                EndItems(state, frame);
+                var failed = Failed(owner, $"{owner.Label}: item {index + 1} of {items.Count} failed.", "Fix the step that failed, or turn on \"Continue when an item fails\".");
+                foreach (var step in Report(state, owner, frame: null, failed))
+                {
+                    yield return step;
+                }
+
+                yield break;
+            }
+
+            if (state.ItemFailed)
+            {
+                yield return new IssueRaised(owner.Id, ValidationIssue.Warning(
+                    IssueCodes.SourceFailedContinued,
+                    $"{owner.Label} went on without item {index + 1}, which failed.",
+                    "Fix the step that failed, or turn off \"Continue when an item fails\" so a failed item stops the run."));
+            }
+        }
+
+        EndItems(state, frame);
+        frame.Contract.Collect(results);
+        var outcome = await ExecuteAsync(owner, run, state, useCache: false, loopKey: null, cancellationToken).ConfigureAwait(false);
+        foreach (var step in Report(state, owner, frame: null, outcome))
+        {
+            yield return step;
+        }
+    }
+
+    /// <summary>Asks a frame's owner for its items and checks them against the caps (FCH4009).</summary>
+    private (IReadOnlyList<object>? Items, WidgetOutcome? Refused) GetItems(FrameInfo frame, RunWidgetContext context, RunState state)
+    {
+        IReadOnlyList<object> items;
+        try
+        {
+            items = frame.Contract.GetItems(context);
+        }
+        catch (WidgetException exception)
+        {
+            return (null, Failed(frame.Owner, SecretRedactor.Redact(exception.Message, state.References.Secrets), exception.Recommendation));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            var reference = Guid.NewGuid().ToString("N")[..8];
+            EngineLog.ItemsFailed(_logger, exception, state.RunId, frame.Owner.Descriptor.TypeId, frame.Owner.Id, reference);
+            return (null, Failed(frame.Owner, $"{frame.Owner.Descriptor.Name} failed unexpectedly (reference: {reference}).", "Try again. If it keeps failing, give this reference to whoever runs this NeuRail server."));
+        }
+
+        string? problem = null;
+        if (items.Count > _options.MaxItemsPerFrame)
+        {
+            problem = $"{frame.Owner.Label} has {items.Count:N0} items, but a run can repeat a frame at most {_options.MaxItemsPerFrame:N0} times.";
+        }
+        else if (state.WidgetRuns + ((long)items.Count * frame.Order.Count) > _options.MaxWidgetRunsPerRun)
+        {
+            problem = $"{frame.Owner.Label}'s {items.Count:N0} items would run {(long)items.Count * frame.Order.Count:N0} steps, but a run can have at most {_options.MaxWidgetRunsPerRun:N0}.";
+        }
+
+        if (problem is null)
+        {
+            return (items, null);
+        }
+
+        const string recommendation = "Give it a shorter list, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxItemsPerFrame or MaxWidgetRunsPerRun.";
+        return (null, new WidgetOutcome(
+            RunStatus.Failed,
+            new WidgetFailed(frame.Owner.Id, problem, recommendation),
+            Advice: [ValidationIssue.Error(IssueCodes.TooManyItems, problem, recommendation)]));
+    }
+
+    // Each item starts clean: no outputs, failures or not-taken marks from the item before.
+    private static void ResetMembers(RunState state, FrameInfo frame)
+    {
+        foreach (var member in frame.Members)
+        {
+            state.Stopped.Remove(member.Id);
+            state.NotTaken.Remove(member.Id);
+            foreach (var port in member.Descriptor.Outputs)
+            {
+                state.Outputs.Remove((member.Id, port.Id));
+            }
+        }
+    }
+
+    // After the last item, nothing inside the frame stays readable outside it: only the owner's results.
+    private static void EndItems(RunState state, FrameInfo frame)
+    {
+        ResetMembers(state, frame);
+        state.Outputs.Remove((frame.Owner.Id, frame.Contract.ItemOutput.Id));
+        state.References.LeaveItem();
+        state.LoopKey = null;
     }
 
     private static bool Continues(ResolvedLink link) => link.To.InputSettings(link.ToPort.Id).IfSourceFails == SourceFailure.Continue;
@@ -207,6 +480,12 @@ public sealed class WorkflowRunner
         var issues = analysis.Issues
             .Select(issue => issue.Code == IssueCodes.RequiredInputNotLinked ? issue with { Severity = IssueSeverity.Error } : issue)
             .ToList();
+        if (target is not null && analysis.Order.SelectMany(widget => widget.OwnedFrame?.Members ?? []).FirstOrDefault(member => member.Id == target) is { } inner)
+        {
+            // A widget inside a frame runs with its whole frame, once per item.
+            target = inner.Frame!.Owner.Id;
+        }
+
         return (target is null ? analysis.Order : Upstream(analysis.Order, target), issues);
     }
 
@@ -219,9 +498,9 @@ public sealed class WorkflowRunner
         {
             if (needed.Add(widget.Id))
             {
-                foreach (var link in widget.Incoming)
+                foreach (var link in widget.OuterIncoming)
                 {
-                    pending.Push(link.From);
+                    pending.Push(link.From.Frame?.Owner ?? link.From);
                 }
             }
         }
@@ -232,12 +511,14 @@ public sealed class WorkflowRunner
     private async Task<WidgetOutcome> ExecuteAsync(
         AnalyzedWidget widget,
         RunInfo run,
-        Dictionary<(string WidgetId, string PortId), object> outputs,
-        RunReferences references,
+        RunState state,
         bool useCache,
-        int timeoutSeconds,
+        string? loopKey,
         CancellationToken cancellationToken)
     {
+        var outputs = state.Outputs;
+        var references = state.References;
+        var timeoutSeconds = state.TimeoutSeconds;
         if (await CheckRequirementsAsync(widget, cancellationToken).ConfigureAwait(false) is { } missing)
         {
             return missing;
@@ -262,12 +543,22 @@ public sealed class WorkflowRunner
         // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool or reads
         // or writes a document store acts on the world outside the run, whose state the key can't see. A step that
         // searches Knowledge reads a store's index too, and Chat also answers the Chat tab's message, which isn't an input.
+        // A frame's owner gets its results outside its inputs, so its key can't see them. A widget that sets run
+        // variables (Set Variable, Start) must run to set them, and Start reads the run's inputs, which no key holds.
         var cacheable = !fill.UsesKeys
+            && widget.OwnedFrame is null
+            && widget.Descriptor.VariablesProperty is null
             && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool or Editors.Store)
             && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
         useCache &= cacheable;
         var inputs = RunWidgetContext.Inputs(widget, outputs);
         var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
+        if (loopKey is not null)
+        {
+            // Each item of a frame has its own steps (DEC-074).
+            settings = [.. settings, "item=" + loopKey];
+        }
+
         var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings);
         var started = _time.GetTimestamp();
         IReadOnlyList<ResultPublished> published;
@@ -285,7 +576,7 @@ public sealed class WorkflowRunner
         else
         {
             var context = new RunWidgetContext(
-                widget, outputs, _catalog.DataTypes, _services, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters, references);
+                widget, outputs, _catalog.DataTypes, state.Services, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters, references);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), _time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             try
@@ -429,6 +720,72 @@ public sealed class WorkflowRunner
 
     private static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation) =>
         new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation));
+
+    /// <summary>What one run keeps while it goes through its widgets.</summary>
+    private sealed class RunState(
+        string runId, string workspaceId, RunOptions options, Dictionary<(string WidgetId, string PortId), object> outputs, RunReferences references, RunServices services, int timeoutSeconds)
+    {
+        public string RunId { get; } = runId;
+
+        public string WorkspaceId { get; } = workspaceId;
+
+        public RunOptions Options { get; } = options;
+
+        public Dictionary<(string WidgetId, string PortId), object> Outputs { get; } = outputs;
+
+        public RunReferences References { get; } = references;
+
+        public RunServices Services { get; } = services;
+
+        public int TimeoutSeconds { get; } = timeoutSeconds;
+
+        /// <summary>Widgets that failed or were skipped as blocked: what needs them is blocked too.</summary>
+        public HashSet<string> Stopped { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Widgets skipped as not taken (DEC-074): links from them are not taken.</summary>
+        public HashSet<string> NotTaken { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>How the run ends if it gets to the end: a failure that every input after it absorbs doesn't fail it; a blocked widget does.</summary>
+        public RunStatus Status { get; private set; } = RunStatus.Succeeded;
+
+        /// <summary>Set when the run must stop now, failed or cancelled.</summary>
+        public RunStatus? End { get; set; }
+
+        /// <summary>Whether a widget of the current frame item failed or was blocked.</summary>
+        public bool ItemFailed { get; set; }
+
+        /// <summary>The current frame item, for the step cache key; <see langword="null"/> outside a frame.</summary>
+        public string? LoopKey { get; set; }
+
+        /// <summary>How many widgets have started, counting frame members once per item (FCH4009).</summary>
+        public long WidgetRuns { get; set; }
+
+        /// <summary>A widget was blocked: the run fails at the end, or, inside a frame, the item fails.</summary>
+        public void Fail(FrameInfo? frame)
+        {
+            if (frame is null)
+            {
+                Status = RunStatus.Failed;
+            }
+            else
+            {
+                ItemFailed = true;
+            }
+        }
+
+        /// <summary>A widget failed and nothing continues without it: the run stops now, or, inside a frame, the item fails.</summary>
+        public void Stop(FrameInfo? frame)
+        {
+            if (frame is null)
+            {
+                End = RunStatus.Failed;
+            }
+            else
+            {
+                ItemFailed = true;
+            }
+        }
+    }
 
     /// <summary>How one widget's execution ended.</summary>
     /// <param name="Status">Succeeded, failed or cancelled.</param>

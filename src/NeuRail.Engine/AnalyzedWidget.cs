@@ -42,4 +42,18 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
 
     /// <summary>The resolved links out of this widget, in link order.</summary>
     public List<ResolvedLink> Outgoing { get; } = [];
+
+    /// <summary>The frame this widget is inside, or <see langword="null"/> (DEC-074).</summary>
+    public FrameInfo? Frame { get; set; }
+
+    /// <summary>The frame this widget owns and runs, or <see langword="null"/> (DEC-074).</summary>
+    public FrameInfo? OwnedFrame { get; set; }
+
+    /// <summary>
+    /// The links the widget waits for in the outer run order: its own incoming links, and for a frame's owner also the
+    /// links from outside into its members, minus the frame's inner links (the item and the loop-back).
+    /// </summary>
+    public IEnumerable<ResolvedLink> OuterIncoming => OwnedFrame is { } frame
+        ? Incoming.Concat(frame.Members.SelectMany(member => member.Incoming)).Where(link => !frame.IsInner(link))
+        : Incoming;
 }

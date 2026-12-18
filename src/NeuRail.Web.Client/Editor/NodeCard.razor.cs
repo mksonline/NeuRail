@@ -42,6 +42,7 @@ public sealed partial class NodeCard
         StepStatus.Succeeded => " run-succeeded",
         StepStatus.Failed => " run-failed",
         StepStatus.Skipped or StepStatus.Cancelled => " run-skipped",
+        StepStatus.NotTaken => " run-not-taken",
         _ => string.Empty,
     };
 
@@ -54,6 +55,7 @@ public sealed partial class NodeCard
         { Status: StepStatus.Succeeded } => "Done",
         { Status: StepStatus.Failed } => "Failed: " + Step.Message,
         { Status: StepStatus.Skipped } => "Skipped: " + Step.Message,
+        { Status: StepStatus.NotTaken } => "Not taken: " + Step.Message,
         { Status: StepStatus.Cancelled } => "Cancelled",
         _ => string.Empty,
     };
@@ -63,6 +65,7 @@ public sealed partial class NodeCard
         { Status: StepStatus.Succeeded, FromCache: true } => MudBlazor.Icons.Material.Filled.Bolt,
         { Status: StepStatus.Succeeded } => MudBlazor.Icons.Material.Filled.CheckCircle,
         { Status: StepStatus.Failed } => MudBlazor.Icons.Material.Filled.Error,
+        { Status: StepStatus.NotTaken } => MudBlazor.Icons.Material.Filled.AltRoute,
         _ => MudBlazor.Icons.Material.Filled.DoNotDisturbOn,
     };
 

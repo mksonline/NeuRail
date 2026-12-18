@@ -19,6 +19,7 @@ public static class CategoryColors
         ["Logic"] = "#3949AB",
         ["Data"] = "#00838F",
         ["Numbers"] = "#C0CA33",
+        ["Flow"] = "#5E35B1",
     };
 
     private static readonly Dictionary<string, string> DataTypes = new(StringComparer.OrdinalIgnoreCase)

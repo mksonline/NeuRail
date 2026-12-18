@@ -23,4 +23,10 @@ public sealed record RunOptions
     /// <see cref="EngineOptions.WidgetTimeoutSeconds"/>, which applies when <see langword="null"/>.
     /// </summary>
     public int? WidgetTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// The run inputs the run panel collected for Start widgets (R2.15, DEC-074), by name; widgets read them through
+    /// <see cref="Core.Services.IRunInputs"/>. The caller checks them first (names, lengths, no references). Empty by default.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
 }

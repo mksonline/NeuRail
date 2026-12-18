@@ -17,18 +17,21 @@ internal sealed class WorkflowAnalysis
     private readonly IWidgetCatalog _catalog;
     private readonly List<ValidationIssue> _issues = [];
     private readonly List<AnalyzedWidget> _widgets = [];
+    private readonly List<FrameInfo> _frames = [];
 
     // Every widget id in the workflow; null for a widget whose type is unknown (FCH3001), so links to it are skipped quietly.
     private readonly Dictionary<string, AnalyzedWidget?> _widgetsById = new(StringComparer.Ordinal);
 
     private WorkflowAnalysis(IWidgetCatalog catalog) => _catalog = catalog;
 
-    /// <summary>Every issue found: widgets first, then links, unlinked inputs and cycles.</summary>
+    /// <summary>Every issue found: widgets first, then links, frames, unlinked inputs and cycles.</summary>
     public IReadOnlyList<ValidationIssue> Issues => _issues;
 
     /// <summary>
-    /// The widgets in run order: every widget after the widgets it takes values from, ties in workflow order. When the
-    /// links form a cycle, the widgets in or after it are missing (and <see cref="Issues"/> has FCH4005).
+    /// The widgets in run order: every widget after the widgets it takes values from, ties in workflow order, except that
+    /// widgets with no inputs that set run variables (Start) come first. A frame counts as one block, its owner
+    /// (DEC-074): the widgets inside a frame aren't listed here but in its <see cref="FrameInfo.Order"/>. When the links
+    /// form a cycle, the widgets in or after it are missing (and <see cref="Issues"/> has FCH4005).
     /// </summary>
     public IReadOnlyList<AnalyzedWidget> Order { get; private set; } = [];
 
@@ -49,8 +52,15 @@ internal sealed class WorkflowAnalysis
             analysis.AddLink(workflow.Links[i], i);
         }
 
+        analysis.AddFrames(workflow.Frames);
+        analysis.CheckRunInputs();
         analysis.CheckRequiredInputs();
         analysis.Order = analysis.SortTopologically();
+        foreach (var frame in analysis._frames)
+        {
+            frame.Order = analysis.SortFrame(frame);
+        }
+
         return analysis;
     }
 
@@ -181,6 +191,151 @@ internal sealed class WorkflowAnalysis
         return null;
     }
 
+    /// <summary>Finds each frame's owner and members (DEC-074), then checks that the links fit the frames.</summary>
+    private void AddFrames(IReadOnlyList<Frame>? frames)
+    {
+        for (var i = 0; frames is not null && i < frames.Count; i++)
+        {
+            var frame = frames[i];
+            var path = $"frames[{i}]";
+            if (!_widgetsById.TryGetValue(frame.Owner, out var owner))
+            {
+                _issues.Add(ValidationIssue.Error(
+                        IssueCodes.FrameWidgetUnknown,
+                        $"The frame \"{frame.Id}\" belongs to widget \"{frame.Owner}\", which isn't in this workflow.",
+                        "Check the widget ids in this workflow, or remove the frame.")
+                    .AtPath($"{path}.owner"));
+                continue;
+            }
+
+            if (owner is null)
+            {
+                continue;
+            }
+
+            if (owner.Widget is not IFrameWidget contract)
+            {
+                _issues.Add(ValidationIssue.Error(
+                        IssueCodes.InvalidFrame,
+                        $"Widget \"{owner.Id}\" ({owner.Descriptor.Name}) can't run a frame.",
+                        "Give the frame to a For Each, or remove the frame.")
+                    .AtPath($"{path}.owner"));
+                continue;
+            }
+
+            if (owner.OwnedFrame is not null)
+            {
+                _issues.Add(ValidationIssue.Error(IssueCodes.FrameOverlap, $"Widget \"{owner.Id}\" owns two frames.", "Remove one of the frames.").AtPath($"{path}.owner"));
+                continue;
+            }
+
+            var info = new FrameInfo(frame, owner, contract) { Index = i };
+            owner.OwnedFrame = info;
+            _frames.Add(info);
+            for (var j = 0; j < frame.Widgets.Count; j++)
+            {
+                if (!_widgetsById.TryGetValue(frame.Widgets[j], out var member))
+                {
+                    _issues.Add(ValidationIssue.Error(
+                            IssueCodes.FrameWidgetUnknown,
+                            $"The frame \"{frame.Id}\" holds widget \"{frame.Widgets[j]}\", which isn't in this workflow.",
+                            "Check the widget ids in this workflow.")
+                        .AtPath($"{path}.widgets[{j}]"));
+                }
+                else if (member is not null && (member == owner || member.Frame is not null))
+                {
+                    _issues.Add(ValidationIssue.Error(
+                            IssueCodes.FrameOverlap,
+                            $"Widget \"{member.Id}\" is in two frames, or inside its own.",
+                            "Keep each widget in one frame, outside the frame it owns.")
+                        .AtPath($"{path}.widgets[{j}]"));
+                }
+                else if (member is not null)
+                {
+                    member.Frame = info;
+                    info.Members.Add(member);
+                }
+            }
+
+            info.Members.Sort((a, b) => a.Index.CompareTo(b.Index));
+        }
+
+        // Frames don't nest: a frame whose owner sits inside another frame is dropped, so the run order stays sound.
+        foreach (var nested in _frames.Where(frame => frame.Owner.Frame is not null).ToList())
+        {
+            _issues.Add(ValidationIssue.Error(
+                    IssueCodes.FrameOverlap,
+                    $"Widget \"{nested.Owner.Id}\" owns a frame but sits inside the frame \"{nested.Owner.Frame!.Id}\"; frames don't nest.",
+                    "Move it out of the outer frame, or remove one of the frames.")
+                .AtPath($"frames[{nested.Index}].owner"));
+            nested.Owner.OwnedFrame = null;
+            nested.Members.ForEach(member => member.Frame = null);
+            _frames.Remove(nested);
+        }
+
+        foreach (var link in _widgets.SelectMany(widget => widget.Incoming).OrderBy(link => link.Index))
+        {
+            if (FrameLinkProblem(link) is { } problem)
+            {
+                _issues.Add(ValidationIssue.Error(IssueCodes.InvalidFrame, problem.Message, problem.Recommendation).AtPath($"links[{link.Index}]"));
+            }
+        }
+    }
+
+    // Widgets inside a frame may read widgets outside it; widgets outside reach the frame's work only through its owner.
+    private static (string Message, string Recommendation)? FrameLinkProblem(ResolvedLink link)
+    {
+        var from = link.From.Frame;
+        var to = link.To.Frame;
+        if (from is not null && from != to && link.To != from.Owner)
+        {
+            return ($"\"{link.From.Id}\" is inside the frame of \"{from.Owner.Id}\", but links to \"{link.To.Id}\" outside it.",
+                $"Link the frame's last widget to {from.Owner.Label}'s {from.Contract.ResultInput.Id} input, and take the results from {from.Owner.Label}.");
+        }
+
+        if (from is not null && link.To == from.Owner && link.ToPort.Id != from.Contract.ResultInput.Id)
+        {
+            return ($"\"{link.From.Id}\" is inside the frame of \"{from.Owner.Id}\", so it can link back only to the {from.Contract.ResultInput.Id} input.",
+                $"Link it to {from.Owner.Label}'s {from.Contract.ResultInput.Id} input.");
+        }
+
+        if (link.From.OwnedFrame is { } owned && link.FromPort.Id == owned.Contract.ItemOutput.Id && to != owned)
+        {
+            return ($"{link.From.Label}'s {link.FromPort.Id} goes only to widgets inside its frame, not to \"{link.To.Id}\".",
+                "Move the widget into the frame, or link it to the results instead.");
+        }
+
+        if (link.To.OwnedFrame is { } target && link.ToPort.Id == target.Contract.ResultInput.Id && from != target)
+        {
+            return ($"Only a widget inside {link.To.Label}'s frame can link to its {link.ToPort.Id} input; \"{link.From.Id}\" is outside it.",
+                "Move the widget into the frame, or link it to another input.");
+        }
+
+        return null;
+    }
+
+    // Widgets that start a flow (no inputs, set run variables: Start) mustn't ask for the same run input twice (FCH2010).
+    private void CheckRunInputs()
+    {
+        var seen = new Dictionary<string, AnalyzedWidget>(Core.References.ReferenceNames.Comparer);
+        foreach (var widget in _widgets.Where(widget => IsStarter(widget)))
+        {
+            foreach (var name in widget.Descriptor.VariableNames(widget.Node.Properties))
+            {
+                if (!seen.TryAdd(name, widget) && seen[name] != widget)
+                {
+                    _issues.Add(ValidationIssue.Error(
+                            IssueCodes.DuplicateRunInput,
+                            $"\"{seen[name].Id}\" and \"{widget.Id}\" both ask for the run input \"{name}\".",
+                            "Rename one of them, or keep the input in one Start.")
+                        .AtPath($"widgets[{widget.Index}].properties.{widget.Descriptor.VariablesProperty}"));
+                }
+            }
+        }
+    }
+
+    private static bool IsStarter(AnalyzedWidget widget) => widget.Descriptor.IsStarter;
+
     private void CheckRequiredInputs()
     {
         foreach (var widget in _widgets)
@@ -196,16 +351,59 @@ internal sealed class WorkflowAnalysis
         }
     }
 
-    /// <summary>Kahn's algorithm, taking ready widgets in workflow order; reports a cycle when widgets are left over.</summary>
+    /// <summary>
+    /// Kahn's algorithm over the outer blocks (a widget outside every frame, a frame's owner standing for its whole frame),
+    /// taking ready blocks in workflow order with Start-like widgets first; reports a cycle when blocks are left over.
+    /// </summary>
     private List<AnalyzedWidget> SortTopologically()
     {
-        var waitingFor = _widgets.ToDictionary(widget => widget, widget => widget.Incoming.Count);
-        var ready = new PriorityQueue<AnalyzedWidget, int>(_widgets.Where(widget => waitingFor[widget] == 0).Select(widget => (widget, widget.Index)));
-        var order = new List<AnalyzedWidget>(_widgets.Count);
+        var units = _widgets.Where(widget => widget.Frame is null).ToList();
+        var waitingFor = units.ToDictionary(widget => widget, widget => widget.OuterIncoming.Count());
+        var ready = new PriorityQueue<AnalyzedWidget, int>(units.Where(widget => waitingFor[widget] == 0).Select(widget => (widget, Priority(widget))));
+        var order = new List<AnalyzedWidget>(units.Count);
         while (ready.TryDequeue(out var widget, out _))
         {
             order.Add(widget);
-            foreach (var link in widget.Outgoing)
+            var outgoing = widget.OwnedFrame is { } frame ? widget.Outgoing.Concat(frame.Members.SelectMany(member => member.Outgoing)) : widget.Outgoing;
+            foreach (var link in outgoing)
+            {
+                var target = Unit(link.To);
+                if (target.OwnedFrame is { } inner && inner.IsInner(link))
+                {
+                    continue;
+                }
+
+                if (--waitingFor[target] == 0)
+                {
+                    ready.Enqueue(target, Priority(target));
+                }
+            }
+        }
+
+        if (order.Count < units.Count)
+        {
+            ReportCycle(order, units);
+        }
+
+        return order;
+    }
+
+    private static AnalyzedWidget Unit(AnalyzedWidget widget) => widget.Frame?.Owner ?? widget;
+
+    // A widget with no inputs that sets run variables, like Start, runs before the rest, so $var: finds its values.
+    private static int Priority(AnalyzedWidget widget) =>
+        IsStarter(widget) ? widget.Index - (1 << 20) : widget.Index;
+
+    /// <summary>The run order of a frame's members for one item: each after the members it takes values from.</summary>
+    private List<AnalyzedWidget> SortFrame(FrameInfo frame)
+    {
+        var waitingFor = frame.Members.ToDictionary(member => member, member => member.Incoming.Count(link => frame.Contains(link.From)));
+        var ready = new PriorityQueue<AnalyzedWidget, int>(frame.Members.Where(member => waitingFor[member] == 0).Select(member => (member, member.Index)));
+        var order = new List<AnalyzedWidget>(frame.Members.Count);
+        while (ready.TryDequeue(out var member, out _))
+        {
+            order.Add(member);
+            foreach (var link in member.Outgoing.Where(link => frame.Contains(link.To)))
             {
                 if (--waitingFor[link.To] == 0)
                 {
@@ -214,9 +412,15 @@ internal sealed class WorkflowAnalysis
             }
         }
 
-        if (order.Count < _widgets.Count)
+        if (order.Count < frame.Members.Count)
         {
-            ReportCycle(order);
+            var left = frame.Members.Where(member => !order.Contains(member)).ToList();
+            var link = left.SelectMany(member => member.Incoming).Where(link => frame.Contains(link.From) && left.Contains(link.From)).MinBy(link => link.Index)!;
+            _issues.Add(ValidationIssue.Error(
+                    IssueCodes.Cycle,
+                    $"The links inside the frame of \"{frame.Owner.Id}\" form a cycle: {string.Join(", ", left.Select(member => member.Id))}.",
+                    "Remove one link in the cycle.")
+                .AtPath($"links[{link.Index}]"));
         }
 
         return order;
@@ -226,21 +430,21 @@ internal sealed class WorkflowAnalysis
     /// Reports one cycle among the widgets the sort left over. Each of them waits for another left-over widget, so walking
     /// upstream from one must come back to a widget already visited: the loop between the two visits is a cycle.
     /// </summary>
-    private void ReportCycle(List<AnalyzedWidget> ordered)
+    private void ReportCycle(List<AnalyzedWidget> ordered, List<AnalyzedWidget> units)
     {
         var done = ordered.ToHashSet();
         var walk = new List<AnalyzedWidget>();
         var links = new List<ResolvedLink>();
         var visited = new Dictionary<AnalyzedWidget, int>();
-        var current = _widgets.First(widget => !done.Contains(widget));
+        var current = units.First(widget => !done.Contains(widget));
         int start;
         while (!visited.TryGetValue(current, out start))
         {
             visited.Add(current, walk.Count);
             walk.Add(current);
-            var upstream = current.Incoming.First(link => !done.Contains(link.From));
+            var upstream = current.OuterIncoming.First(link => !done.Contains(Unit(link.From)));
             links.Add(upstream);
-            current = upstream.From;
+            current = Unit(upstream.From);
         }
 
         // walk[start..] follows the cycle against the links' direction; reverse it, then start at the first widget in the workflow.

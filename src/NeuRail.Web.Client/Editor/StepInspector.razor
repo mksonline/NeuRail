@@ -118,15 +118,27 @@
                 else
                 {
                     <dl class="facts" id="step-facts">
-                        <dt>Status</dt><dd>@step.Status</dd>
+                        <dt>Status</dt><dd id="step-status">@StatusName(step.Status)</dd>
                         <dt>Time</dt><dd>@Seconds(step.ElapsedMilliseconds)</dd>
                         <dt>Cache</dt><dd id="step-cache">@(step.Status == StepStatus.Succeeded ? step.FromCache ? "Hit: reused its last result" : "Miss: ran" : "—")</dd>
                     </dl>
                     @if (step.Message is not null)
                     {
-                        <MudAlert Severity="@(step.Status == StepStatus.Failed ? Severity.Error : Severity.Warning)" Dense="true" Class="step-message">
+                        <MudAlert Severity="@MessageSeverity(step.Status)" Dense="true" Class="step-message">
                             @step.Message @step.Recommendation
                         </MudAlert>
+                    }
+                    @if (SelectedItems.Count > 0)
+                    {
+                        <h4 class="sub">By item</h4>
+                        <ol class="items" id="step-items" aria-label="Steps by item">
+                            @foreach (var item in SelectedItems)
+                            {
+                                <li @key="item.Index" class="@ItemClass(item)">
+                                    <strong>Item @(item.Index + 1)</strong> · @ItemText(item)
+                                </li>
+                            }
+                        </ol>
                     }
                     <h4 class="sub">Inputs</h4>
                     @if (step.Inputs.Count == 0)

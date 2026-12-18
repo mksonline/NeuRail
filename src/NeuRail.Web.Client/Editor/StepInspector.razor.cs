@@ -102,6 +102,13 @@ public sealed partial class StepInspector : IDisposable
 
     private StepState? SelectedStep => Session.Selected is { } id ? Run.StepOf(id) : null;
 
+    // A For Each shows every item it ran; a widget in its frame shows its step for each item (R2.17).
+    private List<(int Index, RunStatus? Status, StepState? Step)> SelectedItems => Session.Selected is { } id
+        ? [.. Run.Iterations
+            .Where(item => item.FrameId == id || item.Steps.ContainsKey(id))
+            .Select(item => (item.Index, item.FrameId == id ? item.Status : null, item.FrameId == id ? null : item.Steps[id]))]
+        : [];
+
     private string? SelectedLabel => Session.Selected is { } id ? LabelOf(id) : null;
 
     private string StatusText => Run switch
@@ -119,6 +126,27 @@ public sealed partial class StepInspector : IDisposable
         && (_search.Length == 0 || entry.Text.Contains(_search, StringComparison.OrdinalIgnoreCase)));
 
     private IEnumerable<(string Id, string Label)> Widgets => Session.Model.Nodes.Select(node => (node.Id, node.DisplayName));
+
+    /// <summary>A step's status as people read it.</summary>
+    /// <param name="status">The status.</param>
+    /// <returns>Such as <c>Not taken</c>.</returns>
+    public static string StatusName(StepStatus status) => status == StepStatus.NotTaken ? "Not taken" : status.ToString();
+
+    private static Severity MessageSeverity(StepStatus status) => status switch
+    {
+        StepStatus.Failed => Severity.Error,
+        StepStatus.NotTaken => Severity.Info,
+        _ => Severity.Warning,
+    };
+
+    private static string ItemClass((int Index, RunStatus? Status, StepState? Step) item) =>
+        item.Status == RunStatus.Failed || item.Step?.Status == StepStatus.Failed ? "item failed" : "item";
+
+    private static string ItemText((int Index, RunStatus? Status, StepState? Step) item) => item.Step switch
+    {
+        { } step => StatusName(step.Status) + (step.Message is { } message ? ": " + message : step.ElapsedMilliseconds is { } ms ? " in " + Seconds(ms) : string.Empty),
+        null => item.Status?.ToString() ?? "Running",
+    };
 
     /// <summary>Formats milliseconds for people: "120 ms" or "2.5 s".</summary>
     /// <param name="milliseconds">The duration.</param>

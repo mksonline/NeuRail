@@ -18,6 +18,12 @@ public sealed record WorkflowDocument
     /// <summary>The links from output ports to input ports.</summary>
     public IReadOnlyList<Link> Links { get; init; } = [];
 
+    /// <summary>
+    /// The frames around widgets that run once per item, such as For Each's (DEC-074); <see langword="null"/> when there
+    /// are none, so files without frames don't change.
+    /// </summary>
+    public IReadOnlyList<Frame>? Frames { get; init; }
+
     /// <summary>The canvas position and zoom when the workflow was saved, if known.</summary>
     public Viewport? Viewport { get; init; }
 }

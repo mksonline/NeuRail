@@ -8,7 +8,13 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="UseCache">Whether steps whose inputs and properties haven't changed reuse their cached outputs.</param>
 /// <param name="TargetWidgetId">"Run this step": the widget to run again with what it depends on; <see langword="null"/> runs everything.</param>
 /// <param name="Chat">The Chat tab's message and the conversation before it (R2.6); <see langword="null"/> for other runs.</param>
-public sealed record RunRequestDto(WorkflowDocument Document, bool UseCache = true, string? TargetWidgetId = null, ChatRequestDto? Chat = null);
+/// <param name="Inputs">
+/// The run inputs the run panel asked for, by name, for the workflow's Start widgets (R2.15); <see langword="null"/> when
+/// there are none. Each name must be one a Start declares; at most <see cref="RunInput.MaxInputs"/>, each value at most
+/// <see cref="RunInput.MaxValueLength"/> characters, with no references.
+/// </param>
+public sealed record RunRequestDto(
+    WorkflowDocument Document, bool UseCache = true, string? TargetWidgetId = null, ChatRequestDto? Chat = null, IReadOnlyDictionary<string, string>? Inputs = null);
 
 /// <summary>A message from the run panel's Chat tab (R2.6): the run answers it, and Chat reads it through <c>IChatSession</c>.</summary>
 /// <param name="Message">The message.</param>

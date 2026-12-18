@@ -84,6 +84,20 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     [JSInvokable]
     public void NodeMoved(string id, double x, double y) => Session.Model.MoveNode(id, x, y);
 
+    /// <summary>Records a frame moved by the canvas module; its widgets move with it.</summary>
+    /// <param name="id">The frame id.</param>
+    /// <param name="x">The new left edge.</param>
+    /// <param name="y">The new top edge.</param>
+    [JSInvokable]
+    public void FrameMoved(string id, double x, double y) => Session.Model.MoveFrame(id, x, y);
+
+    /// <summary>Records a frame resized by the canvas module.</summary>
+    /// <param name="id">The frame id.</param>
+    /// <param name="width">The new width.</param>
+    /// <param name="height">The new height.</param>
+    [JSInvokable]
+    public void FrameResized(string id, double width, double height) => Session.Model.ResizeFrame(id, width, height);
+
     /// <summary>Selects a widget whose header was pressed and released without moving it.</summary>
     /// <param name="id">The widget's id.</param>
     [JSInvokable]
@@ -188,6 +202,7 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
                 y = view.Y,
                 zoom = view.Zoom,
                 grid = EditorModel.Grid,
+                minFrame = new { width = EditorModel.MinFrameSize.Width, height = EditorModel.MinFrameSize.Height },
                 locked = _locked,
                 compatible = Compatibility(),
             });
@@ -216,6 +231,12 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     }
 
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    private static string FrameStyle(EditorFrame frame) =>
+        FormattableString.Invariant($"left: {frame.X}px; top: {frame.Y}px; width: {frame.Width}px; height: {frame.Height}px;");
+
+    private string FrameTitle(EditorFrame frame) =>
+        $"{Session.Model.Find(frame.Owner)?.DisplayName ?? frame.Owner}: these widgets run once per item";
 
     private void Add(string typeId, double x, double y)
     {

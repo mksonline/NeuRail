@@ -16,5 +16,7 @@ namespace NeuRail.Core.Runs;
 [JsonDerivedType(typeof(WidgetSkipped), "widgetSkipped")]
 [JsonDerivedType(typeof(IssueRaised), "issueRaised")]
 [JsonDerivedType(typeof(ResultPublished), "resultPublished")]
+[JsonDerivedType(typeof(IterationStarted), "iterationStarted")]
+[JsonDerivedType(typeof(IterationCompleted), "iterationCompleted")]
 [JsonDerivedType(typeof(RunCompleted), "runCompleted")]
 public abstract record RunEvent;

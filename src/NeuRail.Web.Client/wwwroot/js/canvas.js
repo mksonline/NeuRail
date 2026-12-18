@@ -26,6 +26,7 @@ export function attach(root, dotnet, options) {
     let view = { x: options.x, y: options.y, zoom: options.zoom };
     let locked = !!options.locked;
     const grid = options.grid || 24;
+    const minFrame = options.minFrame || { width: 336, height: 216 };
     const compatible = options.compatible || {};
     let gesture = null;
     // The line of a link dropped on the empty canvas, kept while .NET shows the widget picker for it.
@@ -119,21 +120,26 @@ export function attach(root, dotnet, options) {
     };
 
     // The links of a card with their ends' positions now, and which ends move with the card.
-    const endsOf = node => [...svg.querySelectorAll("g[data-link]")]
-        .filter(group => split(group.dataset.from)[0] === node || split(group.dataset.to)[0] === node)
+    // The links of a card, or of a set of cards moving together (a frame's), with their ends as they are now.
+    const endsOf = nodes => endsOfAll(new Set([nodes]));
+    const endsOfAll = moving => [...svg.querySelectorAll("g[data-link]")]
+        .filter(group => moving.has(split(group.dataset.from)[0]) || moving.has(split(group.dataset.to)[0]))
         .map(group => {
             const [fromNode, fromPort] = split(group.dataset.from);
             const [toNode, toPort] = split(group.dataset.to);
             const start = outPort(fromNode, fromPort);
             const end = inPort(toNode, toPort, group.dataset.name);
             return start && end
-                ? { group, paths: [...group.querySelectorAll("path")], from: centreOf(start), to: centreOf(end), movesFrom: fromNode === node, movesTo: toNode === node }
+                ? { group, paths: [...group.querySelectorAll("path")], from: centreOf(start), to: centreOf(end), movesFrom: moving.has(fromNode), movesTo: moving.has(toNode) }
                 : null;
         })
         .filter(end => end);
 
     const moveCard = move => {
-        move.card.style.transform = `translate(${move.dx}px, ${move.dy}px)`;
+        for (const card of move.cards ?? [move.card]) {
+            card.style.transform = `translate(${move.dx}px, ${move.dy}px)`;
+        }
+
         for (const end of move.links) {
             const from = end.movesFrom ? { x: end.from.x + move.dx, y: end.from.y + move.dy } : end.from;
             const to = end.movesTo ? { x: end.to.x + move.dx, y: end.to.y + move.dy } : end.to;
@@ -439,6 +445,7 @@ export function attach(root, dotnet, options) {
         const portOut = event.target.closest("[data-port-out]");
         const handle = event.target.closest("[data-drag-handle]");
         const card = event.target.closest("[data-node]");
+        const frameGrip = event.target.closest("[data-frame-handle], [data-frame-resize]");
         if (portOut) {
             const node = portOut.closest("[data-node]").dataset.node;
             const preview = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -473,7 +480,30 @@ export function attach(root, dotnet, options) {
                 frame: 0,
                 moved: false,
             };
-        } else if (!card && !event.target.closest("[data-link], [data-link-delete], .canvas-overlay")) {
+        } else if (frameGrip && !locked) {
+            // A frame's header moves the frame with its widgets; its corner resizes it (R2.17).
+            const box = frameGrip.closest("[data-frame]");
+            const members = (box.dataset.members || "").split(" ").filter(id => id)
+                .map(id => world.querySelector(`[data-node="${CSS.escape(id)}"]`)).filter(member => member);
+            gesture = {
+                kind: frameGrip.hasAttribute("data-frame-resize") ? "resize" : "frame",
+                box,
+                id: box.dataset.frame,
+                cards: [box, ...members],
+                members,
+                left: parseFloat(box.style.left) || 0,
+                top: parseFloat(box.style.top) || 0,
+                width: box.offsetWidth,
+                height: box.offsetHeight,
+                startX: event.clientX,
+                startY: event.clientY,
+                links: endsOfAll(new Set(members.map(member => member.dataset.node))),
+                dx: 0,
+                dy: 0,
+                frame: 0,
+                moved: false,
+            };
+        } else if (!card && !event.target.closest("[data-link], [data-link-delete], [data-frame-handle], [data-frame-resize], .canvas-overlay")) {
             gesture = { kind: "pan", startX: event.clientX, startY: event.clientY, x: view.x, y: view.y, moved: false };
             root.classList.add("panning");
         } else {
@@ -501,7 +531,17 @@ export function attach(root, dotnet, options) {
             view.y = gesture.y + event.clientY - gesture.startY;
             gesture.moved = true;
             apply();
-        } else if (gesture.kind === "move") {
+        } else if (gesture.kind === "resize") {
+            const resize = gesture;
+            resize.dx = (event.clientX - resize.startX) / view.zoom;
+            resize.dy = (event.clientY - resize.startY) / view.zoom;
+            resize.moved = true;
+            resize.frame ||= requestAnimationFrame(() => {
+                resize.frame = 0;
+                resize.box.style.width = `${Math.max(minFrame.width, resize.width + resize.dx)}px`;
+                resize.box.style.height = `${Math.max(minFrame.height, resize.height + resize.dy)}px`;
+            });
+        } else if (gesture.kind === "move" || gesture.kind === "frame") {
             // A transform moves the card without a new layout, and the links' ends are offsets of positions read once
             // at the start, so a move reads nothing from the page; at most one update is drawn per frame.
             gesture.dx = (event.clientX - gesture.startX) / view.zoom;
@@ -556,6 +596,35 @@ export function attach(root, dotnet, options) {
             }
 
             dotnet.invokeMethodAsync("NodeMoved", done.node, left, top);
+        } else if (done.kind === "frame" || done.kind === "resize") {
+            cancelAnimationFrame(done.frame);
+            if (!done.moved) {
+                return;
+            }
+
+            if (done.kind === "resize") {
+                const width = Math.round(Math.max(minFrame.width, done.width + done.dx) / grid) * grid;
+                const height = Math.round(Math.max(minFrame.height, done.height + done.dy) / grid) * grid;
+                done.box.style.width = `${width}px`;
+                done.box.style.height = `${height}px`;
+                dotnet.invokeMethodAsync("FrameResized", done.id, width, height);
+                return;
+            }
+
+            // The frame snaps to the grid, and its widgets move by as much, as the model moves them.
+            const left = Math.round((done.left + done.dx) / grid) * grid;
+            const top = Math.round((done.top + done.dy) / grid) * grid;
+            for (const box of done.cards) {
+                box.style.transform = "";
+                box.style.left = `${(parseFloat(box.style.left) || 0) + left - done.left}px`;
+                box.style.top = `${(parseFloat(box.style.top) || 0) + top - done.top}px`;
+            }
+
+            for (const end of done.links) {
+                draw(end.group);
+            }
+
+            dotnet.invokeMethodAsync("FrameMoved", done.id, left, top);
         } else {
             cancelAnimationFrame(done.frame);
             const snapped = pick(done, event.clientX, event.clientY);

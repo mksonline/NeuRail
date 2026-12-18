@@ -34,6 +34,12 @@
     opacity: 0.7;
 }
 
+/* A widget the run didn't go down (R2.16) is greyed out. */
+.card.run-not-taken {
+    opacity: 0.45;
+    filter: grayscale(1);
+}
+
 .card-header {
     display: flex;
     align-items: center;
@@ -104,6 +110,16 @@
 
 .port-row.out {
     justify-content: flex-end;
+}
+
+/* Branch outputs, such as If / Else's Yes and No, are labelled as branches. */
+.port-row.out.branch .port-label {
+    font-weight: 600;
+}
+
+.port-row.out.branch .port-label::before {
+    content: "\2192\00a0";
+    opacity: 0.6;
 }
 
 /* Ports sit on the card's edge: inputs on the left, outputs on the right, coloured by data type. They answer the

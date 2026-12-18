@@ -99,8 +99,8 @@
                 <h3 class="section-title">Output</h3>
                 @foreach (var port in descriptor.Outputs)
                 {
-                    <div class="port-row out" @key="port.Id">
-                        <span class="port-label">@port.Label</span>
+                    <div class="@(port.Branch ? "port-row out branch" : "port-row out")" @key="port.Id">
+                        <span class="port-label" title="@(port.Branch ? "A branch: only one of these outputs carries the run on." : null)">@port.Label</span>
                         <span class="port out" data-port-out="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: gives {port.DataType}. Drag to an input.")"
                               tabindex="0" role="button" aria-label="@($"Link the {port.Label} output of {Node.DisplayName}: press Enter, then the arrow keys")"
                               style="@PortColor(port.DataType)"></span>

@@ -57,6 +57,7 @@
         "name": { "type": "string", "minLength": 1 },
         "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
         "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+        "frames": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/frame" }, "description": "Frames around widgets that run once per item, such as For Each's." },
         "viewport": { "$ref": "#/$defs/viewport" }
       }
     },
@@ -93,6 +94,25 @@
         "from": { "$ref": "#/$defs/portAddress" },
         "to": { "$ref": "#/$defs/portAddress" },
         "name": { "$ref": "#/$defs/portId", "description": "The named input of the target this link feeds." }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "required": ["id", "owner", "position", "size", "widgets"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "owner": { "$ref": "#/$defs/id", "description": "The widget that owns and runs the frame, such as a For Each; it sits outside the frame." },
+        "position": { "$ref": "#/$defs/position" },
+        "size": { "$ref": "#/$defs/size" },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true, "description": "The widgets inside the frame." }
+      }
+    },
+    "size": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 }
       }
     },
     "position": {

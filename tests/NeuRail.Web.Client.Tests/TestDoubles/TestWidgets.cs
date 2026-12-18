@@ -104,6 +104,20 @@ public static class TestWidgets
         outputs: [Port("answer", "Answer", "answer")],
         properties: [Property("credential", "Connection", Editors.Credential, "credential"), Property("model", "Model", Editors.Text)]);
 
+    /// <summary>For Each (R2.17): a frame widget. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor ForEach { get; } = Widget("flowchemy.for-each", "For Each", "Flow", "Repeat",
+        inputs: [Port("list", "List", "text", required: false), Port("result", "Result", "text", required: false)],
+        outputs: [Port("item", "Item", "text"), Port("results", "Results", "table")],
+        properties: []) with
+    { Frame = new FrameDescriptor("item", "result") };
+
+    /// <summary>Start (R2.18): declares run inputs. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Start { get; } = Widget("flowchemy.start", "Start", "Flow", "PlayArrow",
+        inputs: [],
+        outputs: [Port("values", "Inputs", "text")],
+        properties: [Property("inputs", "Inputs", Editors.KeyValue, "dictionary")]) with
+    { VariablesProperty = "inputs" };
+
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 
     private static WidgetDescriptor Widget(

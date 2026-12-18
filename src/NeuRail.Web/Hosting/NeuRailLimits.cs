@@ -18,6 +18,12 @@ public sealed class NeuRailLimits
     /// <summary>The most widgets one run may have; 200 by default.</summary>
     public int MaxWidgetsPerRun { get; set; } = 200;
 
+    /// <summary>The most items one For Each may repeat its frame for (R2.17); 1,000 by default.</summary>
+    public int MaxItemsPerFrame { get; set; } = 1000;
+
+    /// <summary>The most widget runs one run may have, counting each item's (R2.17); 10,000 by default.</summary>
+    public int MaxWidgetRunsPerRun { get; set; } = 10_000;
+
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; set; } = 1000;
 

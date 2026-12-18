@@ -27,4 +27,11 @@ public sealed class WidgetAttribute(string typeId, string name, string category)
 
     /// <summary>The widget version. Bump it, with a migration, when ports or properties change incompatibly.</summary>
     public int Version { get; set; } = 1;
+
+    /// <summary>
+    /// The C# name of the property that holds the names of the run variables the widget sets (DEC-074), such as
+    /// <c>nameof(Name)</c>: a string property holds one name, a dictionary property holds one name per key. The server's
+    /// checks count those names as known <c>$var:</c> references. <see langword="null"/> for widgets that set none.
+    /// </summary>
+    public string? VariablesProperty { get; set; }
 }

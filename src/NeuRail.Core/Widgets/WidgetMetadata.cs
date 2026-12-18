@@ -114,7 +114,7 @@ internal sealed class WidgetMetadata
             }
             else if (output is not null)
             {
-                outputs.Add(PortMetadata.Create(widgetType, property, typeof(Output<>), output.Label, false, false, output.Description));
+                outputs.Add(PortMetadata.Create(widgetType, property, typeof(Output<>), output.Label, false, false, output.Description) with { Branch = output.Branch });
             }
             else if (setting is not null)
             {
@@ -135,6 +135,12 @@ internal sealed class WidgetMetadata
             {
                 throw Invalid(widgetType, $"property {property.Property.Name} names the TargetHostProperty {target}, which isn't another string property of the widget");
             }
+        }
+
+        if (widget.VariablesProperty is { } variables
+            && !properties.Any(property => property.Property.Name == variables && property.Kind is PropertyKind.String or PropertyKind.Dictionary))
+        {
+            throw Invalid(widgetType, $"names the VariablesProperty {variables}, which isn't a string or dictionary property of the widget");
         }
 
         // Checked last, so a broken port or property is reported before a missing constructor.

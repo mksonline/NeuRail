@@ -14,7 +14,6 @@ using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Infrastructure.Tables;
 using NeuRail.Widgets.Data;
-using NeuRail.Widgets.Logic;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Api;
@@ -226,10 +225,7 @@ internal static class RunGuards
         {
             var carriers = workflow.Widgets.Where(node => tainted.Contains(node.Id)).ToList();
             var steps = carriers.SelectMany(node => string.IsNullOrWhiteSpace(node.Label) ? [node.Id] : new[] { node.Id, node.Label! }).ToList();
-            var variables = carriers.Where(node => node.Type == SetVariableWidget.TypeId)
-                .Select(node => Text(node.Properties?["name"])?.Trim())
-                .OfType<string>()
-                .ToHashSet(ReferenceNames.Comparer);
+            var variables = WorkflowReferences.SetVariables(carriers, catalog);
             var more = workflow.Widgets
                 .Where(node => !tainted.Contains(node.Id) && Find(node, catalog).Any(found => Reads(found.Property, found.Value, steps, variables)))
                 .Select(node => node.Id)
@@ -263,11 +259,15 @@ internal static class RunGuards
         while (queue.Count > 0)
         {
             var from = queue.Dequeue();
-            foreach (var link in workflow.Links.Where(link => WidgetOf(link.From) == from))
+            // Links carry content, the loop-back into a For Each among them; a frame's owner also hands every widget
+            // inside its frame the current item ({{item}}, item), linked or not (DEC-074).
+            var next = workflow.Links.Where(link => WidgetOf(link.From) == from).Select(link => WidgetOf(link.To))
+                .Concat(workflow.Frames?.Where(frame => frame.Owner == from).SelectMany(frame => frame.Widgets) ?? []);
+            foreach (var to in next)
             {
-                if (reached.Add(WidgetOf(link.To)))
+                if (reached.Add(to))
                 {
-                    queue.Enqueue(WidgetOf(link.To));
+                    queue.Enqueue(to);
                 }
             }
         }

@@ -94,6 +94,23 @@ public sealed class RunReferencesTests
     }
 
     [Theory]
+    [InlineData("Bearer $api:Svc$var:Suffix", "Admin")]
+    [InlineData("Bearer $api:Svc $api$var:Suffix", ":SvcAdmin")]
+    public async Task RunAsync_VariableNextToAnApiKey_CantChangeWhichKeyIsSent(string token, string suffix)
+    {
+        // Security review (M11.1): a value filled next to $api: must not pick another key; For Each's {{item}} is filled
+        // the same way, after variables.
+        var references = new FakeReferences { Variables = { ["Suffix"] = suffix }, Keys = { ["Svc"] = KeyValue, ["SvcAdmin"] = "sk-admin-999" } };
+        var workflow = Workflow([Node("c", "test.call", new JsonObject { ["url"] = "https://api.example.com/v1", ["token"] = token })]);
+
+        var events = await Harness(references).RunAsync(workflow, Token);
+
+        Assert.Empty(references.Uses);
+        Assert.Contains(events, runEvent => runEvent is IssueRaised { Issue.Code: IssueCodes.InvalidPropertyValue });
+        Assert.Equal(RunStatus.Failed, events.OfType<RunCompleted>().Single().Status);
+    }
+
+    [Theory]
     [InlineData("http://api.example.com/v1/chat")]
     [InlineData("http://203.0.113.7/v1")]
     public async Task RunAsync_ApiKeyOverPlainHttpToAPublicHost_FailsWithoutAskingForTheKey(string url)

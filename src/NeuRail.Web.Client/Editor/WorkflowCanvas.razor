@@ -1,6 +1,14 @@
 <div class="@RootClass" @ref="_root" tabindex="0" role="application" aria-label="Workflow canvas: drag the background to pan, the wheel zooms, Delete removes the selection"
      @ondragover:preventDefault="true" @ondrop="DropAsync" id="canvas">
     <div class="world">
+        @foreach (var frame in Session.Model.Frames)
+        {
+            <div @key="frame.Id" class="frame" data-frame="@frame.Id" data-members="@string.Join(' ', frame.Members)" style="@FrameStyle(frame)"
+                 role="group" aria-label="@FrameTitle(frame)">
+                <div class="frame-header" data-frame-handle title="Drag to move the frame and its widgets. Drop widgets in the frame to run them once per item.">@FrameTitle(frame)</div>
+                <div class="frame-resize" data-frame-resize title="Drag to resize the frame" aria-hidden="true"></div>
+            </div>
+        }
         <svg class="links" width="1" height="1" aria-hidden="true">
             @foreach (var link in Session.Model.Links)
             {

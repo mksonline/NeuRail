@@ -13,4 +13,11 @@ public sealed class OutputAttribute(string label) : Attribute
 
     /// <summary>An optional tooltip for the port.</summary>
     public string? Description { get; set; }
+
+    /// <summary>
+    /// Whether this is a branch output, which the widget may leave empty on purpose, as If / Else leaves the exit it
+    /// doesn't take (DEC-074). Links from an empty branch output are "not taken": the widgets that depend only on them
+    /// are skipped as not taken instead of failing the run. An ordinary output left empty is still "no value".
+    /// </summary>
+    public bool Branch { get; set; }
 }

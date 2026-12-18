@@ -5,7 +5,6 @@ using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
-using NeuRail.Widgets.Logic;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Api;
@@ -90,12 +89,8 @@ internal static class WorkflowReferences
         var variables = Named(texts, ReferenceSyntax.Variable);
         if (variables.Count > 0)
         {
-            // A name a Set Variable widget gives counts as known: it is set while the workflow runs.
-            var set = workflow.Widgets
-                .Where(node => node.Type == SetVariableWidget.TypeId)
-                .Select(node => Text(node.Properties?["name"])?.Trim())
-                .OfType<string>()
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // A name a widget sets, as Set Variable and Start do, counts as known: it is set while the workflow runs.
+            var set = SetVariables(workflow.Widgets, catalog);
             var names = variables.Select(found => found.Name).Distinct().ToList();
             var known = await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
             issues.AddRange(variables.Where(found => !set.Contains(found.Name) && !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
@@ -201,6 +196,14 @@ internal static class WorkflowReferences
 
     private static List<(string Path, string Name)> Named(IEnumerable<(string Path, string Text)> texts, ReferenceSyntax syntax) =>
         [.. texts.Where(text => syntax.HasReferences(text.Text)).SelectMany(text => syntax.ReferencedNames(text.Text).Select(name => (text.Path, name)))];
+
+    /// <summary>The names of the run variables the nodes set, from each widget's variables marker (DEC-074).</summary>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <returns>The names, ignoring case.</returns>
+    public static HashSet<string> SetVariables(IEnumerable<WidgetNode> nodes, IWidgetCatalog catalog) =>
+        nodes.SelectMany(node => catalog.TryGetDescriptor(node.Type, out var descriptor) ? descriptor.VariableNames(node.Properties) : [])
+            .ToHashSet(ReferenceNames.Comparer);
 
     /// <summary>Gives every file a workflow names its new id, for example in a duplicated project.</summary>
     /// <param name="workflow">The workflow.</param>

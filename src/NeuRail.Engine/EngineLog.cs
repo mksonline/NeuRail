@@ -39,4 +39,14 @@ internal static partial class EngineLog
     /// <param name="code">The issue code, such as FCH5006.</param>
     [LoggerMessage(EventId = 2004, Level = LogLevel.Warning, Message = "Run {RunId}: widget {WidgetType} ({WidgetId}) didn't start: {Code}")]
     public static partial void ReferencesRefused(ILogger logger, string runId, string widgetType, string widgetId, string code);
+
+    /// <summary>Logs a frame owner that failed unexpectedly while giving its items (DEC-074).</summary>
+    /// <param name="logger">The engine's logger.</param>
+    /// <param name="exception">What went wrong.</param>
+    /// <param name="runId">The run's id.</param>
+    /// <param name="widgetType">The widget's type id.</param>
+    /// <param name="widgetId">The widget's id.</param>
+    /// <param name="reference">The reference shown to the user.</param>
+    [LoggerMessage(EventId = 2005, Level = LogLevel.Error, Message = "Run {RunId}: widget {WidgetType} ({WidgetId}) failed to give its items (reference {Reference})")]
+    public static partial void ItemsFailed(ILogger logger, Exception exception, string runId, string widgetType, string widgetId, string reference);
 }

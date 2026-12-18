@@ -39,6 +39,18 @@ public static class IssueCodes
     /// <summary>FCH2007: a field has the wrong JSON type or is out of bounds.</summary>
     public const string InvalidFieldValue = "FCH2007";
 
+    /// <summary>FCH2008: a frame's owner or one of its widgets isn't a widget of the workflow (DEC-074).</summary>
+    public const string FrameWidgetUnknown = "FCH2008";
+
+    /// <summary>
+    /// FCH2009: frames overlap: a widget is in two frames, a frame's owner is inside a frame (frames don't nest), or one
+    /// widget owns two frames (DEC-074).
+    /// </summary>
+    public const string FrameOverlap = "FCH2009";
+
+    /// <summary>FCH2010: two Start widgets of a workflow ask for a run input with the same name (DEC-074).</summary>
+    public const string DuplicateRunInput = "FCH2010";
+
     /// <summary>FCH3001: a widget type this installation doesn't have.</summary>
     public const string UnknownWidgetType = "FCH3001";
 
@@ -89,6 +101,18 @@ public static class IssueCodes
 
     /// <summary>FCH4008: a source of an input set to "If a source fails: continue" failed; the widget ran without it (runs only).</summary>
     public const string SourceFailedContinued = "FCH4008";
+
+    /// <summary>
+    /// FCH4009: a frame has more items than a run allows, or its items would run more widgets than a run allows (runs
+    /// only, DEC-074).
+    /// </summary>
+    public const string TooManyItems = "FCH4009";
+
+    /// <summary>
+    /// FCH4010: a frame's links don't fit it: its owner can't run a frame, a widget outside reads a widget inside other
+    /// than through the owner's results, or a link into the owner from inside isn't its result input (DEC-074).
+    /// </summary>
+    public const string InvalidFrame = "FCH4010";
 
     /// <summary>FCH5001: a credential the workflow names doesn't exist in this workspace (an error on a run).</summary>
     public const string CredentialNotFound = "FCH5001";

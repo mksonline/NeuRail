@@ -180,4 +180,37 @@ public sealed class RunMonitorTests
         chat.Clear();
         Assert.Empty(chat.Entries);
     }
+    [Fact]
+    public void Apply_NotTakenSkip_IsItsOwnStatusAndAnInfoLine()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetSkipped("b", "The run went down another branch.") { Kind = SkipKind.NotTaken });
+
+        Assert.Equal(StepStatus.NotTaken, _monitor.StepOf("b")!.Status);
+        Assert.Equal(RunLevel.Info, _monitor.Console[^1].Level);
+        Assert.Empty(_monitor.Issues);
+    }
+
+    [Fact]
+    public void Apply_ForEachItems_KeepsEachItemsSteps()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("each"));
+
+        for (var i = 0; i < 2; i++)
+        {
+            _monitor.Apply(new IterationStarted("each", i));
+            _monitor.Apply(new WidgetStarted("line"));
+            _monitor.Apply(i == 0 ? new WidgetSucceeded("line", [], 3) : new WidgetFailed("line", "Bad item.", null));
+            _monitor.Apply(new IterationCompleted("each", i, i == 0 ? RunStatus.Succeeded : RunStatus.Failed));
+        }
+
+        _monitor.Apply(new WidgetSucceeded("each", [], 9));
+
+        Assert.Equal([RunStatus.Succeeded, RunStatus.Failed], _monitor.Iterations.Select(item => item.Status));
+        Assert.Equal([StepStatus.Succeeded, StepStatus.Failed], _monitor.Iterations.Select(item => item.Steps["line"].Status));
+        Assert.All(_monitor.Iterations, item => Assert.False(item.Steps.ContainsKey("each")));
+        Assert.Equal(StepStatus.Succeeded, _monitor.StepOf("each")!.Status);
+    }
 }

@@ -28,6 +28,18 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     private readonly Dictionary<string, string> _runtime = new(ReferenceNames.Comparer);
     private readonly HashSet<string> _secrets = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, string>? _static;
+    private (string Item, int Index, ReferenceSyntax? Reference)? _loop;
+
+    /// <summary>
+    /// Starts one item of a frame (DEC-074): until <see cref="LeaveItem"/>, expressions read <c>item</c> and
+    /// <c>index</c> (counting from 1), and text properties have <c>{{item}}</c> and <c>{{index}}</c> filled in.
+    /// </summary>
+    /// <param name="item">The item as text.</param>
+    /// <param name="index">The item's position, from 0.</param>
+    public void EnterItem(string item, int index) => _loop = (item, index, ReferenceSyntax.FindAny(item));
+
+    /// <summary>Ends the current item; loop values no longer exist.</summary>
+    public void LeaveItem() => _loop = null;
 
     /// <summary>The API key values filled in so far.</summary>
     public IReadOnlyCollection<string> Secrets => _secrets;
@@ -216,12 +228,63 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         }
 
         var (value, failure) = await FillVariablesAsync(widget, property, text, cancellationToken).ConfigureAwait(false);
-        if (value is not null)
+        if (failure is not null)
         {
-            filled[property.Id] = value;
+            return failure;
         }
 
-        return failure;
+        var (looped, refused) = FillLoopValues(widget, property, value ?? text);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        var final = looped ?? value;
+        if (final is not null && keyed.Contains(property) && !KeyNames(final).SequenceEqual(KeyNames(text), StringComparer.Ordinal))
+        {
+            // A variable's or an item's value next to $api: could otherwise change which key is sent
+            // (`$api:Svc{{item}}` with the item "Admin"): the keys sent are exactly those written in the widget.
+            return Fail(
+                widget,
+                IssueCodes.InvalidPropertyValue,
+                $"\"{property.Label}\": a variable or {{{{item}}}} next to $api: would change which API key is sent.",
+                "Keep $api:Name apart from $var: and {{item}}, for example with a space between them.");
+        }
+
+        if (final is not null)
+        {
+            filled[property.Id] = final;
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> KeyNames(string text) =>
+        ReferenceSyntax.ApiKey.Tokenize(text).Where(token => token.Kind != ReferenceTokenKind.Text).Select(token => token.Name ?? string.Empty);
+
+    // {{item}} and {{index}} inside a frame's item; outside one they stay as written. They fill in after $var:, so a
+    // variable's value can bring in {{item}}; an item that holds a reference is refused, so data can't smuggle one in,
+    // and FillTextAsync checks that the $api: names are still those written in the widget.
+    private (string? Value, Failure? Failure) FillLoopValues(AnalyzedWidget widget, PropertyDescriptor property, string text)
+    {
+        if (_loop is not { } loop || !text.Contains("{{", StringComparison.Ordinal))
+        {
+            return (null, null);
+        }
+
+        if (text.Contains("{{item}}", StringComparison.Ordinal) && loop.Reference is { } syntax)
+        {
+            return (null, Fail(
+                widget,
+                IssueCodes.InvalidPropertyValue,
+                $"\"{property.Label}\" uses {{{{item}}}}, but item {loop.Index + 1} contains {syntax.Prefix}, which an item can't bring in.",
+                "Remove the reference from the item's data, or read the item through an input instead."));
+        }
+
+        var filled = text
+            .Replace("{{index}}", (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
+        return (filled == text ? null : filled, null);
     }
 
     private async Task<Failure?> FillPairsAsync(AnalyzedWidget widget, PropertyDescriptor property, JsonObject pairs, CancellationToken cancellationToken)
@@ -249,7 +312,13 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                 return failure;
             }
 
-            pairs[name] = filled ?? text;
+            var (looped, refused) = FillLoopValues(widget, property, filled ?? text);
+            if (refused is not null)
+            {
+                return refused;
+            }
+
+            pairs[name] = looped ?? filled ?? text;
         }
 
         return null;
@@ -395,6 +464,17 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
             value = null;
             return false;
+        }
+
+        public bool TryGetLoopValue(string name, out object? value)
+        {
+            value = (references._loop, name) switch
+            {
+                ({ } loop, "item") => Typed(loop.Item),
+                ({ } loop, "index") => (decimal)(loop.Index + 1),
+                _ => null,
+            };
+            return value is not null;
         }
 
         public bool TryGetStep(string step, string field, out object? value)

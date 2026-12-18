@@ -508,6 +508,9 @@ public sealed partial class ProjectPage : IDisposable
 
     private void CancelRun() => _run?.Cancel();
 
+    // The run inputs given last, offered again in the next run's dialog.
+    private Dictionary<string, string>? _runInputs;
+
     /// <summary>
     /// Runs the workflow as it is on the canvas and feeds the Step Inspector as the events arrive. "Run this step"
     /// (<paramref name="target"/>) always reuses the cached steps before it.
@@ -531,11 +534,25 @@ public sealed partial class ProjectPage : IDisposable
         _inspectorTab = StepInspector.ChatTab;
     }
 
-    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat)
+    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat, Dictionary<string, string>? inputs = null)
     {
         if (Session is not { } session || session.Run.IsRunning)
         {
             return;
+        }
+
+        // A Start widget's run inputs are asked for before each run (R2.18); a Chat message reuses the last ones.
+        if (inputs is null && session.Model.RunInputs() is { Count: > 0 } declared)
+        {
+            inputs = chat is not null && _runInputs is not null
+                ? _runInputs
+                : await RunInputsDialog.ShowAsync(Dialogs, declared, _runInputs ?? new Dictionary<string, string>());
+            if (inputs is null)
+            {
+                return;
+            }
+
+            _runInputs = inputs;
         }
 
         _run?.Dispose();
@@ -546,7 +563,7 @@ public sealed partial class ProjectPage : IDisposable
         var confirmTools = false;
         try
         {
-            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target, chat);
+            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target, chat, inputs);
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
                 session.Run.Apply(runEvent);
@@ -576,7 +593,7 @@ public sealed partial class ProjectPage : IDisposable
         // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
         {
-            await RunWorkflowAsync(target, chat);
+            await RunWorkflowAsync(target, chat, inputs);
         }
     }
 

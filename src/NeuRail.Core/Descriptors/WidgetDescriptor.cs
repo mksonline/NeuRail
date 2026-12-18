@@ -1,4 +1,7 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Widgets;
 
@@ -40,6 +43,44 @@ public sealed record WidgetDescriptor
     /// <summary>The external components the widget needs on the server, from its <see cref="RequiresAttribute"/>s (R1.54); empty when it needs none.</summary>
     public IReadOnlyList<RequirementDescriptor> Requirements { get; init; } = [];
 
+    /// <summary>
+    /// The id of the property that names the run variables the widget sets (<see cref="WidgetAttribute.VariablesProperty"/>,
+    /// DEC-074), or <see langword="null"/> when it sets none. <see cref="VariableNames"/> reads them from a node.
+    /// </summary>
+    public string? VariablesProperty { get; init; }
+
+    /// <summary>
+    /// Whether the widget is a starter (DEC-074): it has no inputs and sets run variables, such as Start. Starters run
+    /// first and declare the run's inputs.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsStarter => Inputs.Count == 0 && VariablesProperty is not null;
+
+    /// <summary>
+    /// The frame a node of this widget holds, when it is a <see cref="IFrameWidget"/> (DEC-074); otherwise
+    /// <see langword="null"/>.
+    /// </summary>
+    public FrameDescriptor? Frame { get; init; }
+
+    /// <summary>The names of the run variables a node of this widget sets, from its <see cref="VariablesProperty"/>.</summary>
+    /// <param name="properties">The node's property values.</param>
+    /// <returns>The names, trimmed, empty ones left out; none when the widget sets no variables.</returns>
+    public IEnumerable<string> VariableNames(JsonObject? properties)
+    {
+        if (VariablesProperty is null || properties?[VariablesProperty] is not { } value)
+        {
+            return [];
+        }
+
+        IEnumerable<string> names = value switch
+        {
+            JsonValue text when text.GetValueKind() == JsonValueKind.String => [text.GetValue<string>()],
+            JsonObject pairs => pairs.Select(pair => pair.Key),
+            _ => [],
+        };
+        return names.Select(name => name.Trim()).Where(name => name.Length > 0);
+    }
+
     /// <summary>Describes a widget class.</summary>
     /// <typeparam name="TWidget">The widget class.</typeparam>
     /// <param name="dataTypes">The data types to map ports to; <see cref="DataTypeRegistry.Default"/> when <see langword="null"/>.</param>
@@ -72,7 +113,20 @@ public sealed record WidgetDescriptor
             Outputs = [.. metadata.Outputs.Select(port => Describe(widgetType, port, dataTypes))],
             Properties = [.. metadata.Properties.Select(property => Describe(property, prototype))],
             Requirements = DescribeRequirements(widgetType),
+            VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
+            Frame = DescribeFrame(metadata, prototype),
         };
+    }
+
+    private static FrameDescriptor? DescribeFrame(WidgetMetadata metadata, WidgetBase prototype)
+    {
+        if (prototype is not IFrameWidget frame)
+        {
+            return null;
+        }
+
+        metadata.BindPorts(prototype);
+        return new FrameDescriptor(frame.ItemOutput.Id, frame.ResultInput.Id);
     }
 
     private static RequirementDescriptor[] DescribeRequirements(Type widgetType) =>
@@ -90,7 +144,7 @@ public sealed record WidgetDescriptor
     {
         var dataType = dataTypes.Find(port.ValueType)
             ?? throw WidgetMetadata.Invalid(widgetType, $"port {port.Property.Name} carries {port.ValueType.Name}, which has no registered data type");
-        return new PortDescriptor(port.Id, port.Label, dataType.Id, port.Required, port.Multiple, port.Description);
+        return new PortDescriptor(port.Id, port.Label, dataType.Id, port.Required, port.Multiple, port.Description) { Branch = port.Branch };
     }
 
     private static PropertyDescriptor Describe(PropertyMetadata property, WidgetBase prototype)

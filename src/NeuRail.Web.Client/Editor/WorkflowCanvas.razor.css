@@ -198,3 +198,34 @@
     white-space: nowrap;
     pointer-events: none;
 }
+
+/* A For Each's frame (R2.17) sits behind the cards: its header moves it with its widgets, its corner resizes it. */
+.frame {
+    position: absolute;
+    border: 2px dashed var(--mud-palette-primary);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--mud-palette-primary) 5%, transparent);
+}
+
+.frame-header {
+    padding: 4px 12px;
+    border-radius: 10px 10px 0 0;
+    background: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent);
+    color: var(--mud-palette-text-primary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: grab;
+    user-select: none;
+}
+
+.frame-resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 18px;
+    height: 18px;
+    border-right: 3px solid var(--mud-palette-primary);
+    border-bottom: 3px solid var(--mud-palette-primary);
+    border-radius: 0 0 10px 0;
+    cursor: nwse-resize;
+}
