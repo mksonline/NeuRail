@@ -13,7 +13,7 @@ using NeuRail.Web.Client.Api;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
-using StoreSensitivity = NeuRail.Web.Client.Api.StoreSensitivity;
+using Sensitivity = NeuRail.Core.Data.Sensitivity;
 using ToolLanguage = NeuRail.Web.Client.Api.ToolLanguage;
 
 namespace NeuRail.Web.Tests.Api;
@@ -238,7 +238,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     public async Task Run_ConfidentialStoreIntoANetworkTool_StopsWithFch5009()
     {
         var store = await _client.PostAsJsonAsync(
-            "api/v1/document-stores", new DocumentStoreInputDto("Secret", null, DocumentStoreKind.Uploaded, null, null, false, false, null, StoreSensitivity.Confidential), Ct);
+            "api/v1/document-stores", new DocumentStoreInputDto("Secret", null, DocumentStoreKind.Uploaded, null, null, false, false, null, Sensitivity.Confidential), Ct);
         Assert.Equal(HttpStatusCode.Created, store.StatusCode);
         var tool = await CreateAsync(Input() with { AllowNetwork = true });
         await _client.PostAsJsonAsync($"api/v1/projects/{_projectId}/tool-confirmations", new ToolConfirmationDto([new(tool.Id, tool.ScriptHash)]), Ct);
@@ -256,8 +256,8 @@ public sealed class ToolApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ConfidentialStoreSavedToAnotherStore_StopsWithFch5009()
     {
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
-        await CreateStoreAsync("Shared", StoreSensitivity.Internal);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
+        await CreateStoreAsync("Shared", Sensitivity.Internal);
         var workflow = Workflow(
                 Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Shared", ["path"] = "copy.md" })) with
@@ -276,8 +276,8 @@ public sealed class ToolApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ConfidentialStoreSavedToAConfidentialStore_IsAllowed()
     {
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
-        await CreateStoreAsync("Vault", StoreSensitivity.Confidential);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
+        await CreateStoreAsync("Vault", Sensitivity.Confidential);
         var workflow = Workflow(
                 Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Vault", ["path"] = "copy.md" })) with
@@ -293,7 +293,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ConfidentialContentThroughStepsAndARunVariable_StopsWithFch5009()
     {
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
         var workflow = Workflow(
             Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
             Node("keep", "flowchemy.set-variable", new JsonObject { ["name"] = "Copy", ["value"] = "steps.loader.documents" }),
@@ -308,7 +308,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ConfidentialStoreWithAnUnrelatedVariable_IsAllowed()
     {
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
         var workflow = Workflow(
             Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
             Node("keep", "flowchemy.set-variable", new JsonObject { ["name"] = "Topic", ["value"] = "'news'" }),
@@ -339,7 +339,7 @@ public sealed class ToolApiTests : IAsyncLifetime
 
     private static WorkflowDocument Workflow(params WidgetNode[] widgets) => HelloWorld with { Widgets = widgets, Links = [] };
 
-    private async Task CreateStoreAsync(string name, StoreSensitivity sensitivity)
+    private async Task CreateStoreAsync(string name, Sensitivity sensitivity)
     {
         var response = await _client.PostAsJsonAsync(
             "api/v1/document-stores", new DocumentStoreInputDto(name, null, DocumentStoreKind.Uploaded, null, null, false, true, null, sensitivity), Ct);
@@ -443,7 +443,7 @@ public sealed class ToolsWithoutIsolationApiTests : IAsyncLifetime
     {
         var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
         var store = await _client.PostAsJsonAsync(
-            "api/v1/document-stores", new DocumentStoreInputDto("Secret", null, DocumentStoreKind.Uploaded, null, null, false, false, null, StoreSensitivity.Confidential), Ct);
+            "api/v1/document-stores", new DocumentStoreInputDto("Secret", null, DocumentStoreKind.Uploaded, null, null, false, false, null, Sensitivity.Confidential), Ct);
         Assert.Equal(HttpStatusCode.Created, store.StatusCode);
         var created = await _client.PostAsJsonAsync(
             "api/v1/tools", new ToolInputDto("Count", null, ToolLanguage.Python, "print(1)", [new ToolPortDto("text", null)], [new ToolPortDto("result", null)]), Ct);

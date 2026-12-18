@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -119,10 +120,13 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
         var filled = (JsonObject)source.DeepClone();
         var keyed = new List<PropertyDescriptor>();
+        var parameters = new List<BoundParameter>();
         foreach (var property in widget.Descriptor.Properties)
         {
             var failure = filled[property.Id] switch
             {
+                JsonValue value when value.GetValueKind() == JsonValueKind.String && property.ValueType == QueryText.ValueType =>
+                    await FillQueryAsync(widget, property, value.GetValue<string>(), filled, parameters, cancellationToken).ConfigureAwait(false),
                 JsonValue value when value.GetValueKind() == JsonValueKind.String =>
                     await FillTextAsync(widget, property, value.GetValue<string>(), filled, keyed, cancellationToken).ConfigureAwait(false),
                 JsonObject pairs => await FillPairsAsync(widget, property, pairs, cancellationToken).ConfigureAwait(false),
@@ -136,7 +140,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
         if (keyed.Count == 0)
         {
-            return new FillResult(filled, filled, false, null);
+            return new FillResult(filled, filled, false, null) { Parameters = parameters };
         }
 
         var withKeys = (JsonObject)filled.DeepClone();
@@ -182,7 +186,64 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             withKeys[property.Id] = result.ToString();
         }
 
-        return new FillResult(filled, withKeys, true, null);
+        return new FillResult(filled, withKeys, true, null) { Parameters = parameters };
+    }
+
+    // A query property (C4, DEC-075): each fill becomes a named parameter whose value is filled in as text is ($var:
+    // first, then {{item}} and {{index}}) and bound beside the query; the query itself only ever gets @p1, @p2, ….
+    private async Task<Failure?> FillQueryAsync(
+        AnalyzedWidget widget, PropertyDescriptor property, string text, JsonObject filled, List<BoundParameter> parameters, CancellationToken cancellationToken)
+    {
+        if (ReferenceSyntax.ApiKey.HasReferences(text))
+        {
+            return Fail(
+                widget,
+                IssueCodes.ApiKeyNotAllowedHere,
+                $"\"{property.Label}\" refers to an API key, but it doesn't send its value to a server.",
+                "Use $api: only in a property that sends to a server, such as an Authorization header.");
+        }
+
+        var query = QueryTemplate.Parameterize(text);
+        if (query.Problem is { } problem)
+        {
+            return Fail(widget, problem.Code, $"\"{property.Label}\": {problem.Message}", problem.Recommendation);
+        }
+
+        if (ReferenceSyntax.Variable.Tokenize(query.Text).Any(token => token.Kind == ReferenceTokenKind.Invalid))
+        {
+            return Fail(widget, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $var: needs a variable name right after it.", "Write $var:Name.");
+        }
+
+        foreach (var fill in query.Fills)
+        {
+            var (value, failure) = await FillVariablesAsync(widget, property, fill.Template, cancellationToken).ConfigureAwait(false);
+            if (failure is not null)
+            {
+                return failure;
+            }
+
+            var bound = value ?? fill.Template;
+            if (QueryTemplate.LoopFills.Any(loopFill => bound.Contains(loopFill, StringComparison.Ordinal)))
+            {
+                if (_loop is not { } loop)
+                {
+                    return Fail(
+                        widget,
+                        IssueCodes.InvalidPropertyValue,
+                        $"\"{property.Label}\" uses {{{{item}}}} or {{{{index}}}}, which only have a value inside a For Each frame.",
+                        "Put the widget inside a For Each frame, or remove the fill.");
+                }
+
+                bound = bound
+                    .Replace("{{index}}", (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                    .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
+            }
+
+            parameters.Add(new BoundParameter(property.Id, fill.Name, fill.Template, bound));
+        }
+
+        filled[property.Id] = query.Text;
+        return null;
     }
 
     private async Task<Failure?> FillTextAsync(
@@ -443,7 +504,18 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     /// <param name="Bound">The properties to bind: <paramref name="Filled"/> with keys filled in.</param>
     /// <param name="UsesKeys">Whether a key was asked for, so the step mustn't be cached.</param>
     /// <param name="Failure">Why the step can't run, or <see langword="null"/>.</param>
-    public sealed record FillResult(JsonObject? Filled, JsonObject? Bound, bool UsesKeys, Failure? Failure);
+    public sealed record FillResult(JsonObject? Filled, JsonObject? Bound, bool UsesKeys, Failure? Failure)
+    {
+        /// <summary>The parameters bound to the widget's query properties (C4), in order.</summary>
+        public IReadOnlyList<BoundParameter> Parameters { get; init; } = [];
+    }
+
+    /// <summary>A value bound to a parameter of a query property, never pasted into the query.</summary>
+    /// <param name="PropertyId">The query property.</param>
+    /// <param name="Name">The parameter's name without <c>@</c>, such as <c>p1</c>.</param>
+    /// <param name="Filled">What filled it, as written, such as <c>{{item}}</c>.</param>
+    /// <param name="Value">The value bound.</param>
+    public sealed record BoundParameter(string PropertyId, string Name, string Filled, string Value);
 
     /// <summary>Why a step's properties couldn't be filled in.</summary>
     /// <param name="Code">The issue code.</param>

@@ -62,6 +62,7 @@ internal sealed record PropertyMetadata(
         _ when type == typeof(AssistantRef) => PropertyKind.Assistant,
         _ when type == typeof(ToolRef) => PropertyKind.Tool,
         _ when type == typeof(FileRef) => PropertyKind.File,
+        _ when type == typeof(QueryText) => PropertyKind.Query,
         _ when type == typeof(Dictionary<string, string>)
             || type == typeof(IDictionary<string, string>)
             || type == typeof(IReadOnlyDictionary<string, string>) => PropertyKind.Dictionary,
@@ -78,6 +79,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.Assistant => Editors.Assistant,
         PropertyKind.Tool => Editors.Tool,
         PropertyKind.File => Editors.File,
+        PropertyKind.Query => Editors.Query,
         _ => Editors.KeyValue,
     };
 }
@@ -111,6 +113,9 @@ internal enum PropertyKind
 
     /// <summary>A <see cref="FileRef"/>, stored as <c>{ "id": …, "name": … }</c>.</summary>
     File,
+
+    /// <summary>A <see cref="QueryText"/>, stored as its text.</summary>
+    Query,
 
     /// <summary>A dictionary of strings, stored as an object of string values.</summary>
     Dictionary,

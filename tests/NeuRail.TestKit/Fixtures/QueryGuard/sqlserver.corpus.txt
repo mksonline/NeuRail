@@ -1,0 +1,148 @@
+# QueryGuard corpus for the SQL Server dialect (DEC-075), parsed with ScriptDom. Format as in sqlite.corpus.txt.
+# M11's SqlAllowList cases are kept here with their new codes; INFORMATION_SCHEMA is allowed, sys.* refused (R10).
+
+# Allowed
+ok	SELECT * FROM Invoices
+ok	select client, sum(amount) from Invoices group by client;
+ok	  SELECT 1 ;  
+ok	WITH paid AS (SELECT * FROM Invoices WHERE paid = 1) SELECT client FROM paid
+ok	SELECT 'DELETE FROM x; DROP TABLE y' AS text
+ok	SELECT replace(client, 'Inc.', '') FROM Invoices
+ok	SELECT "Update", [Delete] FROM t
+ok	SELECT 1e5 AS big, 0x1F AS hex
+ok	SELECT "into", [update] FROM t
+ok	SELECT 'it''s' FROM t WHERE c = @client
+ok	SELECT updated_at, created_by, settings FROM t
+ok	SELECT client FROM dbo.Invoices WHERE client = @p1
+ok	SELECT a -- the paid ones\nFROM t
+ok	SELECT a /* the paid ones */ FROM t
+ok	SELECT TOP (10) client, amount FROM Invoices ORDER BY amount DESC
+ok	SELECT TOP 10 client FROM Invoices
+ok	SELECT client FROM Invoices ORDER BY client OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY
+ok	SELECT DISTINCT client FROM Invoices
+ok	SELECT i.client, c.region FROM Invoices i JOIN Clients c ON c.name = i.client WHERE i.paid = 0
+ok	SELECT i.client FROM Invoices i LEFT JOIN Clients c ON c.name = i.client WHERE c.name IS NULL
+ok	SELECT client, count(*) FROM Invoices GROUP BY client HAVING count(*) > 2
+ok	SELECT client FROM Invoices WHERE amount BETWEEN 10 AND 20
+ok	SELECT client FROM Invoices WHERE client IN (SELECT name FROM Clients WHERE region = N'EU')
+ok	SELECT client FROM Invoices WHERE EXISTS (SELECT 1 FROM Clients WHERE name = client)
+ok	SELECT client FROM Invoices UNION ALL SELECT name FROM Clients
+ok	SELECT client FROM Invoices EXCEPT SELECT name FROM Clients
+ok	SELECT CASE WHEN amount > 100 THEN 'big' ELSE 'small' END AS size FROM Invoices
+ok	SELECT isnull(region, 'none'), upper(client), len(client), substring(client, 1, 3) FROM Invoices
+ok	SELECT client, row_number() OVER (PARTITION BY region ORDER BY amount) AS n FROM Invoices
+ok	WITH n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 10) SELECT x FROM n
+ok	SELECT year(day), format(day, 'yyyy') FROM Invoices WHERE day >= '2026-01-01' AND day < '2027-01-01'
+ok	SELECT json_value(data, '$.name') FROM Events
+ok	SELECT * FROM OPENJSON(@p1)
+ok	SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+ok	SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_TYPE = 'BASE TABLE'
+ok	SELECT cast(amount AS int), convert(varchar(10), day, 120) FROM Invoices
+ok	SELECT client FROM Invoices WITH (NOLOCK)
+ok	SELECT client FROM Invoices WHERE note = 'sys.objects; DROP TABLE t'
+ok	SELECT a.client FROM Invoices a CROSS APPLY (SELECT TOP 1 name FROM Clients WHERE name = a.client) c
+ok	SELECT client\nFROM Invoices\nWHERE paid = 0\n
+ok	SELECT [sys] FROM t
+
+# Writes, schema, transactions and settings
+FCH7401	DELETE FROM Invoices
+FCH7401	UPDATE Invoices SET paid = 1
+FCH7401	INSERT INTO t VALUES (1)
+FCH7401	MERGE t USING s ON t.id = s.id WHEN MATCHED THEN DELETE;
+FCH7401	DROP TABLE Invoices
+FCH7401	CREATE TABLE x (a int)
+FCH7401	ALTER TABLE t ADD b int
+FCH7401	TRUNCATE TABLE Invoices
+FCH7401	CREATE PROCEDURE p AS SELECT 1
+FCH7401	BEGIN TRANSACTION
+FCH7401	COMMIT
+FCH7401	ROLLBACK
+FCH7401	SET NOCOUNT ON
+FCH7401	DECLARE @x int
+FCH7401	USE master
+FCH7401	SELECT * INTO copy FROM Invoices
+FCH7401	WITH x AS (SELECT 1 AS a) UPDATE t SET a = 1
+FCH7401	WITH x AS (SELECT 1 AS a) DELETE FROM t
+FCH7401	SELECT NEXT VALUE FOR seq
+FCH7401	GRANT SELECT ON t TO public
+FCH7401	INSERT INTO t EXEC p
+FCH7401	DROP DATABASE x
+FCH7401	CREATE LOGIN x WITH PASSWORD = 'y'
+FCH7401	BACKUP DATABASE x TO DISK = 'c:\\x.bak'
+FCH7401	DBCC CHECKDB
+FCH7401	SHUTDOWN
+FCH7401	RECONFIGURE
+
+# Queries that build or run queries
+FCH7402	EXEC xp_cmdshell 'dir'
+FCH7402	EXEC(@sql)
+FCH7402	EXECUTE sp_executesql N'SELECT 1'
+FCH7402	EXEC ('SELECT 1')
+FCH7402	exec dbo.refresh
+FCH7402	EXEC sp_configure 'show advanced options', 1
+
+# More than one statement
+FCH7403	SELECT 1; DELETE FROM Invoices
+FCH7403	SELECT 1; SELECT 2
+FCH7403	SELECT 1 -- comment\n; DROP TABLE t
+FCH7403	SELECT 1 SELECT 2
+FCH7403	SELECT 'a'COMMIT SELECT 'b'DELETE FROM dbo.Invoices
+FCH7403	SELECT 'a'EXEC('master..xp_dirtree ''x''')
+FCH7403	SELECT [a]DELETE FROM t
+FCH7403	SELECT 1COMMIT
+FCH7403	SELECT a FROM t WHERE 1 = 1 UPDATE t SET a = 2
+FCH7403	SELECT 1 WAITFOR DELAY '00:01'
+FCH7403	SELECT a FROM t;\nSELECT b FROM u
+
+# Comments that hide code
+FCH7404	SELECT a -- DROP TABLE t\nFROM t
+FCH7404	SELECT a /* ; DELETE */ FROM t
+FCH7404	SELECT a FROM t WHERE client = @p1 -- AND region = 'EU'
+FCH7404	SELECT a FROM t /* WHERE paid = 0 */
+FCH7404	SELECT a FROM t -- ; DELETE FROM t
+FCH7404	SELECT a FROM t /* exec */
+FCH7404	SELECT a FROM t -- x > 1
+FCH7404	SELECT 1 /* /* */ ; DELETE FROM t; */
+FCH7412	SELECT 1 /* /* */ ; DELETE FROM t; */ */
+
+# System catalog
+FCH7406	SELECT name FROM sys.objects
+FCH7406	SELECT name FROM [sys].[tables]
+FCH7406	SELECT * FROM sys.sql_logins
+FCH7406	SELECT * FROM sysobjects
+FCH7406	SELECT * FROM dbo.syscolumns
+FCH7406	SELECT * FROM sys.dm_exec_sessions
+FCH7406	SELECT @@VERSION
+FCH7406	SELECT @@SERVERNAME AS server
+FCH7406	SELECT * FROM sys.fn_my_permissions(NULL, 'SERVER')
+FCH7406	SELECT a FROM t WHERE a IN (SELECT name FROM sys.columns)
+FCH7406	SELECT sys.fn_varbintohexstr(0x01)
+FCH7406	SELECT * FROM syslogins
+FCH7406	SELECT t.TABLE_NAME FROM INFORMATION_SCHEMA.TABLES t JOIN sys.objects o ON o.name = t.TABLE_NAME
+
+# Reaching outside the database
+FCH7411	SELECT * FROM OPENROWSET('SQLNCLI', 'Server=x', 'SELECT 1')
+FCH7411	SELECT * FROM OPENDATASOURCE('SQLNCLI', 'Data Source=x').db.dbo.t
+FCH7411	SELECT * FROM OPENQUERY(linked, 'SELECT 1')
+FCH7411	SELECT * FROM OPENROWSET(BULK 'C:\\secret.txt', SINGLE_CLOB) AS f
+FCH7411	SELECT * FROM otherdb.dbo.Invoices
+FCH7411	SELECT * FROM linked.otherdb.dbo.Invoices
+FCH7411	SELECT * FROM master..syslogins
+FCH7411	SELECT * FROM fn_trace_gettable('x', default)
+FCH7411	SELECT * FROM dbo.fn_secret()
+FCH7411	SELECT xp_dirtree('x')
+FCH7411	SELECT * FROM OPENXML(@h, '/root')
+
+# Unreadable
+FCH7412	SELECT a /* unclosed FROM t
+FCH7412	SELECT 'open FROM t
+FCH7412	SELECT [open FROM t
+FCH7412	SELECT FROM WHERE
+FCH7412	SELECT client FROM Invoices LIMIT 10
+FCH7412	SELECT `a` FROM t
+
+# Empty
+FCH7413	
+FCH7413	   
+FCH7413	-- only a comment
+FCH7413	/* only a comment */

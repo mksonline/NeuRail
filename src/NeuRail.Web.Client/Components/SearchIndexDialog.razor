@@ -5,7 +5,7 @@
         <MudStack Spacing="2">
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
                 Chat and Data Source search the store's files through its index. An embedding model turns each passage into numbers;
-                a local model keeps the files on this network@(Store.Sensitivity == StoreSensitivity.Confidential ? ", and a Confidential store needs one" : null).
+                a local model keeps the files on this network@(Store.Sensitivity == NeuRail.Core.Data.Sensitivity.Confidential ? ", and a Confidential store needs one" : null).
             </MudText>
             @if (Error is not null)
             {

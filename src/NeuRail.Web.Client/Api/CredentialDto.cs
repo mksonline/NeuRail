@@ -9,4 +9,11 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="IsLocal">Whether data sent with it stays on the user's machine or network.</param>
 /// <param name="UpdatedAt">When it last changed (UTC).</param>
 public sealed record CredentialDto(
-    Guid Id, string Name, string Kind, IReadOnlyDictionary<string, string> Settings, bool HasSecret, bool IsLocal, DateTime UpdatedAt);
+    Guid Id, string Name, string Kind, IReadOnlyDictionary<string, string> Settings, bool HasSecret, bool IsLocal, DateTime UpdatedAt)
+{
+    /// <summary>The kind id of database credentials (SQLite, SQL Server), which only Data Table reads with.</summary>
+    public const string DatabaseKind = "database";
+
+    /// <summary>Whether it opens a database rather than a model server (R1 of M11.2a): model pickers leave it out.</summary>
+    public bool IsDatabase => Kind == DatabaseKind;
+}

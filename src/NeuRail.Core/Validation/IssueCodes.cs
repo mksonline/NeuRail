@@ -72,7 +72,11 @@ public static class IssueCodes
     /// <summary>FCH3008: a property that doesn't send its value to a server refers to an API key (<c>$api:</c>, R1.39).</summary>
     public const string ApiKeyNotAllowedHere = "FCH3008";
 
-    /// <summary>FCH3009: a Data Table statement isn't a single read-only <c>SELECT</c> (or <c>WITH</c> … <c>SELECT</c>), so it is refused before it reaches the database (R2.10).</summary>
+    /// <summary>
+    /// FCH3009: a Data Table statement isn't a single read-only <c>SELECT</c> (R2.10, M11). Replaced in M11.2 by
+    /// QueryGuard's specific codes (FCH7401–FCH7499); kept so the code is never reused.
+    /// </summary>
+    [Obsolete("Replaced by QueryGuard's FCH74xx codes (M11.2); never raised.")]
     public const string SqlNotAllowed = "FCH3009";
 
     /// <summary>FCH3010: a Calculate formula, join or group can't be read or evaluated; the message names the formula and the column (R2.12).</summary>
@@ -167,4 +171,52 @@ public static class IssueCodes
     /// values, because the source didn't give them (R2.11). The message counts them.
     /// </summary>
     public const string EmptyCitedValues = "FCH6004";
+
+    /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
+    public const string QueryNotARead = "FCH7401";
+
+    /// <summary>FCH7402: QueryGuard: the query builds and runs another query (<c>EXEC</c>, <c>sp_executesql</c>).</summary>
+    public const string QueryDynamic = "FCH7402";
+
+    /// <summary>FCH7403: QueryGuard: the text holds more than one statement.</summary>
+    public const string QueryManyStatements = "FCH7403";
+
+    /// <summary>FCH7404: QueryGuard: a comment holds code, a hint or another comment, which could hide what runs.</summary>
+    public const string QueryHiddenComment = "FCH7404";
+
+    /// <summary>FCH7405: QueryGuard: a value is written into a query that must take its values as parameters, such as one a model wrote.</summary>
+    public const string QueryLiteralValue = "FCH7405";
+
+    /// <summary>FCH7406: QueryGuard: the query reads the system catalog (<c>sys.*</c>, <c>sqlite_master</c>, <c>@@</c> values); <c>INFORMATION_SCHEMA</c> is allowed.</summary>
+    public const string QuerySystemCatalog = "FCH7406";
+
+    /// <summary>FCH7410: QueryGuard: a fill (<c>{{item}}</c>, <c>$var:</c>) would name a table or column; fills are only ever values.</summary>
+    public const string QueryFillAsName = "FCH7410";
+
+    /// <summary>FCH7411: QueryGuard: the query reaches outside the database: files, extensions, other databases or servers, waits or server control.</summary>
+    public const string QueryReachesOutside = "FCH7411";
+
+    /// <summary>FCH7412: QueryGuard: the query can't be read in its dialect: a syntax error, or a comment, text or name that isn't closed.</summary>
+    public const string QueryUnreadable = "FCH7412";
+
+    /// <summary>FCH7413: QueryGuard: the query is empty, only a comment, or longer than the limit.</summary>
+    public const string QueryEmptyOrTooLong = "FCH7413";
+
+    /// <summary>FCH7501: QueryGuard warning: the query has no row limit (<c>LIMIT</c>, <c>TOP</c>, <c>FETCH</c>) where nothing else caps the rows.</summary>
+    public const string QueryNoRowLimit = "FCH7501";
+
+    /// <summary>FCH7502: QueryGuard warning: <c>SELECT *</c> reads every column, including ones added later.</summary>
+    public const string QuerySelectStar = "FCH7502";
+
+    /// <summary>FCH7503: QueryGuard warning: a join with no filter, which can multiply the rows.</summary>
+    public const string QueryJoinWithoutFilter = "FCH7503";
+
+    /// <summary>FCH7504: QueryGuard warning: a cross product (<c>CROSS JOIN</c>, <c>FROM a, b</c> without a <c>WHERE</c>, <c>ON 1 = 1</c>).</summary>
+    public const string QueryCrossProduct = "FCH7504";
+
+    /// <summary>FCH7505: QueryGuard warning: a number written as text is compared, such as <c>amount = '100'</c>.</summary>
+    public const string QueryNumberAsText = "FCH7505";
+
+    /// <summary>FCH7506: QueryGuard warning: a date filter with only one bound, such as <c>day &gt;= '2026-03-01'</c> without an upper one.</summary>
+    public const string QueryOpenDateRange = "FCH7506";
 }

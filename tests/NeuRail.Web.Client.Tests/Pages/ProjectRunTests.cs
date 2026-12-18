@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Bunit;
 using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
@@ -9,6 +8,7 @@ using NeuRail.Web.Client.Editor;
 using NeuRail.Web.Client.Pages;
 using NeuRail.Web.Client.Tests.Editor;
 using NeuRail.Web.Client.Tests.TestDoubles;
+using Bunit;
 using Microsoft.AspNetCore.Components.Forms;
 
 namespace NeuRail.Web.Client.Tests.Pages;
@@ -106,6 +106,22 @@ public sealed class ProjectRunTests : ClientTestContext
         Assert.Equal(("llm", true), (request.TargetWidgetId, request.UseCache));
         Assert.Contains("prompt from Greeting · prompt · text · 5 characters", cut.Find("[data-kind=input]").TextContent, StringComparison.Ordinal);
         Assert.Equal("ECHO: Hello", cut.Find("[data-kind=output] .preview").TextContent);
+    }
+
+    [Fact]
+    public void RunThisStep_QueryParameters_AreShownApartFromTheQuery()
+    {
+        var index = Api.RunEvents.FindIndex(runEvent => runEvent is WidgetSucceeded { WidgetId: "llm" });
+        Api.RunEvents[index] = ((WidgetSucceeded)Api.RunEvents[index]) with { Parameters = [new ParameterPreview("@p1", "{{item}}", "x' OR 1=1 --")] };
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("[data-node=llm]").Click();
+        StepTab(cut).Click();
+
+        cut.Find("#run-step").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("@p1 from {{item}}", cut.Find("[data-kind=parameter]").TextContent, StringComparison.Ordinal));
+        Assert.Equal("x' OR 1=1 --", cut.Find("[data-kind=parameter] .preview").TextContent);
     }
 
     [Fact]

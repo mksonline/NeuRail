@@ -55,6 +55,30 @@ public static class WidgetPropertyBinder
         return issues;
     }
 
+    /// <summary>
+    /// Gives a widget's <see cref="QueryText"/> property the values of its parameters (C4): the engine calls it after
+    /// <see cref="Bind"/>, which sets the query's text with <c>@p1</c>, <c>@p2</c>, … in place of its fills. The values never
+    /// go into the text.
+    /// </summary>
+    /// <param name="widget">The widget.</param>
+    /// <param name="propertyId">The query property's id.</param>
+    /// <param name="parameters">The values by parameter name, without <c>@</c>.</param>
+    /// <exception cref="ArgumentException">The widget has no query property with that id.</exception>
+    public static void SetQueryParameters(WidgetBase widget, string propertyId, IReadOnlyDictionary<string, object?> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(widget);
+        ArgumentNullException.ThrowIfNull(propertyId);
+        ArgumentNullException.ThrowIfNull(parameters);
+        var property = WidgetMetadata.For(widget.GetType()).FindProperty(propertyId);
+        if (property?.Kind != PropertyKind.Query)
+        {
+            throw new ArgumentException($"{widget.GetType().Name} has no query property \"{propertyId}\".", nameof(propertyId));
+        }
+
+        var query = property.Property.GetValue(widget) as QueryText ?? new QueryText(string.Empty);
+        property.Property.SetValue(widget, query with { Parameters = parameters });
+    }
+
     /// <summary>Reads a widget's property values as JSON, in declaration order, leaving out empty values.</summary>
     /// <param name="widget">The widget to read.</param>
     /// <returns>The node's <c>properties</c> object.</returns>

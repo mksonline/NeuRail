@@ -46,7 +46,9 @@ public sealed class InfrastructureServiceCollectionExtensionsTests : IDisposable
         Assert.NotNull(services.GetRequiredService<CredentialService>());
         Assert.Equal(4, services.GetRequiredService<CredentialKindRegistry>().Kinds.Count);
         Assert.IsType<NeuRail.Infrastructure.Tables.DataTableSource>(services.GetRequiredService<NeuRail.Core.Services.IDataTableSource>());
-        Assert.IsType<NeuRail.Infrastructure.Tables.SqlAllowList>(services.GetRequiredService<NeuRail.Infrastructure.Tables.ISqlRule>());
+        Assert.Equal(
+            [NeuRail.Core.Ontology.SqliteQueryDialect.DialectId, NeuRail.Infrastructure.Tables.SqlServerQueryDialect.DialectId],
+            services.GetServices<NeuRail.Core.Ontology.IQueryDialect>().Select(dialect => dialect.Id));
         Assert.Same(services.GetRequiredService<CredentialChatClientProvider>(), services.GetRequiredService<IChatClientProvider>());
         Assert.NotNull(services.GetRequiredService<OutboundRequestGuard>());
         Assert.NotNull(services.GetRequiredService<IHttpClientFactory>().CreateClient(OutboundRequestGuard.HttpClientName));

@@ -399,9 +399,9 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
     [Fact]
     public async Task Create_ConfidentialLabel_IsKept()
     {
-        var store = await CreateAsync(Input("Secret", kind: DocumentStoreKind.Uploaded, root: null) with { Sensitivity = NeuRail.Web.Client.Api.StoreSensitivity.Confidential });
+        var store = await CreateAsync(Input("Secret", kind: DocumentStoreKind.Uploaded, root: null) with { Sensitivity = NeuRail.Core.Data.Sensitivity.Confidential });
 
-        Assert.Equal(NeuRail.Web.Client.Api.StoreSensitivity.Confidential, store.Sensitivity);
+        Assert.Equal(NeuRail.Core.Data.Sensitivity.Confidential, store.Sensitivity);
     }
 
     private static DocumentStoreInputDto Input(

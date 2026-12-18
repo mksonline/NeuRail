@@ -21,7 +21,14 @@ public enum ColumnType
 /// <summary>A column of a <see cref="Table"/>.</summary>
 /// <param name="Name">The column's name, unique in its table (ignoring case).</param>
 /// <param name="Type">The type of its cells.</param>
-public sealed record TableColumn(string Name, ColumnType Type);
+public sealed record TableColumn(string Name, ColumnType Type)
+{
+    /// <summary>
+    /// How sensitive the column's values are (C7, R2.25), so the label travels with the data wherever the table goes;
+    /// <see langword="null"/> when no one labelled it, which counts as the source's own label.
+    /// </summary>
+    public Sensitivity? Sensitivity { get; init; }
+}
 
 /// <summary>
 /// Rows with a typed schema (R2.9), the value of the <c>table</c> data type. Cells use the types the expression

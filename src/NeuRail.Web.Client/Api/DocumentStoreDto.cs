@@ -1,3 +1,5 @@
+using NeuRail.Core.Data;
+
 namespace NeuRail.Web.Client.Api;
 
 /// <summary>
@@ -21,4 +23,4 @@ namespace NeuRail.Web.Client.Api;
 public sealed record DocumentStoreDto(
     Guid Id, string Name, string? Description, DocumentStoreKind Kind, string? Root, string Folder, bool IncludeSubfolders, bool CanAdd,
     IReadOnlyList<string> FileTypes, bool? Connected, string? Account, DateTime CreatedAt, DateTime UpdatedAt,
-    StoreSensitivity Sensitivity = StoreSensitivity.Internal);
+    Sensitivity Sensitivity = Sensitivity.Internal);

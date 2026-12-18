@@ -111,7 +111,7 @@ public sealed partial class AssistantDialog : ApiPageBase
     /// <inheritdoc />
     protected override async Task LoadAsync()
     {
-        Credentials = [.. (await Api.GetCredentialsAsync(PageToken)).Select(credential => credential.Name)];
+        Credentials = [.. (await Api.GetCredentialsAsync(PageToken)).Where(credential => !credential.IsDatabase).Select(credential => credential.Name)];
         if (Credential.Length == 0 && Credentials.Count == 1)
         {
             Credential = Credentials[0];

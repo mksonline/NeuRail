@@ -24,6 +24,12 @@ public static class Editors
     /// <summary>A credential picker; inferred for <see cref="CredentialRef"/>.</summary>
     public const string Credential = "credential";
 
+    /// <summary>
+    /// A query box, inferred for <see cref="QueryText"/> (C4): multi-line text whose <c>{{item}}</c>, <c>{{index}}</c> and
+    /// <c>$var:</c> become bound parameters, never pasted text.
+    /// </summary>
+    public const string Query = "query";
+
     /// <summary>A file picker; inferred for <see cref="FileRef"/>.</summary>
     public const string File = "file";
 

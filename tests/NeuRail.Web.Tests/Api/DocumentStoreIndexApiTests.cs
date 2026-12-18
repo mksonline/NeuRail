@@ -7,7 +7,7 @@ using NeuRail.Core.Serialization;
 using NeuRail.Core.Services;
 using NeuRail.Web.Client.Api;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
-using StoreSensitivity = NeuRail.Web.Client.Api.StoreSensitivity;
+using Sensitivity = NeuRail.Core.Data.Sensitivity;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -72,7 +72,7 @@ public sealed class DocumentStoreIndexApiTests : IAsyncLifetime
     public async Task Set_ConfidentialStoreWithAnExternalModel_Is400()
     {
         await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-not-real"), Ct);
-        var store = await CreateStoreAsync("Contracts", StoreSensitivity.Confidential);
+        var store = await CreateStoreAsync("Contracts", Sensitivity.Confidential);
 
         var response = await _client.PutAsJsonAsync(IndexPath(store), new SearchIndexInputDto("Hosted", "text-embedding-3-small"), Ct);
 
@@ -86,7 +86,7 @@ public sealed class DocumentStoreIndexApiTests : IAsyncLifetime
         var store = await CreateStoreAsync("Contracts");
         await _client.PutAsJsonAsync(IndexPath(store), new SearchIndexInputDto("Hosted", "text-embedding-3-small"), Ct);
 
-        var response = await _client.PutAsJsonAsync($"api/v1/document-stores/{store.Id}", Input("Contracts", StoreSensitivity.Confidential), Ct);
+        var response = await _client.PutAsJsonAsync($"api/v1/document-stores/{store.Id}", Input("Contracts", Sensitivity.Confidential), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "sensitivity");
     }
@@ -171,10 +171,10 @@ public sealed class DocumentStoreIndexApiTests : IAsyncLifetime
 
     private static string RunPath(Guid projectId) => $"api/v1/projects/{projectId}/workflows/main/runs";
 
-    private static DocumentStoreInputDto Input(string name, StoreSensitivity sensitivity = StoreSensitivity.Internal) =>
+    private static DocumentStoreInputDto Input(string name, Sensitivity sensitivity = Sensitivity.Internal) =>
         new(name, null, DocumentStoreKind.Local, "Documents", "Contracts", false, false, null) { Sensitivity = sensitivity };
 
-    private async Task<DocumentStoreDto> CreateStoreAsync(string name, StoreSensitivity sensitivity = StoreSensitivity.Internal)
+    private async Task<DocumentStoreDto> CreateStoreAsync(string name, Sensitivity sensitivity = Sensitivity.Internal)
     {
         var response = await _client.PostAsJsonAsync("api/v1/document-stores", Input(name, sensitivity), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

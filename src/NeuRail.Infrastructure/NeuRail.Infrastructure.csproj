@@ -11,6 +11,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- QueryGuard's SQL Server dialect: a real T-SQL parse, server only (C1, DEC-075). -->
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
     <!-- Pins the patched version of a SqlClient dependency (10.0.15 has GHSA-jhxf-6qff-p2jg). -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Http" />

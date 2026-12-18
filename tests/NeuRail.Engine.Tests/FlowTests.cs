@@ -15,7 +15,7 @@ public sealed class FlowTests
     private static readonly WidgetCatalog FlowCatalog = new(
     [
         typeof(SourceWidget), typeof(UpperWidget), typeof(SinkWidget), typeof(JoinWidget), typeof(RejectWidget), typeof(TableWidget),
-        typeof(IfElseWidget), typeof(ForEachWidget), typeof(StartWidget), typeof(EndWidget),
+        typeof(IfElseWidget), typeof(ForEachWidget), typeof(StartWidget), typeof(EndWidget), typeof(QueryWidget),
     ]);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -210,6 +210,80 @@ public sealed class FlowTests
         var events = await Harness().RunAsync(workflow, Token);
 
         Assert.Equal(["1: x", "2: y"], events.OfType<WidgetSucceeded>().Where(step => step.WidgetId == "m").Select(step => step.Outputs[0].Text));
+    }
+
+    [Fact]
+    public async Task ForEach_ItemInAQuery_IsBoundAsAParameterNeverPasted()
+    {
+        // The M11.2a demo: For Each over clients into WHERE client = {{item}}; a hostile item stays a value.
+        var workflow = Loop("Acme\nx' OR 1=1 --") with
+        {
+            Widgets =
+            [
+                Source("list", "Acme\nx' OR 1=1 --"),
+                Node("each", ForEachWidget.TypeId),
+                Node("m", "test.query", new JsonObject { ["query"] = "SELECT amount FROM Invoices WHERE client = {{item}}" }),
+                Node("s", "test.sink"),
+            ],
+            Links = [new Link("list.text", "each.list"), new Link("m.text", "each.result"), new Link("each.results", "s.text")],
+        };
+
+        var events = await Harness().RunAsync(workflow, Token);
+
+        var steps = events.OfType<WidgetSucceeded>().Where(step => step.WidgetId == "m").ToList();
+        Assert.Equal(
+            ["SELECT amount FROM Invoices WHERE client = @p1 | p1=Acme", "SELECT amount FROM Invoices WHERE client = @p1 | p1=x' OR 1=1 --"],
+            steps.Select(step => step.Outputs[0].Text));
+        Assert.Equal(new ParameterPreview("@p1", "{{item}}", "x' OR 1=1 --"), Assert.Single(steps[1].Parameters));
+    }
+
+    [Fact]
+    public async Task Query_VariableFill_IsBoundAndKeysTheStepCache()
+    {
+        var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["client"] = "text, required" } });
+        var workflow = Workflow(
+            [start, Node("q", "test.query", new JsonObject { ["query"] = "SELECT a FROM t WHERE client LIKE '%$var:client%'" }), Node("s", "test.sink")],
+            ("q.text", "s.text"));
+        var harness = Harness();
+
+        await harness.RunAsync(workflow, new RunOptions { UseCache = true, Inputs = new Dictionary<string, string> { ["client"] = "Acme" } }, Token);
+        var second = await harness.RunAsync(workflow, new RunOptions { UseCache = true, Inputs = new Dictionary<string, string> { ["client"] = "Globex" } }, Token);
+
+        var step = second.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "q");
+        Assert.False(step.FromCache);
+        Assert.Equal("SELECT a FROM t WHERE client LIKE @p1 | p1=%Globex%", step.Outputs[0].Text);
+    }
+
+    [Fact]
+    public async Task Query_ItemOutsideAFrame_Fails()
+    {
+        var workflow = Workflow([Node("q", "test.query", new JsonObject { ["query"] = "SELECT a FROM t WHERE b = {{item}}" }), Node("s", "test.sink")], ("q.text", "s.text"));
+
+        var events = await Harness().RunAsync(workflow, Token);
+
+        Assert.Contains(events, runEvent => runEvent is IssueRaised { WidgetId: "q", Issue.Code: IssueCodes.InvalidPropertyValue });
+        Assert.Equal(RunStatus.Failed, Assert.IsType<RunCompleted>(events[^1]).Status);
+    }
+
+    [Fact]
+    public async Task Query_FillAsATableName_Fails()
+    {
+        var workflow = Workflow([Node("q", "test.query", new JsonObject { ["query"] = "SELECT a FROM [$var:table]" }), Node("s", "test.sink")], ("q.text", "s.text"));
+
+        var events = await Harness().RunAsync(workflow, Token);
+
+        Assert.Contains(events, runEvent => runEvent is IssueRaised { WidgetId: "q", Issue.Code: IssueCodes.QueryFillAsName });
+    }
+
+    [Fact]
+    public async Task Query_WithoutFills_RunsAsWrittenWithNoParameters()
+    {
+        var workflow = Workflow([Node("q", "test.query", new JsonObject { ["query"] = "SELECT a FROM t" }), Node("s", "test.sink")], ("q.text", "s.text"));
+
+        var events = await Harness().RunAsync(workflow, Token);
+
+        var step = events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "q");
+        Assert.Equal(("SELECT a FROM t | ", 0), (step.Outputs[0].Text, step.Parameters.Count));
     }
 
     [Fact]

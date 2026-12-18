@@ -37,7 +37,7 @@ public sealed class RunMonitorTests
         _monitor.Apply(new WidgetStarted("a"));
         _monitor.Apply(new WidgetSucceeded("a", [new OutputPreview("text", "text", "Hi")], 12) { Inputs = [new InputPreview("in", null, "x", "out", "text", 2, "Hi")] });
         _monitor.Apply(new WidgetStarted("b"));
-        _monitor.Apply(new WidgetSucceeded("b", [], 0) { FromCache = true });
+        _monitor.Apply(new WidgetSucceeded("b", [], 0) { FromCache = true, Parameters = [new ParameterPreview("@p1", "{{item}}", "Acme")] });
         _monitor.Apply(new ResultPublished("b", "Greeting", "text", JsonSerializer.SerializeToElement("Hello")));
         _monitor.Apply(new ResultPublished("b", null, "documents", JsonSerializer.SerializeToElement(new[] { 1, 2 })));
         _monitor.Apply(new RunCompleted(RunStatus.Succeeded, [], 40));
@@ -48,6 +48,7 @@ public sealed class RunMonitorTests
         Assert.Equal((StepStatus.Succeeded, 12L, false), (a.Status, a.ElapsedMilliseconds, a.FromCache));
         Assert.Equal("Hi", Assert.Single(a.Inputs).Text);
         Assert.True(_monitor.StepOf("b")!.FromCache);
+        Assert.Equal(new ParameterPreview("@p1", "{{item}}", "Acme"), Assert.Single(_monitor.StepOf("b")!.Parameters));
         Assert.Null(_monitor.StepOf("c"));
         Assert.Equal([("Greeting", "Hello"), (null, "[1,2]")], _monitor.Results.Select(result => (result.Title, result.Text)));
         Assert.Equal(

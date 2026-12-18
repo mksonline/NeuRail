@@ -35,10 +35,13 @@ public sealed class DataTableWidget : WidgetBase
     [Property("Table", Placeholder = "e.g. Invoices", Description = "A table or view to read. Or write a SELECT below instead.")]
     public string? TableName { get; set; }
 
-    /// <summary>A read-only statement, with <see cref="Connection"/>.</summary>
-    [Property("SELECT", Editor = Editors.MultilineText, Placeholder = "e.g. SELECT client, amount FROM Invoices WHERE paid = 0",
-        Description = "One statement that only reads, starting with SELECT or WITH. Anything else is refused before it reaches the database.")]
-    public string? Query { get; set; }
+    /// <summary>
+    /// A read-only statement, with <see cref="Connection"/>. Its <c>{{…}}</c> and <c>$var:</c> fills are bound as
+    /// parameters by the engine, never pasted into the text (C4).
+    /// </summary>
+    [Property("SELECT", Placeholder = "e.g. SELECT client, amount FROM Invoices WHERE client = {{item}}",
+        Description = "One statement that only reads, starting with SELECT or WITH. {{item}} and $var:Name are sent as parameters, never as text. Anything else is refused before it reaches the database.")]
+    public QueryText? Query { get; set; }
 
     /// <summary>The store holding the CSV file, as <c>$store:Name</c>, when no database is chosen.</summary>
     [Property("Store", Editor = Editors.Store, Placeholder = "e.g. $store:Data", Description = "For a CSV file: the store that holds it.")]
@@ -66,7 +69,7 @@ public sealed class DataTableWidget : WidgetBase
     {
         var csv = !string.IsNullOrWhiteSpace(Store) || !string.IsNullOrWhiteSpace(Path);
         var table = !string.IsNullOrWhiteSpace(TableName);
-        var query = !string.IsNullOrWhiteSpace(Query);
+        var query = !string.IsNullOrWhiteSpace(Query?.Text);
         if (!Connection.IsEmpty && csv)
         {
             yield return Error("Choose a database or a CSV file in a store, not both.", "Clear the database, or clear the store and the file.", "connection");
@@ -99,7 +102,7 @@ public sealed class DataTableWidget : WidgetBase
             }
         }
 
-        if (query && Query!.Length > DataTableQuery.MaxSqlLength)
+        if (query && Query!.Text.Length > DataTableQuery.MaxSqlLength)
         {
             yield return Error($"Keep the SELECT to {DataTableQuery.MaxSqlLength} characters.", "Shorten the statement.", "query");
         }
@@ -121,7 +124,8 @@ public sealed class DataTableWidget : WidgetBase
                 Store = StoreField.NameOf(Store),
                 Path = string.IsNullOrWhiteSpace(Path) ? null : StoreField.Normalize(Path),
                 Table = string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(),
-                Sql = string.IsNullOrWhiteSpace(Query) ? null : Query,
+                Sql = string.IsNullOrWhiteSpace(Query?.Text) ? null : Query.Text,
+                Parameters = Query?.Parameters ?? new Dictionary<string, object?>(),
                 MaxRows = MaxRows,
                 Timeout = TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, MaxTimeoutSeconds)),
                 Name = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim(),

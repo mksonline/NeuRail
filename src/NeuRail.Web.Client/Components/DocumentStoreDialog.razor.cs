@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.References;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Pages;
@@ -52,7 +53,7 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
     // The rule shows once something is typed; the server's problem (such as a name in use) until the next save.
     private string? NameError => Name.Length > 0 && !ReferenceNames.IsValid(Name.Trim()) ? ReferenceNames.Rule : ProblemText("name");
 
-    private StoreSensitivity Sensitivity { get; set; } = StoreSensitivity.Internal;
+    private Sensitivity Sensitivity { get; set; } = Sensitivity.Internal;
 
     private bool UsesRoot => Kind is DocumentStoreKind.Local or DocumentStoreKind.Network;
 
@@ -60,8 +61,8 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
 
     private string SensitivityHelp => Sensitivity switch
     {
-        StoreSensitivity.Confidential => "Its content, and anything made from it, goes only to local credentials, assistants and hosts, and to tools without network.",
-        StoreSensitivity.Public => "Content anyone may see.",
+        Sensitivity.Confidential => "Its content, and anything made from it, goes only to local credentials, assistants and hosts, and to tools without network.",
+        Sensitivity.Public => "Content anyone may see.",
         _ => "Content for this workspace; the default.",
     };
 
@@ -127,7 +128,7 @@ public sealed partial class DocumentStoreDialog : ApiPageBase
         IncludeSubfolders = Existing?.IncludeSubfolders ?? false;
         CanAdd = Existing?.CanAdd ?? false;
         FileTypes = Existing is null ? string.Empty : string.Join(", ", Existing.FileTypes);
-        Sensitivity = Existing?.Sensitivity ?? StoreSensitivity.Internal;
+        Sensitivity = Existing?.Sensitivity ?? Sensitivity.Internal;
     }
 
     /// <inheritdoc />

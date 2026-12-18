@@ -152,6 +152,18 @@
                             <pre class="preview">@input.Text</pre>
                         </div>
                     }
+                    @if (step.Parameters.Count > 0)
+                    {
+                        <h4 class="sub">Parameters</h4>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">Bound beside the query, never written into it.</MudText>
+                        @foreach (var parameter in step.Parameters)
+                        {
+                            <div class="value" data-kind="parameter">
+                                <div class="value-head"><strong>@parameter.Name</strong> from @parameter.Filled</div>
+                                <pre class="preview">@parameter.Value</pre>
+                            </div>
+                        }
+                    }
                     <h4 class="sub">Outputs</h4>
                     @if (step.Outputs.Count == 0)
                     {

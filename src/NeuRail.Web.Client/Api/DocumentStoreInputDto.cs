@@ -1,3 +1,5 @@
+using NeuRail.Core.Data;
+
 namespace NeuRail.Web.Client.Api;
 
 /// <summary>A document store's settings, to create or change it. The kind can't change.</summary>
@@ -12,4 +14,4 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="Sensitivity">How sensitive its content is (R1.55); Internal by default.</param>
 public sealed record DocumentStoreInputDto(
     string Name, string? Description, DocumentStoreKind Kind, string? Root, string? Folder, bool IncludeSubfolders, bool CanAdd, IReadOnlyList<string>? FileTypes,
-    StoreSensitivity Sensitivity = StoreSensitivity.Internal);
+    Sensitivity Sensitivity = Sensitivity.Internal);

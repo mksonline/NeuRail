@@ -307,6 +307,7 @@ public sealed partial class ProjectPage : IDisposable
             var stores = AllAsync<DocumentStoreDto>(async page => (await Api.GetDocumentStoresAsync(null, page, PickerPageSize, PageToken)).Items, PageToken);
             var assistants = AllAsync(async page => (await Api.GetAssistantsAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             session.SetStores(await stores);
+            session.SetDatabaseCredentials((await credentials).Where(credential => credential.IsDatabase).Select(credential => credential.Name));
             session.SetResources(
                 [.. (await credentials).Select(credential => credential.Name)],
                 await files,

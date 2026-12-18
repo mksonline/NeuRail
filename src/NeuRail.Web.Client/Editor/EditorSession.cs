@@ -76,6 +76,12 @@ public sealed class EditorSession
     /// <summary>Gets the workspace's credentials, by name, for credential fields.</summary>
     public IReadOnlyList<string> Credentials { get; private set; } = [];
 
+    /// <summary>
+    /// Gets the names in <see cref="Credentials"/> that open a database. A credential field lists them only for a widget
+    /// with a query property, and lists only the others for every other widget (R1 of M11.2a).
+    /// </summary>
+    public IReadOnlySet<string> DatabaseCredentials { get; private set; } = new HashSet<string>();
+
     /// <summary>Gets the workspace's assistants, by name, for assistant fields (R1.36).</summary>
     public IReadOnlyList<string> Assistants { get; private set; } = [];
 
@@ -128,6 +134,14 @@ public sealed class EditorSession
         Credentials = credentials;
         Files = files;
         Model.Names = names;
+        Raise();
+    }
+
+    /// <summary>Sets which credentials open a database, once they are loaded.</summary>
+    /// <param name="names">The database credentials' names.</param>
+    public void SetDatabaseCredentials(IEnumerable<string> names)
+    {
+        DatabaseCredentials = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
         Raise();
     }
 

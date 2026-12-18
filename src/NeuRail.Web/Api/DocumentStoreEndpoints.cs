@@ -75,7 +75,7 @@ internal static class DocumentStoreEndpoints
         store.Account,
         ApiEndpoints.Utc(store.CreatedAt),
         ApiEndpoints.Utc(store.UpdatedAt),
-        (Client.Api.StoreSensitivity)store.Sensitivity);
+        store.Sensitivity);
 
     private static Ok<DocumentStoreSetupDto> Setup(DocumentStoreRoots roots, IOptions<DocumentStoreOptions> options) =>
         TypedResults.Ok(new DocumentStoreSetupDto(
@@ -145,7 +145,7 @@ internal static class DocumentStoreEndpoints
 
         var (errors, folder, types) = await ValidateAsync(input, store, db, roots, options.Value, cancellationToken);
         if (await DocumentStoreIndexEndpoints.SensitivityProblemAsync(
-            store, (Infrastructure.Data.StoreSensitivity)input.Sensitivity, indexes, cancellationToken) is { } sensitivity)
+            store, input.Sensitivity, indexes, cancellationToken) is { } sensitivity)
         {
             errors["sensitivity"] = [sensitivity];
         }
@@ -213,7 +213,7 @@ internal static class DocumentStoreEndpoints
         store.Description = ApiEndpoints.Optional(input.Description);
         store.Root = store.Kind is StoreKind.Local or StoreKind.Network ? roots.Find(input.Root)!.Name : null;
         store.Folder = folder;
-        store.Sensitivity = (Infrastructure.Data.StoreSensitivity)input.Sensitivity;
+        store.Sensitivity = input.Sensitivity;
         store.IncludeSubfolders = input.IncludeSubfolders;
         store.CanAdd = input.CanAdd;
         store.FileTypes = string.Join(',', types);

@@ -1,7 +1,9 @@
 using System.Data.Common;
 using System.Globalization;
 using NeuRail.Core.Data;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
@@ -18,7 +20,8 @@ namespace NeuRail.Infrastructure.Tables;
 /// <summary>
 /// Reads tables for the Data Table widget (R2.10) from the current workspace: a CSV file in a document store, a SQLite
 /// file in a document store (through a database credential), or a SQL Server (through a database credential). Every
-/// statement passes <see cref="ISqlRule"/> first, at this one place. Then the connection itself is read-only: SQLite
+/// statement passes <see cref="QueryGuard"/> in its engine's dialect first, at this one place, and its parameters are
+/// bound, never pasted into the text. Then the connection itself is read-only: SQLite
 /// opens a private copy of the file in read-only mode with <c>query_only</c> and an untrusted schema; SQL Server reads in
 /// a transaction that is always rolled back. Reads stop at the row cap and the time limit.
 /// </summary>
@@ -27,7 +30,7 @@ namespace NeuRail.Infrastructure.Tables;
 /// <param name="vault">Decrypts credential secrets.</param>
 /// <param name="files">Reads store files, up to the store file limit, which also caps a SQLite or CSV file.</param>
 /// <param name="guard">Checks SQL Server addresses.</param>
-/// <param name="rule">The SQL rule.</param>
+/// <param name="dialects">QueryGuard's dialects, one per database engine.</param>
 /// <param name="storage">The data directory, which holds the private copies of SQLite files.</param>
 /// <param name="logger">The logger: ids and counts only.</param>
 internal sealed partial class DataTableSource(
@@ -36,7 +39,7 @@ internal sealed partial class DataTableSource(
     CredentialVault vault,
     StoreFileReader files,
     OutboundRequestGuard guard,
-    ISqlRule rule,
+    IEnumerable<IQueryDialect> dialects,
     IOptions<Storage.StorageOptions> storage,
     ILogger<DataTableSource> logger) : IDataTableSource
 {
@@ -102,9 +105,12 @@ internal sealed partial class DataTableSource(
 
         var engine = DatabaseCredentialKind.Engine(values);
         var sql = Statement(query, engine);
-        if (rule.Refuse(sql) is { } refused)
+        // Every statement passes QueryGuard in its engine's dialect; an engine without one reads nothing (fail closed).
+        var dialect = dialects.FirstOrDefault(each => each.Id == engine)
+            ?? throw new WidgetException($"The credential \"{name}\" has no engine NeuRail knows.", "Set its engine to sqlite or sqlserver on the Credentials page.");
+        if (QueryGuard.Check(sql, dialect, new QueryGuardOptions { RowsCapped = true }).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } refused)
         {
-            throw new WidgetException(refused, "Write a single SELECT that only reads.");
+            throw new WidgetException($"{refused.Code}: {refused.Message}", refused.Recommendation);
         }
 
         var tableName = query.Name ?? query.Table ?? "Query";
@@ -329,7 +335,7 @@ internal sealed partial class DataTableSource(
         _ => null,
     };
 
-    private static void Bind(DbCommand command, IReadOnlyDictionary<string, object?> parameters)
+    internal static void Bind(DbCommand command, IReadOnlyDictionary<string, object?> parameters)
     {
         foreach (var (key, value) in parameters)
         {

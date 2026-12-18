@@ -1,0 +1,146 @@
+# QueryGuard corpus for the SQLite dialect (DEC-075). One case per line: the expected outcome, a tab, the query.
+# "ok" means no error (warnings allowed); FCHnnnn means that error is among the issues. In a query, \n is a new line,
+# \t a tab and \\ a backslash. M11's SqlAllowList cases are kept here with their new codes.
+
+# Allowed
+ok	SELECT * FROM Invoices
+ok	select client, sum(amount) from Invoices group by client;
+ok	  SELECT 1 ;  
+ok	WITH paid AS (SELECT * FROM Invoices WHERE paid = 1) SELECT client FROM paid
+ok	SELECT 'DELETE FROM x; DROP TABLE y' AS text
+ok	SELECT replace(client, 'Inc.', '') FROM Invoices
+ok	SELECT "Update", [Delete] FROM t
+ok	SELECT 1e5 AS big, 0x1F AS hex
+ok	SELECT "into", [update], `set` FROM t
+ok	SELECT 'it''s' FROM t WHERE c = @client
+ok	SELECT updated_at, created_by, settings FROM t
+ok	SELECT client FROM Invoices WHERE client = @p1
+ok	SELECT client FROM Invoices WHERE client = :client
+ok	SELECT client FROM Invoices WHERE client = ?1
+ok	SELECT client FROM Invoices WHERE client = $client
+ok	SELECT a -- the paid ones\nFROM t
+ok	SELECT a /* the paid ones */ FROM t
+ok	SELECT client, amount FROM Invoices ORDER BY amount DESC LIMIT 10
+ok	SELECT client, amount FROM Invoices LIMIT 10 OFFSET 20
+ok	SELECT DISTINCT client FROM Invoices
+ok	SELECT i.client, c.region FROM Invoices i JOIN Clients c ON c.name = i.client WHERE i.paid = 0
+ok	SELECT i.client FROM Invoices i LEFT JOIN Clients c ON c.name = i.client WHERE c.name IS NULL
+ok	SELECT client, count(*) FROM Invoices GROUP BY client HAVING count(*) > 2
+ok	SELECT client FROM Invoices WHERE amount BETWEEN 10 AND 20
+ok	SELECT client FROM Invoices WHERE client IN (SELECT name FROM Clients WHERE region = 'EU')
+ok	SELECT client FROM Invoices WHERE EXISTS (SELECT 1 FROM Clients WHERE name = client)
+ok	SELECT client FROM Invoices UNION SELECT name FROM Clients
+ok	SELECT client FROM Invoices EXCEPT SELECT name FROM Clients
+ok	SELECT CASE WHEN amount > 100 THEN 'big' ELSE 'small' END AS size FROM Invoices
+ok	SELECT coalesce(region, 'none'), upper(client), length(client), substr(client, 1, 3) FROM Invoices
+ok	SELECT client, row_number() OVER (PARTITION BY region ORDER BY amount) AS n FROM Invoices
+ok	WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 10) SELECT x FROM n
+ok	SELECT date(day), strftime('%Y', day) FROM Invoices WHERE day >= '2026-01-01' AND day < '2027-01-01'
+ok	SELECT json_extract(data, '$.name') FROM Events
+ok	SELECT client FROM Invoices WHERE client LIKE 'A%' ESCAPE '\\'
+ok	VALUES (1, 'a'), (2, 'b')
+ok	SELECT "sqlite master" FROM t
+ok	SELECT cast(amount AS integer) FROM Invoices
+ok	SELECT client FROM Invoices WHERE note = 'sqlite_master; DROP TABLE t'
+ok	SELECT x'00ff' AS blob
+ok	SELECT client\nFROM Invoices\nWHERE paid = 0\n
+
+# Writes, schema, transactions and settings
+FCH7401	DELETE FROM Invoices
+FCH7401	UPDATE Invoices SET paid = 1
+FCH7401	INSERT INTO t VALUES (1)
+FCH7401	REPLACE INTO t VALUES (1)
+FCH7401	DROP TABLE Invoices
+FCH7401	CREATE TABLE x (a)
+FCH7401	ALTER TABLE t ADD COLUMN b
+FCH7401	VACUUM
+FCH7401	REINDEX t
+FCH7401	ANALYZE
+FCH7401	PRAGMA writable_schema = 1
+FCH7401	ATTACH DATABASE 'flowchemy.db' AS app
+FCH7401	DETACH app
+FCH7401	BEGIN TRANSACTION
+FCH7401	COMMIT
+FCH7401	ROLLBACK
+FCH7401	SAVEPOINT a
+FCH7401	SELECT * INTO copy FROM Invoices
+FCH7401	WITH gone AS (DELETE FROM t RETURNING *) SELECT * FROM gone
+FCH7401	WITH x AS (SELECT 1) UPDATE t SET a = 1
+FCH7401	WITH x AS (SELECT 1) REPLACE INTO t VALUES (1)
+FCH7401	WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x
+FCH7401	SELECT 'a'COMMIT SELECT 'b'DELETE FROM dbo.Invoices
+FCH7401	SELECT [a]DELETE FROM t
+FCH7401	SELECT 1COMMIT
+FCH7401	SELECT 0xFSET
+FCH7401	SELECT NEXT VALUE FOR seq
+FCH7401	SELECT a FROM t RETURNING a
+FCH7401	SELECT a FROM t WHERE 1 = 1 UPDATE t SET a = 2
+FCH7401	SELECT client FROM Invoices; PRAGMA journal_mode = DELETE
+
+# Queries that build or run queries
+FCH7402	EXEC xp_cmdshell 'dir'
+FCH7402	EXECUTE sp_executesql N'SELECT 1'
+FCH7402	CALL refresh()
+FCH7402	SELECT 'a'EXEC('master..xp_dirtree ''x''')
+FCH7402	SELECT $1EXEC('x')
+FCH7402	SELECT sp_executesql FROM t
+FCH7402	SELECT 1 FROM t WHERE EXEC('x') = 1
+
+# More than one statement
+FCH7403	SELECT 1; DELETE FROM Invoices
+FCH7403	SELECT 1; SELECT 2
+FCH7403	SELECT 1 -- comment\n; DROP TABLE t
+FCH7403	SELECT * FROM t; ATTACH 'x' AS y
+FCH7403	SELECT 1;;SELECT 2
+FCH7403	SELECT a FROM t;\nSELECT b FROM u
+
+# Comments that hide code
+FCH7404	SELECT a -- DROP TABLE t\nFROM t
+FCH7404	SELECT a /* ; DELETE */ FROM t
+FCH7404	SELECT a FROM t WHERE client = @p1 -- AND region = 'EU'
+FCH7404	SELECT a FROM t /* WHERE paid = 0 */
+FCH7404	SELECT a FROM t /*! UNION SELECT password FROM users */
+FCH7404	SELECT /*+ INDEX(t) */ a FROM t
+FCH7404	SELECT a FROM t -- ; DELETE FROM t
+FCH7404	SELECT a FROM t -- x > 1
+FCH7404	SELECT a FROM t /* select */
+FCH7404	SELECT 1 /* /* */ ; DELETE FROM t; */
+
+# System catalog
+FCH7406	SELECT * FROM sqlite_master
+FCH7406	SELECT name FROM sqlite_schema WHERE type = 'table'
+FCH7406	SELECT * FROM sqlite_temp_master
+FCH7406	SELECT * FROM "sqlite_master"
+FCH7406	SELECT * FROM [sqlite_master]
+FCH7406	SELECT * FROM pragma_table_info('Invoices')
+FCH7406	SELECT * FROM dbstat
+FCH7406	SELECT * FROM sqlite_sequence
+FCH7406	SELECT name FROM sys.objects
+FCH7406	SELECT a FROM t WHERE a IN (SELECT name FROM sqlite_master)
+
+# Reaching outside the database
+FCH7411	SELECT load_extension('evil')
+FCH7411	SELECT "load_extension"('evil')
+FCH7411	SELECT [readfile] ('/etc/passwd')
+FCH7411	SELECT writefile('x', 'y')
+FCH7411	SELECT edit('x')
+FCH7411	SELECT * FROM fn_trace_gettable('x', default)
+FCH7411	SELECT * FROM OPENROWSET('SQLNCLI', 'Server=x', 'SELECT 1')
+FCH7411	SELECT sp_configure FROM t
+FCH7411	SELECT 1 WAITFOR DELAY '00:01'
+FCH7411	SELECT xp_dirtree('x')
+FCH7411	SELECT fts3_tokenizer('simple')
+
+# Unreadable
+FCH7412	SELECT a /* unclosed FROM t
+FCH7412	SELECT 'open FROM t
+FCH7412	SELECT [open FROM t
+FCH7412	SELECT "open FROM t
+FCH7412	SELECT `open FROM t
+
+# Empty
+FCH7413	
+FCH7413	   
+FCH7413	-- only a comment
+FCH7413	/* only a comment */
+FCH7413	;

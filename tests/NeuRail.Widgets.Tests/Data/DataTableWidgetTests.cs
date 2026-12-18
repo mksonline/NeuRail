@@ -50,8 +50,38 @@ public sealed class DataTableWidgetTests
     }
 
     [Fact]
+    public async Task Execute_QueryWithParameters_PassesTheValuesBesideTheText()
+    {
+        var source = new FakeSource();
+        var harness = new WidgetTestHarness<DataTableWidget>(
+            w =>
+            {
+                w.Connection = new CredentialRef("Invoices");
+                w.Query = new QueryText("SELECT amount FROM Invoices WHERE client = @p1")
+                {
+                    Parameters = new Dictionary<string, object?> { ["p1"] = "x' OR 1=1 --" },
+                };
+            },
+            services => services.AddSingleton<IDataTableSource>(source));
+
+        await harness.RunAsync(Token);
+
+        var query = source.Query!;
+        Assert.Equal("SELECT amount FROM Invoices WHERE client = @p1", query.Sql);
+        Assert.Equal("x' OR 1=1 --", Assert.Single(query.Parameters, pair => pair.Key == "p1").Value);
+    }
+
+    [Fact]
+    public void Descriptor_Query_IsAQueryProperty()
+    {
+        var property = NeuRail.Core.Descriptors.WidgetDescriptor.Create(typeof(DataTableWidget)).Properties.Single(p => p.Id == "query");
+
+        Assert.Equal((QueryText.ValueType, Editors.Query), (property.ValueType, property.Editor));
+    }
+
+    [Fact]
     public void Validate_DatabaseWithSelect_IsFine() =>
-        Assert.Empty(new DataTableWidget { Connection = new("Db"), Query = "SELECT 1" }.Validate());
+        Assert.Empty(new DataTableWidget { Connection = new("Db"), Query = new QueryText("SELECT 1") }.Validate());
 
     [Fact]
     public void Validate_CsvFile_IsFine() =>
@@ -62,11 +92,11 @@ public sealed class DataTableWidgetTests
         { new DataTableWidget(), IssueCodes.RequiredPropertyMissing, "connection" },
         { new DataTableWidget { Connection = new("Db"), Store = "$store:Data" }, IssueCodes.InvalidPropertyValue, "connection" },
         { new DataTableWidget { Connection = new("Db") }, IssueCodes.RequiredPropertyMissing, "tableName" },
-        { new DataTableWidget { Connection = new("Db"), TableName = "t", Query = "SELECT 1" }, IssueCodes.InvalidPropertyValue, "tableName" },
+        { new DataTableWidget { Connection = new("Db"), TableName = "t", Query = new QueryText("SELECT 1") }, IssueCodes.InvalidPropertyValue, "tableName" },
         { new DataTableWidget { Store = "Data", Path = "a.csv" }, IssueCodes.InvalidPropertyValue, "store" },
         { new DataTableWidget { Store = "$store:Data" }, IssueCodes.RequiredPropertyMissing, "path" },
         { new DataTableWidget { Path = "a.csv" }, IssueCodes.RequiredPropertyMissing, "store" },
-        { new DataTableWidget { Connection = new("Db"), Query = "SELECT " + new string('a', DataTableQuery.MaxSqlLength) }, IssueCodes.InvalidPropertyValue, "query" },
+        { new DataTableWidget { Connection = new("Db"), Query = new QueryText("SELECT " + new string('a', DataTableQuery.MaxSqlLength)) }, IssueCodes.InvalidPropertyValue, "query" },
         { new DataTableWidget { Connection = new("Db"), TableName = "t", Name = "2 bad" }, IssueCodes.InvalidPropertyValue, "name" },
     };
 
@@ -77,14 +107,14 @@ public sealed class DataTableWidgetTests
 
     [Fact]
     public void Validate_CsvWithTableOrSelect_IsAnError() =>
-        Assert.Contains(new DataTableWidget { Store = "$store:Data", Path = "a.csv", Query = "SELECT 1" }.Validate(), issue => issue.Path == "query");
+        Assert.Contains(new DataTableWidget { Store = "$store:Data", Path = "a.csv", Query = new QueryText("SELECT 1") }.Validate(), issue => issue.Path == "query");
 
     [Fact]
     public void Widget_Database_RoundTripsThroughJson() =>
         WidgetAssert.RoundTrips<DataTableWidget>(w =>
         {
             w.Connection = new CredentialRef("Invoices");
-            w.Query = "SELECT client, amount\nFROM Invoices";
+            w.Query = new QueryText("SELECT client, amount\nFROM Invoices");
             w.MaxRows = 250;
             w.Name = "Bills";
             w.TimeoutSeconds = 12;

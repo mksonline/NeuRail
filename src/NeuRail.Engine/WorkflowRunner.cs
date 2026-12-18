@@ -540,6 +540,12 @@ public sealed class WorkflowRunner
             return Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation);
         }
 
+        // A query's fills are bound as parameters beside it (C4): the bound text has only @p1, @p2, ….
+        foreach (var query in fill.Parameters.GroupBy(parameter => parameter.PropertyId))
+        {
+            WidgetPropertyBinder.SetQueryParameters(widget.Widget, query.Key, query.ToDictionary(parameter => parameter.Name, parameter => (object?)parameter.Value, StringComparer.Ordinal));
+        }
+
         // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool or reads
         // or writes a document store acts on the world outside the run, whose state the key can't see. A step that
         // searches Knowledge reads a store's index too, and Chat also answers the Chat tab's message, which isn't an input.
@@ -558,6 +564,9 @@ public sealed class WorkflowRunner
             // Each item of a frame has its own steps (DEC-074).
             settings = [.. settings, "item=" + loopKey];
         }
+
+        // A query's text holds only parameter names, so the values bound are part of the key.
+        settings = [.. settings, .. fill.Parameters.Select(parameter => $"{parameter.PropertyId}.{parameter.Name}={parameter.Value}")];
 
         var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings);
         var started = _time.GetTimestamp();
@@ -643,6 +652,8 @@ public sealed class WorkflowRunner
                 inputTexts[i].Length,
                 Preview(inputTexts[i])))],
             FromCache = fromCache,
+            Parameters = [.. fill.Parameters.Select(parameter => new ParameterPreview(
+                "@" + parameter.Name, parameter.Filled, Preview(SecretRedactor.Redact(parameter.Value, references.Secrets))))],
         };
         var advice = StepAdvisor.Advise(widget, inputTexts, [.. outputTexts.Select(output => (output.Id, output.Text))], fromCache ? 0 : elapsed, _options).ToList();
         advice.AddRange(StepAdvisor.AdviseTables(widget, [.. widget.Descriptor.Outputs

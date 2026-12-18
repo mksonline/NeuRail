@@ -1,7 +1,7 @@
-using Bunit;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Components;
 using NeuRail.Web.Client.Tests.TestDoubles;
+using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 
@@ -28,6 +28,18 @@ public sealed class SearchIndexDialogTests : ClientTestContext
         Assert.Contains("Local", dialogs.Find("#index-credential").GetAttribute("value") ?? dialogs.Find(".mud-select").TextContent, StringComparison.Ordinal);
         Assert.Empty(dialogs.FindAll("#index-remove"));
         Assert.True(dialogs.Find("#index-build").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Open_LocalDatabaseCredential_IsNotOffered()
+    {
+        Api.Credentials.Insert(0, new CredentialDto(Api.NextId(), "Ledger", CredentialDto.DatabaseKind, new Dictionary<string, string>(), HasSecret: false, IsLocal: true, FakeNeuRailApi.Now));
+
+        var dialogs = Open();
+
+        var picked = dialogs.Find("#index-credential").GetAttribute("value") ?? dialogs.Find(".mud-select").TextContent;
+        Assert.Contains("Local", picked, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ledger", dialogs.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

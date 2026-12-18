@@ -46,11 +46,11 @@
                 <MudSwitch T="bool" @bind-Value="CanAdd" Color="Color.Primary" id="store-can-add">
                     Let widgets add new files (never overwrite or delete)
                 </MudSwitch>
-                <MudSelect T="StoreSensitivity" @bind-Value="Sensitivity" Label="Sensitivity" HelperText="@SensitivityHelp"
+                <MudSelect T="NeuRail.Core.Data.Sensitivity" @bind-Value="Sensitivity" Label="Sensitivity" HelperText="@SensitivityHelp"
                            Error="@(ProblemText("sensitivity") is not null)" ErrorText="@ProblemText("sensitivity")" id="store-sensitivity">
-                    <MudSelectItem Value="StoreSensitivity.Public">Public</MudSelectItem>
-                    <MudSelectItem Value="StoreSensitivity.Internal">Internal</MudSelectItem>
-                    <MudSelectItem Value="StoreSensitivity.Confidential">Confidential</MudSelectItem>
+                    <MudSelectItem Value="NeuRail.Core.Data.Sensitivity.Public">Public</MudSelectItem>
+                    <MudSelectItem Value="NeuRail.Core.Data.Sensitivity.Internal">Internal</MudSelectItem>
+                    <MudSelectItem Value="NeuRail.Core.Data.Sensitivity.Confidential">Confidential</MudSelectItem>
                 </MudSelect>
                 <MudTextField @bind-Value="FileTypes" Immediate="true" Label="File types" MaxLength="200"
                               HelperText="@($"Separated by commas. Empty means {string.Join(", ", Setup.DefaultFileTypes)}.")"

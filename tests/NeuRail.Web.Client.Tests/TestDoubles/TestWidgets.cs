@@ -118,6 +118,11 @@ public static class TestWidgets
         properties: [Property("inputs", "Inputs", Editors.KeyValue, "dictionary")]) with
     { VariablesProperty = "inputs" };
 
+    /// <summary>Data Table: a database credential and a query (not in <see cref="All"/>).</summary>
+    public static WidgetDescriptor DataTable { get; } = Widget("flowchemy.data-table", "Data Table", "Data", "TableChart",
+        inputs: [], outputs: [Port("table", "Table", "table")],
+        properties: [Property("connection", "Database", Editors.Credential, "credential"), Property("query", "SELECT", Editors.Query, QueryText.ValueType)]);
+
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 
     private static WidgetDescriptor Widget(

@@ -118,7 +118,7 @@ public sealed class SearchIndexTests : IAsyncLifetime
     {
         await SetAsync(store =>
         {
-            store.Sensitivity = StoreSensitivity.Confidential;
+            store.Sensitivity = Sensitivity.Confidential;
             store.IndexCredential = "Hosted";
         });
 
@@ -135,7 +135,7 @@ public sealed class SearchIndexTests : IAsyncLifetime
         await BuildAsync();
         await SetAsync(store =>
         {
-            store.Sensitivity = StoreSensitivity.Confidential;
+            store.Sensitivity = Sensitivity.Confidential;
             store.IndexCredential = "Hosted";
         });
 

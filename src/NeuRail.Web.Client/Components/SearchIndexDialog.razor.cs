@@ -62,7 +62,7 @@ public sealed partial class SearchIndexDialog : Pages.ApiPageBase
     /// <inheritdoc />
     protected override async Task LoadAsync()
     {
-        Credentials = await Api.GetCredentialsAsync(PageToken);
+        Credentials = [.. (await Api.GetCredentialsAsync(PageToken)).Where(credential => !credential.IsDatabase)];
         Index = await Api.GetSearchIndexAsync(Store.Id, PageToken);
         Credential = Index.Credential ?? Credentials.FirstOrDefault(credential => credential.IsLocal)?.Name;
         Model = Index.Model;

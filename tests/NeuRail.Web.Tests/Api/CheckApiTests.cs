@@ -8,7 +8,7 @@ using NeuRail.Core.Validation;
 using NeuRail.TestKit;
 using NeuRail.Web.Client.Api;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
-using StoreSensitivity = NeuRail.Web.Client.Api.StoreSensitivity;
+using Sensitivity = NeuRail.Core.Data.Sensitivity;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -87,8 +87,8 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_ConfidentialStoreSavedToAnotherStore_ShowsFch5009()
     {
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
-        await CreateStoreAsync("Shared", StoreSensitivity.Internal);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
+        await CreateStoreAsync("Shared", Sensitivity.Internal);
         var workflow = HelloWorld with
         {
             Widgets =
@@ -108,7 +108,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_SqliteDatabaseOnAConfidentialStoreSentToAHostedModel_ShowsFch5009()
     {
-        await CreateStoreAsync("Ledgers", StoreSensitivity.Confidential);
+        await CreateStoreAsync("Ledgers", Sensitivity.Confidential);
         var database = new CredentialInputDto(
             "Invoices",
             "database",
@@ -135,7 +135,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_SqliteDatabaseOnAStoreTheConfigurationDoesntAllow_ShowsFch5007AtTheConnection()
     {
-        await CreateStoreAsync("Ledgers", StoreSensitivity.Internal);
+        await CreateStoreAsync("Ledgers", Sensitivity.Internal);
         var database = new CredentialInputDto(
             "Invoices",
             "database",
@@ -158,18 +158,61 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Check_DataTableQueryThatWrites_ShowsFch3009AtTheQuery()
+    public async Task Check_DataTableQueryThatWrites_ShowsFch7401AtTheQuery()
     {
+        await CreateSqliteDatabaseAsync();
         var workflow = HelloWorld with
         {
-            Widgets = [Node("invoices", "flowchemy.data-table", new JsonObject { ["store"] = "$store:Files", ["query"] = "DELETE FROM Invoices" })],
+            Widgets = [Node("invoices", "flowchemy.data-table", new JsonObject { ["connection"] = "Invoices", ["query"] = "DELETE FROM Invoices" })],
             Links = [],
         };
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.SqlNotAllowed);
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.QueryNotARead);
         Assert.Equal(("invoices", IssueSeverity.Error, "widgets[0].properties.query"), (issue.WidgetId, issue.Issue.Severity, issue.Issue.Path));
+    }
+
+    [Fact]
+    public async Task Check_DataTableQueryWithSelectStar_ShowsTheWarning()
+    {
+        await CreateSqliteDatabaseAsync();
+        var workflow = HelloWorld with
+        {
+            Widgets = [Node("invoices", "flowchemy.data-table", new JsonObject { ["connection"] = "Invoices", ["query"] = "SELECT * FROM Invoices WHERE client = {{item}}" })],
+            Links = [],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.QuerySelectStar);
+        Assert.Equal(IssueSeverity.Warning, issue.Issue.Severity);
+    }
+
+    [Fact]
+    public async Task Check_DataTableFillAsAName_ShowsFch7410()
+    {
+        await CreateSqliteDatabaseAsync();
+        var workflow = HelloWorld with
+        {
+            Widgets = [Node("invoices", "flowchemy.data-table", new JsonObject { ["connection"] = "Invoices", ["query"] = "SELECT a FROM \"{{item}}\"" })],
+            Links = [],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.Contains(result.Issues, issue => issue.Issue.Code == IssueCodes.QueryFillAsName && issue.Issue.Path == "widgets[0].properties.query");
+    }
+
+    private async Task CreateSqliteDatabaseAsync()
+    {
+        await CreateStoreAsync("Ledgers", Sensitivity.Internal);
+        var database = new CredentialInputDto(
+            "Invoices",
+            "database",
+            new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Ledgers", ["path"] = "invoices.db" },
+            new Dictionary<string, string?>());
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
     }
 
     [Fact]
@@ -205,7 +248,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     public async Task Check_ConfidentialListIntoForEach_TaintsEveryWidgetInItsFrame()
     {
         // The chat inside the frame isn't linked to the item, but it can read {{item}}: frame membership carries the taint (DEC-074).
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
         var workflow = HelloWorld with
         {
@@ -228,7 +271,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_ConfidentialInsideAFrame_FollowsTheLoopBackToTheResults()
     {
-        await CreateStoreAsync("Secret", StoreSensitivity.Confidential);
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
         var workflow = HelloWorld with
         {
@@ -271,7 +314,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
     private string CheckPath() => $"api/v1/projects/{_projectId}/workflows/main/check";
 
-    private async Task CreateStoreAsync(string name, StoreSensitivity sensitivity)
+    private async Task CreateStoreAsync(string name, Sensitivity sensitivity)
     {
         var response = await _client.PostAsJsonAsync(
             "api/v1/document-stores", new DocumentStoreInputDto(name, null, DocumentStoreKind.Uploaded, null, null, false, true, null, sensitivity), Ct);

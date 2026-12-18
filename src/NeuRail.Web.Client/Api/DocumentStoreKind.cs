@@ -26,20 +26,3 @@ public enum DocumentStoreKind
     [JsonStringEnumMemberName("googledrive")]
     GoogleDrive,
 }
-
-/// <summary>How sensitive a document store's content is (R1.55, DEC-048); JSON says <c>public</c>, <c>internal</c> or <c>confidential</c>.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<StoreSensitivity>))]
-public enum StoreSensitivity
-{
-    /// <summary>Content anyone may see.</summary>
-    [JsonStringEnumMemberName("public")]
-    Public,
-
-    /// <summary>Content for the workspace; the default.</summary>
-    [JsonStringEnumMemberName("internal")]
-    Internal,
-
-    /// <summary>Content that goes only to local models and hosts.</summary>
-    [JsonStringEnumMemberName("confidential")]
-    Confidential,
-}

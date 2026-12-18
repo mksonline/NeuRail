@@ -193,7 +193,7 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             store.Property(row => row.Account).HasMaxLength(DocumentStore.MaxAccountLength);
             store.Property(row => row.IndexCredential).HasMaxLength(Credential.MaxNameLength);
             store.Property(row => row.IndexModel).HasMaxLength(DocumentStore.MaxModelLength);
-            store.Property(row => row.Sensitivity).HasConversion<string>().HasMaxLength(16).HasDefaultValue(StoreSensitivity.Internal).HasSentinel((StoreSensitivity)(-1));
+            store.Property(row => row.Sensitivity).HasConversion<string>().HasMaxLength(16).HasDefaultValue(Core.Data.Sensitivity.Internal).HasSentinel((Core.Data.Sensitivity)(-1));
             store.Ignore(row => row.FileTypeList);
             store.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             store.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);

@@ -13,7 +13,7 @@ public sealed partial class TextPropertyEditor
     [Inject]
     private IDialogService Dialogs { get; set; } = default!;
 
-    private bool Multiline => Property.Editor == Editors.MultilineText;
+    private bool Multiline => Property.Editor is Editors.MultilineText or Editors.Query;
 
     private IReadOnlyList<ReferenceGroup> Groups => ReferenceGroup.ForText(Session.Names, Property.SendsToServer);
 

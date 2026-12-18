@@ -12,6 +12,7 @@ public sealed class PropertyEditorRegistry
     {
         [Editors.Text] = typeof(TextPropertyEditor),
         [Editors.MultilineText] = typeof(TextPropertyEditor),
+        [Editors.Query] = typeof(TextPropertyEditor),
         [Editors.Number] = typeof(NumberPropertyEditor),
         [Editors.Toggle] = typeof(TogglePropertyEditor),
         [Editors.Select] = typeof(SelectPropertyEditor),

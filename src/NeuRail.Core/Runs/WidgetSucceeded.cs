@@ -9,6 +9,9 @@ public sealed record WidgetSucceeded(string WidgetId, IReadOnlyList<OutputPrevie
     /// <summary>A preview of each value the widget received, in link order (R1.53's Step tab).</summary>
     public IReadOnlyList<InputPreview> Inputs { get; init; } = [];
 
+    /// <summary>The parameters the engine bound to the widget's queries, in order (C4); empty for a widget without fills in a query.</summary>
+    public IReadOnlyList<ParameterPreview> Parameters { get; init; } = [];
+
     /// <summary>Whether the outputs came from the step cache instead of running the widget (DEC-044).</summary>
     public bool FromCache { get; init; }
 }

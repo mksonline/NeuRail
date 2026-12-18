@@ -1,13 +1,13 @@
 using System.Globalization;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
-using NeuRail.Infrastructure.Tables;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Web.Api;
 using NeuRail.Web.Hosting;
@@ -28,7 +28,7 @@ namespace NeuRail.Web.Runs;
 /// <param name="environment">The server's components.</param>
 /// <param name="requirements">Checks a widget's <c>[Requires]</c> entries.</param>
 /// <param name="limits">The configured limits.</param>
-/// <param name="sqlRule">The Data Table SQL rule.</param>
+/// <param name="dialects">QueryGuard's dialects, one per database engine.</param>
 internal sealed class RunChecks(
     NeuRailDbContext db,
     IWidgetCatalog catalog,
@@ -38,7 +38,7 @@ internal sealed class RunChecks(
     EnvironmentDetector environment,
     IRequirementChecker requirements,
     NeuRailLimits limits,
-    ISqlRule sqlRule)
+    IEnumerable<IQueryDialect> dialects)
 {
     /// <summary>The checks that stop a run before it starts; every issue is an error.</summary>
     /// <param name="workflow">The workflow to run.</param>
@@ -50,7 +50,7 @@ internal sealed class RunChecks(
         WorkflowDocument workflow, Guid projectId, ProjectConfiguration? configuration, CancellationToken cancellationToken)
     {
         var issues = await WorkflowReferences.CheckAsync(workflow, catalog, db, IssueSeverity.Error, string.Empty, cancellationToken, configuration);
-        issues.AddRange(RunGuards.Sql(workflow, sqlRule));
+        issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, dialects, cancellationToken)).Where(issue => issue.Severity == IssueSeverity.Error));
         issues.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, projectId, toolOptions.Value, gate, cancellationToken));
         issues.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, configuration, environment, IssueSeverity.Error, cancellationToken));
         return issues;
@@ -83,6 +83,9 @@ internal sealed class RunChecks(
             .Select(issue => issue.Code == IssueCodes.RequiredInputNotLinked ? issue with { Severity = IssueSeverity.Error } : issue));
         issues.AddRange((await BeforeRunAsync(workflow, projectId, configuration, cancellationToken))
             .Select(issue => issue.Code == IssueCodes.ToolNotConfirmed ? issue with { Severity = IssueSeverity.Warning } : issue));
+
+        // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
+        issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, dialects, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
 
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {

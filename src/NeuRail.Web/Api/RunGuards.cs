@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Model;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -12,8 +13,6 @@ using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Network;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
-using NeuRail.Infrastructure.Tables;
-using NeuRail.Widgets.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Api;
@@ -34,22 +33,61 @@ internal static class RunGuards
     private static readonly Dictionary<string, string> NoSecrets = [];
 
     /// <summary>
-    /// Data Table's SELECT (R2.10): a statement that isn't a single read is refused on Check and before a run (FCH3009),
-    /// with the same rule the read itself applies.
+    /// Query properties (C4, DEC-075): each property whose type is <see cref="QueryText"/> passes
+    /// <see cref="QueryGuard"/> in the dialect of the widget's database credential, on Check and before a run, with the
+    /// same rule the read itself applies (FCH7401–FCH7413 errors, FCH7501–FCH7506 warnings). Its fills are checked as
+    /// the parameters the engine binds, so <c>{{item}}</c> in a name is refused here too (FCH7410).
     /// </summary>
     /// <param name="workflow">The workflow.</param>
-    /// <param name="rule">The SQL rule.</param>
-    /// <returns>One issue per refused statement.</returns>
-    public static List<ValidationIssue> Sql(WorkflowDocument workflow, ISqlRule rule)
+    /// <param name="catalog">The widget catalog, which says which properties are queries.</param>
+    /// <param name="db">The workspace-scoped database, for each credential's engine.</param>
+    /// <param name="dialects">QueryGuard's dialects, one per engine.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The issues, at the query property's path.</returns>
+    public static async Task<List<ValidationIssue>> QueriesAsync(
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, IEnumerable<IQueryDialect> dialects, CancellationToken cancellationToken)
     {
-        var issues = new List<ValidationIssue>();
+        var queries = new List<(string Path, string Text, string? Credential)>();
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
-            var node = workflow.Widgets[i];
-            if (node.Type == DataTableWidget.TypeId && Text(node.Properties?["query"]) is { } sql && !string.IsNullOrWhiteSpace(sql) && rule.Refuse(sql) is { } refused)
+            var found = Find(workflow.Widgets[i], catalog).ToList();
+            var credential = found.Where(each => each.Property.Editor == Editors.Credential).Select(each => Text(each.Value)?.Trim()).FirstOrDefault(name => name is { Length: > 0 });
+            queries.AddRange(found
+                .Where(each => each.Property.ValueType == QueryText.ValueType && Text(each.Value) is { } text && !string.IsNullOrWhiteSpace(text))
+                .Select(each => ($"widgets[{i}].properties.{each.Property.Id}", Text(each.Value)!, credential)));
+        }
+
+        if (queries.Count == 0)
+        {
+            return [];
+        }
+
+        var names = queries.Select(query => query.Credential).OfType<string>().Distinct().ToList();
+        var rows = await db.Credentials.AsNoTracking()
+            .Where(row => names.Contains(row.Name) && row.Kind == DatabaseCredentialKind.KindId)
+            .Select(row => new { row.Name, row.Settings })
+            .ToListAsync(cancellationToken);
+        var engines = rows.ToDictionary(
+            row => row.Name,
+            row => DatabaseCredentialKind.Engine(new CredentialValues(JsonSerializer.Deserialize<Dictionary<string, string>>(row.Settings) ?? [], NoSecrets)),
+            StringComparer.OrdinalIgnoreCase);
+        var issues = new List<ValidationIssue>();
+        foreach (var (path, text, credential) in queries)
+        {
+            // An unknown or missing credential is reported by the references check; the read refuses it too.
+            if (credential is null || !engines.TryGetValue(credential, out var engine) || dialects.FirstOrDefault(each => each.Id == engine) is not { } dialect)
             {
-                issues.Add(ValidationIssue.Error(IssueCodes.SqlNotAllowed, refused, "Write a single SELECT that only reads.").AtPath($"widgets[{i}].properties.query"));
+                continue;
             }
+
+            var query = QueryTemplate.Parameterize(text);
+            if (query.Problem is { } problem)
+            {
+                issues.Add(problem.AtPath(path));
+                continue;
+            }
+
+            issues.AddRange(QueryGuard.Check(query.Text, dialect, new QueryGuardOptions { RowsCapped = true }).Select(issue => issue.AtPath(path)));
         }
 
         return issues;
@@ -152,7 +190,7 @@ internal static class RunGuards
             .Where(store => storeNames.Contains(store.Name))
             .Select(store => new { store.Name, store.Sensitivity })
             .ToListAsync(cancellationToken);
-        var confidential = labels.Where(store => store.Sensitivity == StoreSensitivity.Confidential).Select(store => store.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var confidential = labels.Where(store => store.Sensitivity == Core.Data.Sensitivity.Confidential).Select(store => store.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (confidential.Count == 0)
         {
             return [];

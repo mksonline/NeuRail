@@ -90,6 +90,7 @@ Rules:
 - Expression properties (R1.49) hold NeuRail's expression language: numbers, text, `true`/`false`, `+ - * / %`, comparisons, `and`/`or`/`not`, `$var:Name`, `steps.<label>.<port>` and the allow-listed functions `abs`, `avg`, `ceiling`, `coalesce`, `concat`, `contains`, `count`, `floor`, `format`, `if`, `len`, `lower`, `max`, `min`, `now`, `pow`, `round`, `sqrt`, `sum`, `today`, `trim` and `upper`. A run evaluates them in a sandbox with limits on length, depth, steps and time.
 - Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials, and so are tools (`"tool": "WordCount"`, DEC-033; a tool name is letters, digits and `_`). Run Tool's named inputs follow the tool's declared inputs and are kept in `inputs.<port>.names` like any named input.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
+- Query properties (type `query`, such as Data Table's `query`) are plain strings, written with `{{item}}`, `{{index}}` and `$var:` as the user typed them. The engine binds those fills as named parameters (`@p1`, `@p2`, …) when the widget runs, so the file never holds a bound value, and QueryGuard checks the query at Check and Run (FCH74xx errors, FCH75xx warnings). `formatVersion` stays 1.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 - Flow (R2.15–R2.18, DEC-074): an output marked as a branch, such as If / Else's `yes` and `no`, carries the run on only when the widget sets it. A widget fed only by outputs that weren't taken, or whose required input has only such links, is skipped as **not taken** (`widgetSkipped` with `"kind": "notTaken"`), and so is everything after it; a widget where branches meet runs with the links that were taken. A frame's owner runs its widgets once per item, one item at a time (`iterationStarted`/`iterationCompleted` events); inside, `{{item}}` and `{{index}}` (from 1) fill templates and `item`/`index` work in expressions. Links between the frame and the outside go only through the owner: the item output into the frame, the loop-back link from the frame into the owner's result input, and the owner's other outputs out (FCH4010 otherwise). The loop-back link isn't a cycle. Start's `inputs` declare run inputs as `"name": "type[, required][= default]"` with `text`, `number` or `yes/no`; names are unique ignoring case (FCH2010).
 
@@ -135,7 +136,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
 | FCH3007 | error | An Expression field can't be read; on a run, also an expression that fails (R1.49) | Fix the expression; the message names the position and the problem. |
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
-| FCH3009 | error | Data Table's SQL isn't a single read-only `SELECT` (or `WITH … SELECT`): a write, a schema change, `ATTACH`, `PRAGMA`, `EXEC`, a second statement or a nested comment (R2.10) | Write one `SELECT` that only reads. Data Table never sends such a statement to the database. |
+| FCH3009 | error | Replaced by FCH7401–FCH7413 in M11.2a (DEC-075); no longer reported | — |
 | FCH3010 | error | A Calculate formula, match or group by can't be read (R2.12) | The message names the formula or line and the problem, such as an unknown column or a missing `)`. |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
@@ -164,8 +165,25 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
 | FCH6004 | warning | A table whose cells cite their sources, such as Extract's, has empty values: the documents didn't state them; the message counts them (runs only, R2.11) | Check that the fields' descriptions match the documents' words, or fill the gaps by hand. Empty values are never guessed. |
+| FCH7401 | error | A query that isn't a read: a write, a schema change, a transaction, a setting, `SELECT … INTO` or `NEXT VALUE FOR` (R2.24) | Write one statement that only reads: a `SELECT`, or `WITH … SELECT`. |
+| FCH7402 | error | A query that runs another query or code (`EXEC`, `sp_executesql`, `CALL`) | Write the query itself, as one `SELECT`. |
+| FCH7403 | error | More than one statement, also one glued on without `;` | Keep one statement: a `;` may only end it. |
+| FCH7404 | error | A comment that holds code, an operator, a `;`, another comment mark or a hint (`/*!`, `/*+`) | Delete the comment, or keep only words in it. |
+| FCH7405 | error | A value written into a query that must take its values as parameters (a query a model wrote) | Use a parameter, such as `@p1`. |
+| FCH7406 | error | A query reads the system catalog (`sqlite_master`, `pragma_*()`, `sys.*`, `sysobjects`, `@@VERSION`); `INFORMATION_SCHEMA` is allowed | Read your own tables. |
+| FCH7407–FCH7409 | — | Reserved for the ontology check, unconfirmed links and Confidential data to a cloud model (M11.2b, M11.2d) | — |
+| FCH7410 | error | `{{item}}`, `{{index}}` or `$var:` inside a quoted name, where it would name a table or column | Use the fill as a value, as in `WHERE client = {{item}}`. |
+| FCH7411 | error | A query reaches outside the database: `OPENROWSET` and other `OPEN*` or bulk sources, another database or server by name, `load_extension`, `readfile`, `xp_`/`sp_`/`fn_`, `WAITFOR` | Read only tables of this database. |
+| FCH7412 | error | The dialect can't read the query: an unclosed comment, text or name, or a T-SQL syntax error (with line and column) | Close it, or fix the syntax. |
+| FCH7413 | error | The query is empty, only comments, or longer than 20,000 characters | Write one `SELECT`, or shorten it. |
+| FCH7501 | warning | The query has no row limit and its reader doesn't cap rows | Add `LIMIT` (SQLite) or `TOP` (SQL Server). |
+| FCH7502 | warning | `SELECT *` | Name the columns you need. |
+| FCH7503 | warning | A join with no `WHERE` or row limit | Add a `WHERE`, or a row limit. |
+| FCH7504 | warning | A cross product: `CROSS JOIN`, `FROM a, b` without `WHERE`, or `ON 1 = 1` | Join on a column both tables share. |
+| FCH7505 | warning | A number written as text and compared with a value (`amount = '42'`) | Write the number without quotes. |
+| FCH7506 | warning | A date filter with only one bound | Give both bounds, or use `BETWEEN`. |
 
-On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 stop a run before it starts, and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
+On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 and the FCH74xx query errors stop a run before it starts (FCH75xx warnings show on Check only), and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
 - **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the schema file `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.

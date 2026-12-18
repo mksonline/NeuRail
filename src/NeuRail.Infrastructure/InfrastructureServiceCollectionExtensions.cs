@@ -79,7 +79,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<IAssistantProvider, Assistants.AssistantProvider>();
         services.TryAddScoped<IWidgetHttp, Http.WidgetHttpClient>();
         services.TryAddScoped<IDocumentStores, WorkspaceDocumentStores>();
-        services.TryAddSingleton<Tables.ISqlRule, Tables.SqlAllowList>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Core.Ontology.SqliteQueryDialect>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Tables.SqlServerQueryDialect>());
         services.TryAddScoped<DocumentStores.StoreFileReader>();
         services.TryAddScoped<IDataTableSource, Tables.DataTableSource>();
         services.TryAddSingleton<ISpreadsheetWriter, Spreadsheets.OpenXmlSpreadsheetWriter>();

@@ -21,6 +21,7 @@ internal static class PropertyValues
         PropertyKind.Assistant => ((AssistantRef)value).IsEmpty ? null : JsonValue.Create(((AssistantRef)value).Name),
         PropertyKind.Tool => ((ToolRef)value).IsEmpty ? null : JsonValue.Create(((ToolRef)value).Name),
         PropertyKind.File => FileToJson((FileRef)value),
+        PropertyKind.Query => ((QueryText)value).IsEmpty ? null : JsonValue.Create(((QueryText)value).Text),
         _ => new JsonObject(((IEnumerable<KeyValuePair<string, string>>)value)
             .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))),
     };
@@ -58,6 +59,9 @@ internal static class PropertyValues
             case PropertyKind.Tool when TryGetString(node, out var tool):
                 value = new ToolRef(tool);
                 return true;
+            case PropertyKind.Query when TryGetString(node, out var query):
+                value = new QueryText(query);
+                return true;
             case PropertyKind.File when node is JsonObject file && TryGetString(file["id"], out var id) && TryGetString(file["name"], out var fileName):
                 value = new FileRef(id, fileName);
                 return true;
@@ -83,6 +87,7 @@ internal static class PropertyValues
         PropertyKind.Assistant => "an assistant name",
         PropertyKind.Tool => "a tool name",
         PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",
+        PropertyKind.Query => "a query, as text",
         _ => "an object of text values",
     };
 

@@ -7,7 +7,7 @@ using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using StoreSensitivity = NeuRail.Infrastructure.Data.StoreSensitivity;
+using Sensitivity = NeuRail.Core.Data.Sensitivity;
 
 namespace NeuRail.Web.Api;
 
@@ -36,8 +36,8 @@ internal static class DocumentStoreIndexEndpoints
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns>The problem, or <see langword="null"/>.</returns>
     public static async Task<string?> SensitivityProblemAsync(
-        DocumentStore store, StoreSensitivity sensitivity, SearchIndexBuilder builder, CancellationToken cancellationToken) =>
-        sensitivity == StoreSensitivity.Confidential && !string.IsNullOrEmpty(store.IndexCredential)
+        DocumentStore store, Sensitivity sensitivity, SearchIndexBuilder builder, CancellationToken cancellationToken) =>
+        sensitivity == Sensitivity.Confidential && !string.IsNullOrEmpty(store.IndexCredential)
             && await builder.CheckCredentialAsync(store, store.IndexCredential, cancellationToken, sensitivity) is { } problem
             ? problem + " Choose a local model for its search index first."
             : null;

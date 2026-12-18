@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
@@ -48,7 +49,7 @@ public sealed class SearchIndexBuilder(
     /// <param name="sensitivity">The sensitivity to check for; the store's own when <see langword="null"/>.</param>
     /// <returns>The problem, or <see langword="null"/> when it may.</returns>
     public async Task<string?> CheckCredentialAsync(
-        DocumentStore store, string credential, CancellationToken cancellationToken, StoreSensitivity? sensitivity = null)
+        DocumentStore store, string credential, CancellationToken cancellationToken, Sensitivity? sensitivity = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(row => row.Name == credential, cancellationToken).ConfigureAwait(false);
@@ -57,7 +58,7 @@ public sealed class SearchIndexBuilder(
             return $"This workspace has no credential named \"{credential}\".";
         }
 
-        return (sensitivity ?? store.Sensitivity) == StoreSensitivity.Confidential && !CredentialRows.IsLocal(row, kinds)
+        return (sensitivity ?? store.Sensitivity) == Sensitivity.Confidential && !CredentialRows.IsLocal(row, kinds)
             ? $"\"{store.Name}\" is Confidential, so its passages may only go to a local embedding model; \"{credential}\" is external."
             : null;
     }

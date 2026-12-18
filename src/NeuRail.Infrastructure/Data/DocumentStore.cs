@@ -1,3 +1,5 @@
+using NeuRail.Core.Data;
+
 namespace NeuRail.Infrastructure.Data;
 
 /// <summary>
@@ -65,7 +67,7 @@ public sealed class DocumentStore : IWorkspaceOwned
     /// How sensitive the store's content is (R1.55, DEC-048): content from a Confidential store goes only to local
     /// credentials, assistants and hosts, and the run checks every branch before it starts.
     /// </summary>
-    public StoreSensitivity Sensitivity { get; set; } = StoreSensitivity.Internal;
+    public Sensitivity Sensitivity { get; set; } = Sensitivity.Internal;
 
     /// <summary>The credential that makes the search index's embeddings, by name; <see langword="null"/> when the store has no index.</summary>
     public string? IndexCredential { get; set; }
@@ -103,17 +105,4 @@ public enum DocumentStoreKind
 
     /// <summary>A folder of the signed-in account's Google Drive, over plain HTTPS (Q15, M7).</summary>
     GoogleDrive,
-}
-
-/// <summary>How sensitive a document store's content is (R1.55, DEC-048).</summary>
-public enum StoreSensitivity
-{
-    /// <summary>Content anyone may see.</summary>
-    Public,
-
-    /// <summary>Content for the workspace; the default.</summary>
-    Internal,
-
-    /// <summary>Content that must stay on this machine or network: it goes only to local models and hosts.</summary>
-    Confidential,
 }

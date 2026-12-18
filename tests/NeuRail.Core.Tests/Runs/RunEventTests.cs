@@ -13,11 +13,11 @@ public sealed class RunEventTests
         { new WidgetStarted("llm"), """{"type":"widgetStarted","widgetId":"llm"}""" },
         {
             new WidgetSucceeded("llm", [new OutputPreview("response", "text", "ECHO: Hi")], 12),
-            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[{"portId":"response","dataType":"text","text":"ECHO: Hi"}],"elapsedMilliseconds":12,"inputs":[],"fromCache":false}"""
+            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[{"portId":"response","dataType":"text","text":"ECHO: Hi"}],"elapsedMilliseconds":12,"inputs":[],"parameters":[],"fromCache":false}"""
         },
         {
             new WidgetSucceeded("llm", [], 0) { Inputs = [new InputPreview("prompt", "tone", "greeting", "prompt", "text", 2, "Hi")], FromCache = true },
-            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[],"elapsedMilliseconds":0,"inputs":[{"portId":"prompt","name":"tone","fromWidgetId":"greeting","fromPortId":"prompt","dataType":"text","size":2,"text":"Hi"}],"fromCache":true}"""
+            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[],"elapsedMilliseconds":0,"inputs":[{"portId":"prompt","name":"tone","fromWidgetId":"greeting","fromPortId":"prompt","dataType":"text","size":2,"text":"Hi"}],"parameters":[],"fromCache":true}"""
         },
         { new WidgetSkipped("result", "It needs LLM Chat."), """{"type":"widgetSkipped","widgetId":"result","reason":"It needs LLM Chat."}""" },
         {

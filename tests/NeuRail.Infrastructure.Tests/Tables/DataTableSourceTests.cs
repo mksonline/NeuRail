@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using NeuRail.Core.Data;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
@@ -10,6 +11,7 @@ using NeuRail.Infrastructure.Network;
 using NeuRail.Infrastructure.Tables;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace NeuRail.Infrastructure.Tests.Tables;
 
@@ -74,14 +76,46 @@ public sealed class DataTableSourceTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("DELETE FROM Invoices")]
-    [InlineData("SELECT 1; DELETE FROM Invoices")]
-    [InlineData("SELECT * FROM Invoices; ATTACH DATABASE 'x.db' AS x")]
-    public async Task ReadAsync_NotASingleRead_IsRefusedBeforeTheDatabase(string sql)
+    [InlineData("DELETE FROM Invoices", "FCH7401")]
+    [InlineData("SELECT 1; DELETE FROM Invoices", "FCH7403")]
+    [InlineData("SELECT * FROM Invoices; ATTACH DATABASE 'x.db' AS x", "FCH7403")]
+    [InlineData("SELECT name FROM sqlite_master", "FCH7406")]
+    [InlineData("SELECT client FROM Invoices -- WHERE paid = 0", "FCH7404")]
+    public async Task ReadAsync_NotASingleRead_IsRefusedBeforeTheDatabase(string sql, string code)
     {
+        var before = _stores.Files["invoices.db"].ToArray();
+
         var exception = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Connection = new("Invoices"), Sql = sql }));
 
-        Assert.Equal("Write a single SELECT that only reads.", exception.Recommendation);
+        Assert.StartsWith(code + ":", exception.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(exception.Recommendation));
+        Assert.Equal(before, _stores.Files["invoices.db"]);
+    }
+
+    [Fact]
+    public async Task ReadAsync_HostileValueAsAParameter_MatchesNothing()
+    {
+        var table = await ReadAsync(new DataTableQuery
+        {
+            Connection = new("Invoices"),
+            Sql = "SELECT client, amount FROM Invoices WHERE client = @p1",
+            Parameters = new Dictionary<string, object?> { ["p1"] = "x' OR 1=1 --" },
+        });
+
+        Assert.Empty(table.Rows);
+    }
+
+    [Fact]
+    public void Bind_SqlServerCommand_AddsNamedParametersAndLeavesTheTextAlone()
+    {
+        using var command = new Microsoft.Data.SqlClient.SqlCommand("SELECT client FROM Invoices WHERE client = @p1 AND paid = @p2");
+
+        DataTableSource.Bind(command, new Dictionary<string, object?> { ["p1"] = "x' OR 1=1 --", ["@p2"] = null });
+
+        Assert.Equal("SELECT client FROM Invoices WHERE client = @p1 AND paid = @p2", command.CommandText);
+        Assert.Equal(
+            [("@p1", (object)"x' OR 1=1 --"), ("@p2", DBNull.Value)],
+            command.Parameters.Cast<Microsoft.Data.SqlClient.SqlParameter>().Select(parameter => (parameter.ParameterName, parameter.Value)));
     }
 
     [Theory]
@@ -91,7 +125,8 @@ public sealed class DataTableSourceTests : IAsyncLifetime
     {
         await using var host = await TestHost.StartAsync(services => services
             .AddScoped<IDocumentStores>(_ => _stores)
-            .AddSingleton<ISqlRule>(new LetEverythingThrough()));
+            .RemoveAll<IQueryDialect>()
+            .AddSingleton<IQueryDialect>(new LetEverythingThrough()));
         await AddCredentialAsync(host, "Invoices", new() { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "invoices.db" });
         var before = _stores.Files["invoices.db"].ToArray();
 
@@ -290,9 +325,12 @@ public sealed class DataTableSourceTests : IAsyncLifetime
         Assert.Empty(result.Problems);
     }
 
-    private sealed class LetEverythingThrough : ISqlRule
+    // A dialect that reads every statement as one read, so only the read-only connection stands in the way.
+    private sealed class LetEverythingThrough : IQueryDialect
     {
-        public string? Refuse(string sql) => null;
+        public string Id => SqliteQueryDialect.DialectId;
+
+        public QueryAnalysis Analyze(string query) => new() { Tokens = [], Statements = [new QueryStatement(QueryStatementKind.Read, "SELECT", 0)] };
     }
 
     /// <summary>One store's files as bytes.</summary>

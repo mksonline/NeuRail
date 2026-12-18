@@ -33,7 +33,7 @@
                     {
                         <span class="chip subfolders">Subfolders</span>
                     }
-                    @if (store.Sensitivity != StoreSensitivity.Internal)
+                    @if (store.Sensitivity != NeuRail.Core.Data.Sensitivity.Internal)
                     {
                         <span class="@($"chip sensitivity {store.Sensitivity.ToString().ToLowerInvariant()}")" id="@($"sensitivity-{store.Id}")">@store.Sensitivity</span>
                     }
@@ -82,7 +82,7 @@
                 </td>
                 <td><span class="chip kind">@KindLabel(store.Kind)</span></td>
                 <td><span class="path">@Location(store)</span></td>
-                <td class="access">@AccessLabel(store)@(store.IncludeSubfolders ? ", subfolders" : null)@(store.Connected == false ? ", not connected" : null)@(store.Sensitivity != StoreSensitivity.Internal ? $", {store.Sensitivity}" : null)</td>
+                <td class="access">@AccessLabel(store)@(store.IncludeSubfolders ? ", subfolders" : null)@(store.Connected == false ? ", not connected" : null)@(store.Sensitivity != NeuRail.Core.Data.Sensitivity.Internal ? $", {store.Sensitivity}" : null)</td>
                 <td class="updated">@ListPage.Updated(store.UpdatedAt)</td>
                 <td class="actions">
                     @if (store.Connected == false)

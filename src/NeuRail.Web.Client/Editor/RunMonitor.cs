@@ -146,6 +146,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 _steps[succeeded.WidgetId] = new StepState(succeeded.WidgetId, StepStatus.Succeeded)
                 {
                     Inputs = succeeded.Inputs,
+                    Parameters = succeeded.Parameters,
                     Outputs = succeeded.Outputs,
                     ElapsedMilliseconds = succeeded.ElapsedMilliseconds,
                     FromCache = succeeded.FromCache,
@@ -355,6 +356,9 @@ public sealed record StepState(string WidgetId, StepStatus Status)
 {
     /// <summary>The values it received.</summary>
     public IReadOnlyList<InputPreview> Inputs { get; init; } = [];
+
+    /// <summary>The values bound to its query's parameters (C4), such as <c>@p1</c>.</summary>
+    public IReadOnlyList<ParameterPreview> Parameters { get; init; } = [];
 
     /// <summary>The values it sent.</summary>
     public IReadOnlyList<OutputPreview> Outputs { get; init; } = [];

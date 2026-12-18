@@ -52,6 +52,7 @@ public static class WidgetValidator
         AssistantRef assistant => assistant.IsEmpty,
         ToolRef tool => tool.IsEmpty,
         FileRef file => file.IsEmpty,
+        QueryText query => query.IsEmpty,
         IEnumerable<KeyValuePair<string, string>> pairs => !pairs.Any(),
         _ => false,
     };
