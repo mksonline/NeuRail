@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace NeuRail.Widgets.Shared;
@@ -14,13 +15,19 @@ internal static partial class PromptQuoting
     public static string Attribute(string value) =>
         value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal);
 
-    /// <summary>The text with every opening or closing <paramref name="tag"/> escaped, so it can't close its own tag and pretend what follows is the user's.</summary>
+    /// <summary>
+    /// The text with every opening or closing <paramref name="tag"/> escaped, so it can't close its own tag and pretend
+    /// what follows is the user's. Look-alikes count too: the full-width and small <c>&lt;</c> and <c>/</c> (U+FF1C,
+    /// U+FE64, U+FF0F) and full-width letters, which a model may read as the plain ones.
+    /// </summary>
     /// <param name="text">The untrusted text.</param>
     /// <param name="tag">The tag that quotes it: <c>source</c> or <c>document</c>.</param>
     /// <returns>The text to put inside the tag.</returns>
     public static string Quote(string text, string tag) =>
-        AnyTag().Replace(text, match => string.Equals(match.Groups[1].Value, tag, StringComparison.OrdinalIgnoreCase) ? match.Value.Replace("<", "&lt;", StringComparison.Ordinal) : match.Value);
+        AnyTag().Replace(text, match => string.Equals(match.Groups[1].Value.Normalize(NormalizationForm.FormKC), tag, StringComparison.OrdinalIgnoreCase)
+            ? "&lt;" + match.Value[1..]
+            : match.Value);
 
-    [GeneratedRegex(@"<\s*/?\s*([A-Za-z]+)\b")]
+    [GeneratedRegex(@"[<\uFF1C\uFE64]\s*[/\uFF0F]?\s*([A-Za-z\uFF21-\uFF3A\uFF41-\uFF5A]+)")]
     private static partial Regex AnyTag();
 }

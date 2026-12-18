@@ -52,10 +52,10 @@
                         <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => CopyAsync(result.Text))"
                                        aria-label="@($"Copy the result of {LabelOf(result.WidgetId)}")" Class="copy" />
                     </div>
-                    @if (result.Svg is not null)
+                    @if (result.Image is not null)
                     {
                         @* A chart's SVG is shown as an image, never inline: an image can't run script or reach the page. *@
-                        <img class="result-chart" src="@result.SvgDataUri" alt="@(result.Title ?? "Chart")" />
+                        <img class="result-chart" src="@result.Image.DataUri" alt="@(result.Title ?? "Chart")" />
                     }
                     else
                     {

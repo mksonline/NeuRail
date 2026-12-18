@@ -6,10 +6,11 @@ namespace NeuRail.Widgets.Data;
 
 /// <summary>
 /// Reads and checks a model's JSON for Extract (R2.11): <c>{"rows":[{"field":{"value":…,"line":n}}]}</c>. A value must
-/// have its field's type and cite a line of the document; a number must appear on the line it cites. A value that breaks
+/// have its field's type and cite a line of the document; a number or a date must appear on the line it cites (text may
+/// paraphrase, so it isn't checked against the line). A value that breaks
 /// a rule is left empty and the problem is listed, so the model can be asked again with the problems.
 /// </summary>
-internal static class ExtractReply
+internal static partial class ExtractReply
 {
     /// <summary>The most problems listed for a retry.</summary>
     public const int MaxProblems = 20;
@@ -124,6 +125,12 @@ internal static class ExtractReply
                 continue;
             }
 
+            if (typed is DateTimeOffset day && !DateOnLine(day, lines[line - 1]))
+            {
+                problems.Add($"Row {number}, \"{field.Name}\": {day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} isn't written on line {line}. Give the line the date is on, or null.");
+                continue;
+            }
+
             values[index] = typed;
             cited[index] = line;
         }
@@ -162,6 +169,78 @@ internal static class ExtractReply
         var lineDigits = new string([.. line.Where(c => char.IsAsciiDigit(c))]);
         return digits.Length > 0 && lineDigits.Contains(digits, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Whether a date is written on a line in any common form that names the same day: <c>2026-03-01</c>,
+    /// <c>2026/03/01</c>, <c>01/03/2026</c> or <c>03/01/2026</c> (either order counts), <c>01.03.2026</c>, <c>1 March 2026</c>,
+    /// <c>March 1, 2026</c>, <c>1-Mar-26</c>. Like <see cref="OnLine"/>, this keeps the model from handing in a date it
+    /// worked out instead of one the document states.
+    /// </summary>
+    /// <param name="date">The date.</param>
+    /// <param name="line">The line's text.</param>
+    /// <returns><see langword="true"/> when the line names that day.</returns>
+    internal static bool DateOnLine(DateTimeOffset date, string line)
+    {
+        foreach (System.Text.RegularExpressions.Match match in NumericDate().Matches(line))
+        {
+            var (a, b, c) = (int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture));
+            var days = match.Groups[1].Value.Length == 4
+                ? [(a, b, c)]
+                : new[] { (Year(c), b, a), (Year(c), a, b) };
+            if (days.Any(day => Same(date, day.Item1, day.Item2, day.Item3)))
+            {
+                return true;
+            }
+        }
+
+        foreach (System.Text.RegularExpressions.Match match in DayMonthYear().Matches(line))
+        {
+            if (Month(match.Groups[2].Value) is { } month
+                && Same(date, Year(int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture)), month, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)))
+            {
+                return true;
+            }
+        }
+
+        foreach (System.Text.RegularExpressions.Match match in MonthDayYear().Matches(line))
+        {
+            if (Month(match.Groups[1].Value) is { } month
+                && Same(date, Year(int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture)), month, int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static int Year(int year) => year < 100 ? 2000 + year : year;
+
+        static bool Same(DateTimeOffset date, int year, int month, int day) => date.Year == year && date.Month == month && date.Day == day;
+
+        static int? Month(string name)
+        {
+            var key = name.TrimEnd('.').ToLowerInvariant();
+            for (var i = 0; i < 12; i++)
+            {
+                var full = CultureInfo.InvariantCulture.DateTimeFormat.MonthNames[i].ToLowerInvariant();
+                if (key == full || (key.Length >= 3 && full.StartsWith(key, StringComparison.Ordinal)))
+                {
+                    return i + 1;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\d)(\d{4}|\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)")]
+    private static partial System.Text.RegularExpressions.Regex NumericDate();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s\-]+([A-Za-z]{3,9}\.?)[\s\-,]+(\d{4}|\d{2})(?!\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex DayMonthYear();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b([A-Za-z]{3,9}\.?)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex MonthDayYear();
 
     private static int IndexOf(IReadOnlyList<ExtractField> fields, string name)
     {

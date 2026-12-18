@@ -146,9 +146,9 @@ public sealed class RunMonitorTests
         _monitor.Apply(new ResultPublished("c", null, "chart", JsonSerializer.SerializeToElement("not a chart")));
 
         var (drawn, plain) = (_monitor.Results[0], _monitor.Results[1]);
-        Assert.Equal(("<svg/>", "data:image/svg+xml;base64,PHN2Zy8+"), (drawn.Svg, drawn.SvgDataUri));
+        Assert.Equal(("image/svg+xml", "data:image/svg+xml;base64,PHN2Zy8+"), (drawn.Image?.MediaType, drawn.Image?.DataUri));
         Assert.StartsWith("Chart · pie · Shares", drawn.Text, StringComparison.Ordinal);
-        Assert.Equal(("not a chart", null), (plain.Text, plain.Svg));
+        Assert.Equal(("not a chart", null), (plain.Text, plain.Image));
     }
 
     [Fact]

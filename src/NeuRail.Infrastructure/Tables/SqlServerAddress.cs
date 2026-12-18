@@ -198,7 +198,19 @@ internal sealed record SqlServerAddress(SqlConnectionStringBuilder Builder, stri
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (RoutedTo(connection) is not null)
+            {
+                // The server sent the client on to another address (TDS routing, Azure SQL's Redirect policy), which
+                // the guard never checked: refused, so every connection reaches only the address the guard allowed.
+                throw new WidgetException(RedirectRefused, RedirectHint);
+            }
+
             return connection;
+        }
+        catch (SqlException exception) when (exception.Data.Contains(RoutingDestinationKey))
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw new WidgetException(RedirectRefused, RedirectHint, exception);
         }
         catch (SqlException exception)
         {
@@ -215,5 +227,27 @@ internal sealed record SqlServerAddress(SqlConnectionStringBuilder Builder, stri
             await connection.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>The message when the server redirected the connection (owner decision 6, DEC-075).</summary>
+    public const string RedirectRefused = "This server redirected the connection. Use the Proxy connection policy (Azure SQL: Connection policy → Proxy).";
+
+    /// <summary>What to do about a redirect.</summary>
+    public const string RedirectHint = "NeuRail connects only to the address it checked. Set the server's connection policy to Proxy, then run again.";
+
+    // SqlClient's key in SqlException.Data for a failure while following a redirect.
+    private const string RoutingDestinationKey = "RoutingDestination";
+
+    /// <summary>
+    /// Where SqlClient followed a TDS routing answer to, or <see langword="null"/> when it connected where it was told.
+    /// SqlClient doesn't expose this publicly; a test fails if the internal property goes away in an update.
+    /// </summary>
+    /// <param name="connection">An open connection.</param>
+    /// <returns>The routed server's name, or <see langword="null"/>.</returns>
+    internal static string? RoutedTo(SqlConnection connection)
+    {
+        const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var inner = typeof(SqlConnection).GetProperty("InnerConnection", Flags)?.GetValue(connection);
+        return inner?.GetType().GetProperty("RoutingDestination", Flags)?.GetValue(inner) as string is { Length: > 0 } destination ? destination : null;
     }
 }

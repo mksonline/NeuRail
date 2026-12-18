@@ -168,11 +168,13 @@ internal sealed class RunWidgetContext(
     private List<(string? Name, object Value)> Linked(string portId) =>
         [.. Inputs(widget, outputs).Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
 
-    // The length of the value as text; the built-in data types are text and documents, other values aren't measured yet.
+    // The length of the value as text: a table's cells as their text, a chart's drawing; other values aren't measured yet.
     private static long Size(object value) => value switch
     {
         string text => text.Length,
         IEnumerable<Document> documents => documents.Sum(document => (long)document.Content.Length),
+        Table table => table.Columns.Sum(column => (long)column.Name.Length) + table.Rows.Sum(row => row.Sum(cell => (long)Table.CellText(cell).Length)),
+        Chart chart => chart.Svg.Length,
         _ => 0,
     };
 }

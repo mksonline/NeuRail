@@ -133,6 +133,31 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_SqliteDatabaseOnAStoreTheConfigurationDoesntAllow_ShowsFch5007AtTheConnection()
+    {
+        await CreateStoreAsync("Ledgers", StoreSensitivity.Internal);
+        var database = new CredentialInputDto(
+            "Invoices",
+            "database",
+            new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Ledgers", ["path"] = "invoices.db" },
+            new Dictionary<string, string?>());
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
+        var configured = await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/configuration", new ProjectConfiguration { Credentials = ["Invoices"], Stores = ["Other"] }, Ct);
+        Assert.Equal(HttpStatusCode.OK, configured.StatusCode);
+        var workflow = HelloWorld with
+        {
+            Widgets = [Node("invoices", "flowchemy.data-table", new JsonObject { ["connection"] = "Invoices", ["tableName"] = "Invoices" })],
+            Links = [],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.NotAllowedInProject);
+        Assert.Equal(("invoices", "widgets[0].properties.connection"), (issue.WidgetId, issue.Issue.Path));
+        Assert.Contains("Ledgers", issue.Issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Check_DataTableQueryThatWrites_ShowsFch3009AtTheQuery()
     {
         var workflow = HelloWorld with

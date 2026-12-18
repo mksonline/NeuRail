@@ -14,11 +14,13 @@ namespace NeuRail.Core.Expressions;
 public sealed class Expression
 {
     private readonly ExpressionNode _root;
+    private readonly bool _emptyInEmptyOut;
 
-    private Expression(string text, ExpressionNode root)
+    private Expression(string text, ExpressionNode root, bool emptyInEmptyOut)
     {
         Text = text;
         _root = root;
+        _emptyInEmptyOut = emptyInEmptyOut;
     }
 
     /// <summary>The expression as written.</summary>
@@ -44,7 +46,7 @@ public sealed class Expression
             throw new ExpressionException(problem.Message) { Position = problem.Position };
         }
 
-        return new Expression(text, new ExpressionParser(text, options).ParseAll());
+        return new Expression(text, new ExpressionParser(text, options).ParseAll(), options.AllowColumns);
     }
 
     /// <summary>
@@ -128,7 +130,7 @@ public sealed class Expression
     public object? Evaluate(IExpressionScope scope, ExpressionLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return new ExpressionEvaluator(scope, limits ?? ExpressionLimits.Default).Evaluate(_root);
+        return new ExpressionEvaluator(scope, limits ?? ExpressionLimits.Default, _emptyInEmptyOut).Evaluate(_root);
     }
 
     /// <inheritdoc/>
@@ -160,7 +162,11 @@ public sealed record ExpressionOptions
     /// <summary>The defaults: variables, step results, loop values and functions.</summary>
     public static ExpressionOptions Default { get; } = new();
 
-    /// <summary>Column references for formulas over a table, such as Calculate's: <c>amount</c> or <c>Invoices.amount</c>, read through <see cref="IExpressionScope.TryGetColumn"/>.</summary>
+    /// <summary>
+    /// Column references for formulas over a table, such as Calculate's: <c>amount</c> or <c>Invoices.amount</c>, read
+    /// through <see cref="IExpressionScope.TryGetColumn"/>. Arithmetic on an empty cell gives an empty result (empty in,
+    /// empty out: never 0, never a failure), so a row with a missing value keeps an empty result.
+    /// </summary>
     public static ExpressionOptions Columns { get; } = new() { AllowColumns = true };
 
     /// <summary>Whether a plain name, or <c>Table.name</c>, is a column reference.</summary>

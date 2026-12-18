@@ -67,6 +67,19 @@ public sealed class CalculateWidgetTests
     }
 
     [Fact]
+    public async Task Execute_ArithmeticOnAnEmptyCell_GivesAnEmptyResult()
+    {
+        var harness = Harness(
+            w => w.Formulas = new() { ["WithTax"] = "amount * 1.13", ["Less"] = "100 - amount", ["Negated"] = "-amount", ["Share"] = "amount / 2", ["Label"] = "client + amount" },
+            ("Invoices", Invoices));
+
+        await harness.RunAsync(Token);
+
+        var globex = harness.Output(w => w.Result)!.Rows[3];
+        Assert.Equal(["Globex", null, null, null, null, null, "Globex"], globex);
+    }
+
+    [Fact]
     public async Task Execute_RowFormulas_AddColumnsToEveryRow()
     {
         var harness = Harness(

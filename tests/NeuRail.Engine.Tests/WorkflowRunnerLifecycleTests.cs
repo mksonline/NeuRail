@@ -279,6 +279,14 @@ public sealed class WorkflowRunnerLifecycleTests
         Assert.Equal("Documents produced 4 characters on \"documents\", but a step may send at most 3.", Assert.Single(events.OfType<WidgetFailed>()).Message);
     }
 
+    [Fact]
+    public async Task RunAsync_TableOverTheQuota_FailsTheStep()
+    {
+        var events = await new EngineHarness(new EngineOptions { MaxOutputCharacters = 10 }).RunAsync(Workflow([Node("t", "test.table")]), Token);
+
+        Assert.Equal("Table produced 44 characters on \"table\", but a step may send at most 10.", Assert.Single(events.OfType<WidgetFailed>()).Message);
+    }
+
     [Theory]
     [InlineData("key sk-abcdefghijklmnopqrstuvwx here")]
     [InlineData("Authorization: Bearer abcdefghijklmnopqrstuvwx here")]

@@ -1,9 +1,11 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -151,9 +153,40 @@ internal static class WorkflowReferences
                 .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));
             issues.AddRange(Named(texts, ReferenceSyntax.Store).Where(found => !ProjectConfiguration.Allows(configuration.Stores, found.Name))
                 .Select(found => NotAllowed(severity, "document store", found.Name, pathPrefix + found.Path)));
+
+            // A SQLite database credential reads a file in a store, so the store must be allowed too.
+            foreach (var (path, store) in await DatabaseStoresAsync(credentials, db, cancellationToken))
+            {
+                if (!ProjectConfiguration.Allows(configuration.Stores, store))
+                {
+                    issues.Add(NotAllowed(severity, "document store", store, pathPrefix + path));
+                }
+            }
         }
 
         return issues;
+    }
+
+    // The store each SQLite database credential the workflow names reads its file from.
+    private static async Task<List<(string Path, string Store)>> DatabaseStoresAsync(
+        List<(string Path, string? Name)> credentials, NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        if (credentials.Count == 0)
+        {
+            return [];
+        }
+
+        var names = credentials.Select(found => found.Name!).Distinct().ToList();
+        var rows = await db.Credentials.AsNoTracking()
+            .Where(row => names.Contains(row.Name) && row.Kind == DatabaseCredentialKind.KindId)
+            .Select(row => new { row.Name, row.Settings })
+            .ToListAsync(cancellationToken);
+        var stores = rows
+            .Select(row => (row.Name, Store: DatabaseCredentialKind.StoreName(new CredentialValues(
+                JsonSerializer.Deserialize<Dictionary<string, string>>(row.Settings) ?? [], new Dictionary<string, string>()))))
+            .Where(item => item.Store is not null)
+            .ToDictionary(item => item.Name, item => item.Store!, StringComparer.OrdinalIgnoreCase);
+        return [.. credentials.Where(found => stores.ContainsKey(found.Name!)).Select(found => (found.Path, stores[found.Name!]))];
     }
 
     private static ValidationIssue NotAllowed(IssueSeverity severity, string resource, string name, string path) => new ValidationIssue(

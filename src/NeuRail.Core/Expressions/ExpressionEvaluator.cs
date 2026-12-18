@@ -4,8 +4,11 @@ using System.Globalization;
 
 namespace NeuRail.Core.Expressions;
 
-/// <summary>Evaluates parsed nodes within <see cref="ExpressionLimits"/>; every failure is an <see cref="ExpressionException"/>.</summary>
-internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimits limits)
+/// <summary>
+/// Evaluates parsed nodes within <see cref="ExpressionLimits"/>; every failure is an <see cref="ExpressionException"/>.
+/// With <paramref name="emptyInEmptyOut"/> (formulas over a table), arithmetic on an empty value gives an empty result.
+/// </summary>
+internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimits limits, bool emptyInEmptyOut = false)
 {
     private const int MaxFormatLength = 50;
 
@@ -40,6 +43,7 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
 
     private object? Unary(string op, object? operand) => op switch
     {
+        "-" or "+" when emptyInEmptyOut && IsEmpty(operand) => null,
         "!" => !Truth(operand, "!"),
         "-" => Checked(() => -Number(operand, "-")),
         _ => Number(operand, "+"),
@@ -57,6 +61,13 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
 
         var left = Evaluate(node.Left);
         var right = Evaluate(node.Right);
+        if (emptyInEmptyOut && node.Operator is "+" or "-" or "*" or "/" or "%" or "^" && (IsEmpty(left) || IsEmpty(right))
+            && !(node.Operator == "+" && (IsText(left) || IsText(right))))
+        {
+            // Empty in, empty out: a missing cell never counts as 0 and never fails the formula; + still joins text.
+            return null;
+        }
+
         return node.Operator switch
         {
             "+" => Add(left, right),
@@ -91,6 +102,10 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
 
         throw new ExpressionException("+ adds numbers or joins text.");
     }
+
+    private static bool IsEmpty(object? value) => value is null or "";
+
+    private static bool IsText(object? value) => value is string { Length: > 0 } && !TryNumber(value, out _);
 
     private static decimal Divide(decimal left, decimal right, Func<decimal, decimal, decimal> operation) =>
         right == 0 ? throw new ExpressionException("An expression divides by zero.") : Checked(() => operation(left, right));

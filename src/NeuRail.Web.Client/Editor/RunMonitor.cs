@@ -192,7 +192,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} answered.");
                 break;
             case ResultPublished { DataType: "chart" } published when ChartOf(published.Value) is { } chart:
-                _results.Add(new RunResult(published.WidgetId, published.Title, (string)BuiltInDataTypes.ChartToText.Convert(chart)) { Svg = chart.Svg });
+                _results.Add(new RunResult(published.WidgetId, published.Title, (string)BuiltInDataTypes.ChartToText.Convert(chart)) { Image = RunImage.Svg(chart.Svg) });
                 Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} drew a chart.");
                 break;
             case ResultPublished published:
@@ -408,9 +408,20 @@ public sealed record RunIssue(string? WidgetId, ValidationIssue Issue);
 /// <param name="Text">The result as text.</param>
 public sealed record RunResult(string WidgetId, string? Title, string Text)
 {
-    /// <summary>A chart's SVG drawing, shown as an image; <see langword="null"/> for other results.</summary>
-    public string? Svg { get; init; }
+    /// <summary>A picture of the result, such as a chart's drawing, shown as an image; <see langword="null"/> for results without one.</summary>
+    public RunImage? Image { get; init; }
+}
 
-    /// <summary>The SVG as a <c>data:</c> URI for an <c>&lt;img&gt;</c>; <see langword="null"/> without one.</summary>
-    public string? SvgDataUri => Svg is null ? null : "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Svg));
+/// <summary>A picture a result shows, always through an <c>&lt;img&gt;</c>, so it can't run script.</summary>
+/// <param name="MediaType">The image's media type, such as <c>image/svg+xml</c>.</param>
+/// <param name="Data">The image's bytes.</param>
+public sealed record RunImage(string MediaType, byte[] Data)
+{
+    /// <summary>The image as a <c>data:</c> URI for an <c>&lt;img&gt;</c>.</summary>
+    public string DataUri => $"data:{MediaType};base64,{Convert.ToBase64String(Data)}";
+
+    /// <summary>An SVG drawing.</summary>
+    /// <param name="svg">The SVG text.</param>
+    /// <returns>The image.</returns>
+    public static RunImage Svg(string svg) => new("image/svg+xml", System.Text.Encoding.UTF8.GetBytes(svg));
 }

@@ -93,4 +93,33 @@ public sealed class ExtractReplyTests
     {
         Assert.Equal(expected, ExtractReply.OnLine(decimal.Parse(number, System.Globalization.CultureInfo.InvariantCulture), line));
     }
+
+    [Theory]
+    [InlineData("Ends 2027-03-31.", true)]
+    [InlineData("Ends 2027/03/31.", true)]
+    [InlineData("Ends 31/03/2027.", true)]
+    [InlineData("Ends 03/31/2027.", true)]
+    [InlineData("Ends 31.03.2027.", true)]
+    [InlineData("Ends 31 March 2027.", true)]
+    [InlineData("Ends on the 31st of Mar 2027", false)]
+    [InlineData("Ends March 31, 2027.", true)]
+    [InlineData("Ends 31-Mar-27.", true)]
+    [InlineData("Ends 30 March 2027.", false)]
+    [InlineData("Signed 2026-03-31.", false)]
+    [InlineData("Value: CAD 12,000.00", false)]
+    public void DateOnLine_ChecksTheSameDayIsWrittenOnTheLine(string line, bool expected)
+    {
+        Assert.Equal(expected, ExtractReply.DateOnLine(new DateTimeOffset(2027, 3, 31, 0, 0, 0, TimeSpan.Zero), line));
+    }
+
+    [Fact]
+    public void Parse_DateNotOnItsLine_IsLeftEmptyWithAProblem()
+    {
+        const string reply = "{\"rows\":[{\"ends\":{\"value\":\"2027-04-30\",\"line\":3},\"client\":{\"value\":\"Acme Corporation\",\"line\":1}}]}";
+
+        var result = ExtractReply.Parse(reply, Fields, Lines, maxRows: 1);
+
+        Assert.Equal("Row 1, \"ends\": 2027-04-30 isn't written on line 3. Give the line the date is on, or null.", Assert.Single(result.Problems));
+        Assert.Equal(["Acme Corporation", null, null, null], Assert.Single(result.Rows).Values);
+    }
 }
