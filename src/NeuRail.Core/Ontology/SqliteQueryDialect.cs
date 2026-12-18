@@ -301,6 +301,11 @@ public sealed class SqliteQueryDialect : IQueryDialect
             case QueryTokenKind.QuotedName when called || Catalog.Contains(token.Value):
                 yield return token.Value;
                 break;
+
+            // SQLite reads 'name' as a name where a table belongs (FROM 'sqlite_master'), so text naming the catalog counts.
+            case QueryTokenKind.Text when Catalog.Contains(token.Value):
+                yield return token.Value;
+                break;
             case QueryTokenKind.Number or QueryTokenKind.Parameter when token.Kind == QueryTokenKind.Number || token.Text.StartsWith('$'):
                 for (var j = 1; j < token.Text.Length; j++)
                 {

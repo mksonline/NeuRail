@@ -21,6 +21,15 @@ public static class BuiltInDataTypes
     /// <summary><c>chart</c>: a <see cref="Data.Chart"/>, a chart's spec and its SVG drawing.</summary>
     public static DataType Chart { get; } = new("chart", typeof(Chart), "Chart");
 
+    /// <summary><c>ontology</c>: an <see cref="Ontology.OntologyDocument"/>, what a workspace's data means and how it connects (C6).</summary>
+    public static DataType Ontology { get; } = new("ontology", typeof(Ontology.OntologyDocument), "Ontology");
+
+    /// <summary>
+    /// Converts <c>ontology</c> to <c>text</c>: each thing with its words, details and source, then the confirmed links
+    /// only (a compact description for a model or a preview).
+    /// </summary>
+    public static IDataConverter OntologyToText { get; } = new OntologyToTextConverter();
+
     /// <summary>Converts <c>chart</c> to <c>text</c>: the kind and title, then the chart's data as a Markdown table.</summary>
     public static IDataConverter ChartToText { get; } = new ChartToTextConverter();
 

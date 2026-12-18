@@ -112,6 +112,7 @@ FCH7406	SELECT name FROM sqlite_schema WHERE type = 'table'
 FCH7406	SELECT * FROM sqlite_temp_master
 FCH7406	SELECT * FROM "sqlite_master"
 FCH7406	SELECT * FROM [sqlite_master]
+FCH7406	SELECT sql FROM 'sqlite_master'
 FCH7406	SELECT * FROM pragma_table_info('Invoices')
 FCH7406	SELECT * FROM dbstat
 FCH7406	SELECT * FROM sqlite_sequence

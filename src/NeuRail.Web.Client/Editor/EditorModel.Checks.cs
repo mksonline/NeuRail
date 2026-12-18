@@ -129,6 +129,7 @@ public sealed partial class EditorModel
 
         var (names, page) = syntax == ReferenceSyntax.Variable ? (Names.Variables, "Variables")
             : syntax == ReferenceSyntax.ApiKey ? (Names.ApiKeys, "API Keys")
+            : syntax == ReferenceSyntax.Ontology ? (Names.Ontologies, "Ontologies")
             : (Names.Stores, "Document Stores");
         return Names.Loaded && !names.Contains(name)
             ? $"{property.Label} refers to the {syntax.Resource} {name}, which doesn't exist. Add it on the {page} page, or pick another."
@@ -165,6 +166,9 @@ public sealed partial class EditorModel
 /// <param name="Loaded">Whether the names were loaded; until then no reference counts as missing.</param>
 public sealed record WorkspaceNames(IReadOnlySet<string> Variables, IReadOnlySet<string> ApiKeys, IReadOnlySet<string> Stores, bool Loaded = true)
 {
+    /// <summary>Ontology names (<c>$onto:</c>).</summary>
+    public IReadOnlySet<string> Ontologies { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets the names before they are loaded.</summary>
     public static WorkspaceNames Empty { get; } = new(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), Loaded: false);
 
@@ -172,9 +176,13 @@ public sealed record WorkspaceNames(IReadOnlySet<string> Variables, IReadOnlySet
     /// <param name="variables">Variable names.</param>
     /// <param name="apiKeys">API key names.</param>
     /// <param name="stores">Document store names.</param>
+    /// <param name="ontologies">Ontology names.</param>
     /// <returns>The names.</returns>
-    public static WorkspaceNames Of(IEnumerable<string> variables, IEnumerable<string> apiKeys, IEnumerable<string> stores) => new(
+    public static WorkspaceNames Of(IEnumerable<string> variables, IEnumerable<string> apiKeys, IEnumerable<string> stores, IEnumerable<string>? ontologies = null) => new(
         new HashSet<string>(variables, StringComparer.OrdinalIgnoreCase),
         new HashSet<string>(apiKeys, StringComparer.OrdinalIgnoreCase),
-        new HashSet<string>(stores, StringComparer.OrdinalIgnoreCase));
+        new HashSet<string>(stores, StringComparer.OrdinalIgnoreCase))
+    {
+        Ontologies = new HashSet<string>(ontologies ?? [], StringComparer.OrdinalIgnoreCase),
+    };
 }

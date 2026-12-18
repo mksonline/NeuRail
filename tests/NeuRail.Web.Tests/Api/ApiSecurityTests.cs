@@ -98,6 +98,16 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "GET", $"/api/v1/conversations/{Missing}" },
         { "DELETE", $"/api/v1/conversations/{Missing}" },
         { "DELETE", "/api/v1/conversations" },
+        { "GET", "/api/v1/ontologies" },
+        { "POST", "/api/v1/ontologies" },
+        { "POST", "/api/v1/ontologies/import" },
+        { "POST", "/api/v1/ontologies/check" },
+        { "GET", $"/api/v1/ontologies/{Missing}" },
+        { "PUT", $"/api/v1/ontologies/{Missing}" },
+        { "DELETE", $"/api/v1/ontologies/{Missing}" },
+        { "GET", $"/api/v1/ontologies/{Missing}/usage" },
+        { "GET", $"/api/v1/ontologies/{Missing}/export" },
+        { "POST", $"/api/v1/ontologies/{Missing}/refresh-suggestions" },
     };
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
@@ -222,6 +232,70 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         var list = await client.GetFromJsonAsync<JsonElement>("api/v1/variables", ct);
         var only = Assert.Single(list.GetProperty("items").EnumerateArray());
         Assert.Equal("Audience", only.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Ontologies_OfAnotherWorkspace_Are404UnlistedAndUnchanged()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@neurail.test");
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await owner.PostAsJsonAsync("api/v1/ontologies", new { name = "Sales", format = "yaml", document = "name: Sales\n" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        var forged = new { name = "Stolen", format = "yaml", document = "name: Stolen\n", version = 1 };
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/ontologies/{id}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/ontologies/{id}/usage", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/ontologies/{id}/export", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/ontologies/{id}", forged, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"api/v1/ontologies/{id}/refresh-suggestions", new { sources = new[] { new { name = "Db" } } }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/ontologies/{id}", ct)).StatusCode);
+        Assert.Equal(0, (await other.GetFromJsonAsync<JsonElement>("api/v1/ontologies", ct)).GetProperty("total").GetInt32());
+
+        // The same name is free in another workspace, and an import there can't reach the first.
+        Assert.Equal(HttpStatusCode.Created, (await other.PostAsJsonAsync("api/v1/ontologies", new { name = "Sales", format = "yaml", document = "name: Sales\n" }, ct)).StatusCode);
+        var mine = await owner.GetFromJsonAsync<JsonElement>($"api/v1/ontologies/{id}", ct);
+        Assert.Equal(("Sales", 1), (mine.GetProperty("name").GetString(), mine.GetProperty("version").GetInt32()));
+    }
+
+    [Fact]
+    public async Task OntologyCheck_ImportsAnotherWorkspacesOntology_CantFollowIt()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@neurail.test");
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+        var ct = TestContext.Current.CancellationToken;
+        await owner.PostAsJsonAsync("api/v1/ontologies", new { name = "Shared", format = "yaml", document = "name: Shared\nclasses:\n  Secretive: {}\n" }, ct);
+
+        var response = await other.PostAsJsonAsync("api/v1/ontologies/check", new { format = "yaml", document = "name: Mine\nimports: [Shared]\n" }, ct);
+
+        var issues = (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("issues");
+        Assert.Contains(issues.EnumerateArray(), issue => issue.GetProperty("issue").GetProperty("code").GetString() == "FCH7104");
+    }
+
+    [Theory]
+    [InlineData("POST", "api/v1/ontologies")]
+    [InlineData("POST", "api/v1/ontologies/import")]
+    [InlineData("PUT", "api/v1/ontologies/{0}")]
+    [InlineData("DELETE", "api/v1/ontologies/{0}")]
+    [InlineData("POST", "api/v1/ontologies/{0}/refresh-suggestions")]
+    public async Task OntologyWrite_WithoutAntiforgeryToken_Is400AndChangesNothing(string method, string path)
+    {
+        var client = await _factory.SignedInClientAsync("ada@neurail.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await client.PostAsJsonAsync("api/v1/ontologies", new { name = "Sales", format = "yaml", document = "name: Sales\n" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        client.DefaultRequestHeaders.Remove(NeuRailAppFactory.AntiforgeryHeader);
+        using var request = new HttpRequestMessage(new HttpMethod(method), string.Format(System.Globalization.CultureInfo.InvariantCulture, path, id))
+        {
+            Content = JsonContent.Create(new { name = "Forged", format = "yaml", document = "name: Forged\n", version = 1, fileName = "f.yaml", content = "name: Forged\n" }),
+        };
+
+        var response = await client.SendAsync(request, ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var list = await client.GetFromJsonAsync<JsonElement>("api/v1/ontologies", ct);
+        var only = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(("Sales", 1), (only.GetProperty("name").GetString(), (await client.GetFromJsonAsync<JsonElement>($"api/v1/ontologies/{id}", ct)).GetProperty("version").GetInt32()));
     }
 
     [Fact]

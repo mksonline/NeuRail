@@ -79,10 +79,17 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<IAssistantProvider, Assistants.AssistantProvider>();
         services.TryAddScoped<IWidgetHttp, Http.WidgetHttpClient>();
         services.TryAddScoped<IDocumentStores, WorkspaceDocumentStores>();
+        services.TryAddScoped<IOntologies, Ontologies.WorkspaceOntologies>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Core.Ontology.SqliteQueryDialect>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Tables.SqlServerQueryDialect>());
         services.TryAddScoped<DocumentStores.StoreFileReader>();
-        services.TryAddScoped<IDataTableSource, Tables.DataTableSource>();
+        services.TryAddScoped<Tables.DataTableSource>();
+        services.TryAddScoped<IDataTableSource>(provider => provider.GetRequiredService<Tables.DataTableSource>());
+        services.TryAddScoped<Ontologies.DatabaseOntologyIntrospector>();
+        services.TryAddScoped<Ontologies.FileOntologyIntrospector>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Ontology.IOntologyIntrospector, Ontologies.DatabaseOntologyIntrospector>(provider => provider.GetRequiredService<Ontologies.DatabaseOntologyIntrospector>()));
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Ontology.IOntologyIntrospector, Ontologies.FileOntologyIntrospector>(provider => provider.GetRequiredService<Ontologies.FileOntologyIntrospector>()));
+        services.TryAddScoped<Ontologies.OntologySuggestions>();
         services.TryAddSingleton<ISpreadsheetWriter, Spreadsheets.OpenXmlSpreadsheetWriter>();
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();

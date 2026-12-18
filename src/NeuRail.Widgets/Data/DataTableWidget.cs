@@ -1,4 +1,5 @@
 using NeuRail.Core.Data;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
@@ -55,6 +56,14 @@ public sealed class DataTableWidget : WidgetBase
     [Property("Row cap", Min = 1, Max = TableLimits.MaxRows, Description = "Reads at most this many rows; the table says when the source had more.")]
     public int MaxRows { get; set; } = 1_000;
 
+    /// <summary>
+    /// The workspace ontology the read must stay inside, as <c>$onto:Name</c>: only its confirmed things, details and
+    /// links may be read. Empty for no ontology check.
+    /// </summary>
+    [Property("Ontology", Group = PropertyGroup.Advanced, Placeholder = "e.g. $onto:Sales",
+        Description = "Optional. Reads only the tables, columns and joins this ontology has confirmed; anything else is refused before it reaches the database.")]
+    public string? Ontology { get; set; }
+
     /// <summary>The table's name for formulas, such as <c>Invoices</c>; empty for the table's or file's name.</summary>
     [Property("Table name", Group = PropertyGroup.Advanced, Placeholder = "e.g. Invoices",
         Description = "The name Calculate's formulas use, as in Invoices.amount. Empty: the table's or the file's name.")]
@@ -107,6 +116,11 @@ public sealed class DataTableWidget : WidgetBase
             yield return Error($"Keep the SELECT to {DataTableQuery.MaxSqlLength} characters.", "Shorten the statement.", "query");
         }
 
+        if (!string.IsNullOrWhiteSpace(Ontology) && !OntologyReference.TryParse(Ontology.Trim(), out _))
+        {
+            yield return Error("The ontology is one name, as in $onto:Sales.", "Write $onto: and the ontology's name, or clear the field.", "ontology");
+        }
+
         if (!string.IsNullOrWhiteSpace(Name) && !ReferenceNames.IsValid(Name.Trim()))
         {
             yield return Error("The table name is what formulas write, as in Invoices.amount.", ReferenceNames.Rule, "name");
@@ -129,6 +143,7 @@ public sealed class DataTableWidget : WidgetBase
                 MaxRows = MaxRows,
                 Timeout = TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, MaxTimeoutSeconds)),
                 Name = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim(),
+                Ontology = string.IsNullOrWhiteSpace(Ontology) ? null : (OntologyReference.TryParse(Ontology.Trim(), out var ontology) ? ontology!.Name : null),
             },
             cancellationToken);
         context.Set(Table, table);

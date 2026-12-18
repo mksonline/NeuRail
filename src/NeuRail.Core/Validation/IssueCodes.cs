@@ -157,6 +157,9 @@ public static class IssueCodes
     /// <summary>FCH5013: a document store the workflow refers to (<c>$store:</c>) doesn't exist in this workspace (an error on a run).</summary>
     public const string StoreNotFound = "FCH5013";
 
+    /// <summary>FCH5014: an ontology the workflow refers to (<c>$onto:</c>) doesn't exist in this workspace (an error on a run).</summary>
+    public const string OntologyNotFound = "FCH5014";
+
     /// <summary>FCH6001: a recommendation after a step: it took long.</summary>
     public const string SlowStep = "FCH6001";
 
@@ -171,6 +174,96 @@ public static class IssueCodes
     /// values, because the source didn't give them (R2.11). The message counts them.
     /// </summary>
     public const string EmptyCitedValues = "FCH6004";
+
+    /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
+    public const string OntologyUnreadable = "FCH7001";
+
+    /// <summary>FCH7002: warning: an ontology key NeuRail doesn't use; it is kept and written back unchanged.</summary>
+    public const string OntologyUnsupportedKey = "FCH7002";
+
+    /// <summary>FCH7003: an ontology uses a YAML anchor, alias, merge key or tag, which JSON can't hold.</summary>
+    public const string OntologyYamlFeature = "FCH7003";
+
+    /// <summary>FCH7004: warning: an ontology has a comment, which isn't kept when it is saved; use <c>description</c>.</summary>
+    public const string OntologyCommentNotKept = "FCH7004";
+
+    /// <summary>FCH7005: an ontology value has the wrong type for its key, such as a list where text belongs.</summary>
+    public const string OntologyWrongType = "FCH7005";
+
+    /// <summary>FCH7006: an ontology is over a limit: size, classes, slots, nesting, import depth, or issues listed.</summary>
+    public const string OntologyTooLarge = "FCH7006";
+
+    /// <summary>FCH7007: an ontology mapping names the same key twice.</summary>
+    public const string OntologyDuplicateKey = "FCH7007";
+
+    /// <summary>FCH7008: an ontology is empty, holds more than one YAML document, or isn't a mapping.</summary>
+    public const string OntologyNotAMapping = "FCH7008";
+
+    /// <summary>FCH7009: an ontology <c>pattern</c> isn't a valid regular expression.</summary>
+    public const string OntologyInvalidPattern = "FCH7009";
+
+    /// <summary>FCH7101: an ontology range (or <c>default_range</c>, <c>typeof</c>) names no class, type or enum.</summary>
+    public const string OntologyUndefinedRange = "FCH7101";
+
+    /// <summary>FCH7102: an ontology class lists a slot that isn't defined under <c>slots</c>.</summary>
+    public const string OntologyUndefinedSlot = "FCH7102";
+
+    /// <summary>FCH7103: an ontology <c>is_a</c> names no class.</summary>
+    public const string OntologyUndefinedClass = "FCH7103";
+
+    /// <summary>FCH7104: an ontology imports a name that is neither <c>linkml:types</c> nor a workspace ontology.</summary>
+    public const string OntologyUndefinedImport = "FCH7104";
+
+    /// <summary>FCH7105: two ontology names clash: a class, type or enum with the same name, or two that differ only in case.</summary>
+    public const string OntologyDuplicateName = "FCH7105";
+
+    /// <summary>FCH7106: warning: an ontology link points to a class with no identifier, so it can't be matched.</summary>
+    public const string OntologyLinkWithoutIdentifier = "FCH7106";
+
+    /// <summary>FCH7107: warning: an ontology <c>neurail.source</c> names a source NeuRail doesn't know.</summary>
+    public const string OntologyUnknownSource = "FCH7107";
+
+    /// <summary>FCH7108: warning: an ontology <c>neurail.table</c> or <c>neurail.column</c> isn't in the source NeuRail found.</summary>
+    public const string OntologyUnknownColumn = "FCH7108";
+
+    /// <summary>FCH7109: an ontology value looks like a connection string, credential or secret, which an ontology never holds.</summary>
+    public const string OntologySecret = "FCH7109";
+
+    /// <summary>FCH7110: an ontology name is empty, too long or holds control characters.</summary>
+    public const string OntologyInvalidName = "FCH7110";
+
+    /// <summary>FCH7111: warning: an ontology <c>slot_usage</c> narrows a slot its class doesn't have.</summary>
+    public const string OntologyUsageWithoutSlot = "FCH7111";
+
+    /// <summary>FCH7112: an ontology <c>neurail.status</c> or <c>neurail.sensitivity</c> has a value NeuRail doesn't know.</summary>
+    public const string OntologyInvalidAnnotation = "FCH7112";
+
+    /// <summary>FCH7113: warning: an ontology list names the same item twice.</summary>
+    public const string OntologyRepeatedItem = "FCH7113";
+
+    /// <summary>FCH7201: an ontology slot's cardinality disagrees with itself or with a class's <c>slot_usage</c>.</summary>
+    public const string OntologyCardinalityConflict = "FCH7201";
+
+    /// <summary>FCH7202: ontology classes form an <c>is_a</c> cycle.</summary>
+    public const string OntologyInheritanceCycle = "FCH7202";
+
+    /// <summary>FCH7203: ontology imports form a cycle.</summary>
+    public const string OntologyImportCycle = "FCH7203";
+
+    /// <summary>FCH7204: an ontology slot's <c>minimum_cardinality</c> is above its <c>maximum_cardinality</c>.</summary>
+    public const string OntologyMinAboveMax = "FCH7204";
+
+    /// <summary>FCH7205: an ontology link joins a number to text: its column and the target's identifier have different kinds of type.</summary>
+    public const string OntologyTypeMismatch = "FCH7205";
+
+    /// <summary>FCH7206: an ontology class has more than one identifier.</summary>
+    public const string OntologyTwoIdentifiers = "FCH7206";
+
+    /// <summary>FCH7207: an ontology alias is used by two things, or is another thing's name.</summary>
+    public const string OntologyAliasReused = "FCH7207";
+
+    /// <summary>FCH7208: an ontology identifier holds many values, so it can't identify one thing.</summary>
+    public const string OntologyIdentifierMultivalued = "FCH7208";
 
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";
@@ -189,6 +282,12 @@ public static class IssueCodes
 
     /// <summary>FCH7406: QueryGuard: the query reads the system catalog (<c>sys.*</c>, <c>sqlite_master</c>, <c>@@</c> values); <c>INFORMATION_SCHEMA</c> is allowed.</summary>
     public const string QuerySystemCatalog = "FCH7406";
+
+    /// <summary>FCH7407: QueryGuard: the query reads a table or column that isn't a confirmed thing or detail of the ontology (drafts don't count).</summary>
+    public const string QueryOutsideOntology = "FCH7407";
+
+    /// <summary>FCH7408: QueryGuard: the query joins two tables with no confirmed link between their things.</summary>
+    public const string QueryUnconfirmedLink = "FCH7408";
 
     /// <summary>FCH7410: QueryGuard: a fill (<c>{{item}}</c>, <c>$var:</c>) would name a table or column; fills are only ever values.</summary>
     public const string QueryFillAsName = "FCH7410";

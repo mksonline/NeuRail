@@ -91,6 +91,7 @@ Rules:
 - Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials, and so are tools (`"tool": "WordCount"`, DEC-033; a tool name is letters, digits and `_`). Run Tool's named inputs follow the tool's declared inputs and are kept in `inputs.<port>.names` like any named input.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
 - Query properties (type `query`, such as Data Table's `query`) are plain strings, written with `{{item}}`, `{{index}}` and `$var:` as the user typed them. The engine binds those fills as named parameters (`@p1`, `@p2`, …) when the widget runs, so the file never holds a bound value, and QueryGuard checks the query at Check and Run (FCH74xx errors, FCH75xx warnings). `formatVersion` stays 1.
+- Ontologies are referenced as `$onto:Name` (DEC-069, M11.2b) in a widget's ontology field, such as Data Table's `ontology` (Advanced group). The file stores the reference as written, never the ontology itself; the ontology lives in the workspace, in YAML or JSON, a LinkML subset with `neurail.*` annotations (`source`, `table`, `column`, `status`, `match`, `sensitivity`). With one, QueryGuard lets the query read only confirmed things, details and links (FCH7407, FCH7408), and a whole-table read selects the confirmed columns only. `formatVersion` stays 1.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 - Flow (R2.15–R2.18, DEC-074): an output marked as a branch, such as If / Else's `yes` and `no`, carries the run on only when the widget sets it. A widget fed only by outputs that weren't taken, or whose required input has only such links, is skipped as **not taken** (`widgetSkipped` with `"kind": "notTaken"`), and so is everything after it; a widget where branches meet runs with the links that were taken. A frame's owner runs its widgets once per item, one item at a time (`iterationStarted`/`iterationCompleted` events); inside, `{{item}}` and `{{index}}` (from 1) fill templates and `item`/`index` work in expressions. Links between the frame and the outside go only through the owner: the item output into the frame, the loop-back link from the frame into the owner's result input, and the owner's other outputs out (FCH4010 otherwise). The loop-back link isn't a cycle. Start's `inputs` declare run inputs as `"name": "type[, required][= default]"` with `text`, `number` or `yes/no`; names are unique ignoring case (FCH2010).
 
@@ -161,17 +162,50 @@ Unknown widget type "flowchemy.promt-template".
 | FCH5011 | error | The workflow runs a tool while tools are turned off on this server (runs only) | The administrator sets `Flowchemy:Tools:Enabled` to `true`. |
 | FCH5012 | error | A Tool property names a tool that doesn't exist in this workspace | Add the tool on the Tools page, or pick another one. |
 | FCH5013 | error | A store field names a store that doesn't exist in this workspace | Add the store on the Document Stores page, or pick another one. |
+| FCH5014 | error | A widget's ontology field (`$onto:Name`) names an ontology that doesn't exist in this workspace (M11.2b) | Add it on the Ontologies page, or pick another one. |
 | FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
 | FCH6004 | warning | A table whose cells cite their sources, such as Extract's, has empty values: the documents didn't state them; the message counts them (runs only, R2.11) | Check that the fields' descriptions match the documents' words, or fill the gaps by hand. Empty values are never guessed. |
+| FCH7001 | error | An ontology can't be read as YAML or JSON; the message gives the line and column (M11.2b, DEC-069) | Fix the syntax at that place. |
+| FCH7002 | warning | An ontology key NeuRail doesn't use; it is kept and written back unchanged | Check the spelling, or leave it for other LinkML tools. |
+| FCH7003 | error | An ontology uses a YAML anchor, alias, merge key or tag, which JSON can't hold | Write the value out in full. |
+| FCH7004 | warning | An ontology has a comment, which isn't kept when it is saved | Put the note in a `description`. |
+| FCH7005 | error | An ontology value has the wrong type for its key, such as a list where text belongs | Write the value the key takes. |
+| FCH7006 | error | An ontology is over a limit: 512 KB, 500 things, 2,000 slots, nesting, import depth, or issues listed | Split it, or import a smaller ontology. |
+| FCH7007 | error | An ontology mapping names the same key twice | Keep one. |
+| FCH7008 | error | An ontology is empty, holds more than one YAML document, or isn't a mapping | Write one mapping with `id` and `name`. |
+| FCH7009 | error | An ontology `pattern` isn't a valid regular expression | Fix the pattern. |
+| FCH7101 | error | A `range` (or `default_range`, `typeof`) names no class, type or enum | Pick a thing, a LinkML type such as `integer`, or an enum. |
+| FCH7102 | error | A class lists a slot that isn't defined under `slots` | Define the slot, or remove it from the class. |
+| FCH7103 | error | An `is_a` names no class | Name a class of this ontology. |
+| FCH7104 | error | An import is neither `linkml:types` nor an ontology of this workspace | Import `linkml:types` or a workspace ontology by name. |
+| FCH7105 | error | Two names clash: a class, type or enum with the same name, or two that differ only in case | Rename one. |
+| FCH7106 | warning | A link points to a thing with no identifier, so it can't be matched | Mark one of the target's details `identifier: true`. |
+| FCH7107 | warning | `neurail.source` names no database credential or `$store:` of this workspace | Pick a source that exists, or add it first. |
+| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested | Check the name, or refresh suggestions. |
+| FCH7109 | error | A value looks like a connection string, credential or secret, which an ontology never holds | Remove it; connections live in Credentials. |
+| FCH7110 | error | An ontology name is empty, too long or holds control characters | Use a short name of letters, digits and `_`. |
+| FCH7111 | warning | A `slot_usage` narrows a slot its class doesn't have | Add the slot to the class, or remove the usage. |
+| FCH7112 | error | `neurail.status` or `neurail.sensitivity` has a value NeuRail doesn't know | Use `draft` or `confirmed`; `public`, `internal` or `confidential`. |
+| FCH7113 | warning | A list names the same item twice | Keep one. |
+| FCH7201 | error | A slot's cardinality disagrees with itself or with a class's `slot_usage` | Make `required`, `multivalued` and the cardinalities agree. |
+| FCH7202 | error | Classes form an `is_a` cycle | Break the cycle. |
+| FCH7203 | error | Imports form a cycle | Break the cycle. |
+| FCH7204 | error | A slot's `minimum_cardinality` is above its `maximum_cardinality` | Swap or fix them. |
+| FCH7205 | error | A link joins a number to text: its column and the target's identifier have different kinds of type | Give both the same kind of type. |
+| FCH7206 | error | A class has more than one identifier | Keep one `identifier: true`. |
+| FCH7207 | error | An alias is used by two things, or is another thing's name | Keep each alias on one thing. |
+| FCH7208 | error | An identifier holds many values, so it can't identify one thing | Remove `multivalued` from it. |
 | FCH7401 | error | A query that isn't a read: a write, a schema change, a transaction, a setting, `SELECT … INTO` or `NEXT VALUE FOR` (R2.24) | Write one statement that only reads: a `SELECT`, or `WITH … SELECT`. |
 | FCH7402 | error | A query that runs another query or code (`EXEC`, `sp_executesql`, `CALL`) | Write the query itself, as one `SELECT`. |
 | FCH7403 | error | More than one statement, also one glued on without `;` | Keep one statement: a `;` may only end it. |
 | FCH7404 | error | A comment that holds code, an operator, a `;`, another comment mark or a hint (`/*!`, `/*+`) | Delete the comment, or keep only words in it. |
 | FCH7405 | error | A value written into a query that must take its values as parameters (a query a model wrote) | Use a parameter, such as `@p1`. |
 | FCH7406 | error | A query reads the system catalog (`sqlite_master`, `pragma_*()`, `sys.*`, `sysobjects`, `@@VERSION`); `INFORMATION_SCHEMA` is allowed | Read your own tables. |
-| FCH7407–FCH7409 | — | Reserved for the ontology check, unconfirmed links and Confidential data to a cloud model (M11.2b, M11.2d) | — |
+| FCH7407 | error | With an ontology (`$onto:`): the query reads a table or column that isn't a confirmed thing or detail, or reads every column (`*`, `t.*`); drafts don't count (M11.2b) | Confirm it on the Ontologies page, or name confirmed columns only. |
+| FCH7408 | error | With an ontology: the query joins two tables with no confirmed link between their things | Confirm the link on the Ontologies page. |
+| FCH7409 | — | Reserved for Confidential data to a cloud model (M11.2d) | — |
 | FCH7410 | error | `{{item}}`, `{{index}}` or `$var:` inside a quoted name, where it would name a table or column | Use the fill as a value, as in `WHERE client = {{item}}`. |
 | FCH7411 | error | A query reaches outside the database: `OPENROWSET` and other `OPEN*` or bulk sources, another database or server by name, `load_extension`, `readfile`, `xp_`/`sp_`/`fn_`, `WAITFOR` | Read only tables of this database. |
 | FCH7412 | error | The dialect can't read the query: an unclosed comment, text or name, or a T-SQL syntax error (with line and column) | Close it, or fix the syntax. |

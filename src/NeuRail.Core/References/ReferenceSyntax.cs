@@ -2,7 +2,8 @@ namespace NeuRail.Core.References;
 
 /// <summary>
 /// A reserved sign that refers to a workspace resource by name in text: <see cref="Variable"/> (<c>$var:</c>, owner
-/// decision Q18), <see cref="ApiKey"/> (<c>$api:</c>, Q19) and <see cref="Store"/> (<c>$store:</c>, Q20), as in
+/// decision Q18), <see cref="ApiKey"/> (<c>$api:</c>, Q19), <see cref="Store"/> (<c>$store:</c>, Q20) and
+/// <see cref="Ontology"/> (<c>$onto:</c>, DEC-069), as in
 /// <c>Hello $var:Audience!</c>. The name runs to the
 /// first character that can't be part of a name (<see cref="ReferenceNames"/>). A sign is reserved, whatever its case:
 /// it always starts a reference, there is no escape, and a sign without a valid name after it is an
@@ -33,8 +34,14 @@ public sealed class ReferenceSyntax
     /// </summary>
     public static ReferenceSyntax Store { get; } = new("$store:", "document store");
 
+    /// <summary>
+    /// Ontology references, <c>$onto:Name</c> (R2.20, DEC-069), written in a widget's ontology field: the workspace
+    /// ontology that describes the widget's source (<see cref="Ontology.OntologyReference"/>).
+    /// </summary>
+    public static ReferenceSyntax Ontology { get; } = new("$onto:", "ontology");
+
     /// <summary>Every reserved sign.</summary>
-    public static IReadOnlyList<ReferenceSyntax> All { get; } = [Variable, ApiKey, Store];
+    public static IReadOnlyList<ReferenceSyntax> All { get; } = [Variable, ApiKey, Store, Ontology];
 
     /// <summary>The sign that starts a reference, such as <c>$var:</c>.</summary>
     public string Prefix { get; }

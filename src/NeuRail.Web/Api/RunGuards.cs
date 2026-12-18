@@ -47,14 +47,15 @@ internal static class RunGuards
     public static async Task<List<ValidationIssue>> QueriesAsync(
         WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, IEnumerable<IQueryDialect> dialects, CancellationToken cancellationToken)
     {
-        var queries = new List<(string Path, string Text, string? Credential)>();
+        var queries = new List<(string Path, string Text, string? Credential, string? Ontology)>();
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
             var found = Find(workflow.Widgets[i], catalog).ToList();
             var credential = found.Where(each => each.Property.Editor == Editors.Credential).Select(each => Text(each.Value)?.Trim()).FirstOrDefault(name => name is { Length: > 0 });
+            var ontology = found.Select(each => OntologyReference.TryParse(Text(each.Value)?.Trim(), out var reference) ? reference!.Name : null).FirstOrDefault(name => name is not null);
             queries.AddRange(found
                 .Where(each => each.Property.ValueType == QueryText.ValueType && Text(each.Value) is { } text && !string.IsNullOrWhiteSpace(text))
-                .Select(each => ($"widgets[{i}].properties.{each.Property.Id}", Text(each.Value)!, credential)));
+                .Select(each => ($"widgets[{i}].properties.{each.Property.Id}", Text(each.Value)!, credential, ontology)));
         }
 
         if (queries.Count == 0)
@@ -71,8 +72,19 @@ internal static class RunGuards
             row => row.Name,
             row => DatabaseCredentialKind.Engine(new CredentialValues(JsonSerializer.Deserialize<Dictionary<string, string>>(row.Settings) ?? [], NoSecrets)),
             StringComparer.OrdinalIgnoreCase);
+        // An ontology that doesn't exist or doesn't read is reported by the references check, and the read refuses it.
+        var ontologyNames = queries.Select(query => query.Ontology).OfType<string>().Distinct().ToList();
+        var ontologies = new Dictionary<string, OntologyDocument>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in await db.Ontologies.AsNoTracking().Where(row => ontologyNames.Contains(row.Name)).Select(row => new { row.Name, row.Document, row.Format }).ToListAsync(cancellationToken))
+        {
+            if (OntologySerializer.Read(row.Document, row.Format).Document is { } document)
+            {
+                ontologies[row.Name] = document;
+            }
+        }
+
         var issues = new List<ValidationIssue>();
-        foreach (var (path, text, credential) in queries)
+        foreach (var (path, text, credential, ontology) in queries)
         {
             // An unknown or missing credential is reported by the references check; the read refuses it too.
             if (credential is null || !engines.TryGetValue(credential, out var engine) || dialects.FirstOrDefault(each => each.Id == engine) is not { } dialect)
@@ -87,7 +99,8 @@ internal static class RunGuards
                 continue;
             }
 
-            issues.AddRange(QueryGuard.Check(query.Text, dialect, new QueryGuardOptions { RowsCapped = true }).Select(issue => issue.AtPath(path)));
+            var rules = ontology is not null && ontologies.TryGetValue(ontology, out var document) ? [new OntologyQueryRule(document, credential)] : Array.Empty<IQueryGuardRule>();
+            issues.AddRange(QueryGuard.Check(query.Text, dialect, new QueryGuardOptions { RowsCapped = true, Rules = rules }).Select(issue => issue.AtPath(path)));
         }
 
         return issues;

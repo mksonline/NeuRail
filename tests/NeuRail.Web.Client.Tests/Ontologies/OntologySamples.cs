@@ -1,0 +1,76 @@
+namespace NeuRail.Web.Client.Tests.Ontologies;
+
+/// <summary>Small ontologies for the editor tests: a confirmed one and the suggestion it was taken from.</summary>
+internal static class OntologySamples
+{
+    /// <summary>Customer and Invoice, both confirmed, with the customer's email changed to confidential.</summary>
+    public const string Billing = """
+        id: https://neurail.local/onto/Billing
+        name: Billing
+        imports:
+          - linkml:types
+        classes:
+          Customer:
+            slots: [id, name, email]
+            annotations:
+              neurail.source: invoices
+              neurail.table: customers
+          Invoice:
+            slots: [invoice_id, amount]
+            annotations:
+              neurail.source: invoices
+              neurail.table: invoices
+        slots:
+          id:
+            identifier: true
+            range: integer
+          name: {}
+          email:
+            annotations:
+              neurail.sensitivity: confidential
+          invoice_id:
+            identifier: true
+            range: integer
+            annotations:
+              neurail.column: id
+          amount:
+            range: decimal
+
+        """;
+
+    /// <summary>What NeuRail drafted: the same things as drafts, with the email as an ordinary detail and a description on Customer.</summary>
+    public const string Suggested = """
+        id: https://neurail.local/onto/Billing
+        name: Billing
+        imports:
+          - linkml:types
+        classes:
+          Customer:
+            description: Drafted from customers.
+            slots: [id, name, email]
+            annotations:
+              neurail.source: invoices
+              neurail.table: customers
+              neurail.status: draft
+          Invoice:
+            slots: [invoice_id, amount]
+            annotations:
+              neurail.source: invoices
+              neurail.table: invoices
+              neurail.status: draft
+        slots:
+          id:
+            identifier: true
+            range: integer
+          name: {}
+          email: {}
+          invoice_id:
+            identifier: true
+            range: integer
+            annotations:
+              neurail.column: id
+          amount:
+            range: decimal
+
+        """;
+}

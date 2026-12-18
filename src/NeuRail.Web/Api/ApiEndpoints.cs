@@ -36,6 +36,7 @@ internal static class ApiEndpoints
         api.MapApiKeyEndpoints();
         api.MapAssistantEndpoints();
         api.MapDocumentStoreEndpoints();
+        api.MapOntologyEndpoints();
         api.MapToolEndpoints();
         api.MapEnvironmentEndpoints();
         api.MapLimitsEndpoints();

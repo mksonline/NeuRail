@@ -3,7 +3,7 @@ using MudBlazor;
 namespace NeuRail.Web.Client.Layout;
 
 /// <summary>
-/// The app's sections in navigation order (owner decisions Q10 and Q11). Every section has its page since M8.
+/// The app's sections in navigation order (owner decisions Q10 and Q11). Every section has its page since M8; Ontologies came last, in M11.2b.
 /// </summary>
 public static class AppSections
 {
@@ -19,6 +19,7 @@ public static class AppSections
         new("variables", "Variables", Icons.Material.Filled.DataObject, "Workspace values used in any widget's text as $var:Name: static ones you type, runtime ones a run sets."),
         new("api-keys", "API Keys", Icons.Material.Filled.VpnKey, "Secrets used by name as $api:Name in the widget fields that send them to a server. Encrypted on the server and never shown again."),
         new("document-stores", "Document Stores", Icons.Material.Filled.FolderCopy, "Folders on this server, on network shares, in OneDrive or Google Drive, or files you upload, that widgets read from, or add to, as $store:Name."),
+        new("ontologies", "Ontologies", Icons.Material.Filled.Hub, "Descriptions of your databases and files: the things in them, their details and links. Queries read only what you confirmed."),
     ];
 
     /// <summary>Finds the section of a page address.</summary>

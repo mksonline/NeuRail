@@ -56,6 +56,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The projects' tool confirmations (DEC-033).</summary>
     public DbSet<ToolConfirmation> ToolConfirmations => Set<ToolConfirmation>();
 
+    /// <summary>The workspace's ontologies (DEC-069).</summary>
+    public DbSet<OntologyRecord> Ontologies => Set<OntologyRecord>();
+
     /// <summary>The current workspace's uploaded files.</summary>
     public DbSet<StoredFile> Files => Set<StoredFile>();
 
@@ -268,6 +271,21 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             template.Property(row => row.Category).HasMaxLength(Template.MaxCategoryLength);
             template.HasIndex(row => new { row.WorkspaceId, row.CreatedAt });
             template.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<OntologyRecord>(ontology =>
+        {
+            ontology.ToTable("Ontologies");
+            ontology.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            ontology.Property(row => row.Name).HasMaxLength(OntologyRecord.MaxNameLength).UseCollation("NOCASE");
+            ontology.Property(row => row.Description).HasMaxLength(OntologyRecord.MaxDescriptionLength);
+            ontology.Property(row => row.Format).HasConversion<string>().HasMaxLength(8);
+            ontology.Property(row => row.Document).HasMaxLength(Core.Ontology.OntologyLimits.MaxBytes);
+            ontology.Property(row => row.Suggested).HasMaxLength(Core.Ontology.OntologyLimits.MaxBytes);
+            ontology.Property(row => row.UpdatedBy).HasMaxLength(OntologyRecord.MaxUpdatedByLength);
+            ontology.Property(row => row.Version).IsConcurrencyToken();
+            ontology.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            ontology.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<AuditEvent>(audit =>

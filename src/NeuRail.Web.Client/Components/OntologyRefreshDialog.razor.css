@@ -1,0 +1,16 @@
+.sources {
+    margin: 0;
+    padding: 8px 12px 4px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+}
+
+.sources legend {
+    padding: 0 4px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.875rem;
+}
+
+.store-choice ::deep .mud-input-control {
+    margin: 0 0 8px 36px;
+}

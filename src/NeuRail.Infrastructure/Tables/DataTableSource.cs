@@ -32,6 +32,7 @@ namespace NeuRail.Infrastructure.Tables;
 /// <param name="guard">Checks SQL Server addresses.</param>
 /// <param name="dialects">QueryGuard's dialects, one per database engine.</param>
 /// <param name="storage">The data directory, which holds the private copies of SQLite files.</param>
+/// <param name="ontologies">The workspace's ontologies, for a read that must stay inside one.</param>
 /// <param name="logger">The logger: ids and counts only.</param>
 internal sealed partial class DataTableSource(
     NeuRailDbContext db,
@@ -41,6 +42,7 @@ internal sealed partial class DataTableSource(
     OutboundRequestGuard guard,
     IEnumerable<IQueryDialect> dialects,
     IOptions<Storage.StorageOptions> storage,
+    IOntologies ontologies,
     ILogger<DataTableSource> logger) : IDataTableSource
 {
     /// <summary>The file types read as CSV.</summary>
@@ -104,11 +106,13 @@ internal sealed partial class DataTableSource(
         }
 
         var engine = DatabaseCredentialKind.Engine(values);
-        var sql = Statement(query, engine);
+        var rule = await OntologyRuleAsync(query, row.Name, cancellationToken).ConfigureAwait(false);
+        var sql = Statement(query, engine, rule);
         // Every statement passes QueryGuard in its engine's dialect; an engine without one reads nothing (fail closed).
         var dialect = dialects.FirstOrDefault(each => each.Id == engine)
             ?? throw new WidgetException($"The credential \"{name}\" has no engine NeuRail knows.", "Set its engine to sqlite or sqlserver on the Credentials page.");
-        if (QueryGuard.Check(sql, dialect, new QueryGuardOptions { RowsCapped = true }).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } refused)
+        var options = new QueryGuardOptions { RowsCapped = true, Rules = rule is null ? [] : [rule] };
+        if (QueryGuard.Check(sql, dialect, options).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } refused)
         {
             throw new WidgetException($"{refused.Code}: {refused.Message}", refused.Recommendation);
         }
@@ -122,8 +126,24 @@ internal sealed partial class DataTableSource(
         };
     }
 
-    /// <summary>The statement to run: the query's SELECT, or a SELECT of every column of its table.</summary>
-    internal static string Statement(DataTableQuery query, string engine)
+    // The ontology check for a read that names an ontology; the source is the credential, as neurail.source names it.
+    private async Task<OntologyQueryRule?> OntologyRuleAsync(DataTableQuery query, string credential, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query.Ontology))
+        {
+            return null;
+        }
+
+        var document = await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false)
+            ?? throw new WidgetException($"This workspace has no ontology named \"{query.Ontology}\".", "Add it on the Ontologies page, or clear the widget's ontology.");
+        return new OntologyQueryRule(document, credential);
+    }
+
+    /// <summary>
+    /// The statement to run: the query's SELECT, or a SELECT of its table's columns: every column, or with an ontology,
+    /// only the columns it has confirmed.
+    /// </summary>
+    internal static string Statement(DataTableQuery query, string engine, OntologyQueryRule? rule = null)
     {
         if (!string.IsNullOrWhiteSpace(query.Sql))
         {
@@ -139,12 +159,39 @@ internal sealed partial class DataTableSource(
             throw new WidgetException("Give a table name, such as Invoices or dbo.Invoices, or write a SELECT.", "Table names can't hold quotes, brackets or ;.");
         }
 
-        var quoted = parts.Select(part => engine == DatabaseCredentialKind.SqlServer ? $"[{part}]" : $"\"{part}\"");
-        return "SELECT * FROM " + string.Join('.', quoted);
+        string Quote(string part) => engine == DatabaseCredentialKind.SqlServer ? $"[{part}]" : $"\"{part}\"";
+        var from = " FROM " + string.Join('.', parts.Select(Quote));
+        if (rule is null)
+        {
+            return "SELECT *" + from;
+        }
+
+        // With an ontology, the table must be a confirmed thing, and only its confirmed columns are read; the guard
+        // still checks the statement built here.
+        var columns = rule.ConfirmedColumns(table) is { Count: > 0 } confirmed
+            ? confirmed
+            : throw new WidgetException($"{table} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Ontologies page first; drafts can't be read.");
+        if (columns.Any(column => column.Length > 128 || column.Any(c => char.IsControl(c) || c is '"' or '[' or ']' or '`' or ';')))
+        {
+            throw new WidgetException($"The ontology {query.Ontology} names a column of {table} that can't be read safely.", "Column names can't hold quotes, brackets or ;. Fix the column on the Ontologies page.");
+        }
+
+        return "SELECT " + string.Join(", ", columns.Select(Quote)) + from;
     }
 
-    private async Task<Table> ReadSqliteAsync(
-        CredentialValues values, string sql, IReadOnlyDictionary<string, object?> parameters, string name, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
+    private Task<Table> ReadSqliteAsync(
+        CredentialValues values, string sql, IReadOnlyDictionary<string, object?> parameters, string name, int maxRows, TimeSpan timeout, CancellationToken cancellationToken) =>
+        WithSqliteAsync(values, async connection =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds);
+            Bind(command, parameters);
+            return await ReadAsync(command, name, maxRows, SqliteHint, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+
+    // Opens a private, read-only copy of a SQLite credential's file and runs the action on it.
+    private async Task<T> WithSqliteAsync<T>(CredentialValues values, Func<SqliteConnection, Task<T>> action, CancellationToken cancellationToken)
     {
         var (store, path) = StoreFile(
             DatabaseCredentialKind.StoreName(values) is { } storeName ? "$store:" + storeName : null,
@@ -177,11 +224,7 @@ internal sealed partial class DataTableSource(
                     await setup.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await using var command = connection.CreateCommand();
-                command.CommandText = sql;
-                command.CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds);
-                Bind(command, parameters);
-                return await ReadAsync(command, name, maxRows, SqliteHint, cancellationToken).ConfigureAwait(false);
+                return await action(connection).ConfigureAwait(false);
             }
             catch (SqliteException exception) when (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
             {
@@ -199,8 +242,18 @@ internal sealed partial class DataTableSource(
         }
     }
 
-    private async Task<Table> ReadSqlServerAsync(
-        CredentialValues values, string sql, IReadOnlyDictionary<string, object?> parameters, string name, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
+    private Task<Table> ReadSqlServerAsync(
+        CredentialValues values, string sql, IReadOnlyDictionary<string, object?> parameters, string name, int maxRows, TimeSpan timeout, CancellationToken cancellationToken) =>
+        WithSqlServerAsync(values, timeout, async command =>
+        {
+            command.CommandText = sql;
+            Bind(command, parameters);
+            return await ReadAsync(command, name, maxRows, SqlServerHint, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+
+    // Opens a SQL Server credential's connection through the outbound guard, in a transaction that is always rolled
+    // back, and gives the action a command in it.
+    private async Task<T> WithSqlServerAsync<T>(CredentialValues values, TimeSpan timeout, Func<DbCommand, Task<T>> action, CancellationToken cancellationToken)
     {
         await using var connection = await SqlServerAddress.OpenAsync(values.Get(DatabaseCredentialKind.ConnectionStringField), guard, timeout, cancellationToken).ConfigureAwait(false);
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
@@ -208,10 +261,8 @@ internal sealed partial class DataTableSource(
         {
             await using var command = connection.CreateCommand();
             command.Transaction = (Microsoft.Data.SqlClient.SqlTransaction)transaction;
-            command.CommandText = sql;
             command.CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds);
-            Bind(command, parameters);
-            return await ReadAsync(command, name, maxRows, SqlServerHint, cancellationToken).ConfigureAwait(false);
+            return await action(command).ConfigureAwait(false);
         }
         catch (Microsoft.Data.SqlClient.SqlException exception)
         {
@@ -222,6 +273,63 @@ internal sealed partial class DataTableSource(
             // Nothing a statement did is ever kept.
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Runs NeuRail's own fixed statements (the ontology introspectors' schema queries, never user text) on a database
+    /// credential, on the same read-only connection a read uses, one table per statement.
+    /// </summary>
+    /// <param name="credential">The database credential's name.</param>
+    /// <param name="statements">The statements for an engine (<c>sqlite</c> or <c>sqlserver</c>).</param>
+    /// <param name="maxRows">The most rows per statement.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The engine and one table per statement.</returns>
+    /// <exception cref="WidgetException">The credential doesn't exist, isn't a database, or a statement failed.</exception>
+    internal async Task<(string Engine, IReadOnlyList<Table> Tables)> ReadFixedAsync(
+        string credential, Func<string, IReadOnlyList<string>> statements, int maxRows, CancellationToken cancellationToken)
+    {
+        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(each => each.Name == credential, cancellationToken).ConfigureAwait(false)
+            ?? throw new WidgetException($"This workspace has no credential named \"{credential}\".", "Create a database credential under Credentials, or pick another one.");
+        var (kind, values) = CredentialRows.Open(row, kinds, vault);
+        if (kind is not DatabaseCredentialKind)
+        {
+            throw new WidgetException($"\"{credential}\" isn't a database credential.", "Pick a credential of the kind Database, or create one under Credentials.");
+        }
+
+        var engine = DatabaseCredentialKind.Engine(values);
+        var timeout = TimeSpan.FromSeconds(30);
+        using var limit = new CancellationTokenSource(timeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        var token = linked.Token;
+        var sql = statements(engine);
+        IReadOnlyList<Table> tables = engine switch
+        {
+            DatabaseCredentialKind.Sqlite => await WithSqliteAsync(values, async connection =>
+            {
+                var read = new List<Table>();
+                foreach (var each in sql)
+                {
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = each;
+                    read.Add(await ReadAsync(command, "Schema", maxRows, SqliteHint, token).ConfigureAwait(false));
+                }
+
+                return read;
+            }, token).ConfigureAwait(false),
+            DatabaseCredentialKind.SqlServer => await WithSqlServerAsync(values, timeout, async command =>
+            {
+                var read = new List<Table>();
+                foreach (var each in sql)
+                {
+                    command.CommandText = each;
+                    read.Add(await ReadAsync(command, "Schema", maxRows, SqlServerHint, token).ConfigureAwait(false));
+                }
+
+                return read;
+            }, token).ConfigureAwait(false),
+            _ => throw new WidgetException($"The credential \"{credential}\" has no engine NeuRail knows.", "Set its engine to sqlite or sqlserver on the Credentials page."),
+        };
+        return (engine, tables);
     }
 
     private static async Task<Table> ReadAsync(DbCommand command, string name, int maxRows, Func<string, ColumnType?> hint, CancellationToken cancellationToken)

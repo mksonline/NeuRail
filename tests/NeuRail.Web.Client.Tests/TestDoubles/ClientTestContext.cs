@@ -27,6 +27,7 @@ public abstract class ClientTestContext : BunitContext
         Services.AddMudServices();
         Services.AddSingleton<INeuRailApi>(Api);
         Services.AddSingleton<IEditorApi>(Api);
+        Services.AddSingleton<IOntologyApi>(Api);
         Services.AddSingleton<Client.Editor.Properties.PropertyEditorRegistry>();
         Services.AddScoped<UserPreferencesState>();
         Services.AddSingleton<AntiforgeryStateProvider>(new FakeAntiforgery(AntiforgeryToken));

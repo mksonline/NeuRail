@@ -128,4 +128,27 @@ public static class AuditEventTypes
 
     /// <summary>A user deleted all their remembered chats (R2.7); the subject is how many.</summary>
     public const string ConversationsDeleted = "conversation.deleted-all";
+
+    /// <summary>An ontology was created; the subject is its name.</summary>
+    public const string OntologyCreated = "ontology.created";
+
+    /// <summary>An ontology was saved; the subject is its name.</summary>
+    public const string OntologyUpdated = "ontology.updated";
+
+    /// <summary>An ontology was imported from a YAML or JSON file; the subject is its name.</summary>
+    public const string OntologyImported = "ontology.imported";
+
+    /// <summary>An ontology was deleted; the subject is its name.</summary>
+    public const string OntologyDeleted = "ontology.deleted";
+
+    /// <summary>Part of an ontology was reset to its suggested baseline; the subject is the name and the scope.</summary>
+    public const string OntologyReset = "ontology.reset";
+
+    /// <summary>An ontology's suggested baseline was refreshed from its sources; the subject is its name.</summary>
+    public const string OntologySuggestionsRefreshed = "ontology.suggestions-refreshed";
+
+    /// <summary>
+    /// A save lowered a detail's sensitivity; the subject names the ontology, the detail, from, to and the reason given.
+    /// </summary>
+    public const string OntologySensitivityLowered = "ontology.sensitivity-lowered";
 }

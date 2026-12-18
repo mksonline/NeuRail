@@ -50,4 +50,10 @@ public sealed record DataTableQuery
 
     /// <summary>The name of the table read; when empty, the table's or file's name.</summary>
     public string? Name { get; init; }
+
+    /// <summary>
+    /// The workspace ontology the statement must stay inside, by name without <c>$onto:</c>; when set, the read is
+    /// refused unless every table, column and join is a confirmed thing, detail or link of it (FCH7407, FCH7408).
+    /// </summary>
+    public string? Ontology { get; init; }
 }

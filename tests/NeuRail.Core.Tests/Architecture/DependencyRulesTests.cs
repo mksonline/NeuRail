@@ -11,8 +11,9 @@ public sealed class DependencyRulesTests
 {
     private static readonly Dictionary<string, Func<string, bool>> AllowedReferences = new(StringComparer.Ordinal)
     {
-        // Core stays WASM-safe: the BCL and Microsoft.Extensions abstractions only; no ASP.NET Core, EF Core, UI or provider SDKs.
-        ["NeuRail.Core"] = name => IsBaseClassLibrary(name) || IsExtensionsAbstraction(name),
+        // Core stays WASM-safe: the BCL, Microsoft.Extensions abstractions and YamlDotNet (the ontology serializer reads its
+        // parser events only, DEC-069); no ASP.NET Core, EF Core, UI or provider SDKs.
+        ["NeuRail.Core"] = name => IsBaseClassLibrary(name) || IsExtensionsAbstraction(name) || name == "YamlDotNet",
 
         // The engine builds on Core alone: no widgets, ASP.NET Core, EF Core, UI or provider SDKs.
         ["NeuRail.Engine"] = name => IsBaseClassLibrary(name) || name == "NeuRail.Core" || IsExtensionsAbstraction(name),

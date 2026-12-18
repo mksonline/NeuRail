@@ -1,0 +1,218 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using MudBlazor;
+using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
+using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Components;
+using NeuRail.Web.Client.Ontologies;
+
+namespace NeuRail.Web.Client.Pages;
+
+/// <summary>
+/// One ontology's editor (M11.2b): the text in YAML or JSON with problems underlined as the user types (the same Core
+/// checks the server runs, layers 1–3, with the workspace's source names), the problems list, Compare with suggested
+/// with Reset per thing or for all (Undo takes a reset back), Refresh suggestions, export and save over the version
+/// opened. When workflows use the ontology, a warning names them before anything is saved. This is the Advanced view's
+/// fallback: Monaco needs a CSP change (blob: workers and eval), which waits for the owner.
+/// </summary>
+public sealed partial class OntologyPage
+{
+    private IReadOnlyList<OntologyThingChanges> _changes = [];
+
+    /// <summary>The ontology id from the address.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [Inject]
+    private IOntologyApi Ontologies { get; set; } = default!;
+
+    [Inject]
+    private IDialogService Dialogs { get; set; } = default!;
+
+    /// <summary>The editor's state; public for tests.</summary>
+    internal OntologyEditorModel Model { get; } = new();
+
+    private OntologyDto? Ontology { get; set; }
+
+    private IReadOnlyList<string> Workflows { get; set; } = [];
+
+    private string Name { get; set; } = string.Empty;
+
+    private string Description { get; set; } = string.Empty;
+
+    private int Panel { get; set; }
+
+    private IReadOnlyList<OntologyThingChanges> Changes => _changes;
+
+    private static Dictionary<string, object?> Download { get; } = new() { ["download"] = string.Empty };
+
+    private bool IsDirty => Model.IsDirty || Ontology is not null
+        && (!string.Equals(Name, Ontology.Name, StringComparison.Ordinal) || !string.Equals(Description, Ontology.Description ?? string.Empty, StringComparison.Ordinal));
+
+    private string? NameError => ReferenceNames.IsValid(Name.Trim()) ? ProblemText("name") : ReferenceNames.Rule;
+
+    private bool CanSave => !Busy && IsDirty && Model.Errors == 0 && ReferenceNames.IsValid(Name.Trim());
+
+    private string SaveState => IsDirty
+        ? Model.Errors > 0 ? "Unsaved; fix the errors to save" : "Unsaved changes"
+        : $"Saved {ListPage.Updated(Ontology!.UpdatedAt)}";
+
+    private string SaveStateClass => IsDirty ? "save-state dirty" : "save-state mud-text-secondary";
+
+    private string ProblemsTitle => Model.Problems.Count == 0 ? "Problems" : string.Create(CultureInfo.InvariantCulture, $"Problems ({Model.Problems.Count})");
+
+    private string ChangesSummary
+    {
+        get
+        {
+            var count = _changes.Sum(thing => thing.Changes.Count);
+            return count == 1 ? "1 difference from the suggestions." : string.Create(CultureInfo.InvariantCulture, $"{count} differences from the suggestions.");
+        }
+    }
+
+    private string SuggestedAt => Ontology?.SuggestedAt is { } at ? $" from {ListPage.Updated(at)}" : string.Empty;
+
+    /// <summary>Where a problem is, for the list: its line and column, or its path when it has no place in the text.</summary>
+    /// <param name="problem">The problem.</param>
+    /// <returns>The text.</returns>
+    internal static string Where(OntologyProblem problem)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        return problem.Span is { } span
+            ? string.Create(CultureInfo.InvariantCulture, $"Line {span.Line}, column {span.Column}")
+            : problem.Issue.Path ?? "The whole ontology";
+    }
+
+    /// <inheritdoc />
+    protected override async Task LoadAsync()
+    {
+        var ontology = await Ontologies.GetOntologyAsync(Id, PageToken);
+        var usage = await Ontologies.GetOntologyUsageAsync(Id, PageToken);
+        var credentials = await Api.GetCredentialsAsync(PageToken);
+        var stores = await Api.GetDocumentStoresAsync(null, 1, 100, PageToken);
+        Model.Sources = new HashSet<string>(
+            [.. credentials.Where(credential => credential.IsDatabase).Select(credential => credential.Name),
+             .. stores.Items.Select(store => ReferenceSyntax.Store.Reference(store.Name))],
+            StringComparer.OrdinalIgnoreCase);
+        Workflows = usage.Workflows;
+        Show(ontology);
+    }
+
+    /// <inheritdoc />
+    protected override string MessageFor(ApiException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return exception.Status switch
+        {
+            409 => "Someone saved a newer version while you were editing. Copy your changes, open the ontology again and add them back.",
+            _ when exception.Errors.Count > 0 => string.Join(" ", exception.Errors.SelectMany(problem => problem.Value)),
+            _ => exception.Message,
+        };
+    }
+
+    private static string KindClass(OntologyChangeKind kind) => kind.ToString().ToLowerInvariant();
+
+    private static string KindLabel(OntologyChangeKind kind) => kind switch
+    {
+        OntologyChangeKind.Added => "Added",
+        OntologyChangeKind.Changed => "Changed",
+        _ => "Removed",
+    };
+
+    private string ExportUrl(OntologyFormat format) => $"api/v1/ontologies/{Id}/export?format={(format == OntologyFormat.Json ? "json" : "yaml")}";
+
+    private Variant FormatVariant(OntologyFormat format) => Model.Format == format ? Variant.Filled : Variant.Outlined;
+
+    private string Pressed(OntologyFormat format) => Model.Format == format ? "true" : "false";
+
+    private void Show(OntologyDto ontology)
+    {
+        Ontology = ontology;
+        Name = ontology.Name;
+        Description = ontology.Description ?? string.Empty;
+        Model.Load(ontology);
+        OnChecked();
+    }
+
+    private void OnChecked() => _changes = Model.Changes();
+
+    private void SwitchTo(OntologyFormat format)
+    {
+        Error = Model.SwitchTo(format) ? null : "Fix the errors first: the text has to read before it can be shown in another format.";
+        OnChecked();
+    }
+
+    private void ResetThing(string thing)
+    {
+        Model.Reset(OntologyScope.ForThing(thing));
+        OnChecked();
+    }
+
+    private void ResetAll()
+    {
+        Model.Reset(OntologyScope.Whole);
+        OnChecked();
+    }
+
+    private void Undo()
+    {
+        Model.Undo();
+        OnChecked();
+    }
+
+    private async Task DiscardAsync()
+    {
+        var answer = await Dialogs.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Discard changes",
+            Message = "Go back to the ontology as last saved? Your changes since then are lost.",
+            YesText = "Discard",
+            CancelText = "Keep editing",
+        });
+        if (answer == true)
+        {
+            Name = Ontology!.Name;
+            Description = Ontology.Description ?? string.Empty;
+            Model.Discard();
+            OnChecked();
+        }
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        ClearProblems();
+        var description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim();
+        var input = new OntologyInputDto(Name.Trim(), description, Model.Format, Model.Text, Ontology!.Version, Reset: Model.LastReset);
+        try
+        {
+            Show(await Ontologies.UpdateOntologyAsync(Id, input, PageToken));
+        }
+        catch (ApiException exception) when (exception.Errors.ContainsKey("name"))
+        {
+            Problems = exception.Errors.Where(problem => problem.Key == "name").ToDictionary();
+        }
+    });
+
+    private async Task RefreshSuggestionsAsync()
+    {
+        if (await OntologyRefreshDialog.ShowAsync(Dialogs, Id) is not { } refreshed)
+        {
+            return;
+        }
+
+        // A draft replaces only an empty ontology, on the server; unsaved edits stay, with the new suggestions beside them.
+        if (IsDirty)
+        {
+            Ontology = refreshed;
+            Model.UseSuggested(refreshed);
+            OnChecked();
+        }
+        else
+        {
+            Show(refreshed);
+        }
+
+        Panel = 1;
+    }
+}

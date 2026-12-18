@@ -31,10 +31,24 @@ public sealed class DataTableWidgetTests
         await harness.RunAsync(Token);
 
         Assert.Same(source.Result, harness.Output(w => w.Table));
+        Assert.Null(source.Query!.Ontology);
         var query = source.Query!;
         Assert.Equal(("Invoices", "Invoices", (string?)null, 50, "Bills"), (query.Connection.Name, query.Table, query.Sql, query.MaxRows, query.Name));
         Assert.Equal(TimeSpan.FromSeconds(DataTableWidget.MaxTimeoutSeconds), query.Timeout);
         Assert.Null(query.Store);
+    }
+
+    [Fact]
+    public async Task Execute_WithAnOntology_PassesItsName()
+    {
+        var source = new FakeSource();
+        var harness = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Connection = new CredentialRef("Invoices"); w.TableName = "customers"; w.Ontology = " $onto:Billing "; },
+            services => services.AddSingleton<IDataTableSource>(source));
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Billing", source.Query!.Ontology);
     }
 
     [Fact]
@@ -98,6 +112,8 @@ public sealed class DataTableWidgetTests
         { new DataTableWidget { Path = "a.csv" }, IssueCodes.RequiredPropertyMissing, "store" },
         { new DataTableWidget { Connection = new("Db"), Query = new QueryText("SELECT " + new string('a', DataTableQuery.MaxSqlLength)) }, IssueCodes.InvalidPropertyValue, "query" },
         { new DataTableWidget { Connection = new("Db"), TableName = "t", Name = "2 bad" }, IssueCodes.InvalidPropertyValue, "name" },
+        { new DataTableWidget { Connection = new("Db"), TableName = "t", Ontology = "Billing" }, IssueCodes.InvalidPropertyValue, "ontology" },
+        { new DataTableWidget { Connection = new("Db"), TableName = "t", Ontology = "$onto:A and $onto:B" }, IssueCodes.InvalidPropertyValue, "ontology" },
     };
 
     [Theory]
@@ -118,6 +134,7 @@ public sealed class DataTableWidgetTests
             w.MaxRows = 250;
             w.Name = "Bills";
             w.TimeoutSeconds = 12;
+            w.Ontology = "$onto:Billing";
         });
 
     [Fact]

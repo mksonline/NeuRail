@@ -18,6 +18,7 @@ public static class ClientServiceCollectionExtensions
         services.AddScoped<NeuRailApi>();
         services.AddScoped<INeuRailApi>(provider => provider.GetRequiredService<NeuRailApi>());
         services.AddScoped<IEditorApi>(provider => provider.GetRequiredService<NeuRailApi>());
+        services.AddScoped<IOntologyApi>(provider => provider.GetRequiredService<NeuRailApi>());
         services.AddSingleton<Editor.Properties.PropertyEditorRegistry>();
         services.AddScoped<UserPreferencesState>();
         return services;

@@ -15,8 +15,23 @@ internal static class OfficePackage
     public static OpenSettings Settings => new() { AutoSave = false, MaxCharactersInPart = ParserLimits.MaxCharactersInPart };
 
     /// <summary>Buffers the file and checks the zip, then opens it with <paramref name="open"/> and reads it with <paramref name="read"/>.</summary>
-    public static async Task<string> ReadAsync<TPackage>(
+    public static Task<string> ReadAsync<TPackage>(
         Stream content, string fileName, string kind, Func<Stream, TPackage> open, Func<TPackage, CancellationToken, string> read, CancellationToken cancellationToken)
+        where TPackage : OpenXmlPackage =>
+        ReadAsync<TPackage, string>(content, fileName, kind, open, read, cancellationToken);
+
+    /// <summary>Opens a package with the same checks and reads anything from it, such as a spreadsheet's rows.</summary>
+    /// <typeparam name="TPackage">The package type.</typeparam>
+    /// <typeparam name="TResult">What is read.</typeparam>
+    /// <param name="content">The file.</param>
+    /// <param name="fileName">Its name, for messages.</param>
+    /// <param name="kind">Its kind, such as Excel, for messages.</param>
+    /// <param name="open">Opens the package.</param>
+    /// <param name="read">Reads from it.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>What was read.</returns>
+    public static async Task<TResult> ReadAsync<TPackage, TResult>(
+        Stream content, string fileName, string kind, Func<Stream, TPackage> open, Func<TPackage, CancellationToken, TResult> read, CancellationToken cancellationToken)
         where TPackage : OpenXmlPackage
     {
         ArgumentNullException.ThrowIfNull(content);

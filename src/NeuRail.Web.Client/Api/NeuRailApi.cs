@@ -15,7 +15,7 @@ namespace NeuRail.Web.Client.Api;
 /// </summary>
 /// <param name="http">An HTTP client whose base address is the app's origin.</param>
 /// <param name="antiforgery">Supplies the page's antiforgery token.</param>
-public sealed class NeuRailApi(HttpClient http, AntiforgeryStateProvider antiforgery) : INeuRailApi, IEditorApi
+public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider antiforgery) : INeuRailApi, IEditorApi, IOntologyApi
 {
     /// <summary>The header the server reads the antiforgery token from.</summary>
     public const string AntiforgeryHeader = "X-XSRF-TOKEN";

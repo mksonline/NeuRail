@@ -60,6 +60,9 @@ public sealed partial class ProjectPage : IDisposable
     private IEditorApi Editor { get; set; } = default!;
 
     [Inject]
+    private IOntologyApi Ontologies { get; set; } = default!;
+
+    [Inject]
     private UserPreferencesState Preferences { get; set; } = default!;
 
     private ProjectDto? Project { get; set; }
@@ -294,7 +297,7 @@ public sealed partial class ProjectPage : IDisposable
         };
     }
 
-    // The pickers' names: credentials, files, variables, API keys and stores. The editor works without them, so a
+    // The pickers' names: credentials, files, variables, API keys, stores and ontologies. The editor works without them, so a
     // failure only leaves the pickers empty.
     private async Task LoadResourcesAsync(EditorSession session)
     {
@@ -305,13 +308,14 @@ public sealed partial class ProjectPage : IDisposable
             var variables = AllAsync(async page => (await Api.GetVariablesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var keys = AllAsync(async page => (await Api.GetApiKeysAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var stores = AllAsync<DocumentStoreDto>(async page => (await Api.GetDocumentStoresAsync(null, page, PickerPageSize, PageToken)).Items, PageToken);
+            var ontologies = AllAsync(async page => (await Ontologies.GetOntologiesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var assistants = AllAsync(async page => (await Api.GetAssistantsAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             session.SetStores(await stores);
             session.SetDatabaseCredentials((await credentials).Where(credential => credential.IsDatabase).Select(credential => credential.Name));
             session.SetResources(
                 [.. (await credentials).Select(credential => credential.Name)],
                 await files,
-                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)]));
+                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)], await ontologies));
             session.SetAssistants(await assistants);
             session.SetTools(await Api.GetToolsAsync(PageToken));
             await InvokeAsync(StateHasChanged);

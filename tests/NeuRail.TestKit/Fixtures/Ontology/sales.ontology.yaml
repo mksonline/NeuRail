@@ -1,0 +1,31 @@
+id: https://neurail.local/onto/sales
+name: sales
+description: Customers, their orders and their contracts.
+imports: [linkml:types]
+default_range: string
+classes:
+  Customer:
+    description: One person or company that buys from us.
+    aliases: [client, account holder]
+    slots: [customer_number, name, city]
+    annotations: { neurail.source: sales-db, neurail.table: dbo.cust_mstr, neurail.status: confirmed }
+  Order:
+    description: One purchase by one customer.
+    slots: [order_number, customer, total]
+    annotations: { neurail.source: sales-db, neurail.table: dbo.orders, neurail.status: confirmed }
+  Contract:
+    description: A signed agreement with a customer.
+    slots: [contract_id, customer]
+    annotations: { neurail.source: $store:contracts, neurail.status: draft }
+slots:
+  customer_number: { identifier: true, annotations: { neurail.column: cust_no } }
+  order_number:    { identifier: true }
+  contract_id:     { identifier: true }
+  name: {}
+  city: {}
+  total: { range: decimal }
+  customer:
+    range: Customer
+    required: true
+    multivalued: false
+    annotations: { neurail.status: confirmed, neurail.match: "0.97" }

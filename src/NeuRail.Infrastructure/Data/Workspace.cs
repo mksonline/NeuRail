@@ -14,4 +14,10 @@ public sealed class Workspace
 
     /// <summary>When the workspace was created (UTC).</summary>
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>
+    /// Whether a model may write the queries a widget runs ("Allow queries the model writes", DEC-069); off by default,
+    /// so only queries from templates run. Every query still passes QueryGuard and the ontology check.
+    /// </summary>
+    public bool AllowModelQueries { get; set; }
 }

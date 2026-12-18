@@ -18,6 +18,10 @@ public static class Fixtures
     /// <summary>Demo step 11 (M11.1): Start, If / Else, For Each with its frame, and two Ends; it needs no model.</summary>
     public const string FlowShapes = "flow-shapes";
 
+    /// <summary>The ontology fixtures (M11.2b), by file name: every one must round-trip YAML → JSON → YAML exactly.</summary>
+    public static IReadOnlyList<string> Ontologies { get; } =
+        ["sales.ontology.yaml", "invoices.ontology.yaml", "kitchen-sink.ontology.yaml", "minimal.ontology.json"];
+
     private const string Extension = ".flowchemy.json";
 
     /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>
@@ -34,6 +38,11 @@ public static class Fixtures
     /// <param name="fileName">The file name in the <c>Fixtures</c> folder.</param>
     /// <returns>The file's text.</returns>
     public static string ReadFile(string fileName) => ReadResource($".Fixtures.{fileName}");
+
+    /// <summary>Reads an ontology fixture.</summary>
+    /// <param name="fileName">Its file name, one of <see cref="Ontologies"/>.</param>
+    /// <returns>Its text.</returns>
+    public static string ReadOntology(string fileName) => ReadResource($".Fixtures.Ontology.{fileName}");
 
     private static string ReadResource(string suffix)
     {

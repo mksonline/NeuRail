@@ -145,6 +145,19 @@ internal static class WorkflowReferences
                 .AtPath(pathPrefix + found.Path)));
         }
 
+        var ontologies = Named(texts, ReferenceSyntax.Ontology);
+        if (ontologies.Count > 0)
+        {
+            var names = ontologies.Select(found => found.Name).Distinct().ToList();
+            var known = await db.Ontologies.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
+            issues.AddRange(ontologies.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+                    IssueCodes.OntologyNotFound,
+                    severity,
+                    $"This workspace has no ontology named \"{found.Name}\".",
+                    "Add it on the Ontologies page, or pick another ontology.")
+                .AtPath(pathPrefix + found.Path)));
+        }
+
         if (configuration is not null)
         {
             issues.AddRange(credentials.Where(found => !ProjectConfiguration.Allows(configuration.Credentials, found.Name!))

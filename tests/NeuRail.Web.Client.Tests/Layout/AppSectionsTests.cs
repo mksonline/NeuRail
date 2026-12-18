@@ -9,7 +9,7 @@ public sealed class AppSectionsTests
     public void All_InTheDesignsOrder_EachWithItsPage()
     {
         Assert.Equal(
-            ["Projects", "Executions", "Assistants", "Marketplace", "Tools", "Credentials", "Variables", "API Keys", "Document Stores"],
+            ["Projects", "Executions", "Assistants", "Marketplace", "Tools", "Credentials", "Variables", "API Keys", "Document Stores", "Ontologies"],
             AppSections.All.Select(section => section.Title));
         Assert.All(AppSections.All, section => Assert.False(string.IsNullOrWhiteSpace(section.Icon)));
         var routes = typeof(AppSections).Assembly.GetTypes()

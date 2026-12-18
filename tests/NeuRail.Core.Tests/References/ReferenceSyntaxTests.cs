@@ -206,7 +206,7 @@ public sealed class ReferenceSyntaxTests
     public void All_HasBothSignsWithTheirWords()
     {
         Assert.Equal(
-            [("$var:", "variable"), ("$api:", "API key"), ("$store:", "document store")],
+            [("$var:", "variable"), ("$api:", "API key"), ("$store:", "document store"), ("$onto:", "ontology")],
             ReferenceSyntax.All.Select(syntax => (syntax.Prefix, syntax.Resource)));
     }
 
