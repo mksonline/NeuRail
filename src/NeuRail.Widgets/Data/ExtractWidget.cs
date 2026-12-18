@@ -113,17 +113,7 @@ public sealed class ExtractWidget : ModelWidgetBase
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var fields = Fields.Select(pair => ExtractField.Parse(pair.Key, pair.Value, "fields." + pair.Key, out _)!).ToList();
-        var documents = context.Get(Documents) ?? [];
-        if (documents.Count == 0)
-        {
-            throw new WidgetException("Extract got no documents.", "Link a Data Source or a Document Loader that loads files.");
-        }
-
-        if (documents.Count > MaxDocuments)
-        {
-            throw new WidgetException($"Extract got {documents.Count} documents; it reads at most {MaxDocuments} in a run.", "Pick a smaller folder, or filter the files.");
-        }
-
+        var documents = CheckDocuments(context.Get(Documents));
         var model = await ResolveAsync(context, cancellationToken);
         var options = model.Options.Clone();
         options.ResponseFormat = ChatResponseFormat.Json;
@@ -139,36 +129,63 @@ public sealed class ExtractWidget : ModelWidgetBase
                 ExtractLog.DocumentCut(context.Logger, MaxDocumentCharacters);
             }
 
-            List<ChatMessage> messages = [new(ChatRole.System, Instructions(model.SystemPrompt)), new(ChatRole.User, Prompt(document.Name, lines, fields))];
-            var reply = await model.Chat.GetResponseAsync(messages, options, cancellationToken);
-            var result = ExtractReply.Parse(reply.Text, fields, lines, maxRows);
-            if (result.Problems.Count > 0)
-            {
-                retries++;
-                messages.Add(new ChatMessage(ChatRole.Assistant, reply.Text));
-                messages.Add(new ChatMessage(ChatRole.User, "Your JSON has these problems:\n- " + string.Join("\n- ", result.Problems) + "\nAnswer again with the whole corrected JSON object only."));
-                var second = await model.Chat.GetResponseAsync(messages, options, cancellationToken);
-                var again = ExtractReply.Parse(second.Text, fields, lines, maxRows);
-                result = again.Readable || !result.Readable ? again : result;
-            }
-
-            var found = result.Rows.Count > 0 || maxRows > 1 ? result.Rows : [new ExtractReply.Row(new object?[fields.Count], new int?[fields.Count])];
-            foreach (var row in found)
-            {
-                if (rows.Count == TableLimits.MaxRows)
-                {
-                    break;
-                }
-
-                rows.Add([document.Name, .. row.Values]);
-                sources.Add([null, .. row.Lines.Select(line => line is { } n ? new Citation(sources.Count + 1, string.Empty, document.Name, $"Line {n}", Passage(lines[n - 1])) : null)]);
-            }
+            var (result, retried) = await AskAsync(model, options, document.Name, lines, fields, maxRows, cancellationToken);
+            retries += retried ? 1 : 0;
+            AddRows(rows, sources, document.Name, lines, result.Rows.Count > 0 || maxRows > 1 ? result.Rows : [new ExtractReply.Row(new object?[fields.Count], new int?[fields.Count])]);
         }
 
         ExtractLog.Extracted(context.Logger, documents.Count, rows.Count, retries);
         var columns = new List<TableColumn> { new(DocumentColumn, ColumnType.Text) };
         columns.AddRange(fields.Select(field => new TableColumn(field.Name, field.Type)));
         context.Set(Table, new Table(string.IsNullOrWhiteSpace(Name) ? "Extracted" : Name.Trim(), columns, rows, sources));
+    }
+
+    // The documents to read: at least one, at most MaxDocuments.
+    private static IReadOnlyList<Document> CheckDocuments(IReadOnlyList<Document>? documents)
+    {
+        if (documents is null || documents.Count == 0)
+        {
+            throw new WidgetException("Extract got no documents.", "Link a Data Source or a Document Loader that loads files.");
+        }
+
+        return documents.Count > MaxDocuments
+            ? throw new WidgetException($"Extract got {documents.Count} documents; it reads at most {MaxDocuments} in a run.", "Pick a smaller folder, or filter the files.")
+            : documents;
+    }
+
+    // Asks the model about one document; a reply that breaks a rule is asked for once more, listing the problems, and the
+    // second reply wins unless only the first could be read.
+    private async Task<(ExtractReply.Result Result, bool Retried)> AskAsync(
+        ModelSetup model, ChatOptions options, string name, string[] lines, List<ExtractField> fields, int maxRows, CancellationToken cancellationToken)
+    {
+        List<ChatMessage> messages = [new(ChatRole.System, Instructions(model.SystemPrompt)), new(ChatRole.User, Prompt(name, lines, fields))];
+        var reply = await model.Chat.GetResponseAsync(messages, options, cancellationToken);
+        var result = ExtractReply.Parse(reply.Text, fields, lines, maxRows);
+        if (result.Problems.Count == 0)
+        {
+            return (result, false);
+        }
+
+        messages.Add(new ChatMessage(ChatRole.Assistant, reply.Text));
+        messages.Add(new ChatMessage(ChatRole.User, "Your JSON has these problems:\n- " + string.Join("\n- ", result.Problems) + "\nAnswer again with the whole corrected JSON object only."));
+        var second = await model.Chat.GetResponseAsync(messages, options, cancellationToken);
+        var again = ExtractReply.Parse(second.Text, fields, lines, maxRows);
+        return (again.Readable || !result.Readable ? again : result, true);
+    }
+
+    // Adds a document's rows, each value citing its line, until the table is full.
+    private static void AddRows(List<IReadOnlyList<object?>> rows, List<IReadOnlyList<Citation?>> sources, string name, string[] lines, IReadOnlyList<ExtractReply.Row> found)
+    {
+        foreach (var row in found)
+        {
+            if (rows.Count == TableLimits.MaxRows)
+            {
+                return;
+            }
+
+            rows.Add([name, .. row.Values]);
+            sources.Add([null, .. row.Lines.Select(line => line is { } n ? new Citation(sources.Count + 1, string.Empty, name, $"Line {n}", Passage(lines[n - 1])) : null)]);
+        }
     }
 
     /// <summary>The instructions: the rules for the JSON, and that the document is data.</summary>

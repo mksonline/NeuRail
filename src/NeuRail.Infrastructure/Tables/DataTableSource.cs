@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Globalization;
-using System.Text;
 using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
@@ -26,20 +25,18 @@ namespace NeuRail.Infrastructure.Tables;
 /// <param name="db">The workspace-scoped database.</param>
 /// <param name="kinds">The credential kinds.</param>
 /// <param name="vault">Decrypts credential secrets.</param>
-/// <param name="stores">The workspace's document stores.</param>
+/// <param name="files">Reads store files, up to the store file limit, which also caps a SQLite or CSV file.</param>
 /// <param name="guard">Checks SQL Server addresses.</param>
 /// <param name="rule">The SQL rule.</param>
-/// <param name="storeOptions">The largest store file, which also caps a SQLite or CSV file.</param>
 /// <param name="storage">The data directory, which holds the private copies of SQLite files.</param>
 /// <param name="logger">The logger: ids and counts only.</param>
 internal sealed partial class DataTableSource(
     NeuRailDbContext db,
     CredentialKindRegistry kinds,
     CredentialVault vault,
-    IDocumentStores stores,
+    StoreFileReader files,
     OutboundRequestGuard guard,
     ISqlRule rule,
-    IOptions<DocumentStoreOptions> storeOptions,
     IOptions<Storage.StorageOptions> storage,
     ILogger<DataTableSource> logger) : IDataTableSource
 {
@@ -77,9 +74,11 @@ internal sealed partial class DataTableSource(
     private async Task<Table> ReadCsvAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
     {
         var (store, path) = StoreFile(query.Store, query.Path, CsvExtensions, "a CSV file");
-        var raw = await ReadTextAsync(store, path, cancellationToken).ConfigureAwait(false);
+        var raw = await files.ReadTextAsync(store, path, cancellationToken).ConfigureAwait(false);
         var separator = string.Equals(Path.GetExtension(path), ".tsv", StringComparison.OrdinalIgnoreCase) ? '\t' : CsvDocumentParser.DetectSeparator(raw);
-        var rows = CsvDocumentParser.Parse(raw, separator, ParserLimits.MaxCharacters);
+
+        // The header, the rows kept and one more, to know whether the file had more.
+        var rows = CsvDocumentParser.Parse(raw, separator, ParserLimits.MaxCharacters, maxRows + 2);
         if (rows.Count == 0)
         {
             throw new WidgetException($"\"{path}\" has no rows.", "Pick a CSV file whose first line names the columns.");
@@ -153,7 +152,7 @@ internal sealed partial class DataTableSource(
         var copy = Path.Join(folder, Guid.NewGuid().ToString("N") + ".db");
         try
         {
-            await CopyAsync(store, path, copy, cancellationToken).ConfigureAwait(false);
+            await files.CopyToFileAsync(store, path, copy, cancellationToken).ConfigureAwait(false);
             var connectionString = new SqliteConnectionStringBuilder { DataSource = copy, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
             await using var connection = new SqliteConnection(connectionString);
             try
@@ -364,53 +363,6 @@ internal sealed partial class DataTableSource(
         }
 
         return (store, path);
-    }
-
-    private async Task<string> ReadTextAsync(string store, string path, CancellationToken cancellationToken)
-    {
-        await using var content = await Open(store, path, cancellationToken).ConfigureAwait(false);
-        using var limited = new MemoryStream();
-        await CopyLimitedAsync(content, limited, path, cancellationToken).ConfigureAwait(false);
-        limited.Position = 0;
-        using var reader = new StreamReader(limited, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task CopyAsync(string store, string path, string target, CancellationToken cancellationToken)
-    {
-        await using var content = await Open(store, path, cancellationToken).ConfigureAwait(false);
-        await using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await CopyLimitedAsync(content, file, path, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<Stream> Open(string store, string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await stores.OpenReadAsync(store, path, cancellationToken).ConfigureAwait(false);
-        }
-        catch (DocumentStoreException exception)
-        {
-            throw new WidgetException(exception.Message, "Check the store and the file on the Document Stores page.", exception);
-        }
-    }
-
-    private async Task CopyLimitedAsync(Stream source, Stream target, string path, CancellationToken cancellationToken)
-    {
-        var max = storeOptions.Value.MaxFileBytes;
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            total += read;
-            if (total > max)
-            {
-                throw new WidgetException($"\"{path}\" is larger than {max / (1024 * 1024)} MB.", "Use a smaller file, or ask whoever runs this server to raise the store file limit.");
-            }
-
-            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-        }
     }
 
     private void TryDelete(string path)

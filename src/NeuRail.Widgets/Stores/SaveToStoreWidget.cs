@@ -16,9 +16,6 @@ namespace NeuRail.Widgets.Stores;
     Description = "Adds the text it receives as a new file to a document store that reads and adds. It never overwrites a file.")]
 public sealed class SaveToStoreWidget : WidgetBase
 {
-    /// <summary>The most numbered names tried when the file exists and the widget adds a number.</summary>
-    public const int MaxNumberedNames = StoreFileSaver.MaxNumberedNames;
-
     /// <summary>The text to save, written as UTF-8.</summary>
     [Input("Text")]
     public Input<string> Text { get; } = new();

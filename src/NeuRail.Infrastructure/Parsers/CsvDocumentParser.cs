@@ -1,6 +1,7 @@
 using System.Text;
 using NeuRail.Core.Data;
 using NeuRail.Core.Services;
+using NeuRail.Infrastructure.DocumentStores;
 
 namespace NeuRail.Infrastructure.Parsers;
 
@@ -19,8 +20,7 @@ public sealed class CsvDocumentParser : IDocumentParser
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(fileName);
-        using var reader = new StreamReader(content, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        var raw = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        var raw = await StoreFileReader.DecodeAsync(content, cancellationToken).ConfigureAwait(false);
         var separator = string.Equals(Path.GetExtension(fileName), ".tsv", StringComparison.OrdinalIgnoreCase) ? '\t' : DetectSeparator(raw);
         var text = new DocumentText(ParserLimits.MaxCharacters);
         MarkdownTable.Write(text, Parse(raw, separator, ParserLimits.MaxCharacters));
@@ -53,15 +53,18 @@ public sealed class CsvDocumentParser : IDocumentParser
         return semicolons > commas && semicolons >= tabs ? ';' : tabs > commas && tabs > semicolons ? '\t' : ',';
     }
 
-    /// <summary>Splits the text into rows of cells; stops after <paramref name="maxCharacters"/> characters of cells.</summary>
-    internal static List<IReadOnlyList<string>> Parse(string raw, char separator, int maxCharacters)
+    /// <summary>
+    /// Splits the text into rows of cells, leaving out blank rows; stops after <paramref name="maxCharacters"/> characters
+    /// of cells, or once it has <paramref name="maxRows"/> rows, so a long file isn't read past what is kept.
+    /// </summary>
+    internal static List<IReadOnlyList<string>> Parse(string raw, char separator, int maxCharacters, int maxRows = int.MaxValue)
     {
         var rows = new List<IReadOnlyList<string>>();
         var row = new List<string>();
         var cell = new StringBuilder();
         var quoted = false;
         var total = 0;
-        for (var index = 0; index < raw.Length && total < maxCharacters; index++)
+        for (var index = 0; index < raw.Length && total < maxCharacters && rows.Count < maxRows; index++)
         {
             var character = raw[index];
             if (quoted)
@@ -96,7 +99,7 @@ public sealed class CsvDocumentParser : IDocumentParser
                 }
 
                 total += EndCell(row, cell);
-                rows.Add(row);
+                AddRow(rows, row);
                 row = [];
             }
             else
@@ -105,14 +108,21 @@ public sealed class CsvDocumentParser : IDocumentParser
             }
         }
 
-        if (cell.Length > 0 || row.Count > 0)
+        if ((cell.Length > 0 || row.Count > 0) && rows.Count < maxRows)
         {
             EndCell(row, cell);
-            rows.Add(row);
+            AddRow(rows, row);
         }
 
-        rows.RemoveAll(cells => cells.All(string.IsNullOrWhiteSpace));
         return rows;
+    }
+
+    private static void AddRow(List<IReadOnlyList<string>> rows, List<string> row)
+    {
+        if (!row.All(string.IsNullOrWhiteSpace))
+        {
+            rows.Add(row);
+        }
     }
 
     private static int EndCell(List<string> row, StringBuilder cell)

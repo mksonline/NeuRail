@@ -80,6 +80,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<IWidgetHttp, Http.WidgetHttpClient>();
         services.TryAddScoped<IDocumentStores, WorkspaceDocumentStores>();
         services.TryAddSingleton<Tables.ISqlRule, Tables.SqlAllowList>();
+        services.TryAddScoped<DocumentStores.StoreFileReader>();
         services.TryAddScoped<IDataTableSource, Tables.DataTableSource>();
         services.TryAddSingleton<ISpreadsheetWriter, Spreadsheets.OpenXmlSpreadsheetWriter>();
         services.AddOptions<Tools.ToolOptions>();

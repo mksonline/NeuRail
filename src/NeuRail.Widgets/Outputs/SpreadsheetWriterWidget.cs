@@ -133,7 +133,7 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
     /// </summary>
     /// <param name="text">The cell's text.</param>
     /// <returns>The text, escaped when needed.</returns>
-    public static string Escape(string text) => text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + text : text;
+    internal static string Escape(string text) => text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + text : text;
 
     // The table with its column names and text cells escaped; a cell at the length limit loses its last character to the '.
     private static Table Defuse(Table table)
