@@ -49,6 +49,7 @@ internal static class OntologyEndpoints
         ontologies.MapGet("/{id:guid}/usage", UsageAsync);
         ontologies.MapGet("/{id:guid}/export", ExportAsync);
         ontologies.MapPost("/{id:guid}/refresh-suggestions", RefreshAsync).RequireRateLimiting(RateLimits.CredentialTest);
+        ontologies.MapOntologyHelperEndpoints();
     }
 
     private sealed record Listed(Guid Id, string Name, string? Description, DateTime UpdatedAt, string? UpdatedBy, bool HasSuggested);
@@ -75,10 +76,15 @@ internal static class OntologyEndpoints
         return TypedResults.Ok(new OntologyPageDto(
             [.. items.Select(item =>
             {
-                var document = OntologySerializer.Read(documents[item.Id].Document, documents[item.Id].Format).Document;
+                // The same checks the editor runs, so the canvas's health dots agree with it.
+                var read = OntologyValidator.Default.Check(documents[item.Id].Document, documents[item.Id].Format);
+                var document = read.Document;
                 var things = document?.Classes.Count ?? 0;
                 var drafts = document?.Classes.Values.Count(thing => !thing.IsConfirmed) ?? 0;
-                return new OntologySummaryDto(item.Id, item.Name, item.Description, things, drafts, item.HasSuggested, ApiEndpoints.Utc(item.UpdatedAt), item.UpdatedBy);
+                var errors = document is null ? Math.Max(1, read.Issues.Count(issue => issue.Severity == IssueSeverity.Error)) : read.Issues.Count(issue => issue.Severity == IssueSeverity.Error);
+                return new OntologySummaryDto(
+                    item.Id, item.Name, item.Description, things, drafts, item.HasSuggested, ApiEndpoints.Utc(item.UpdatedAt), item.UpdatedBy,
+                    errors, read.Issues.Count(issue => issue.Severity == IssueSeverity.Warning));
             })],
             total,
             served,
@@ -348,8 +354,8 @@ internal static class OntologyEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyDto>>> RefreshAsync(
-        Guid id, OntologyRefreshDto input, HttpContext context, NeuRailDbContext db, OntologySuggestions suggestions, AuditLog audit, TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+        Guid id, OntologyRefreshDto input, HttpContext context, NeuRailDbContext db, OntologySuggestions suggestions, OntologyHelpers helpers, AuditLog audit,
+        TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var row = await db.Ontologies.FirstOrDefaultAsync(each => each.Id == id, cancellationToken);
         if (row is null)
@@ -361,20 +367,28 @@ internal static class OntologyEndpoints
         if (sources.Count is 0 or > OntologySuggestions.MaxSources
             || sources.Any(source => string.IsNullOrWhiteSpace(source.Name) || source.Name.Length > 200 || source.Path?.Length > 1024))
         {
-            return Problem("sources", $"Choose 1 to {OntologySuggestions.MaxSources} sources: a database credential, or a CSV or Excel file in a store.");
+            return Problem("sources", $"Choose 1 to {OntologySuggestions.MaxSources} sources: a database credential, a CSV or Excel file in a store, or a store's documents.");
+        }
+
+        if (input.Assistant?.Length > 200)
+        {
+            return Problem("assistant", "Choose an assistant from the list.");
         }
 
         var baseline = row.Suggested is null ? null : OntologySerializer.Read(row.Suggested, OntologyFormat.Yaml).Document;
         OntologyDocument draft;
         try
         {
+            // A model helps only with documents, and only when one was chosen.
+            var helper = string.IsNullOrWhiteSpace(input.Assistant) || sources.All(source => KindOf(source) != OntologySourceKind.Documents)
+                ? null
+                : await helpers.ResolveAsync(input.Assistant.Trim(), cancellationToken);
             draft = await suggestions.RefreshAsync(
                 row.Name,
                 baseline,
-                [.. sources.Select(source => ReferenceSyntax.Store.HasReferences(source.Name)
-                    ? new OntologySource(OntologySourceKind.File, source.Name.Trim(), source.Path?.Trim())
-                    : new OntologySource(OntologySourceKind.Database, source.Name.Trim()))],
-                cancellationToken);
+                [.. sources.Select(source => new OntologySource(KindOf(source), source.Name.Trim(), source.Path?.Trim()))],
+                cancellationToken,
+                helper);
         }
         catch (WidgetException exception)
         {
@@ -398,6 +412,14 @@ internal static class OntologyEndpoints
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologySuggestionsRefreshed, actor.UserId, db.CurrentWorkspaceId, row.Name, actor.IpAddress), cancellationToken);
         return TypedResults.Ok(ToDto(row));
     }
+
+    // A store's CSV or Excel file is a table; anything else in a store is documents; a credential is a database.
+    private static OntologySourceKind KindOf(OntologySourceDto source) =>
+        !ReferenceSyntax.Store.HasReferences(source.Name) ? OntologySourceKind.Database
+        : source.Path is { } path && TableFiles.Contains(System.IO.Path.GetExtension(path.Trim()), StringComparer.OrdinalIgnoreCase) ? OntologySourceKind.File
+        : OntologySourceKind.Documents;
+
+    private static readonly string[] TableFiles = [".csv", ".tsv", ".xlsx"];
 
     /// <summary>The workflows that refer to an ontology, as "Project · Workflow", in name order.</summary>
     /// <param name="db">The workspace-scoped database.</param>

@@ -265,6 +265,15 @@ public static class IssueCodes
     /// <summary>FCH7208: an ontology identifier holds many values, so it can't identify one thing.</summary>
     public const string OntologyIdentifierMultivalued = "FCH7208";
 
+    /// <summary>FCH7301: real data breaks an ontology rule on a sample, such as a required detail that is empty in some rows (a warning).</summary>
+    public const string OntologySampleRuleBroken = "FCH7301";
+
+    /// <summary>FCH7302: fewer than half of a link's values find their target on a sample (a warning).</summary>
+    public const string OntologyLinkOverlapLow = "FCH7302";
+
+    /// <summary>FCH7303: a thing's source or table couldn't be read for the sample check (a warning; the check skipped it).</summary>
+    public const string OntologySampleUnreadable = "FCH7303";
+
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";
 

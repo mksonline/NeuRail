@@ -39,9 +39,22 @@ public sealed class DataSourceWidget : WidgetBase
     [Property("File types", Placeholder = "e.g. .pdf, .pptx", Description = "Only files of these types; empty for every type the store offers.")]
     public string? FileTypes { get; set; }
 
+    /// <summary>
+    /// The workspace ontology that describes this store's documents, as <c>$onto:Name</c> (R2.21); empty for none. A Data
+    /// Map linked to this widget drafts the store's things into it.
+    /// </summary>
+    [Property("Ontology", Group = PropertyGroup.Advanced, Editor = Editors.Ontology, Placeholder = "e.g. $onto:Sales",
+        Description = "Optional. The ontology that describes these documents: what they are about and how they connect to your other data.")]
+    public string? Ontology { get; set; }
+
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
+        if (OntologyField.Check(Ontology, "ontology") is { } ontologyIssue)
+        {
+            yield return ontologyIssue;
+        }
+
         if (StoreField.Check(Store, "store") is { } issue)
         {
             yield return issue;

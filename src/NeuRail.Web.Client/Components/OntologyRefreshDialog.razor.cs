@@ -21,6 +21,10 @@ public sealed partial class OntologyRefreshDialog : ApiPageBase
     [Inject]
     private IOntologyApi Ontologies { get; set; } = default!;
 
+    /// <summary>The helper model's assistant, which drafts what a store's documents are about; none for cards by hand.</summary>
+    [Parameter]
+    public string? Assistant { get; set; }
+
     /// <summary>The ontology to refresh.</summary>
     [Parameter]
     public Guid OntologyId { get; set; }
@@ -36,11 +40,12 @@ public sealed partial class OntologyRefreshDialog : ApiPageBase
     /// <summary>Shows the dialog.</summary>
     /// <param name="dialogs">The dialog service.</param>
     /// <param name="id">The ontology to refresh.</param>
+    /// <param name="assistant">The helper model's assistant, if one is chosen.</param>
     /// <returns>The ontology with its new suggestions, or <see langword="null"/> when cancelled.</returns>
-    public static async Task<OntologyDto?> ShowAsync(IDialogService dialogs, Guid id)
+    public static async Task<OntologyDto?> ShowAsync(IDialogService dialogs, Guid id, string? assistant = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
-        var parameters = new DialogParameters<OntologyRefreshDialog> { { dialog => dialog.OntologyId, id } };
+        var parameters = new DialogParameters<OntologyRefreshDialog> { { dialog => dialog.OntologyId, id }, { dialog => dialog.Assistant, assistant } };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
         var reference = await dialogs.ShowAsync<OntologyRefreshDialog>("Refresh suggestions", parameters, options);
         var result = await reference.Result;
@@ -66,9 +71,9 @@ public sealed partial class OntologyRefreshDialog : ApiPageBase
             IReadOnlyList<OntologySourceDto> sources =
             [
                 .. Databases.Where(choice => choice.Selected).Select(choice => new OntologySourceDto(choice.Name)),
-                .. Stores.Where(choice => choice.Selected).Select(choice => new OntologySourceDto(ReferenceSyntax.Store.Reference(choice.Name), choice.Path.Trim())),
+                .. Stores.Where(choice => choice.Selected).Select(choice => new OntologySourceDto(ReferenceSyntax.Store.Reference(choice.Name), choice.Path.Trim().Length == 0 ? null : choice.Path.Trim())),
             ];
-            var refreshed = await Ontologies.RefreshOntologySuggestionsAsync(OntologyId, new OntologyRefreshDto(sources), PageToken);
+            var refreshed = await Ontologies.RefreshOntologySuggestionsAsync(OntologyId, new OntologyRefreshDto(sources, Assistant), PageToken);
             Dialog.Close(DialogResult.Ok(refreshed));
         });
 

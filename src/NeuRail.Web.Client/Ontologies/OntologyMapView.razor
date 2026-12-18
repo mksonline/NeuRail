@@ -1,0 +1,343 @@
+@using NeuRail.Core.Validation
+@* The Data Map's Simple view (spec §6): things as cards, links as sentences, drawn and confirmed by hand or by typing. *@
+
+<section class="map-view" aria-label="Data Map">
+    <header class="map-head">
+        <div class="coverage" role="img" aria-label="@CoverageText">
+            <svg viewBox="0 0 36 36" class="ring" aria-hidden="true">
+                <circle cx="18" cy="18" r="15.5" class="ring-track" />
+                <circle cx="18" cy="18" r="15.5" class="ring-fill" style="@RingStyle" />
+            </svg>
+            <span class="coverage-text">@CoverageText</span>
+        </div>
+        <ul class="legend" aria-label="What the colours mean">
+            <li class="added"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" />Added</li>
+            <li class="changed"><MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Small" />Changed</li>
+            <li class="removed"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" />Removed</li>
+            <li class="fresh"><MudIcon Icon="@Icons.Material.Filled.FiberNew" Size="Size.Small" />New in source</li>
+            <li class="draft"><span class="dash" aria-hidden="true"></span>Draft</li>
+        </ul>
+        <span class="spacer"></span>
+        @if (Assistants.Count > 0)
+        {
+            <MudSelect T="string" Value="Helper" ValueChanged="SetHelperAsync" Label="Helper model" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable="true"
+                       Class="helper" id="map-helper" HelperText="Understands sentences the map doesn't">
+                @foreach (var assistant in Assistants)
+                {
+                    <MudSelectItem Value="@assistant">@assistant</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="CheckSamplesAsync" Disabled="@(Disabled || _checking || Document is null)" id="check-samples">
+            @(_checking ? "Checking…" : "Check on data")
+        </MudButton>
+    </header>
+
+    @if (Document is null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" id="map-unreadable">The text has errors, so the map can't show it. Fix them in the text view.</MudAlert>
+    }
+    else
+    {
+        @if (Fresh.Count > 0 || Removed.Count > 0)
+        {
+            <div class="strip" aria-label="Changes outside the map">
+                @foreach (var thing in Fresh)
+                {
+                    <span class="chip fresh" @key="@($"fresh-{thing}")">
+                        <MudIcon Icon="@Icons.Material.Filled.FiberNew" Size="Size.Small" />New in source: @thing
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => AddFresh(thing)" Disabled="Disabled" aria-label="@($"Add {thing} to the map")">Add</MudButton>
+                    </span>
+                }
+                @foreach (var thing in Removed)
+                {
+                    <span class="chip removed" @key="@($"removed-{thing}")"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /><s>@thing</s> removed since you saved</span>
+                }
+            </div>
+        }
+
+        <div class="canvas-scroll">
+            <div class="canvas" style="@CanvasStyle" @onpointermove="Drag" @onpointerup="DropAsync" @onpointerleave="CancelDrag">
+                <svg class="links" width="@Width" height="@Height" aria-hidden="true">
+                    @foreach (var curve in Curves)
+                    {
+                        <path d="@curve.Path" class="@LinkClass(curve.Link)" @key="@($"{curve.Link.Thing}.{curve.Link.Name}")" />
+                    }
+                    @if (_drag is { } drag)
+                    {
+                        <path d="@MapLayout.Path(drag.StartX, drag.StartY, drag.X, drag.Y)" class="link drawing" />
+                    }
+                </svg>
+
+                @foreach (var curve in Curves)
+                {
+                    var link = curve.Link;
+                    <div class="@($"pill {(link.Confirmed ? "confirmed" : "suggested")} {(Lit(link.Thing) && Lit(link.Target) ? "lit" : string.Empty)}")" style="@PillStyle(curve)"
+                         @key="@($"pill-{link.Thing}.{link.Name}")" title="@MatchTitle(link)">
+                        <span class="pill-text">@LinkSentence(link)</span>
+                        @if (MatchOf(link) is { } match)
+                        {
+                            <span class="match" aria-label="@($"{Percent(match)} match")"><span class="bar" style="@($"width:{Percent(match)}")"></span>@Percent(match)</span>
+                        }
+                        @if (!link.Confirmed)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" Color="Color.Success" Disabled="Disabled"
+                                           OnClick="() => OpenBuilder(link.Thing, link.Target, link.Name)" aria-label="@($"Check and confirm: {LinkSentence(link)}")" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Disabled="Disabled"
+                                           OnClick="() => RejectLink(link)" aria-label="@($"Not a link: {LinkSentence(link)}")" />
+                        }
+                    </div>
+                }
+
+                @foreach (var card in Cards)
+                {
+                    var thing = Document.Classes[card.Thing];
+                    var problems = ProblemsOf(card.Thing);
+                    <article class="@CardClass(card.Thing, thing)" style="@CardStyle(card)" @key="card.Thing" data-thing="@card.Thing" tabindex="0"
+                             aria-label="@CardLabel(card.Thing, thing)">
+                        <div class="card-top">
+                            <span class="thing-icon" aria-hidden="true"><MudIcon Icon="@ThingLook.Icon(card.Thing)" /></span>
+                            @if (_renaming == card.Thing)
+                            {
+                                <input class="rename" @bind="_renameText" @bind:event="oninput" @onkeydown="RenameKey" @onblur="CommitRename" maxlength="128"
+                                       aria-label="@($"New name for {card.Thing}")" id="@($"rename-{card.Thing}")" />
+                            }
+                            else
+                            {
+                                <button type="button" class="thing-name" title="Rename" @onclick="() => StartRename(card.Thing)" disabled="@Disabled">@card.Thing</button>
+                            }
+                            @if (ChangeOf(card.Thing) is { } change)
+                            {
+                                <span class="@($"change {change.ToString().ToLowerInvariant()}")" title="@ChangeText(change)">
+                                    <MudIcon Icon="@(change == OntologyChangeKind.Added ? Icons.Material.Filled.Add : Icons.Material.Filled.Edit)" Size="Size.Small" />
+                                    <span class="sr-only">@ChangeText(change)</span>
+                                </span>
+                            }
+                        </div>
+                        @if (_describing == card.Thing)
+                        {
+                            <input class="describe" @bind="_describeText" @bind:event="oninput" @onkeydown="DescribeKey" @onblur="CommitDescribe" maxlength="200"
+                                   placeholder="One row is…" aria-label="@($"What one {card.Thing} is")" id="@($"describe-{card.Thing}")" />
+                        }
+                        else
+                        {
+                            <button type="button" class="@(thing.Description is null ? "meaning empty" : "meaning")" @onclick="() => StartDescribe(card.Thing)" disabled="@Disabled">
+                                @(thing.Description ?? "Say what one row is")
+                            </button>
+                        }
+                        <ul class="details" aria-label="@($"{card.Thing} details")">
+                            @foreach (var detail in DetailsOf(card.Thing).Take(4))
+                            {
+                                <li>
+                                    @if (detail.Confidential)
+                                    {
+                                        <span class="lock" title="Confidential: masked wherever it is shown" role="img" aria-label="Confidential">🔒</span>
+                                    }
+                                    <span>@detail.Name</span>
+                                </li>
+                            }
+                            @if (DetailsOf(card.Thing).Count > 4)
+                            {
+                                <li class="more">+@(DetailsOf(card.Thing).Count - 4) more</li>
+                            }
+                        </ul>
+                        <footer class="card-foot">
+                            <span class="source" style="@ChipStyle(card)" title="@card.Source">@ThingLook.SourceName(card.Source)</span>
+                            @if (problems.Count > 0)
+                            {
+                                <button type="button" class="@($"hint {(problems.Any(p => p.Issue.Severity == IssueSeverity.Error) ? "error" : "warning")}")"
+                                        @onclick="() => ToggleWhy(card.Thing)" aria-expanded="@(_why == card.Thing ? "true" : "false")" aria-label="@($"{problems.Count} problems on {card.Thing}; show why")">
+                                    @problems.Count
+                                </button>
+                            }
+                            <span class="spacer"></span>
+                            @if (!thing.IsConfirmed)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="() => Confirm(card.Thing)" Disabled="Disabled"
+                                           id="@($"confirm-{card.Thing}")" aria-label="@($"Confirm {card.Thing}")">Confirm</MudButton>
+                            }
+                            <MudIconButton Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" OnClick="() => PeekAsync(card.Thing)" Disabled="Disabled"
+                                           aria-label="@($"Peek at {card.Thing}'s data")" id="@($"peek-{card.Thing}")" />
+                            <button type="button" class="handle" title="Drag to another card to link them" aria-label="@($"Link {card.Thing} to another thing")" disabled="@Disabled"
+                                    @onpointerdown="args => StartDrag(card, args)" @onclick="() => OpenBuilder(card.Thing, null, null)">
+                                <MudIcon Icon="@Icons.Material.Filled.Link" Size="Size.Small" />
+                            </button>
+                        </footer>
+
+                        @if (_why == card.Thing)
+                        {
+                            <div class="popover why" role="dialog" aria-label="@($"Problems on {card.Thing}")">
+                                @foreach (var problem in problems.Take(5))
+                                {
+                                    <p class="why-item"><strong>@problem.Issue.Message</strong> @OntologyWhy.Explain(problem.Issue.Code) <em>@problem.Issue.Recommendation</em></p>
+                                }
+                                <MudButton Size="Size.Small" OnClick="() => _why = null">Close</MudButton>
+                            </div>
+                        }
+
+                        @if (_peek?.Thing == card.Thing)
+                        {
+                            <div class="popover peek" role="dialog" aria-label="@($"Sample rows of {card.Thing}")" id="@($"peek-panel-{card.Thing}")">
+                                @if (_peek.Error is { } peekError)
+                                {
+                                    <p class="peek-error">@peekError</p>
+                                }
+                                else if (_peek.Rows is null)
+                                {
+                                    <MudProgressLinear Indeterminate="true" />
+                                }
+                                else if (_peek.Rows.Count == 0)
+                                {
+                                    <p>The table has no rows.</p>
+                                }
+                                else
+                                {
+                                    <table>
+                                        <thead><tr>@foreach (var cell in _peek.Rows[0]) { <th>@cell.Detail</th> }</tr></thead>
+                                        <tbody>
+                                            @foreach (var row in _peek.Rows)
+                                            {
+                                                <tr>@foreach (var cell in row) { <td class="@(cell.IsMasked ? "masked" : null)">@(cell.Value ?? "—")</td> }</tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                                <MudButton Size="Size.Small" OnClick="() => _peek = null">Close</MudButton>
+                            </div>
+                        }
+                    </article>
+                }
+
+                @if (Cards.Count == 0)
+                {
+                    <div class="empty" id="map-empty">
+                        <MudIcon Icon="@Icons.Material.Outlined.Hub" Size="Size.Large" />
+                        <p>Nothing on the map yet. Link a Data Table or Data Source to a Data Map and open it, or use Refresh suggestions to draft things from your data.</p>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (_builder is { } builder)
+        {
+            <div class="builder" role="dialog" aria-label="Link two things" id="link-builder">
+                <p class="sentence">
+                    <span>Each</span>
+                    <MudSelect T="string" Value="builder.Item" ValueChanged="SetBuilderItem" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Class="word" aria-label="The thing that belongs" id="builder-item">
+                        @foreach (var name in Document.Classes.Keys) { <MudSelectItem Value="@name">@name</MudSelectItem> }
+                    </MudSelect>
+                    <span>belongs to</span>
+                    <MudSelect T="LinkCardinality" @bind-Value="builder.Cardinality" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Class="word small" aria-label="How many" id="builder-cardinality">
+                        <MudSelectItem Value="LinkCardinality.One">one</MudSelectItem>
+                        <MudSelectItem Value="LinkCardinality.Many">many</MudSelectItem>
+                    </MudSelect>
+                    <MudSelect T="string" Value="builder.Owner" ValueChanged="SetBuilderOwner" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Class="word" aria-label="The thing it belongs to" id="builder-owner">
+                        @foreach (var name in Document.Classes.Keys) { <MudSelectItem Value="@name">@name</MudSelectItem> }
+                    </MudSelect>
+                    @if (builder.Existing is null)
+                    {
+                        <span>, matched on</span>
+                        <MudSelect T="string" Value="builder.MatchOn" ValueChanged="SetBuilderMatch" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Class="word" aria-label="The detail that holds the match" id="builder-match"
+                                   Clearable="true" Placeholder="choose a detail">
+                            @foreach (var detail in MatchChoices(builder.Item)) { <MudSelectItem Value="@detail">@detail</MudSelectItem> }
+                        </MudSelect>
+                    }
+                </p>
+                @if (builder.Checking)
+                {
+                    <MudProgressLinear Indeterminate="true" />
+                }
+                else if (builder.Match is { } measured)
+                {
+                    <div class="@($"measure {(measured.Ratio >= 0.5 ? "good" : "low")}")" id="builder-measure">
+                        <span class="measure-bar"><span style="@($"width:{Percent(measured.Ratio)}")"></span></span>
+                        <span>@Percent(measured.Ratio) match: @measured.Matched of @measured.Checked @builder.Item rows find their @builder.Owner.</span>
+                        @if (measured.Pair is { Count: > 0 } pair)
+                        {
+                            <span class="pair">For example @string.Join(", ", pair.Select(cell => $"{cell.Detail} {cell.Value ?? "—"}")).</span>
+                        }
+                    </div>
+                }
+                else if (builder.Note is { } note)
+                {
+                    <p class="note">@note</p>
+                }
+                <div class="builder-actions">
+                    <MudButton OnClick="CloseBuilder" id="builder-cancel">Cancel</MudButton>
+                    <MudButton Variant="Variant.Outlined" OnClick="MeasureAsync" Disabled="@(builder.Checking || !builder.IsComplete)" id="builder-check">Check the match</MudButton>
+                    @if (builder.Existing is null)
+                    {
+                        <MudButton Variant="Variant.Text" OnClick="() => SaveLink(false)" Disabled="@(!builder.IsComplete)" id="builder-draft">Keep as draft</MudButton>
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => SaveLink(true)" Disabled="@(!builder.IsComplete)" id="builder-confirm">
+                        @(builder.Match is { } m ? $"Confirm with {Percent(m.Ratio)} match" : "Confirm link")
+                    </MudButton>
+                </div>
+            </div>
+        }
+
+        @if (_report is { Issues.Count: > 0 } report)
+        {
+            <ul class="sample-issues" aria-label="Found on real data" id="sample-issues">
+                @foreach (var issue in report.Issues)
+                {
+                    <li class="@(issue.Severity == IssueSeverity.Error ? "error" : "warning")">
+                        <code>@issue.Code</code> @issue.Message
+                        <details><summary>Why?</summary>@OntologyWhy.Explain(issue.Code) <em>@issue.Recommendation</em></details>
+                    </li>
+                }
+            </ul>
+        }
+
+        <div class="dock">
+            <div class="dock-box" aria-label="Edit by typing">
+                <MudTextField T="string" @bind-Value="_command" Label="Tell the map" Placeholder="@CommandHint" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              OnKeyDown="CommandKeyAsync" Disabled="Disabled" id="map-command" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.KeyboardReturn"
+                              OnAdornmentClick="ProposeAsync" AdornmentAriaLabel="Propose the change" />
+                @if (_commandProblem is { } commandProblem)
+                {
+                    <p class="note" id="command-problem">@commandProblem</p>
+                }
+                @if (_proposals.Count > 0)
+                {
+                    <ul class="proposals" id="proposals" aria-label="Proposed changes">
+                        @foreach (var proposal in _proposals)
+                        {
+                            <li @key="proposal">
+                                <span>@proposal.Text</span>
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="() => ApplyProposal(proposal)" Disabled="Disabled">Apply</MudButton>
+                                <MudButton Size="Size.Small" OnClick="() => _proposals.Remove(proposal)">Reject</MudButton>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="dock-box" aria-label="Try a question">
+                <MudTextField T="string" @bind-Value="Question" Label="Try a question" Placeholder="e.g. total invoiced for customers whose contract renews in March"
+                              Immediate="true" DebounceInterval="200" Variant="Variant.Outlined" Margin="Margin.Dense" id="map-question" />
+                @if (_preview is { } preview && !string.IsNullOrWhiteSpace(Question))
+                {
+                    <p class="preview" id="question-preview" role="status">
+                        @if (preview.Things.Count == 0)
+                        {
+                            <span>No thing on the map matches these words yet. Add the words people use as "is also called".</span>
+                        }
+                        else
+                        {
+                            <span>Would ask @string.Join(" and ", preview.Sources.Select(ThingLook.SourceName)) about @string.Join(", ", preview.Things)</span>
+                            @if (preview.Links.Count > 0)
+                            {
+                                <span>, joined on @string.Join(", ", preview.Links.Select(LinkSentence))</span>
+                            }
+                            <span>.</span>
+                            @if (preview.Unconfirmed.Count > 0)
+                            {
+                                <span class="note"> Not joined until confirmed: @string.Join(", ", preview.Unconfirmed.Select(LinkSentence)).</span>
+                            }
+                        }
+                    </p>
+                }
+            </div>
+        </div>
+    }
+</section>

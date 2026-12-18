@@ -22,6 +22,12 @@
                 <MudIcon Icon="@StepIcon" Color="@StepColor" Size="Size.Small" Class="badge run-badge" aria-label="@StepLabel" role="img" />
             </MudTooltip>
         }
+        @if (Session.HealthOf(Node) is { } health)
+        {
+            <MudTooltip Text="@health.Text" Placement="Placement.Top">
+                <span class="@($"health-dot {health.Level.ToString().ToLowerInvariant()}")" role="img" aria-label="@($"Ontology: {health.Text}")"></span>
+            </MudTooltip>
+        }
         @if (Problems.Count > 0)
         {
             <MudTooltip Text="@string.Join(" ", Problems)" Placement="Placement.Top">

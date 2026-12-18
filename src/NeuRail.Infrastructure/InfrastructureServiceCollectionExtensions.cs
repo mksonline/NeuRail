@@ -89,7 +89,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<Ontologies.FileOntologyIntrospector>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Ontology.IOntologyIntrospector, Ontologies.DatabaseOntologyIntrospector>(provider => provider.GetRequiredService<Ontologies.DatabaseOntologyIntrospector>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Ontology.IOntologyIntrospector, Ontologies.FileOntologyIntrospector>(provider => provider.GetRequiredService<Ontologies.FileOntologyIntrospector>()));
+        services.TryAddSingleton<Core.Services.DocumentParserRegistry>();
+        services.TryAddScoped<Ontologies.DocumentOntologyIntrospector>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Ontology.IOntologyIntrospector, Ontologies.DocumentOntologyIntrospector>(provider => provider.GetRequiredService<Ontologies.DocumentOntologyIntrospector>()));
         services.TryAddScoped<Ontologies.OntologySuggestions>();
+        services.TryAddScoped<Ontologies.OntologyHelpers>();
+        services.TryAddScoped<Core.Ontology.IOntologySampleChecker, Ontologies.OntologySampleChecker>();
         services.TryAddSingleton<ISpreadsheetWriter, Spreadsheets.OpenXmlSpreadsheetWriter>();
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();

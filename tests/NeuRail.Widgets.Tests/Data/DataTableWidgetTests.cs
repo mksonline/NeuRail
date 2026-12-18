@@ -64,6 +64,33 @@ public sealed class DataTableWidgetTests
     }
 
     [Fact]
+    public async Task Execute_OnlySourceLinked_DescribesTheTableWithoutReadingIt()
+    {
+        var source = new FakeSource();
+        var harness = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Connection = new CredentialRef("Invoices"); w.TableName = "customers"; w.Ontology = "$onto:Billing"; },
+            services => services.AddSingleton<IDataTableSource>(source));
+        harness.Context.LinkedOutputs = new HashSet<string> { "source" };
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(new TableSource("Invoices", "customers", "Billing"), harness.Output(w => w.Source));
+        Assert.Null(source.Query);
+    }
+
+    [Fact]
+    public async Task Execute_CsvBothLinked_ReadsAndNamesTheFileAsTheSource()
+    {
+        var source = new FakeSource();
+        var harness = new WidgetTestHarness<DataTableWidget>(w => { w.Store = "$store:Data"; w.Path = "sales.csv"; }, services => services.AddSingleton<IDataTableSource>(source));
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(new TableSource("$store:Data", "sales.csv"), harness.Output(w => w.Source));
+        Assert.NotNull(source.Query);
+    }
+
+    [Fact]
     public async Task Execute_QueryWithParameters_PassesTheValuesBesideTheText()
     {
         var source = new FakeSource();

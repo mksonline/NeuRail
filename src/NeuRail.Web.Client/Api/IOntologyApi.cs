@@ -1,3 +1,5 @@
+using NeuRail.Core.Ontology;
+
 namespace NeuRail.Web.Client.Api;
 
 /// <summary>The workspace's ontologies through <c>/api/v1/ontologies</c> (DEC-069).</summary>
@@ -60,4 +62,25 @@ public interface IOntologyApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The ontology with its new baseline.</returns>
     Task<OntologyDto> RefreshOntologySuggestionsAsync(Guid id, OntologyRefreshDto input, CancellationToken cancellationToken);
+
+    /// <summary>Checks a document on real data: each link's match and the rules the sample breaks (layer 4).</summary>
+    /// <param name="id">The ontology id.</param>
+    /// <param name="input">The document as the editor holds it.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The links' matches and the problems found.</returns>
+    Task<OntologySampleReport> CheckOntologySamplesAsync(Guid id, OntologySampleDto input, CancellationToken cancellationToken);
+
+    /// <summary>Peeks at a few rows of one thing, Confidential details masked.</summary>
+    /// <param name="id">The ontology id.</param>
+    /// <param name="input">The document and the thing.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The rows.</returns>
+    Task<OntologyPeek> PeekOntologyAsync(Guid id, OntologySampleDto input, CancellationToken cancellationToken);
+
+    /// <summary>Asks a helper model to rewrite a sentence as Data Map commands.</summary>
+    /// <param name="id">The ontology id.</param>
+    /// <param name="input">The sentence and the assistant.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The proposed lines.</returns>
+    Task<OntologyInterpretResultDto> InterpretOntologyAsync(Guid id, OntologyInterpretDto input, CancellationToken cancellationToken);
 }

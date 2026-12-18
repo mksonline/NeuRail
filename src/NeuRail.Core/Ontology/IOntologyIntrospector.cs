@@ -29,6 +29,12 @@ public enum OntologySourceKind
 
     /// <summary>A CSV or Excel file in a document store.</summary>
     File,
+
+    /// <summary>
+    /// Documents in a document store (a folder, or a file that isn't a table): drafted with a model's help from a small,
+    /// redacted sample, or as one card for the store without a model.
+    /// </summary>
+    Documents,
 }
 
 /// <summary>A source to draft (<see cref="IOntologyIntrospector"/>).</summary>

@@ -1,0 +1,10 @@
+.onto-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.onto-actions {
+    display: flex;
+    justify-content: flex-end;
+}

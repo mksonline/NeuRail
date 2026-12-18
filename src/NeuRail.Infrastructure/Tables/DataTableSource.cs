@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -91,7 +92,30 @@ internal sealed partial class DataTableSource(
 
         var header = rows[0];
         var body = rows.Skip(1).Take(maxRows).Select(row => row.Cast<object?>().ToArray()).ToList();
-        return TableBuilder.Build(query.Name ?? path, header, [], body, rows.Count - 1 > maxRows);
+        var table = TableBuilder.Build(query.Name ?? path, header, [], body, rows.Count - 1 > maxRows);
+        return await ConfirmedOnlyAsync(query, store, path, table, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A CSV read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
+    // the file must be a confirmed thing of the store, and its draft or unknown columns are dropped.
+    private async Task<Table> ConfirmedOnlyAsync(DataTableQuery query, string store, string path, Table table, CancellationToken cancellationToken)
+    {
+        if (await OntologyRuleAsync(query, ReferenceSyntax.Store.Reference(store), cancellationToken).ConfigureAwait(false) is not { } rule)
+        {
+            return table;
+        }
+
+        var columns = rule.ConfirmedColumns(path) is { Count: > 0 } confirmed
+            ? confirmed
+            : throw new WidgetException($"{path} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
+        var kept = table.Columns.Select((column, index) => (column, index)).Where(each => columns.Contains(each.column.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        return new Table(
+            table.Name,
+            [.. kept.Select(each => each.column)],
+            [.. table.Rows.Select(row => (IReadOnlyList<object?>)[.. kept.Select(each => row[each.index])])])
+        {
+            Truncated = table.Truncated,
+        };
     }
 
     private async Task<Table> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)

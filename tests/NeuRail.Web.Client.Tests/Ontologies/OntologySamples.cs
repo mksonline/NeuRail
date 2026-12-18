@@ -73,4 +73,39 @@ internal static class OntologySamples
             range: decimal
 
         """;
+
+    /// <summary>The M11.2c demo's draft: a customer master table with a cryptic name and invoices that hold its key.</summary>
+    public const string Map = """
+        id: https://neurail.local/onto/Sales
+        name: Sales
+        classes:
+          CustMstr:
+            slots: [id, name, email]
+            annotations:
+              neurail.source: Sales
+              neurail.table: cust_mstr
+              neurail.status: draft
+          Invoice:
+            slots: [invoice_id, customer_id, amount]
+            annotations:
+              neurail.source: Sales
+              neurail.table: invoices
+              neurail.status: draft
+        slots:
+          id:
+            identifier: true
+            range: integer
+          name: {}
+          email: {}
+          invoice_id:
+            identifier: true
+            range: integer
+            annotations:
+              neurail.column: id
+          customer_id:
+            range: integer
+          amount:
+            range: decimal
+
+        """;
 }

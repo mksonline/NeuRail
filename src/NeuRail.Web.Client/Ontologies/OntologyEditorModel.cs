@@ -60,6 +60,12 @@ public sealed class OntologyEditorModel
     /// <summary>Whether Undo can take back the last reset.</summary>
     public bool CanUndo => _undo is not null;
 
+    /// <summary>What Undo takes back, such as "Undo reset" or "Undo: Rename CustMstr to Customer".</summary>
+    public string UndoLabel { get; private set; } = "Undo";
+
+    /// <summary>The document as last saved, or <see langword="null"/> when that text doesn't read.</summary>
+    public OntologyDocument? SavedDocument => OntologySerializer.Read(SavedText, SavedFormat).Document;
+
     /// <summary>What the last reset changed, for the audit log; <see langword="null"/> when the edit isn't a reset.</summary>
     public string? LastReset { get; private set; }
 
@@ -149,6 +155,30 @@ public sealed class OntologyEditorModel
         Set(OntologySerializer.Write(OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks), Format), Format);
         _undo = before;
         LastReset = Describe(scope);
+        UndoLabel = "Undo reset";
+        return true;
+    }
+
+    /// <summary>
+    /// Applies an edit the map made (Simple view) and writes the document back in the current format, so the text view
+    /// shows it at once; Undo takes it back.
+    /// </summary>
+    /// <param name="edit">The edit.</param>
+    /// <param name="what">What it does, for the Undo button.</param>
+    /// <returns><see langword="false"/> when the text doesn't read, so the map can't edit it.</returns>
+    public bool Apply(Func<OntologyDocument, OntologyDocument> edit, string what)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        if (Document is null)
+        {
+            return false;
+        }
+
+        var before = Text;
+        Set(OntologySerializer.Write(edit(Document), Format), Format);
+        _undo = before;
+        LastReset = null;
+        UndoLabel = $"Undo: {what}";
         return true;
     }
 

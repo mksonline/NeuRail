@@ -69,7 +69,7 @@ public sealed class OntologiesTests : ClientTestContext
         cut.Find("#add button").Click();
         Popovers.WaitForElement("#add-blank").Click();
 
-        dialogs.Find("#ontology-name").Input(" Sales ");
+        dialogs.WaitForElement("#ontology-name").Input(" Sales ");
         dialogs.Find("#ontology-create").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("CreateOntology Sales", Api.Calls));

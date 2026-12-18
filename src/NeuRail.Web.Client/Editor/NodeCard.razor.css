@@ -420,3 +420,28 @@
     gap: 6px;
     margin-top: 6px;
 }
+
+/* Ontology health (spec §5.3a): the tooltip and label carry the meaning; the ring tells the levels apart without colour. */
+.health-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-inline: 4px;
+    flex: none;
+}
+
+.health-dot.good {
+    background: var(--mud-palette-success);
+}
+
+.health-dot.attention {
+    background: transparent;
+    border: 3px solid var(--mud-palette-warning);
+}
+
+.health-dot.problem {
+    background: var(--mud-palette-error);
+    outline: 2px solid var(--mud-palette-error);
+    outline-offset: 1px;
+}

@@ -6,7 +6,7 @@
 
 <div class="onto-page">
     <header class="onto-head">
-        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="ontologies" aria-label="Back to Ontologies" id="back" />
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="@(ReturnUrl ?? "ontologies")" aria-label="@(ReturnUrl is null ? "Back to Ontologies" : "Back to the project")" id="back" />
         @if (Ontology is not null)
         {
             <div class="identity">
@@ -40,7 +40,20 @@
             </MudAlert>
         }
 
+        @if (Drafting)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" id="drafting">Drafting things from @SourcesText…</MudAlert>
+        }
+
         <div class="toolbar" role="toolbar" aria-label="Ontology actions">
+            <div class="format" role="group" aria-label="View">
+                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Map)" Color="Color.Primary" OnClick="() => View = OntologyView.Map"
+                           aria-pressed="@ViewPressed(OntologyView.Map)" id="view-map">Map</MudButton>
+                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Both)" Color="Color.Primary" OnClick="() => View = OntologyView.Both"
+                           aria-pressed="@ViewPressed(OntologyView.Both)" id="view-both">Map and text</MudButton>
+                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Text)" Color="Color.Primary" OnClick="() => View = OntologyView.Text"
+                           aria-pressed="@ViewPressed(OntologyView.Text)" id="view-text">Text</MudButton>
+            </div>
             <div class="format" role="group" aria-label="Show as">
                 <MudButton Size="Size.Small" Variant="@FormatVariant(OntologyFormat.Yaml)" Color="Color.Primary" OnClick="() => SwitchTo(OntologyFormat.Yaml)"
                            aria-pressed="@Pressed(OntologyFormat.Yaml)" Disabled="Busy" id="format-yaml">YAML</MudButton>
@@ -55,14 +68,19 @@
             <span class="spacer"></span>
             @if (Model.CanUndo)
             {
-                <MudButton StartIcon="@Icons.Material.Filled.Undo" OnClick="Undo" Disabled="Busy" id="undo">Undo reset</MudButton>
+                <MudButton StartIcon="@Icons.Material.Filled.Undo" OnClick="Undo" Disabled="Busy" id="undo">@Model.UndoLabel</MudButton>
             }
             <MudButton OnClick="DiscardAsync" Disabled="@(Busy || !IsDirty)" id="discard">Discard</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@(!CanSave)" id="save">Save</MudButton>
         </div>
 
-        <div class="workbench">
-            <section class="text" aria-label="Ontology text">
+        @if (View != OntologyView.Text)
+        {
+            <OntologyMapView Model="Model" OntologyId="Id" Assistants="Assistants" Disabled="Busy" Changed="OnChecked" @bind-Helper="Helper" />
+        }
+
+        <div class="@($"workbench {(View == OntologyView.Map ? "map-only" : string.Empty)}")">
+            <section class="text" aria-label="Ontology text" hidden="@(View == OntologyView.Map)">
                 <OntologyTextEditor Model="Model" Checked="OnChecked" Disabled="Busy" DescribedBy="problems" />
             </section>
             <aside class="side">
@@ -84,6 +102,7 @@
                                         {
                                             <div class="fix mud-text-secondary">@recommendation</div>
                                         }
+                                        <details class="why"><summary>Why?</summary>@OntologyWhy.Explain(problem.Issue.Code)</details>
                                     </li>
                                 }
                             </ol>

@@ -9,4 +9,7 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="HasSuggested">Whether it has a suggested baseline.</param>
 /// <param name="UpdatedAt">When it last changed (UTC).</param>
 /// <param name="UpdatedBy">Who last changed it.</param>
-public sealed record OntologySummaryDto(Guid Id, string Name, string? Description, int Things, int Drafts, bool HasSuggested, DateTime UpdatedAt, string? UpdatedBy);
+/// <param name="Errors">How many errors its document has (layers 1–3, without the server's sources); 1 when it doesn't read.</param>
+/// <param name="Warnings">How many warnings it has.</param>
+public sealed record OntologySummaryDto(
+    Guid Id, string Name, string? Description, int Things, int Drafts, bool HasSuggested, DateTime UpdatedAt, string? UpdatedBy, int Errors = 0, int Warnings = 0);

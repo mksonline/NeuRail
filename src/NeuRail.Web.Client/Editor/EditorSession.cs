@@ -1,4 +1,5 @@
 using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Ontologies;
 
 namespace NeuRail.Web.Client.Editor;
 
@@ -69,6 +70,9 @@ public sealed class EditorSession
         Check = result;
         Raise();
     }
+
+    /// <summary>Gets the project's name, for things named after it, such as a new Data Map's ontology (Q-O6).</summary>
+    public string? ProjectName { get; init; }
 
     /// <summary>Gets a number that grows with every change other than to a widget.</summary>
     public int Revision { get; private set; }
@@ -143,6 +147,43 @@ public sealed class EditorSession
     {
         DatabaseCredentials = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
         Raise();
+    }
+
+    /// <summary>
+    /// Gets the workspace's ontologies by name, for Ontology fields and health dots (R2.21); <see langword="null"/> until
+    /// they are loaded.
+    /// </summary>
+    public IReadOnlyDictionary<string, OntologySummaryDto>? Ontologies { get; private set; }
+
+    /// <summary>Sets the workspace's ontologies once they are loaded, or again after one is created.</summary>
+    /// <param name="ontologies">The ontologies.</param>
+    public void SetOntologies(IEnumerable<OntologySummaryDto> ontologies)
+    {
+        ArgumentNullException.ThrowIfNull(ontologies);
+        Ontologies = ontologies.GroupBy(ontology => ontology.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        Model.Names = Model.Names with { Ontologies = new HashSet<string>(Ontologies.Keys, StringComparer.OrdinalIgnoreCase) };
+        Raise();
+    }
+
+    /// <summary>
+    /// The ontology health of a widget (spec §5.3a): for a widget with an Ontology field that names one, the dot's level
+    /// and what to do next; <see langword="null"/> for others.
+    /// </summary>
+    /// <param name="node">The widget.</param>
+    /// <returns>Its health, or <see langword="null"/>.</returns>
+    public OntologyHealth? HealthOf(EditorNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var field = node.Descriptor?.Properties.FirstOrDefault(property => property.Editor == Core.Widgets.Editors.Ontology);
+        if (field is null || node.ValueOf(field) is not System.Text.Json.Nodes.JsonValue value || !value.TryGetValue<string>(out var text))
+        {
+            return null;
+        }
+
+        return Core.Ontology.OntologyReference.TryParse(text, out var reference)
+            ? OntologyHealth.Of(reference!.Name, Ontologies)
+            : null;
     }
 
     /// <summary>Gets the workspace's document stores by name, for a Store field's index status (R2.3).</summary>

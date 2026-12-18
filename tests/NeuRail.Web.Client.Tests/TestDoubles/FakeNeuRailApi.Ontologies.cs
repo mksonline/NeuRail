@@ -15,6 +15,18 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
     /// <summary>What Refresh suggestions sets as the suggested baseline (YAML).</summary>
     public string? RefreshedSuggestion { get; set; }
 
+    /// <summary>What a sample check returns.</summary>
+    public OntologySampleReport SampleReport { get; set; } = new([], []);
+
+    /// <summary>What Peek returns, by thing.</summary>
+    public Dictionary<string, OntologyPeek> Peeks { get; } = [];
+
+    /// <summary>What the helper model proposes for a sentence.</summary>
+    public IReadOnlyList<string> InterpretedLines { get; set; } = [];
+
+    /// <summary>The last document a sample check or Peek sent.</summary>
+    public OntologySampleDto? LastSample { get; private set; }
+
     /// <summary>The last input a save sent.</summary>
     public OntologyInputDto? LastOntologySave { get; private set; }
 
@@ -123,6 +135,33 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
         var index = OntologyList.FindIndex(ontology => ontology.Id == id);
         OntologyList[index] = OntologyList[index] with { Suggested = RefreshedSuggestion, SuggestedAt = Now };
         return Task.FromResult(OntologyList[index]);
+    }
+
+    /// <inheritdoc />
+    public Task<OntologySampleReport> CheckOntologySamplesAsync(Guid id, OntologySampleDto input, CancellationToken cancellationToken)
+    {
+        Record($"CheckOntologySamples {id}", cancellationToken);
+        LastSample = input;
+        return Task.FromResult(SampleReport);
+    }
+
+    /// <inheritdoc />
+    public Task<OntologyPeek> PeekOntologyAsync(Guid id, OntologySampleDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"PeekOntology {input.Thing}", cancellationToken);
+        LastSample = input;
+        return Peeks.TryGetValue(input.Thing ?? string.Empty, out var peek)
+            ? Task.FromResult(peek)
+            : throw new ApiException("The request has problems.", 400, new Dictionary<string, string[]> { ["thing"] = [$"{input.Thing} doesn't say where it lives yet."] });
+    }
+
+    /// <inheritdoc />
+    public Task<OntologyInterpretResultDto> InterpretOntologyAsync(Guid id, OntologyInterpretDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"InterpretOntology {input.Assistant}|{input.Text}", cancellationToken);
+        return Task.FromResult(new OntologyInterpretResultDto(InterpretedLines));
     }
 
     private static OntologySummaryDto Summary(OntologyDto ontology)

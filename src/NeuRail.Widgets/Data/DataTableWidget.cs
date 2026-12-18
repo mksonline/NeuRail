@@ -1,5 +1,4 @@
 using NeuRail.Core.Data;
-using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
@@ -27,6 +26,10 @@ public sealed class DataTableWidget : WidgetBase
     /// <summary>The rows read, with their typed columns.</summary>
     [Output("Table", Description = "The rows and their typed columns. Link it to Calculate, or to a text input to see it as a Markdown table.")]
     public Output<Table> Table { get; } = new();
+
+    /// <summary>What this widget reads, without the rows (C3): for a Data Map, and Chat's own queries.</summary>
+    [Output("Source", Description = "What this table reads, without reading it: link it to a Data Map to describe it.")]
+    public Output<TableSource> Source { get; } = new();
 
     /// <summary>A database credential; empty to read a CSV file from <see cref="Store"/>.</summary>
     [Property("Database", Description = "A database credential (SQLite or SQL Server). Leave it empty to read a CSV file from a store.")]
@@ -60,7 +63,7 @@ public sealed class DataTableWidget : WidgetBase
     /// The workspace ontology the read must stay inside, as <c>$onto:Name</c>: only its confirmed things, details and
     /// links may be read. Empty for no ontology check.
     /// </summary>
-    [Property("Ontology", Group = PropertyGroup.Advanced, Placeholder = "e.g. $onto:Sales",
+    [Property("Ontology", Group = PropertyGroup.Advanced, Editor = Editors.Ontology, Placeholder = "e.g. $onto:Sales",
         Description = "Optional. Reads only the tables, columns and joins this ontology has confirmed; anything else is refused before it reaches the database.")]
     public string? Ontology { get; set; }
 
@@ -116,9 +119,9 @@ public sealed class DataTableWidget : WidgetBase
             yield return Error($"Keep the SELECT to {DataTableQuery.MaxSqlLength} characters.", "Shorten the statement.", "query");
         }
 
-        if (!string.IsNullOrWhiteSpace(Ontology) && !OntologyReference.TryParse(Ontology.Trim(), out _))
+        if (OntologyField.Check(Ontology, "ontology") is { } ontologyIssue)
         {
-            yield return Error("The ontology is one name, as in $onto:Sales.", "Write $onto: and the ontology's name, or clear the field.", "ontology");
+            yield return ontologyIssue;
         }
 
         if (!string.IsNullOrWhiteSpace(Name) && !ReferenceNames.IsValid(Name.Trim()))
@@ -130,20 +133,32 @@ public sealed class DataTableWidget : WidgetBase
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
+        var path = string.IsNullOrWhiteSpace(Path) ? null : StoreField.Normalize(Path);
+        var ontology = OntologyField.NameOf(Ontology);
+        context.Set(Source, Connection.IsEmpty
+            ? new TableSource(ReferenceSyntax.Store.Reference(StoreField.NameOf(Store) ?? string.Empty), path, ontology)
+            : new TableSource(Connection.Name, string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(), ontology));
+
+        // Rows only when they are wanted (DEC-067): a widget linked only through Source reads nothing.
+        if (!context.IsLinked(Table) && context.IsLinked(Source))
+        {
+            return;
+        }
+
         var source = context.Services.GetRequiredService<IDataTableSource>();
         var table = await source.ReadAsync(
             new DataTableQuery
             {
                 Connection = Connection,
                 Store = StoreField.NameOf(Store),
-                Path = string.IsNullOrWhiteSpace(Path) ? null : StoreField.Normalize(Path),
+                Path = path,
                 Table = string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(),
                 Sql = string.IsNullOrWhiteSpace(Query?.Text) ? null : Query.Text,
                 Parameters = Query?.Parameters ?? new Dictionary<string, object?>(),
                 MaxRows = MaxRows,
                 Timeout = TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, MaxTimeoutSeconds)),
                 Name = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim(),
-                Ontology = string.IsNullOrWhiteSpace(Ontology) ? null : (OntologyReference.TryParse(Ontology.Trim(), out var ontology) ? ontology!.Name : null),
+                Ontology = ontology,
             },
             cancellationToken);
         context.Set(Table, table);

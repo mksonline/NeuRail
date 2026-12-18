@@ -24,6 +24,9 @@ public static class BuiltInDataTypes
     /// <summary><c>ontology</c>: an <see cref="Ontology.OntologyDocument"/>, what a workspace's data means and how it connects (C6).</summary>
     public static DataType Ontology { get; } = new("ontology", typeof(Ontology.OntologyDocument), "Ontology");
 
+    /// <summary><c>table-source</c>: a <see cref="Data.TableSource"/>, what a Data Table reads, without the rows (C3).</summary>
+    public static DataType TableSource { get; } = new("table-source", typeof(TableSource), "Table source");
+
     /// <summary>
     /// Converts <c>ontology</c> to <c>text</c>: each thing with its words, details and source, then the confirmed links
     /// only (a compact description for a model or a preview).

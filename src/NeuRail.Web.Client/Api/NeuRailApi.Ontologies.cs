@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using NeuRail.Core.Ontology;
 
 namespace NeuRail.Web.Client.Api;
 
@@ -50,4 +51,16 @@ public sealed partial class NeuRailApi
     /// <inheritdoc />
     public Task<OntologyDto> RefreshOntologySuggestionsAsync(Guid id, OntologyRefreshDto input, CancellationToken cancellationToken) =>
         SendAsync<OntologyDto>(HttpMethod.Post, $"ontologies/{id}/refresh-suggestions", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OntologySampleReport> CheckOntologySamplesAsync(Guid id, OntologySampleDto input, CancellationToken cancellationToken) =>
+        SendAsync<OntologySampleReport>(HttpMethod.Post, $"ontologies/{id}/samples", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OntologyPeek> PeekOntologyAsync(Guid id, OntologySampleDto input, CancellationToken cancellationToken) =>
+        SendAsync<OntologyPeek>(HttpMethod.Post, $"ontologies/{id}/peek", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OntologyInterpretResultDto> InterpretOntologyAsync(Guid id, OntologyInterpretDto input, CancellationToken cancellationToken) =>
+        SendAsync<OntologyInterpretResultDto>(HttpMethod.Post, $"ontologies/{id}/interpret", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
 }

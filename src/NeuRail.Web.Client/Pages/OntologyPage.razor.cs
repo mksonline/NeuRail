@@ -9,6 +9,19 @@ using NeuRail.Web.Client.Ontologies;
 
 namespace NeuRail.Web.Client.Pages;
 
+/// <summary>How the ontology page shows the ontology.</summary>
+public enum OntologyView
+{
+    /// <summary>The Data Map only (Simple view).</summary>
+    Map,
+
+    /// <summary>The map above the text, both live.</summary>
+    Both,
+
+    /// <summary>The text only (Advanced view).</summary>
+    Text,
+}
+
 /// <summary>
 /// One ontology's editor (M11.2b): the text in YAML or JSON with problems underlined as the user types (the same Core
 /// checks the server runs, layers 1–3, with the workspace's source names), the problems list, Compare with suggested
@@ -29,6 +42,27 @@ public sealed partial class OntologyPage
 
     [Inject]
     private IDialogService Dialogs { get; set; } = default!;
+
+    [Inject]
+    private OntologyMapLaunch Launch { get; set; } = default!;
+
+    /// <summary>The view from the address: <c>map</c>, <c>text</c>, or both when absent.</summary>
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? ViewName { get; set; }
+
+    private OntologyView View { get; set; } = OntologyView.Both;
+
+    private IReadOnlyList<string> Assistants { get; set; } = [];
+
+    private string? Helper { get; set; }
+
+    private string? ReturnUrl { get; set; }
+
+    private bool Drafting { get; set; }
+
+    private IReadOnlyList<OntologySourceDto> Launched { get; set; } = [];
+
+    private string SourcesText => string.Join(", ", Launched.Select(source => source.Path is null ? ThingLook.SourceName(source.Name) : $"{ThingLook.SourceName(source.Name)}/{source.Path}"));
 
     /// <summary>The editor's state; public for tests.</summary>
     internal OntologyEditorModel Model { get; } = new();
@@ -96,8 +130,59 @@ public sealed partial class OntologyPage
              .. stores.Items.Select(store => ReferenceSyntax.Store.Reference(store.Name))],
             StringComparer.OrdinalIgnoreCase);
         Workflows = usage.Workflows;
+        View = ViewName switch
+        {
+            "map" => OntologyView.Map,
+            "text" => OntologyView.Text,
+            _ => OntologyView.Both,
+        };
+        (Launched, ReturnUrl) = Launch.Take(Id);
         Show(ontology);
+        try
+        {
+            Assistants = [.. (await Api.GetAssistantsAsync(null, 1, 100, PageToken)).Items.Select(item => item.Name)];
+        }
+        catch (ApiException)
+        {
+            // Without assistants the map still works: the fixed grammar, and one card per store.
+        }
+
+        await DraftLaunchedAsync();
     }
+
+    // Opened from a Data Map with sources linked: draft the ones the suggestions don't cover yet, so drafts appear on
+    // their own. An empty ontology takes the draft as its document (the server does that).
+    private async Task DraftLaunchedAsync()
+    {
+        var covered = Model.Suggested?.Classes.Values.Select(thing => thing.Annotation(OntologyAnnotations.Source)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+        var known = Model.Document?.Classes.Values.Select(thing => thing.Annotation(OntologyAnnotations.Source)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+        var missing = Launched.Where(source => !covered.Contains(source.Name) && !known.Contains(source.Name)).ToList();
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        Drafting = true;
+        StateHasChanged();
+        try
+        {
+            var refreshed = await Ontologies.RefreshOntologySuggestionsAsync(Id, new OntologyRefreshDto([.. Launched], Helper), PageToken);
+            Show(refreshed);
+            Panel = 1;
+        }
+        catch (ApiException exception)
+        {
+            Error = MessageFor(exception);
+        }
+        finally
+        {
+            Drafting = false;
+        }
+    }
+
+    private Variant ViewVariant(OntologyView view) => View == view ? Variant.Filled : Variant.Outlined;
+
+    private string ViewPressed(OntologyView view) => View == view ? "true" : "false";
 
     /// <inheritdoc />
     protected override string MessageFor(ApiException exception)
@@ -196,7 +281,7 @@ public sealed partial class OntologyPage
 
     private async Task RefreshSuggestionsAsync()
     {
-        if (await OntologyRefreshDialog.ShowAsync(Dialogs, Id) is not { } refreshed)
+        if (await OntologyRefreshDialog.ShowAsync(Dialogs, Id, Helper) is not { } refreshed)
         {
             return;
         }

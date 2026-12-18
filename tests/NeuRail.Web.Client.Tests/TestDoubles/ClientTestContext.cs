@@ -28,6 +28,7 @@ public abstract class ClientTestContext : BunitContext
         Services.AddSingleton<INeuRailApi>(Api);
         Services.AddSingleton<IEditorApi>(Api);
         Services.AddSingleton<IOntologyApi>(Api);
+        Services.AddScoped<Client.Ontologies.OntologyMapLaunch>();
         Services.AddSingleton<Client.Editor.Properties.PropertyEditorRegistry>();
         Services.AddScoped<UserPreferencesState>();
         Services.AddSingleton<AntiforgeryStateProvider>(new FakeAntiforgery(AntiforgeryToken));

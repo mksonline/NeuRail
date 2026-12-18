@@ -17,6 +17,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.calculate", "Calculate", "Numbers"),
                 ("flowchemy.chart", "Chart", "Outputs"),
                 ("flowchemy.chat", "Chat", "Models"),
+                ("flowchemy.data-map", "Data Map", "Data"),
                 ("flowchemy.data-source", "Data Source", "Loaders"),
                 ("flowchemy.data-table", "Data Table", "Data"),
                 ("flowchemy.document-loader", "Document Loader", "Loaders"),

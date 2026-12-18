@@ -29,14 +29,14 @@
             @if (Stores.Count > 0)
             {
                 <fieldset class="sources">
-                    <legend>Files in document stores</legend>
+                    <legend>Document stores</legend>
                     @foreach (var choice in Stores)
                     {
                         <div class="store-choice">
                             <MudCheckBox T="bool" @bind-Value="choice.Selected" Label="@choice.Name" Color="Color.Primary" Dense="true" id="@($"refresh-store-{choice.Name}")" />
                             @if (choice.Selected)
                             {
-                                <MudTextField @bind-Value="choice.Path" Immediate="true" Label="CSV, TSV or Excel file in the store" Placeholder="e.g. invoices.xlsx"
+                                <MudTextField @bind-Value="choice.Path" Immediate="true" Label="A CSV, TSV or Excel file, or a folder of documents" Placeholder="e.g. invoices.xlsx; empty for all its documents"
                                               Margin="Margin.Dense" id="@($"refresh-path-{choice.Name}")" />
                             }
                         </div>

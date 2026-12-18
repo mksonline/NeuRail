@@ -19,17 +19,21 @@ public sealed class OntologySuggestions(IEnumerable<IOntologyIntrospector> intro
     /// <param name="baseline">The earlier baseline, or <see langword="null"/>.</param>
     /// <param name="sources">The sources to read, at most <see cref="MaxSources"/>.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <param name="helper">A model that drafts what documents are about, or <see langword="null"/> for cards by hand.</param>
     /// <returns>The new baseline.</returns>
     /// <exception cref="WidgetException">A source can't be read; the message says which and what to do.</exception>
-    public async Task<OntologyDocument> RefreshAsync(string name, OntologyDocument? baseline, IReadOnlyList<OntologySource> sources, CancellationToken cancellationToken)
+    public async Task<OntologyDocument> RefreshAsync(
+        string name, OntologyDocument? baseline, IReadOnlyList<OntologySource> sources, CancellationToken cancellationToken, OntologyHelper? helper = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         var builder = new OntologyDraftBuilder(baseline, sources.Select(source => source.Name));
         foreach (var source in sources.Take(MaxSources))
         {
             var reader = introspectors.OfType<ISchemaReader>().FirstOrDefault(each => each.CanRead(source))
-                ?? throw new WidgetException($"NeuRail can't draft suggestions from \"{source.Name}\".", "Pick a database credential, or a CSV or Excel file in a store.");
-            var (tables, links) = await reader.ReadAsync(source, cancellationToken).ConfigureAwait(false);
+                ?? throw new WidgetException($"NeuRail can't draft suggestions from \"{source.Name}\".", "Pick a database credential, a CSV or Excel file in a store, or a store's documents.");
+            var (tables, links) = reader is DocumentOntologyIntrospector documents
+                ? await documents.ReadAsync(source, helper, cancellationToken).ConfigureAwait(false)
+                : await reader.ReadAsync(source, cancellationToken).ConfigureAwait(false);
             builder.Add(source.Name, tables, links);
         }
 

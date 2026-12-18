@@ -92,6 +92,12 @@ public static class TestWidgets
         outputs: [Port("result", "Result", "text")],
         properties: [Property("tool", "Tool", Editors.Tool, "tool", required: true), Property("output", "Output", Editors.Text)]);
 
+    /// <summary>Data Map (C6) with its ontology field. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor DataMap { get; } = Widget("flowchemy.data-map", "Data Map", "Data", "Hub",
+        inputs: [Port("tables", "Tables", "table-source", required: false, multiple: true), Port("documents", "Documents", "knowledge", required: false, multiple: true)],
+        outputs: [Port("ontology", "Ontology", "ontology")],
+        properties: [Property("ontologyName", "Ontology", Editors.Ontology, required: true)]);
+
     /// <summary>Data Source (R2.3). Not in <see cref="All"/>.</summary>
     public static WidgetDescriptor DataSource { get; } = Widget("flowchemy.data-source", "Data Source", "Loaders", "Storage",
         inputs: [],
@@ -120,8 +126,13 @@ public static class TestWidgets
 
     /// <summary>Data Table: a database credential and a query (not in <see cref="All"/>).</summary>
     public static WidgetDescriptor DataTable { get; } = Widget("flowchemy.data-table", "Data Table", "Data", "TableChart",
-        inputs: [], outputs: [Port("table", "Table", "table")],
-        properties: [Property("connection", "Database", Editors.Credential, "credential"), Property("query", "SELECT", Editors.Query, QueryText.ValueType)]);
+        inputs: [], outputs: [Port("table", "Table", "table"), Port("source", "Source", "table-source")],
+        properties:
+        [
+            Property("connection", "Database", Editors.Credential, "credential"),
+            Property("query", "SELECT", Editors.Query, QueryText.ValueType),
+            Property("ontology", "Ontology", Editors.Ontology),
+        ]);
 
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 

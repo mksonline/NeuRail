@@ -48,6 +48,12 @@ public static class Editors
     /// </summary>
     public const string Store = "store";
 
+    /// <summary>
+    /// An ontology picker that holds <c>$onto:Name</c> (R2.21, DEC-069): set it on a <see langword="string"/> property. It
+    /// offers the workspace's ontologies, creates one named after the project, and opens the Data Map.
+    /// </summary>
+    public const string Ontology = "ontology";
+
     /// <summary>An assistant picker, inferred for <see cref="AssistantRef"/> properties (R1.36).</summary>
     public const string Assistant = "assistant";
 

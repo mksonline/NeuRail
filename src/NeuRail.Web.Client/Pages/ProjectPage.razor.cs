@@ -124,7 +124,7 @@ public sealed partial class ProjectPage : IDisposable
             }
         }
 
-        Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView };
+        Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
         model.Changed += OnEdited;
         _panelOpen = model.Nodes.Count == 0 || PanelMode == WidgetPanelMode.Docked;
         _ = LoadResourcesAsync(Session);
@@ -308,14 +308,15 @@ public sealed partial class ProjectPage : IDisposable
             var variables = AllAsync(async page => (await Api.GetVariablesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var keys = AllAsync(async page => (await Api.GetApiKeysAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var stores = AllAsync<DocumentStoreDto>(async page => (await Api.GetDocumentStoresAsync(null, page, PickerPageSize, PageToken)).Items, PageToken);
-            var ontologies = AllAsync(async page => (await Ontologies.GetOntologiesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
+            var ontologies = AllAsync<OntologySummaryDto>(async page => (await Ontologies.GetOntologiesAsync(null, page, PickerPageSize, PageToken)).Items, PageToken);
             var assistants = AllAsync(async page => (await Api.GetAssistantsAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             session.SetStores(await stores);
             session.SetDatabaseCredentials((await credentials).Where(credential => credential.IsDatabase).Select(credential => credential.Name));
             session.SetResources(
                 [.. (await credentials).Select(credential => credential.Name)],
                 await files,
-                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)], await ontologies));
+                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)], [.. (await ontologies).Select(ontology => ontology.Name)]));
+            session.SetOntologies(await ontologies);
             session.SetAssistants(await assistants);
             session.SetTools(await Api.GetToolsAsync(PageToken));
             await InvokeAsync(StateHasChanged);
