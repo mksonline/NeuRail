@@ -9,6 +9,8 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
 {
     private const int MaxFormatLength = 50;
 
+    private static readonly HashSet<string> Aggregates = new(StringComparer.Ordinal) { "sum", "avg", "min", "max", "count" };
+
     private readonly long _started = Stopwatch.GetTimestamp();
     private int _operations;
 
@@ -27,6 +29,7 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
             LoopNode loop => scope.TryGetLoopValue(loop.Name.ToLowerInvariant(), out var value)
                 ? Normalize(value)
                 : throw new ExpressionException($"{loop.Name} only has a value inside a loop."),
+            ColumnNode column => Single(column, Column(column)),
             UnaryNode unary => Unary(unary.Operator, Evaluate(unary.Operand)),
             BinaryNode binary => Binary(binary),
             ConditionalNode conditional => Evaluate(Truth(Evaluate(conditional.Condition), "?") ? conditional.WhenTrue : conditional.WhenFalse),
@@ -123,6 +126,11 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
             return null;
         }
 
+        if (Aggregates.Contains(name) && call.Arguments.Any(argument => argument is ColumnNode))
+        {
+            return Aggregate(call);
+        }
+
         var args = call.Arguments.Select(Evaluate).ToList();
         switch (name)
         {
@@ -132,6 +140,20 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
             case "today":
                 Arity(call, 0, 0);
                 return new DateTimeOffset(scope.Now.UtcDateTime.Date, TimeSpan.Zero);
+            case "year":
+                Arity(call, 1, 1);
+                return args[0] is null ? null : (decimal)Date(args[0], name).Year;
+            case "month":
+                Arity(call, 1, 1);
+                return args[0] is null ? null : (decimal)Date(args[0], name).Month;
+            case "day":
+                Arity(call, 1, 1);
+                return args[0] is null ? null : (decimal)Date(args[0], name).Day;
+            case "days":
+                Arity(call, 2, 2);
+                return args[0] is null || args[1] is null
+                    ? null
+                    : (decimal)(Date(args[1], name).UtcDateTime.Date - Date(args[0], name).UtcDateTime.Date).TotalDays;
             case "abs":
                 Arity(call, 1, 1);
                 return Math.Abs(Number(args[0], name));
@@ -195,6 +217,69 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
                 Arity(call, 2, 2);
                 return Format(args[0], ExpressionValues.ToText(args[1]));
         }
+    }
+
+    /// <summary>
+    /// A column's value. In a row it is the cell; in a group (Calculate's group by) the scope gives the group's values
+    /// as a list, which only the aggregate functions take whole.
+    /// </summary>
+    private object? Column(ColumnNode column) => scope.TryGetColumn(column.Table, column.Column, out var value)
+        ? Normalize(value)
+        : throw new ExpressionException(column.Table is null
+            ? $"The column {column.Column} doesn't exist here."
+            : $"The column {column.Table}.{column.Column} doesn't exist here.");
+
+    // Outside an aggregate, a group's column must hold one value; then it is that value.
+    private static object? Single(ColumnNode column, object? value)
+    {
+        if (value is not IReadOnlyList<object?> values)
+        {
+            return value;
+        }
+
+        var distinct = values.Distinct(ValueComparer.Instance).ToList();
+        return distinct.Count switch
+        {
+            0 => null,
+            1 => distinct[0],
+            _ => throw new ExpressionException(
+                $"{(column.Table is null ? column.Column : column.Table + "." + column.Column)} has several values in a group. Wrap it in sum, avg, min, max or count, or group by it."),
+        };
+    }
+
+    // sum, avg, min, max and count over columns: a group's values, without its empty cells (as SQL does). With no value
+    // left, sum and count give 0 and the others nothing.
+    private object? Aggregate(CallNode call)
+    {
+        var values = new List<object?>();
+        foreach (var argument in call.Arguments)
+        {
+            var value = argument is ColumnNode column ? Column(column) : Evaluate(argument);
+            if (value is IReadOnlyList<object?> list)
+            {
+                Spend(list.Count);
+                values.AddRange(list.Where(item => item is not null));
+            }
+            else if (value is not null)
+            {
+                values.Add(value);
+            }
+        }
+
+        if (call.Name == "count")
+        {
+            return (decimal)values.Count;
+        }
+
+        var numbers = values.Select(value => Number(value, call.Name)).ToList();
+        return call.Name switch
+        {
+            "sum" => Checked(() => numbers.Sum()),
+            _ when numbers.Count == 0 => null,
+            "avg" => Checked(() => numbers.Average()),
+            "min" => numbers.Min(),
+            _ => numbers.Max(),
+        };
     }
 
     private static string Format(object? value, string pattern)
@@ -279,6 +364,13 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
         _ => throw new ExpressionException($"{op} needs true or false."),
     };
 
+    private static DateTimeOffset Date(object? value, string op) => value switch
+    {
+        DateTimeOffset date => date,
+        string text when DateTimeOffset.TryParse(text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) => parsed,
+        _ => throw new ExpressionException($"{op} needs a date, such as 2026-03-31."),
+    };
+
     private static decimal Number(object? value, string op) =>
         TryNumber(value, out var number) ? number : throw new ExpressionException($"{op} needs a number.");
 
@@ -355,5 +447,19 @@ internal sealed class ExpressionEvaluator(IExpressionScope scope, ExpressionLimi
         {
             throw new ExpressionException("The expression took too long.");
         }
+    }
+
+    private sealed class ValueComparer : IEqualityComparer<object?>
+    {
+        public static ValueComparer Instance { get; } = new();
+
+        public new bool Equals(object? x, object? y) => AreEqual(x, y);
+
+        public int GetHashCode(object? obj) => obj switch
+        {
+            null => 0,
+            _ when TryNumber(obj, out var number) => number.GetHashCode(),
+            _ => obj.GetHashCode(),
+        };
     }
 }

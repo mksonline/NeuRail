@@ -30,10 +30,10 @@ public sealed class CredentialKindsTests : IAsyncLifetime
     public ValueTask DisposeAsync() => _host.DisposeAsync();
 
     [Fact]
-    public void Registry_BuiltInKinds_AreEchoOllamaAndOpenAICompatible()
+    public void Registry_BuiltInKinds_AreEchoOllamaOpenAICompatibleAndDatabase()
     {
-        Assert.Equal(["echo", "ollama", "openai-compatible"], Kinds.Kinds.Select(kind => kind.Id));
-        Assert.Equal(["Echo (offline)", "Ollama", "OpenAI-compatible"], Kinds.Kinds.Select(kind => kind.Name));
+        Assert.Equal(["echo", "ollama", "openai-compatible", "database"], Kinds.Kinds.Select(kind => kind.Id));
+        Assert.Equal(["Echo (offline)", "Ollama", "OpenAI-compatible", "Database (SQLite, SQL Server)"], Kinds.Kinds.Select(kind => kind.Name));
     }
 
     [Fact]

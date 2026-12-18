@@ -62,6 +62,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OpenAICompatibleCredentialKind>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, DatabaseCredentialKind>());
         services.TryAddSingleton<CredentialKindRegistry>();
         services.TryAddScoped<CredentialService>();
         services.TryAddScoped<CredentialChatClientProvider>();
@@ -78,6 +79,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<IAssistantProvider, Assistants.AssistantProvider>();
         services.TryAddScoped<IWidgetHttp, Http.WidgetHttpClient>();
         services.TryAddScoped<IDocumentStores, WorkspaceDocumentStores>();
+        services.TryAddSingleton<Tables.ISqlRule, Tables.SqlAllowList>();
+        services.TryAddScoped<IDataTableSource, Tables.DataTableSource>();
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();
         services.TryAddScoped<Tools.ToolRunGate>();

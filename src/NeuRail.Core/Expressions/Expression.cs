@@ -28,21 +28,60 @@ public sealed class Expression
     /// <param name="text">The expression, at most <see cref="ExpressionLanguage.MaxLength"/> characters.</param>
     /// <returns>The parsed expression.</returns>
     /// <exception cref="ExpressionException">The expression is empty, too long or not well formed; the message says why.</exception>
-    public static Expression Parse(string text)
+    public static Expression Parse(string text) => Parse(text, ExpressionOptions.Default);
+
+    /// <summary>Reads an expression with options, such as column references for Calculate's formulas.</summary>
+    /// <param name="text">The expression, at most <see cref="ExpressionLanguage.MaxLength"/> characters.</param>
+    /// <param name="options">What the expression may use beyond the defaults.</param>
+    /// <returns>The parsed expression.</returns>
+    /// <exception cref="ExpressionException">The expression is empty, too long or not well formed; the message says why.</exception>
+    public static Expression Parse(string text, ExpressionOptions options)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (text.Length > ExpressionLanguage.MaxLength)
+        ArgumentNullException.ThrowIfNull(options);
+        if (CheckText(text) is { } problem)
         {
-            throw new ExpressionException($"Keep the expression to {ExpressionLanguage.MaxLength} characters.");
+            throw new ExpressionException(problem.Message) { Position = problem.Position };
         }
 
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            throw new ExpressionException("The expression is empty.");
-        }
-
-        return new Expression(text, new ExpressionParser(text).ParseAll());
+        return new Expression(text, new ExpressionParser(text, options).ParseAll());
     }
+
+    /// <summary>
+    /// Reads an expression without throwing (Q8): the problems found, each with its position, and the names it uses.
+    /// The editor checks Expression fields with it, so the editor and the engine read expressions with one parser. A
+    /// syntax problem ends the reading; name problems (an unknown function or name, a reference expressions can't read)
+    /// are all collected first.
+    /// </summary>
+    /// <param name="text">The expression.</param>
+    /// <param name="options">What the expression may use beyond the defaults; <see cref="ExpressionOptions.Default"/> when <see langword="null"/>.</param>
+    /// <returns>The analysis; <see cref="ExpressionAnalysis.IsValid"/> when <see cref="Parse(string, ExpressionOptions)"/> would succeed.</returns>
+    public static ExpressionAnalysis Analyze(string text, ExpressionOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (CheckText(text) is { } problem)
+        {
+            return new ExpressionAnalysis([problem], [], [], [], []);
+        }
+
+        var problems = new List<ExpressionProblem>();
+        var parser = new ExpressionParser(text, options ?? ExpressionOptions.Default, problems);
+        try
+        {
+            parser.ParseAll();
+        }
+        catch (ExpressionException exception)
+        {
+            problems.Add(new ExpressionProblem(exception.Message, exception.Position));
+        }
+
+        return new ExpressionAnalysis(problems, parser.Variables, parser.Steps, parser.Columns, parser.Functions);
+    }
+
+    private static ExpressionProblem? CheckText(string text) =>
+        text.Length > ExpressionLanguage.MaxLength ? new ExpressionProblem($"Keep the expression to {ExpressionLanguage.MaxLength} characters.", ExpressionLanguage.MaxLength)
+        : string.IsNullOrWhiteSpace(text) ? new ExpressionProblem("The expression is empty.", 0)
+        : null;
 
     /// <summary>The variable names the expression reads, each once, in the order they first appear.</summary>
     /// <returns>The names, as written after <c>$var:</c>.</returns>
@@ -115,6 +154,41 @@ public static class ExpressionValues
     };
 }
 
+/// <summary>What an expression may use beyond the defaults.</summary>
+public sealed record ExpressionOptions
+{
+    /// <summary>The defaults: variables, step results, loop values and functions.</summary>
+    public static ExpressionOptions Default { get; } = new();
+
+    /// <summary>Column references for formulas over a table, such as Calculate's: <c>amount</c> or <c>Invoices.amount</c>, read through <see cref="IExpressionScope.TryGetColumn"/>.</summary>
+    public static ExpressionOptions Columns { get; } = new() { AllowColumns = true };
+
+    /// <summary>Whether a plain name, or <c>Table.name</c>, is a column reference.</summary>
+    public bool AllowColumns { get; init; }
+}
+
+/// <summary>A problem <see cref="Expression.Analyze"/> found.</summary>
+/// <param name="Message">What is wrong and what to do, in plain words.</param>
+/// <param name="Position">Where it is, as a zero-based index into the expression.</param>
+public sealed record ExpressionProblem(string Message, int Position);
+
+/// <summary>What <see cref="Expression.Analyze"/> found in an expression.</summary>
+/// <param name="Problems">The problems, in order; empty when the expression is well formed.</param>
+/// <param name="Variables">The variable names read, as written after <c>$var:</c>, each once.</param>
+/// <param name="Steps">The step labels read through <c>steps.&lt;label&gt;.&lt;field&gt;</c>, each once.</param>
+/// <param name="Columns">The columns read, as written (<c>amount</c> or <c>Invoices.amount</c>), each once.</param>
+/// <param name="Functions">The allowed functions called, in lower case, each once.</param>
+public sealed record ExpressionAnalysis(
+    IReadOnlyList<ExpressionProblem> Problems,
+    IReadOnlyList<string> Variables,
+    IReadOnlyList<string> Steps,
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<string> Functions)
+{
+    /// <summary>Whether the expression has no problems.</summary>
+    public bool IsValid => Problems.Count == 0;
+}
+
 internal abstract record ExpressionNode;
 
 internal sealed record LiteralNode(object? Value) : ExpressionNode;
@@ -124,6 +198,8 @@ internal sealed record VariableNode(string Name) : ExpressionNode;
 internal sealed record StepNode(string Step, string Field) : ExpressionNode;
 
 internal sealed record LoopNode(string Name) : ExpressionNode;
+
+internal sealed record ColumnNode(string? Table, string Column) : ExpressionNode;
 
 internal sealed record UnaryNode(string Operator, ExpressionNode Operand) : ExpressionNode;
 

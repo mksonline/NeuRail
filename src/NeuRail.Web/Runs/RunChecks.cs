@@ -7,6 +7,7 @@ using NeuRail.Engine;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
+using NeuRail.Infrastructure.Tables;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Web.Api;
 using NeuRail.Web.Hosting;
@@ -27,6 +28,7 @@ namespace NeuRail.Web.Runs;
 /// <param name="environment">The server's components.</param>
 /// <param name="requirements">Checks a widget's <c>[Requires]</c> entries.</param>
 /// <param name="limits">The configured limits.</param>
+/// <param name="sqlRule">The Data Table SQL rule.</param>
 internal sealed class RunChecks(
     NeuRailDbContext db,
     IWidgetCatalog catalog,
@@ -35,7 +37,8 @@ internal sealed class RunChecks(
     IOptions<ToolOptions> toolOptions,
     EnvironmentDetector environment,
     IRequirementChecker requirements,
-    NeuRailLimits limits)
+    NeuRailLimits limits,
+    ISqlRule sqlRule)
 {
     /// <summary>The checks that stop a run before it starts; every issue is an error.</summary>
     /// <param name="workflow">The workflow to run.</param>
@@ -47,6 +50,7 @@ internal sealed class RunChecks(
         WorkflowDocument workflow, Guid projectId, ProjectConfiguration? configuration, CancellationToken cancellationToken)
     {
         var issues = await WorkflowReferences.CheckAsync(workflow, catalog, db, IssueSeverity.Error, string.Empty, cancellationToken, configuration);
+        issues.AddRange(RunGuards.Sql(workflow, sqlRule));
         issues.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, projectId, toolOptions.Value, gate, cancellationToken));
         issues.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, configuration, environment, IssueSeverity.Error, cancellationToken));
         return issues;

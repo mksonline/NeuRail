@@ -275,6 +275,34 @@ public sealed class OutboundRequestGuardTests
     }
 
     [Fact]
+    public async Task ResolveAllowed_HostWithAMetadataAddress_KeepsOnlyTheAllowedOnes()
+    {
+        var guard = Guard(resolver: new FakeHostResolver(new() { ["sql.test"] = [IPAddress.Parse("169.254.169.254"), IPAddress.Parse("10.0.0.5")] }));
+
+        var allowed = await guard.ResolveAllowedAsync("sql.test", 1433, Token);
+
+        Assert.Equal([IPAddress.Parse("10.0.0.5")], allowed);
+    }
+
+    [Theory]
+    [InlineData("169.254.169.254")]
+    [InlineData("metadata.google.internal")]
+    public async Task ResolveAllowed_MetadataLiteralOrHostName_IsBlockedWithoutAskingTheResolver(string host)
+    {
+        var guard = Guard(resolver: new FakeHostResolver([]));
+
+        await Assert.ThrowsAsync<OutboundRequestBlockedException>(() => guard.ResolveAllowedAsync(host, 1433, Token));
+    }
+
+    [Fact]
+    public async Task ResolveAllowed_PrivateHostWhenPrivateNetworksAreBlocked_Throws()
+    {
+        var guard = Guard(allowPrivateNetworks: false, resolver: new FakeHostResolver(new() { ["sql.test"] = [IPAddress.Parse("192.168.1.10")] }));
+
+        await Assert.ThrowsAsync<OutboundRequestBlockedException>(() => guard.ResolveAllowedAsync("sql.test", 1433, Token));
+    }
+
+    [Fact]
     public async Task Arguments_Null_Throw()
     {
         var guard = Guard();

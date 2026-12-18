@@ -25,4 +25,7 @@ public sealed class ExpressionException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>Where a reading problem is, as an index into the expression; -1 when not known.</summary>
+    internal int Position { get; init; } = -1;
 }

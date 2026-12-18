@@ -60,6 +60,12 @@ public static class IssueCodes
     /// <summary>FCH3008: a property that doesn't send its value to a server refers to an API key (<c>$api:</c>, R1.39).</summary>
     public const string ApiKeyNotAllowedHere = "FCH3008";
 
+    /// <summary>FCH3009: a Data Table statement isn't a single read-only <c>SELECT</c> (or <c>WITH</c> … <c>SELECT</c>), so it is refused before it reaches the database (R2.10).</summary>
+    public const string SqlNotAllowed = "FCH3009";
+
+    /// <summary>FCH3010: a Calculate formula, join or group can't be read or evaluated; the message names the formula and the column (R2.12).</summary>
+    public const string InvalidFormula = "FCH3010";
+
     /// <summary>FCH4001: a link refers to a port the widget doesn't have.</summary>
     public const string UnknownPort = "FCH4001";
 

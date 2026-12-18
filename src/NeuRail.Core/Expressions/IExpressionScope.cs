@@ -32,4 +32,15 @@ public interface IExpressionScope
         value = null;
         return false;
     }
+
+    /// <summary>Reads a column of the current row, in formulas parsed with <see cref="ExpressionOptions.Columns"/>. None exists elsewhere.</summary>
+    /// <param name="table">The table's name when written as <c>Table.column</c>; otherwise <see langword="null"/>.</param>
+    /// <param name="column">The column's name.</param>
+    /// <param name="value">Its value in the current row.</param>
+    /// <returns>Whether the column exists here.</returns>
+    bool TryGetColumn(string? table, string column, out object? value)
+    {
+        value = null;
+        return false;
+    }
 }

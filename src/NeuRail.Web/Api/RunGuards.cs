@@ -12,6 +12,8 @@ using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Network;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
+using NeuRail.Infrastructure.Tables;
+using NeuRail.Widgets.Data;
 using NeuRail.Widgets.Logic;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,6 +32,30 @@ namespace NeuRail.Web.Api;
 /// </summary>
 internal static class RunGuards
 {
+    private static readonly Dictionary<string, string> NoSecrets = [];
+
+    /// <summary>
+    /// Data Table's SELECT (R2.10): a statement that isn't a single read is refused on Check and before a run (FCH3009),
+    /// with the same rule the read itself applies.
+    /// </summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="rule">The SQL rule.</param>
+    /// <returns>One issue per refused statement.</returns>
+    public static List<ValidationIssue> Sql(WorkflowDocument workflow, ISqlRule rule)
+    {
+        var issues = new List<ValidationIssue>();
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            var node = workflow.Widgets[i];
+            if (node.Type == DataTableWidget.TypeId && Text(node.Properties?["query"]) is { } sql && !string.IsNullOrWhiteSpace(sql) && rule.Refuse(sql) is { } refused)
+            {
+                issues.Add(ValidationIssue.Error(IssueCodes.SqlNotAllowed, refused, "Write a single SELECT that only reads.").AtPath($"widgets[{i}].properties.query"));
+            }
+        }
+
+        return issues;
+    }
+
     /// <summary>Checks the workflow's tools and allows the confirmed ones.</summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog.</param>
@@ -100,8 +126,22 @@ internal static class RunGuards
         WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialService credentials, ProjectConfiguration? configuration,
         EnvironmentDetector environment, IssueSeverity severity, CancellationToken cancellationToken)
     {
-        var storeNames = Find(workflow, catalog, Editors.Store)
-            .SelectMany(found => Text(found.Value) is { } text && ReferenceSyntax.Store.HasReferences(text) ? ReferenceSyntax.Store.ReferencedNames(text) : [])
+        // A SQLite database credential reads a file in a store, so the store's label travels with it.
+        var summaries = await credentials.ListAsync(cancellationToken);
+        var databaseStores = summaries
+            .Where(summary => summary.Kind == DatabaseCredentialKind.KindId)
+            .Select(summary => (summary.Name, Store: DatabaseCredentialKind.StoreName(new CredentialValues(summary.Settings, NoSecrets))))
+            .Where(item => item.Store is not null)
+            .ToDictionary(item => item.Name, item => item.Store!, StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> StoresOf(PropertyDescriptor property, JsonNode? value) => property.Editor switch
+        {
+            Editors.Store when Text(value) is { } text && ReferenceSyntax.Store.HasReferences(text) => ReferenceSyntax.Store.ReferencedNames(text),
+            Editors.Credential when Text(value)?.Trim() is { Length: > 0 } name && databaseStores.TryGetValue(name, out var store) => [store],
+            _ => [],
+        };
+
+        var storeNames = workflow.Widgets.SelectMany(node => Find(node, catalog))
+            .SelectMany(found => StoresOf(found.Property, found.Value))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (storeNames.Count == 0)
@@ -123,13 +163,11 @@ internal static class RunGuards
         // and everything downstream of a source carries its content.
         var sources = workflow.Widgets
             .Select((node, index) => (node, index))
-            .Where(item => Find(item.node, catalog).Any(found => found.Property.Editor == Editors.Store
-                && Text(found.Value) is { } text && ReferenceSyntax.Store.ReferencedNames(text).Any(confidential.Contains)))
+            .Where(item => Find(item.node, catalog).Any(found => StoresOf(found.Property, found.Value).Any(confidential.Contains)))
             .Select(item => item.node.Id)
             .ToList();
         var tainted = Tainted(workflow, catalog, sources);
 
-        var summaries = await credentials.ListAsync(cancellationToken);
         var assistants = await db.Assistants.AsNoTracking().Select(assistant => new { assistant.Name, assistant.CredentialName }).ToListAsync(cancellationToken);
         var tools = await db.Tools.AsNoTracking().Select(tool => new { tool.Name, tool.AllowNetwork }).ToListAsync(cancellationToken);
         var isolated = await environment.FindAsync(EnvironmentDetector.NetworkIsolation, cancellationToken) is { Found: true };

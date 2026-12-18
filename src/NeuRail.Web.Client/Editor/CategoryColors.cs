@@ -17,6 +17,8 @@ public static class CategoryColors
         ["Outputs"] = "#43A047",
         ["Tools"] = "#6D4C41",
         ["Logic"] = "#3949AB",
+        ["Data"] = "#00838F",
+        ["Numbers"] = "#C0CA33",
     };
 
     private static readonly Dictionary<string, string> DataTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -25,6 +27,7 @@ public static class CategoryColors
         ["documents"] = "#00897B",
         ["knowledge"] = "#6D4C41",
         ["answer"] = "#8E24AA",
+        ["table"] = "#00838F",
     };
 
     /// <summary>Gets a category's colour.</summary>

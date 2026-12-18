@@ -63,7 +63,7 @@ public sealed class ExpressionCheckTests
     [Fact]
     public void Check_ManyProblems_ReportsAtMostThree()
     {
-        Assert.Equal(3, ExpressionCheck.Check("a b c d e f", Names, Steps).Count);
+        Assert.Equal(3, ExpressionCheck.Check("a + b + c + d + e", Names, Steps).Count);
     }
 
     [Fact]

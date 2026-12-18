@@ -215,10 +215,14 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.save-to-store` | Save to Store | Outputs | `text`: text | `savedPath`: text | It 1 · M7 |
 | `flowchemy.data-source` | Data Source | Loaders | none | `documents`: documents, `knowledge`: knowledge | It 2 · M10 |
 | `flowchemy.chat` | Chat | Models | `knowledge`: knowledge, multiple; `question`: text, optional; `brief`: text, optional | `answer`: answer (publishes it in the Chat tab) | It 2 · M10 |
+| `flowchemy.data-table` | Data Table | Data | none | `table`: table | It 2 · M11 |
+| `flowchemy.calculate` | Calculate | Numbers | `tables`: table, multiple (named) | `result`: table | It 2 · M11 |
 
 - **Document Loader** reads one uploaded file, or a file or folder of a store (`store` as `$store:Name`, `path` inside it; a folder loads every readable file directly in it, at most 200), with the `IDocumentParser` registered for each extension: `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.csv` and `.tsv`. A scanned PDF page loads as a note that it needs OCR. A missing file or path, or an unsupported type, fails with a recommendation.
 - **Run Tool** (R1.37) runs a tool from the Tools page. Picking the tool adds a named input for each of its inputs; an unnamed link fills its first input. `output` picks one of several outputs; empty passes the only output, or all of them as a JSON object. The runner's refusals (tools off, not confirmed, no interpreter or isolation, a key refused) fail the step with their advice.
 - **Save to Store** adds its text as a new file at `path` in a store that reads and adds. It never overwrites: `ifExists` adds a number (`summary (2).md`, up to 100) or stops. It outputs the path it saved.
+- **Data Table** (R2.10) reads a table or runs one read-only `SELECT` through a database credential (`connection`: SQLite in a store, or SQL Server), or reads a CSV file from a store (`store`, `path`). Rows are capped by `maxRows` (default 1,000, at most 10,000) and the read by `timeoutSeconds`; `@name` parameters in a query come from Advanced settings in a later milestone. The output Table keeps typed columns and says when rows were left in the source.
+- **Calculate** (R2.12) takes named Table inputs (the link's name, else the table's name). `matches` holds one `A.x = B.y` per line, joined in order (`join`: inner or left; text keys match ignoring case and outer spaces); `formulas` are `Name = expression` pairs in the expression language with column references (`Invoices.amount`, or `amount` when only one table has it) and the aggregates `sum`, `avg`, `min`, `max`, `count` over a group; `groupBy` lists the columns to group on. A formula can use an earlier one. Errors name the formula and the row or group.
 - **Prompt Template:**
   - `{input}` is the linked text; several links are joined by a blank line.
   - `{name}` comes from `variables`. A placeholder without a value stays as written, and FCH3006 warns about it.

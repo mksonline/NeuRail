@@ -106,6 +106,48 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_SqliteDatabaseOnAConfidentialStoreSentToAHostedModel_ShowsFch5009()
+    {
+        await CreateStoreAsync("Ledgers", StoreSensitivity.Confidential);
+        var database = new CredentialInputDto(
+            "Invoices",
+            "database",
+            new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Ledgers", ["path"] = "invoices.db" },
+            new Dictionary<string, string?>());
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        var workflow = HelloWorld with
+        {
+            Widgets =
+            [
+                Node("invoices", "flowchemy.data-table", new JsonObject { ["connection"] = "Invoices", ["tableName"] = "Invoices" }),
+                Node("chat", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Hosted" }),
+            ],
+            Links = [new Link("invoices.table", "chat.prompt")],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal);
+        Assert.Equal(("chat", IssueSeverity.Error), (issue.WidgetId, issue.Issue.Severity));
+    }
+
+    [Fact]
+    public async Task Check_DataTableQueryThatWrites_ShowsFch3009AtTheQuery()
+    {
+        var workflow = HelloWorld with
+        {
+            Widgets = [Node("invoices", "flowchemy.data-table", new JsonObject { ["store"] = "$store:Files", ["query"] = "DELETE FROM Invoices" })],
+            Links = [],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.SqlNotAllowed);
+        Assert.Equal(("invoices", IssueSeverity.Error, "widgets[0].properties.query"), (issue.WidgetId, issue.Issue.Severity, issue.Issue.Path));
+    }
+
+    [Fact]
     public async Task Check_AnotherWorkspacesProjectOrUnknownWorkflow_Is404()
     {
         var other = await _factory.SignedInClientAsync("bob@neurail.test");

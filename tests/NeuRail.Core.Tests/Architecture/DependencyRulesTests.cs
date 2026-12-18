@@ -20,13 +20,16 @@ public sealed class DependencyRulesTests
         // Built-in widgets build on Core alone: never the engine, infrastructure, ASP.NET Core, EF Core or UI.
         ["NeuRail.Widgets"] = name => IsBaseClassLibrary(name) || name == "NeuRail.Core" || IsExtensionsAbstraction(name),
 
-        // Infrastructure: Core, EF Core with SQLite, Identity stores, Data Protection and provider SDKs; never the web host or UI.
+        // Infrastructure: Core, EF Core with SQLite, SQL Server's client (Data Table, DEC-071), Identity stores, Data Protection
+        // and provider SDKs; never the web host or UI.
         ["NeuRail.Infrastructure"] = name =>
             IsBaseClassLibrary(name)
             || name == "NeuRail.Core"
             || name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal)
             || name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
             || name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal)
+            || name == "SQLitePCLRaw.core" // sqlite3_limit and sqlite3_interrupt for Data Table (DEC-071); already shipped with EF Core SQLite
+            || name is "Microsoft.Data.SqlClient" or "Microsoft.Data.SqlClient.Extensions.Abstractions" // the latter holds SqlAuthenticationMethod (DEC-071)
             || name.StartsWith("Microsoft.AspNetCore.Identity", StringComparison.Ordinal)
             || name.StartsWith("Microsoft.AspNetCore.DataProtection", StringComparison.Ordinal)
             || name is "OllamaSharp" or "OpenAI" or "System.ClientModel"

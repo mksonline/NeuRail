@@ -44,7 +44,9 @@ public sealed class InfrastructureServiceCollectionExtensionsTests : IDisposable
         Assert.NotNull(services.GetRequiredService<CredentialVault>());
         Assert.NotNull(services.GetRequiredService<NeuRail.Infrastructure.Vaults.ApiKeyVault>());
         Assert.NotNull(services.GetRequiredService<CredentialService>());
-        Assert.Equal(3, services.GetRequiredService<CredentialKindRegistry>().Kinds.Count);
+        Assert.Equal(4, services.GetRequiredService<CredentialKindRegistry>().Kinds.Count);
+        Assert.IsType<NeuRail.Infrastructure.Tables.DataTableSource>(services.GetRequiredService<NeuRail.Core.Services.IDataTableSource>());
+        Assert.IsType<NeuRail.Infrastructure.Tables.SqlAllowList>(services.GetRequiredService<NeuRail.Infrastructure.Tables.ISqlRule>());
         Assert.Same(services.GetRequiredService<CredentialChatClientProvider>(), services.GetRequiredService<IChatClientProvider>());
         Assert.NotNull(services.GetRequiredService<OutboundRequestGuard>());
         Assert.NotNull(services.GetRequiredService<IHttpClientFactory>().CreateClient(OutboundRequestGuard.HttpClientName));

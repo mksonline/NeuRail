@@ -15,8 +15,8 @@ public static class ExpressionLanguage
     /// <summary>The functions an expression may call, ignoring case. Nothing else can be called.</summary>
     public static IReadOnlySet<string> Functions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "abs", "avg", "ceiling", "coalesce", "concat", "contains", "count", "floor", "format", "if", "len", "lower", "max", "min",
-        "now", "pow", "round", "sqrt", "sum", "today", "trim", "upper",
+        "abs", "avg", "ceiling", "coalesce", "concat", "contains", "count", "day", "days", "floor", "format", "if", "len", "lower", "max",
+        "min", "month", "now", "pow", "round", "sqrt", "sum", "today", "trim", "upper", "year",
     };
 
     /// <summary>The plain words an expression knows besides functions: loop values and literals.</summary>

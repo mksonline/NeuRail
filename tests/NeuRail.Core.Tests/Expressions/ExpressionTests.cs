@@ -83,7 +83,7 @@ public sealed class ExpressionTests
     [InlineData("eval('1')", "isn't a function")]
     [InlineData("System.IO.File", "isn't a name expressions know")]
     [InlineData("steps.Summary", "steps.<widget label>.<field>")]
-    [InlineData("1 ; 2", "operator is missing before ;")]
+    [InlineData("1 ; 2", "; isn't allowed")]
     [InlineData("; 2", "isn't allowed")]
     [InlineData("1.2.3", "isn't a number")]
     public void Parse_InvalidExpression_ThrowsAReadableMessage(string text, string? message)

@@ -66,7 +66,7 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 
 ## Analysis engine
 - Tabular data loader (CSV, Excel) and filter, aggregate and join widgets.
-- Read-only SQL query widget with parameterized queries.
+- Read-only SQL query widget with parameterized queries. *(Data Table, It 2 · M11; parameters from properties are still open.)*
 - Structured extraction: LLM → JSON schema → table.
 
 ## AI

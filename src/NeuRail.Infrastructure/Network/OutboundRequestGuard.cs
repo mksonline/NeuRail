@@ -168,15 +168,7 @@ public sealed class OutboundRequestGuard
     public async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var host = context.DnsEndPoint.Host;
-        var addresses = IPAddress.TryParse(host, out var literal)
-            ? [literal]
-            : await _resolver.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
-        var allowed = addresses.Where(address => IsAllowed(address, host, context.DnsEndPoint.Port)).ToList();
-        if (allowed.Count == 0)
-        {
-            throw new OutboundRequestBlockedException(BlockedMessage(host));
-        }
+        var allowed = await ResolveAllowedAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, cancellationToken).ConfigureAwait(false);
 
         // Try each allowed address in order, as a browser does: "localhost" resolves to ::1 first, and a server such as
         // Ollama may listen on 127.0.0.1 only. Blocked addresses are never tried.
@@ -202,6 +194,25 @@ public sealed class OutboundRequestGuard
         }
 
         throw last!;
+    }
+
+    /// <summary>
+    /// Resolves a host and keeps the addresses the guard allows, for a connection that isn't made over HTTP, such as a
+    /// SQL Server connection: connect to one of these addresses, so the address checked is the address used.
+    /// </summary>
+    /// <param name="host">The host name or IP address.</param>
+    /// <param name="port">The port, for <see cref="NetworkOptions.AllowedPrivateEndpoints"/>.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The allowed addresses, in the resolver's order; never empty.</returns>
+    /// <exception cref="OutboundRequestBlockedException">Every address of the host is blocked, or it has none.</exception>
+    public async Task<IReadOnlyList<IPAddress>> ResolveAllowedAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(host);
+        var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal)
+            ? [literal]
+            : MetadataHostNames.Contains(host.TrimEnd('.'), StringComparer.OrdinalIgnoreCase) ? [] : await _resolver.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
+        var allowed = addresses.Where(address => IsAllowed(address, host, port)).ToList();
+        return allowed.Count == 0 ? throw new OutboundRequestBlockedException(BlockedMessage(host)) : allowed;
     }
 
     /// <summary>Creates the message handler of the guarded <see cref="HttpClient"/>.</summary>

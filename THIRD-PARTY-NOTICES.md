@@ -23,10 +23,15 @@ This is a stub: before the first release it becomes the full notices file, with 
 | MudBlazor | 9.14.0 | MIT | yes |
 | PdfPig (UglyToad.PdfPig and its parts) | 0.1.16 | Apache-2.0 | yes |
 | DocumentFormat.OpenXml, DocumentFormat.OpenXml.Framework | 3.5.1 | MIT | yes |
+| Microsoft.Data.SqlClient, .Extensions.Abstractions, .Internal.Logging | 8.0.0 | MIT | yes |
+| Microsoft.Data.SqlClient.SNI.runtime | 8.0.0 | Microsoft Software License Terms (licence file in the package; accepted by the owner, DEC-071) | yes |
+| Microsoft.SqlServer.Server | 1.0.0 | MIT | yes |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | yes |
+| System.Configuration.ConfigurationManager, System.Security.Cryptography.Pkcs, System.Security.Cryptography.ProtectedData | 10.0.15 | MIT | yes |
 | Microsoft.NET.ILLink.Tasks, Microsoft.NET.Sdk.WebAssembly.Pack, Microsoft.AspNetCore.Components.Analyzers, Microsoft.EntityFrameworkCore.Analyzers, Microsoft.EntityFrameworkCore.Design | 10.0.16 | MIT | no (build time) |
 | Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common, Microsoft.CodeAnalysis.Analyzers | 5.0.0 | MIT | no (build time: the widget analyzer) |
 | bunit | 2.15.2 | MIT | no (tests) |
 | xunit.v3.mtp-off, xunit.runner.visualstudio | 4.0.3, 4.0.1 | Apache-2.0 | no (tests) |
 | Microsoft.NET.Test.Sdk, coverlet.collector, Microsoft.AspNetCore.Mvc.Testing, Microsoft.Extensions.TimeProvider.Testing | 18.12.0, 10.1.1, 10.0.16, 10.11.1 | MIT | no (tests) |
 
-The shipped rows list every package in the server's and the browser app's restore graph (`project.assets.json`, 2026-12-14), with the licence each package declares for that version.
+The shipped rows list every package in the server's and the browser app's restore graph (`project.assets.json`, 2026-12-17), with the licence each package declares for that version.

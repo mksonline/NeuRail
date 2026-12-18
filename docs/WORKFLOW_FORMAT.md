@@ -125,6 +125,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
 | FCH3007 | error | An Expression field can't be read; on a run, also an expression that fails (R1.49) | Fix the expression; the message names the position and the problem. |
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
+| FCH3009 | error | Data Table's SQL isn't a single read-only `SELECT` (or `WITH … SELECT`): a write, a schema change, `ATTACH`, `PRAGMA`, `EXEC`, a second statement or a nested comment (R2.10) | Write one `SELECT` that only reads. Data Table never sends such a statement to the database. |
+| FCH3010 | error | A Calculate formula, match or group by can't be read (R2.12) | The message names the formula or line and the problem, such as an unknown column or a missing `)`. |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
 | FCH4003 | error | Incompatible data types | Link a compatible port or add a converting widget. |

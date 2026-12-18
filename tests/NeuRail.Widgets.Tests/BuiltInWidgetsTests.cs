@@ -14,8 +14,10 @@ public sealed class BuiltInWidgetsTests
         Assert.Equal(
             [
                 ("flowchemy.brief", "Brief", "Prompts"),
+                ("flowchemy.calculate", "Calculate", "Numbers"),
                 ("flowchemy.chat", "Chat", "Models"),
                 ("flowchemy.data-source", "Data Source", "Loaders"),
+                ("flowchemy.data-table", "Data Table", "Data"),
                 ("flowchemy.document-loader", "Document Loader", "Loaders"),
                 ("flowchemy.http-request", "HTTP Request", "Tools"),
                 ("flowchemy.llm-chat", "LLM Chat", "Models"),

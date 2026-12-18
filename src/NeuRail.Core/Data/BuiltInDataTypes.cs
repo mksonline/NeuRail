@@ -15,6 +15,12 @@ public static class BuiltInDataTypes
     /// <summary><c>answer</c>: an <see cref="Data.Answer"/>, text with its citations.</summary>
     public static DataType Answer { get; } = new("answer", typeof(Answer), "Answer");
 
+    /// <summary><c>table</c>: a <see cref="Data.Table"/>, rows with a typed schema.</summary>
+    public static DataType Table { get; } = new("table", typeof(Table), "Table");
+
+    /// <summary>Converts <c>table</c> to <c>text</c>: the name, row count and schema, then the rows as a Markdown table.</summary>
+    public static IDataConverter TableToText { get; } = new TableToTextConverter();
+
     /// <summary>Converts <c>answer</c> to <c>text</c>: the answer followed by its sources.</summary>
     public static IDataConverter AnswerToText { get; } = new AnswerToTextConverter();
 

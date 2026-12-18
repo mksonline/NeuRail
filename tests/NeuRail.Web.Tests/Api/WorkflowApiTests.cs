@@ -286,7 +286,7 @@ public sealed class WorkflowApiTests : IAsyncLifetime
 
         Assert.Equal(
             [
-                "flowchemy.brief", "flowchemy.chat", "flowchemy.data-source", "flowchemy.document-loader", "flowchemy.http-request", "flowchemy.llm-chat", "flowchemy.prompt-template",
+                "flowchemy.brief", "flowchemy.calculate", "flowchemy.chat", "flowchemy.data-source", "flowchemy.data-table", "flowchemy.document-loader", "flowchemy.http-request", "flowchemy.llm-chat", "flowchemy.prompt-template",
                 "flowchemy.run-tool", "flowchemy.save-to-store", "flowchemy.set-variable", "flowchemy.text-input", "flowchemy.text-output",
             ],
             widgets.Select(widget => widget.TypeId).Order(StringComparer.Ordinal));
