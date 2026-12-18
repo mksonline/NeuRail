@@ -35,5 +35,17 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
+  <!--
+    SQL Server without proprietary code (DEC-073): Microsoft.Data.SqlClient's Windows network layer,
+    Microsoft.Data.SqlClient.SNI.runtime, is a native DLL under the Microsoft Software License Terms, which aren't on the
+    licence allowlist (docs/SECURITY.md). Projects that get SqlClient exclude that package's assets, and their apps turn on
+    SqlClient's managed network layer, the one Linux and macOS always use. The switch goes into runtimeconfig.json, so it
+    holds before the first connection (SqlClient reads it once).
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'NeuRail.Infrastructure' or '$(MSBuildProjectName)' == 'NeuRail.Web' or $(MSBuildProjectDirectory.Replace('\', '/').Contains('/tests/'))">
+    <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" ExcludeAssets="all" PrivateAssets="all" />
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows" Value="true" />
+  </ItemGroup>
+
   <!-- Projects under tests/ add their shared settings in tests/Directory.Build.props, which imports this file. -->
 </Project>
