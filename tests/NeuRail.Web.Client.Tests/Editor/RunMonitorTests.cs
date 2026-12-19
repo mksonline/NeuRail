@@ -28,6 +28,64 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Apply_StepsWithTokens_LogsThemAndTheRunTotal()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetSucceeded("llm", [], 1500) { Usage = new ModelUsage(1380, 32), Why = new StepWhy(StepWhyKind.NoEarlierRun) });
+        _monitor.Apply(new WidgetSucceeded("result", [], 2));
+        _monitor.Apply(new RunCompleted(RunStatus.Succeeded, [], 1600));
+
+        Assert.Equal("LLM finished in 1500 ms. · 1,412 tokens", _monitor.Console.Single(line => line.Kind == LineKind.Finish && line.WidgetId == "llm").Text);
+        Assert.Equal(1412, _monitor.TotalTokens);
+        Assert.Equal("Run finished in 1600 ms. 1,412 tokens in all.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_StepWithAWhy_LogsItForDevelopersUnderTheStep()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetSucceeded("a", [], 3) { Why = new StepWhy(StepWhyKind.CacheOff) });
+
+        var why = _monitor.Console[^1];
+        Assert.Equal(("Ran: the run was started with the cache off.", true, LineKind.Info), (why.Text, why.DeveloperOnly, why.Kind));
+        Assert.Equal(_monitor.Console[^2].Indent + 1, why.Indent);
+    }
+
+    [Fact]
+    public void Apply_FailedStep_KeepsItsTokensAndWhy()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetFailed("llm", "Timed out.", null) { Usage = new ModelUsage(40, null), Why = new StepWhy(StepWhyKind.RunThisStep) });
+
+        Assert.Equal(new ModelUsage(40, null), _monitor.StepOf("llm")!.Metrics.Usage);
+        Assert.Equal(StepWhyKind.RunThisStep, Assert.Single(_monitor.Timeline).Metrics.Why!.Kind);
+        Assert.EndsWith("· 40 tokens", _monitor.Console.Single(line => line.Kind == LineKind.Fail).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SlowestAndCostliest_SeveralSteps_PickTheStepsThatRan()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetSucceeded("a", [], 900) { FromCache = true });
+        _monitor.Apply(new WidgetSucceeded("b", [], 300) { Usage = new ModelUsage(10, 5) });
+        _monitor.Apply(new WidgetSucceeded("c", [], 700) { Usage = new ModelUsage(2, 1) });
+
+        Assert.Equal(("c", "b"), (_monitor.Slowest?.WidgetId, _monitor.Costliest?.WidgetId));
+    }
+
+    [Fact]
+    public void SlowestAndCostliest_OneStep_MarkNothing()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetSucceeded("b", [], 300) { Usage = new ModelUsage(10, 5) });
+
+        Assert.Equal((null, null, (long?)15), (_monitor.Slowest, _monitor.Costliest, _monitor.TotalTokens));
+    }
+
+    [Fact]
     public void Apply_PausedBeforeAWidget_MarksItPausedUntilResumed()
     {
         _monitor.Start(null);

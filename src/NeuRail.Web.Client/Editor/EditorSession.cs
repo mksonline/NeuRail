@@ -1,3 +1,6 @@
+using System.Text.Json.Nodes;
+using NeuRail.Core.Model;
+using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Ontologies;
 
@@ -20,7 +23,7 @@ public sealed class EditorSession
     {
         Model = model;
         ProjectId = projectId;
-        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id);
+        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id, id => model.Find(id)?.Descriptor);
         Run.Changed += Raise;
     }
 
@@ -32,6 +35,79 @@ public sealed class EditorSession
 
     /// <summary>Gets the project id.</summary>
     public Guid ProjectId { get; }
+
+    /// <summary>
+    /// Starts "Run to here" on a widget (DEC-091): the page that shows this session sets it, and a card's button calls it
+    /// with its widget id. <see langword="null"/> while no page runs this session's workflow.
+    /// </summary>
+    public Func<string, Task>? RunToHere { get; set; }
+
+    /// <summary>The sample data pinned on this workflow's output ports (DEC-091).</summary>
+    public IReadOnlyList<PinDto> Pins { get; private set; } = [];
+
+    /// <summary>Whether editor runs take the pins (the Use pins switch, DEC-091); on by default, and only matters when there are pins.</summary>
+    public bool UsePins { get; set; } = true;
+
+    /// <summary>Replaces the pins shown, so the cards and the inspector show them.</summary>
+    /// <param name="pins">The workflow's pins.</param>
+    public void SetPins(IReadOnlyList<PinDto> pins)
+    {
+        Pins = pins ?? [];
+        Raise();
+    }
+
+    /// <summary>The pin on a widget's output port, or <see langword="null"/>.</summary>
+    /// <param name="widgetId">The widget.</param>
+    /// <param name="portId">The output port.</param>
+    /// <returns>The pin.</returns>
+    public PinDto? PinOf(string widgetId, string portId) => Pins.FirstOrDefault(pin => pin.WidgetId == widgetId && pin.PortId == portId);
+
+    /// <summary>
+    /// The workflow as the latest run started with it (or as edits at its pauses changed it), so <i>Continue with my
+    /// edits</i> can tell whether the widget the run waits before was changed (DEC-091).
+    /// </summary>
+    public WorkflowDocument? RunDocument { get; set; }
+
+    /// <summary>
+    /// The properties of the widget the run is paused before, when they were edited since the run took them
+    /// (DEC-091); <see langword="null"/> when the run isn't paused before a widget or its properties are unchanged.
+    /// </summary>
+    public JsonObject? PausedEdits => Run.Paused is { Breakpoint: WidgetBase.BreakpointBefore, WidgetId: var id }
+        && Model.Find(id) is { } node
+        && RunDocument?.Widgets.FirstOrDefault(widget => widget.Id == id) is { } started
+        && !JsonNode.DeepEquals(node.Properties, started.Properties ?? [])
+            ? node.Properties
+            : null;
+
+    /// <summary>The ids of the properties edited in the paused widget since the run took them (DEC-091).</summary>
+    /// <returns>The ids, in the widget's order; empty when nothing was edited.</returns>
+    public IReadOnlyList<string> PausedEditIds()
+    {
+        if (PausedEdits is not { } edits)
+        {
+            return [];
+        }
+
+        // PausedEdits found the paused widget in RunDocument.
+        var before = RunDocument!.Widgets.First(widget => widget.Id == Run.Paused!.WidgetId).Properties ?? [];
+        return [.. edits.Select(pair => pair.Key).Concat(before.Select(pair => pair.Key)).Distinct(StringComparer.Ordinal)
+            .Where(id => !JsonNode.DeepEquals(edits[id], before[id]))];
+    }
+
+    /// <summary>The run took the paused widget's edits (DEC-091): they become what the run has, so a later pause compares with them.</summary>
+    /// <param name="widgetId">The widget.</param>
+    /// <param name="properties">The properties sent.</param>
+    public void AcceptEdits(string widgetId, JsonObject properties)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        if (RunDocument is { } document)
+        {
+            RunDocument = document with
+            {
+                Widgets = [.. document.Widgets.Select(widget => widget.Id == widgetId ? widget with { Properties = (JsonObject)properties.DeepClone() } : widget)],
+            };
+        }
+    }
 
     /// <summary>Gets the latest run, which the Step Inspector and the cards show (R1.53).</summary>
     public RunMonitor Run { get; }
@@ -55,7 +131,7 @@ public sealed class EditorSession
         }
         else
         {
-            var monitor = new RunMonitor(id => Model.Find(id)?.DisplayName ?? id);
+            var monitor = new RunMonitor(id => Model.Find(id)?.DisplayName ?? id, id => Model.Find(id)?.Descriptor);
             monitor.Show(run);
             Compare = monitor;
         }

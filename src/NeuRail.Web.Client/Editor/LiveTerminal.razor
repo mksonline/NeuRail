@@ -12,8 +12,8 @@
             <MudIcon Icon="@Icons.Material.Filled.SubdirectoryArrowRight" Size="Size.Small" aria-hidden="true" />Step into
         </button>
         <button type="button" class="tool primary" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Continue))" @ref="_continueButton"
-                id="pause-continue" title="Run on to the next breakpoint.">
-            <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" aria-hidden="true" />Continue
+                id="pause-continue" title="@(HasEdits ? "Run on with your changes to this widget, to the next breakpoint." : "Run on to the next breakpoint.")">
+            <MudIcon Icon="@(HasEdits ? Icons.Material.Filled.EditNote : Icons.Material.Filled.PlayArrow)" Size="Size.Small" aria-hidden="true" />@(HasEdits ? "Continue with my edits" : "Continue")
         </button>
         <button type="button" class="tool danger" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Stop))"
                 id="pause-stop" title="Stop the run.">

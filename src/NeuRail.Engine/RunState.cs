@@ -35,6 +35,9 @@ internal sealed class RunState(
 
     public int TimeoutSeconds { get; } = timeoutSeconds;
 
+    /// <summary>The widgets the run's pins stand in for, with their pinned outputs by port (DEC-091).</summary>
+    public IReadOnlyDictionary<string, Dictionary<string, object>> Pinned { get; init; } = new Dictionary<string, Dictionary<string, object>>();
+
     /// <summary>Widgets that failed or were skipped as blocked: what needs them is blocked too.</summary>
     public HashSet<string> Stopped { get; } = new(StringComparer.Ordinal);
 

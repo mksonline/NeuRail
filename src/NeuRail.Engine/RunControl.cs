@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine;
@@ -7,7 +9,7 @@ namespace NeuRail.Engine;
 /// Pauses one run at its breakpoints and lets one controller step it (DEC-081, R3.1). Pass it in
 /// <see cref="RunOptions.Control"/>; a run without one never pauses. When the run reaches a breakpoint set on a widget
 /// (<see cref="WidgetBase.BreakpointBefore"/> or a checkpoint's name), it reports <see cref="RunPaused"/> and waits
-/// until <see cref="StepOver"/>, <see cref="StepInto"/>, <see cref="Continue"/> or <see cref="Stop"/>, then reports
+/// until <see cref="StepOver"/>, <see cref="StepInto"/>, <see cref="Continue()"/> or <see cref="Stop"/>, then reports
 /// <see cref="RunResumed"/>. A pause longer than the limit stops the run. Thread-safe: the run waits on one thread while
 /// a request on another steps it.
 /// </summary>
@@ -18,6 +20,8 @@ public sealed class RunControl : IDisposable
     private readonly CancellationTokenSource _stopping = new();
     private ResumeKind _mode = ResumeKind.Continue;
     private TaskCompletionSource<ResumeKind>? _waiter;
+    private Func<JsonObject, IReadOnlyList<ValidationIssue>>? _editCheck;
+    private JsonObject? _edits;
     private bool _ended;
 
     /// <summary>Creates a control for one run.</summary>
@@ -68,6 +72,66 @@ public sealed class RunControl : IDisposable
     /// <returns><see langword="true"/> when the run was paused and goes on; <see langword="false"/> when it wasn't waiting.</returns>
     public bool Continue() => Resume(ResumeKind.Continue);
 
+    /// <summary>
+    /// <i>Continue with my edits</i> (DEC-091): runs on with new properties for the widget the run is paused before. They
+    /// get the checks a save gives them; if any fails, the run stays paused. Only a pause before a widget takes edits,
+    /// not a checkpoint inside one.
+    /// </summary>
+    /// <param name="properties">The paused widget's whole new properties.</param>
+    /// <param name="errors">Why the properties were refused; empty when they were taken or the run wasn't waiting.</param>
+    /// <returns>
+    /// <see langword="true"/> when the run goes on with them; <see langword="false"/> when they were refused (see
+    /// <paramref name="errors"/>) or the run isn't paused before a widget.
+    /// </returns>
+    public bool Continue(JsonObject properties, out IReadOnlyList<ValidationIssue> errors)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        errors = [];
+        Func<JsonObject, IReadOnlyList<ValidationIssue>>? check;
+        lock (_lock)
+        {
+            if (_waiter is null || _ended || _editCheck is null)
+            {
+                return false;
+            }
+
+            check = _editCheck;
+        }
+
+        // Outside the lock: the check creates and binds a widget.
+        var found = check(properties);
+        if (found.Count > 0)
+        {
+            errors = found;
+            return false;
+        }
+
+        lock (_lock)
+        {
+            // The pause may have ended while the check ran.
+            if (_waiter is null || _ended || !ReferenceEquals(_editCheck, check))
+            {
+                return false;
+            }
+
+            _edits = properties;
+            _mode = ResumeKind.Continue;
+            return _waiter.TrySetResult(ResumeKind.Continue);
+        }
+    }
+
+    /// <summary>The properties a <see cref="Continue(JsonObject, out IReadOnlyList{ValidationIssue})"/> gave, once; then <see langword="null"/>.</summary>
+    /// <returns>The edits, or <see langword="null"/> when the run went on without any.</returns>
+    internal JsonObject? TakeEdits()
+    {
+        lock (_lock)
+        {
+            var edits = _edits;
+            _edits = null;
+            return edits;
+        }
+    }
+
     /// <summary>Stops the run, paused or not; it ends cancelled. Stopping twice does nothing more.</summary>
     public void Stop() => End(ResumeKind.Stop, waiter: null);
 
@@ -91,10 +155,14 @@ public sealed class RunControl : IDisposable
     /// <summary>Waits until the run is stepped, continued or stopped, or the pause limit passes.</summary>
     /// <param name="pause">Where the run waits.</param>
     /// <param name="cancellationToken">Cancels the wait, for example when the page is closed.</param>
+    /// <param name="editCheck">
+    /// At a pause before a widget, checks properties given with <i>Continue with my edits</i> and returns their errors;
+    /// <see langword="null"/> where edits aren't taken.
+    /// </param>
     /// <returns>What ended the pause.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     /// <exception cref="InvalidOperationException">The run already waits.</exception>
-    internal async Task<ResumeKind> WaitAsync(RunPaused pause, CancellationToken cancellationToken)
+    internal async Task<ResumeKind> WaitAsync(RunPaused pause, CancellationToken cancellationToken, Func<JsonObject, IReadOnlyList<ValidationIssue>>? editCheck = null)
     {
         var waiter = new TaskCompletionSource<ResumeKind>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_lock)
@@ -110,6 +178,8 @@ public sealed class RunControl : IDisposable
             }
 
             _waiter = waiter;
+            _editCheck = editCheck;
+            _edits = null;
             Paused = pause;
         }
 
@@ -128,6 +198,7 @@ public sealed class RunControl : IDisposable
             lock (_lock)
             {
                 _waiter = null;
+                _editCheck = null;
                 Paused = null;
             }
         }

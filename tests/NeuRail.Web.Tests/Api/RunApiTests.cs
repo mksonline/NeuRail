@@ -59,6 +59,47 @@ public sealed class RunApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_ToHereAfterAFullRun_ReusesTheTargetTooAndSaysWhy()
+    {
+        // DEC-091: Run to here stops after its target and, unlike Run this step, may take the target from the cache.
+        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await RunAsync(new RunRequestDto(HelloWorld));
+
+        var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "greeting", RunToHere: true));
+
+        Assert.Equal(["name:True", "greeting:True"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        Assert.All(events.OfType<WidgetSucceeded>(), step => Assert.Equal(StepWhyKind.CacheHit, step.Why!.Kind));
+    }
+
+    [Fact]
+    public async Task Run_ModelStep_ReportsItsTokens()
+    {
+        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+
+        var (_, events) = await RunAsync(new RunRequestDto(HelloWorld));
+
+        var llm = events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "llm");
+        Assert.True(llm.Usage?.TotalTokens > 0);
+        Assert.Null(events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "name").Usage);
+    }
+
+    [Fact]
+    public async Task Run_UsePinsWithAPinnedModel_TakesThePinAndSkipsWhatFeedsIt()
+    {
+        // DEC-091: LLM Chat's reply is pinned, so it and the widgets that only feed it don't run; without Use pins, they do.
+        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/pins/llm/response", new PinInputDto("text", "Pinned hello"), Ct);
+
+        var (_, pinned) = await RunAsync(new RunRequestDto(HelloWorld, UsePins: true));
+        var (_, plain) = await RunAsync(new RunRequestDto(HelloWorld));
+
+        Assert.Equal(["llm", "result"], pinned.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(StepWhyKind.Pinned, pinned.OfType<WidgetSucceeded>().First().Why!.Kind);
+        Assert.Equal("Pinned hello", ((JsonElement)Assert.Single(pinned.OfType<ResultPublished>()).Value!).GetString());
+        Assert.Equal(["name", "greeting", "llm", "result"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+    }
+
+    [Fact]
     public async Task Run_WithoutTheCache_RunsEveryStep()
     {
         await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);

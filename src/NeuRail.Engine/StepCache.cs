@@ -12,6 +12,8 @@ public sealed class StepCache
     private readonly Lock _lock = new();
     private readonly Dictionary<string, LinkedListNode<Entry>> _entries = new(StringComparer.Ordinal);
     private readonly LinkedList<Entry> _byAge = [];
+    private readonly Dictionary<string, LinkedListNode<LastStep>> _last = new(StringComparer.Ordinal);
+    private readonly LinkedList<LastStep> _lastByAge = [];
     private readonly TimeProvider _time;
     private readonly int _capacity;
     private readonly TimeSpan _lifetime;
@@ -83,6 +85,62 @@ public sealed class StepCache
         }
     }
 
+    /// <summary>
+    /// Says why a step that may come from the cache missed it (DEC-091): what differs from the parts the same widget's
+    /// last step was keyed with, or <see cref="StepWhyKind.NoEarlierRun"/> when none is kept or nothing differs (its
+    /// result expired or was evicted).
+    /// </summary>
+    /// <param name="widgetKey">The widget's step within its scope: project, workflow, widget id and frame item.</param>
+    /// <param name="parts">The parts of the step's key now.</param>
+    internal StepWhy WhyMissed(string widgetKey, IReadOnlyList<StepKeyPart> parts)
+    {
+        IReadOnlyList<StepKeyPart>? last = null;
+        lock (_lock)
+        {
+            if (_last.TryGetValue(widgetKey, out var node) && _time.GetUtcNow() - node.Value.Stored < _lifetime)
+            {
+                last = node.Value.Parts;
+            }
+        }
+
+        if (last is null)
+        {
+            return new StepWhy(StepWhyKind.NoEarlierRun);
+        }
+
+        var before = last.ToDictionary(part => part.Label, part => part.Hash, StringComparer.Ordinal);
+        var now = parts.Select(part => part.Label).ToHashSet(StringComparer.Ordinal);
+        List<string> changed =
+        [
+            .. parts.Where(part => !before.TryGetValue(part.Label, out var hash) || hash != part.Hash).Select(part => part.Label),
+            .. last.Where(part => !now.Contains(part.Label)).Select(part => part.Label),
+        ];
+        return changed.Count == 0 ? new StepWhy(StepWhyKind.NoEarlierRun) : new StepWhy(StepWhyKind.Changed) { Changed = changed };
+    }
+
+    /// <summary>Keeps the parts a widget's step was keyed with, for the next step's <see cref="WhyMissed"/>.</summary>
+    /// <param name="widgetKey">The widget's step within its scope.</param>
+    /// <param name="parts">The parts of its key.</param>
+    internal void RememberParts(string widgetKey, IReadOnlyList<StepKeyPart> parts)
+    {
+        lock (_lock)
+        {
+            if (_last.TryGetValue(widgetKey, out var existing))
+            {
+                _last.Remove(widgetKey);
+                _lastByAge.Remove(existing);
+            }
+
+            while (_last.Count >= _capacity)
+            {
+                _last.Remove(_lastByAge.First!.Value.WidgetKey);
+                _lastByAge.RemoveFirst();
+            }
+
+            _last.Add(widgetKey, _lastByAge.AddLast(new LastStep(widgetKey, parts, _time.GetUtcNow())));
+        }
+    }
+
     private void Remove(LinkedListNode<Entry> node)
     {
         _entries.Remove(node.Value.Key);
@@ -90,6 +148,8 @@ public sealed class StepCache
     }
 
     private sealed record Entry(string Key, CachedStep Step, DateTimeOffset Stored);
+
+    private sealed record LastStep(string WidgetKey, IReadOnlyList<StepKeyPart> Parts, DateTimeOffset Stored);
 }
 
 /// <summary>What a step produced: its outputs by port id (immutable values, shared read-only) and its published results.</summary>

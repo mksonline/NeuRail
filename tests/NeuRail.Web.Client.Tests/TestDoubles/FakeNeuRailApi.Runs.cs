@@ -20,6 +20,12 @@ public sealed partial class FakeNeuRailApi
     /// <summary>The run commands sent (DEC-081), in order, with the run id.</summary>
     public List<(string RunId, RunCommand Command)> RunCommands { get; } = [];
 
+    /// <summary>The properties sent with Continue with my edits (DEC-091), in order, with the run id.</summary>
+    public List<(string RunId, System.Text.Json.Nodes.JsonObject Properties)> ContinuedEdits { get; } = [];
+
+    /// <summary>What Continue with my edits answers: <see langword="null"/> (taken), errors, or none (the run moved on).</summary>
+    public IReadOnlyList<string>? ContinueEditsAnswer { get; set; }
+
     /// <summary>The import requests sent, in order.</summary>
     public List<ImportDto> Imports { get; } = [];
 
@@ -45,6 +51,43 @@ public sealed partial class FakeNeuRailApi
         Record($"ControlRun {runId}|{command}", cancellationToken);
         RunCommands.Add((runId, command));
         return Task.FromResult(true);
+    }
+
+    /// <summary>The pins the fake keeps, by project and workflow (DEC-091).</summary>
+    public List<(Guid ProjectId, string WorkflowId, PinDto Pin)> Pins { get; } = [];
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<PinDto>> GetPinsAsync(Guid projectId, string workflowId, CancellationToken cancellationToken)
+    {
+        Record($"GetPins {projectId}|{workflowId}", cancellationToken);
+        return Task.FromResult<IReadOnlyList<PinDto>>([.. Pins.Where(pin => pin.ProjectId == projectId && pin.WorkflowId == workflowId).Select(pin => pin.Pin)]);
+    }
+
+    /// <inheritdoc />
+    public Task<PinDto> PinAsync(Guid projectId, string workflowId, string widgetId, string portId, PinInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"Pin {widgetId}.{portId}|{input.DataType}", cancellationToken);
+        Pins.RemoveAll(pin => pin.ProjectId == projectId && pin.WorkflowId == workflowId && pin.Pin.WidgetId == widgetId && pin.Pin.PortId == portId);
+        var pin = new PinDto(widgetId, portId, input.DataType, input.Value);
+        Pins.Add((projectId, workflowId, pin));
+        return Task.FromResult(pin);
+    }
+
+    /// <inheritdoc />
+    public Task UnpinAsync(Guid projectId, string workflowId, string widgetId, string portId, CancellationToken cancellationToken)
+    {
+        Record($"Unpin {widgetId}.{portId}", cancellationToken);
+        Pins.RemoveAll(pin => pin.ProjectId == projectId && pin.WorkflowId == workflowId && pin.Pin.WidgetId == widgetId && pin.Pin.PortId == portId);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>?> ContinueWithEditsAsync(string runId, System.Text.Json.Nodes.JsonObject properties, CancellationToken cancellationToken)
+    {
+        Record($"ContinueWithEdits {runId}", cancellationToken);
+        ContinuedEdits.Add((runId, properties));
+        return Task.FromResult(ContinueEditsAnswer);
     }
 
     /// <inheritdoc />

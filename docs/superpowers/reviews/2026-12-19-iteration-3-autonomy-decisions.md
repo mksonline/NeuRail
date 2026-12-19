@@ -13,6 +13,33 @@ line here saying so.
 ## Coordinating session (M12f–M12.2)
 - M12 plan · Approved by the owner in chat ("Approve, build M12f"), with Core C1–C3 and P1–P5 as proposed · owner · `docs/superpowers/plans/2026-12-19-m12-plan.md`
 - Sessions · M12f–M12.2 built in the coordinating session, one after another; M13 in a root session "Iteration 3: M13: …" with one session per sub-part, all waiting until M12.2 is committed, since M13.1 builds on the artifact workspace (M12.1) and the rendering model (M12.2) · owner's instruction; dependency order · this file
+- Effort and multi-agent work · The owner allowed changing effort and using multi-agent work where it fits (chat, 2026-12-19), overriding CLAUDE.md's "ultracode off" for this run. Used: high effort for Core contracts and security code; one multi-agent review (architecture and security, under 5 agents) at each milestone's end; solo work otherwise · owner's instruction · this file
+
+## M12f (tokens, *Why did this run?*, Run to here)
+- Request shape · `RunRequestDto` gets a plain `RunToHere` flag and the server maps it to `RunOptions.TargetMode`: the browser can't reference the Engine, and Web reuses the client's DTO · additive, defaults off · `RunRequestDto.cs`, `RunEndpoints.cs`
+- Why scope · `RunOptions.Scope` is `{project id}/{workflow id}` for editor runs, so one workflow's "what changed" never compares with another's; the step cache itself stays shared per workspace as before · DEC-091 · `RunEndpoints.cs`
+- Guard · `RunToHere` without a target is accepted and does nothing (a normal run), so `RunRequestGuard` is unchanged · harmless; no new error code · this file
+- Where Run to here lives · A button on each card's header (beside the breakpoint), through `EditorSession.RunToHere`, which the page sets. The canvas toolbar button and `Ctrl+Shift+Enter` move to M12g with the other shortcut work (the shortcut module is JavaScript, and M12g touches it for edit and continue anyway) · one entry point is enough to demo; keeps interop changes in one milestone · M12 plan §6 (moved)
+- Terminal · A step's tokens go on its finish line (" · 412 tokens") and the run's total on the last line, in Simple and Developer; *Why did this run?* is a Developer line under the step · Simple stays short (R3.1) · `RunMonitor.cs`
+- Step Inspector · The Cache row becomes "Why it ran" (same element id, so links and tests hold); a Tokens row shows only when the step reported tokens · plan §6 · `StepInspector.razor`
+- Timeline · The slowest step that ran gets ⏱ and the step with the most tokens gets ¤, only once two or more steps finished · a mark on a one-step run says nothing · `RunTimeline.razor.cs`
+- Live clock · Cut from M12f (the plan had it as optional); the finish line still gives each step's time · plan §11 cut list
+- JSON · `StepWhyKind` is written in camelCase (`"cacheHit"`), like `RunStatus` and `ResumeKind`; the round-trip test caught PascalCase before commit · the run-event contract · `StepWhy.cs`
+- Flaky test · `ProjectChatTests.Open_MemoryOff_AsksForNoChatAndSaysChatsAreForgotten` failed once in a full client run and passed 3 of 3 alone (Chat tab read before it rendered); it now waits for the element, same assertion · rule: never weaken a test; this one only waits · `ProjectChatTests.cs`
+
+## M12g (Continue with my edits, pins)
+- Endpoint · Continue with my edits is its own endpoint, `POST /runs/{id}/continue-with-edits`, not an optional body on `/continue`, so the bodiless commands keep their shape and the client keeps one call per command · plan §4.4 said "optional body"; same rules (starter only, 409, 400 with issues) · `RunControlEndpoints.cs`
+- Checks · The edit gets the checks analysis gives a saved widget (binding, `WidgetValidator`, reference syntax), now one helper `PropertyCheck` used by both (rule of two); reference *values* (`$var:`, `$api:`, `$store:`) resolve at the step as in any run, workspace-scoped · "same checks as a save" (plan §4.4) · `PropertyCheck.cs`
+- Fresh instance · A taken edit replaces the node and binds a fresh widget instance, so a property removed in the edit is back at its default instead of keeping the old value · binding only sets the keys it's given · `AnalyzedWidget.Edit`
+- No Core change · The terminal's "✎ Continued with your edits to … (…)" line is written by the editor from what it sent, not carried on `RunResumed`, so no new Core member · Core changes need the owner (C1–C3 approved only) · `ProjectPage.razor.cs`
+- Other widgets · Edits to widgets other than the paused one apply on the next run, and the pause bar doesn't say so yet (the plan wanted it to); logged as a follow-up · small; P3 scope holds · follow-up
+- Pins scope · Text and table pins (P1), typed or pasted as CSV in the Step tab's Pinned sample data panel; **Pin this output** (pin the last run's output) is cut, item 1 of the plan's cut list, since it needs the server to keep full outputs for 15 minutes · plan §11 · M12 plan
+- Pins in frames · Pins apply to widgets outside frames that own none; others are ignored by the run · frames run once per item; a pin per item isn't designed · `PinPlan.cs`
+- Pin storage · Table `PortPins` (`PinRecord`), migration `AddPortPins`; a table pin is stored as header and cells in text and read back with types inferred, as a CSV is; Confidential cells `••••`, secrets redacted (`SecretText` patterns) · P2; no new table JSON format in Core · `PinValues.cs`
+- Pin limits · 256 KB per pin, 20 per workflow, replacing a pin doesn't count against the 20 · plan §4.5 · `PinEndpoints.cs`
+- Use pins · A switch beside "Reuse cached steps", shown only when the workflow has pins, on by default; the editor sends `usePins` only when on and pins exist; like `stopAtBreakpoints`, other callers of the run endpoint leave it off · plan §4.5 · `StepInspector.razor`
+- Run to here entry points · Still only the card button: the canvas toolbar button and `Ctrl+Shift+Enter` are cut (item 2 of the plan's cut list) to keep the run moving to M12.1 · plan §11 · follow-up
+- `RunStarter` refactor · Not done: `RunEndpoints.RunAsync` grew by two lines (pins, scope) only; the refactor stays logged · rule: refactors in their own commit, when worth it · iteration doc §7
 
 ## M13 root (session "Iteration 3: M13", planning M13.1 and M13.2)
 - Sessions · Started `it3-m13-1` ("Iteration 3: M13.1: Storyboard parser and Presentation deck") and `it3-m13-2` ("Iteration 3: M13.2: Doodle Video from the deck package"), fresh context, this folder, effort high; both read only and wait for "go" (M13.1 after M12.2 is committed, M13.2 after M13.1) · owner's instruction via the coordinating session · this file

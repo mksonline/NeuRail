@@ -401,6 +401,52 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         }
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PinDto>> GetPinsAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
+        await SendAsync<List<PinDto>>(HttpMethod.Get, PinsPath(projectId, workflowId), null, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<PinDto> PinAsync(Guid projectId, string workflowId, string widgetId, string portId, PinInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<PinDto>(HttpMethod.Put, PinPath(projectId, workflowId, widgetId, portId), Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public async Task UnpinAsync(Guid projectId, string workflowId, string widgetId, string portId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SendAsync(HttpMethod.Delete, PinPath(projectId, workflowId, widgetId, portId), cancellationToken).ConfigureAwait(false);
+        }
+        catch (ApiException exception) when (exception.Status == 404)
+        {
+            // Already gone.
+        }
+    }
+
+    private static string PinsPath(Guid projectId, string workflowId) => $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/pins";
+
+    private static string PinPath(Guid projectId, string workflowId, string widgetId, string portId) =>
+        $"{PinsPath(projectId, workflowId)}/{Uri.EscapeDataString(widgetId)}/{Uri.EscapeDataString(portId)}";
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>?> ContinueWithEditsAsync(string runId, System.Text.Json.Nodes.JsonObject properties, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(runId);
+        try
+        {
+            await SendAsync(HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/continue-with-edits", Json(new ContinueEditsDto(properties)), cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (ApiException exception) when (exception.Status is 404 or 409)
+        {
+            // The run moved on, finished or was stopped meanwhile; its stream says where it is.
+            return [];
+        }
+        catch (ApiException exception) when (exception.Status == 400)
+        {
+            return [.. exception.Errors.Values.SelectMany(messages => messages)];
+        }
+    }
+
     private static JsonContent Json<T>(T value) => JsonContent.Create(value, options: JsonSerializerOptions.Web);
 
     /// <inheritdoc />

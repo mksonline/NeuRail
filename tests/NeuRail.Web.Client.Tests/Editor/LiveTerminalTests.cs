@@ -33,6 +33,16 @@ public sealed class LiveTerminalTests : ClientTestContext
     }
 
     [Fact]
+    public void Paused_WidgetEdited_OffersContinueWithMyEdits()
+    {
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.Paused, new RunPaused("llm", "before")).Add(t => t.HasEdits, true));
+
+        Assert.Equal("Continue with my edits", cut.Find("#pause-continue").TextContent.Trim());
+        cut.Render(p => p.Add(t => t.HasEdits, false));
+        Assert.Equal("Continue", cut.Find("#pause-continue").TextContent.Trim());
+    }
+
+    [Fact]
     public void Developer_AddsDetailsAndDeveloperLines()
     {
         var developer = false;

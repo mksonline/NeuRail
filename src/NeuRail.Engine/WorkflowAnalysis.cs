@@ -86,15 +86,8 @@ internal sealed class WorkflowAnalysis
         }
 
         var widget = _catalog.Create(node.Type);
-        var binding = WidgetPropertyBinder.Bind(widget, node.Properties);
-
-        // A value that couldn't be read keeps its default; don't also report that default as missing or out of range.
-        var unreadable = binding.Where(issue => issue.Severity == IssueSeverity.Error).Select(issue => issue.Path).ToHashSet(StringComparer.Ordinal);
-        _issues.AddRange(binding
-            .Concat(WidgetValidator.Validate(widget).Where(issue => !unreadable.Contains(issue.Path)))
+        _issues.AddRange(PropertyCheck.Bind(widget, descriptor, node.Properties)
             .Select(issue => issue.AtPath(issue.Path is null ? path : $"{path}.properties.{issue.Path}")));
-
-        _issues.AddRange(ReferenceChecks.Check(descriptor, node.Properties).Select(issue => issue.AtPath($"{path}.properties.{issue.Path}")));
         var analyzed = new AnalyzedWidget(index, node, descriptor, widget);
         _widgetsById.Add(node.Id, analyzed);
         _widgets.Add(analyzed);

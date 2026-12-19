@@ -161,8 +161,9 @@ public sealed class ProjectChatTests : ClientTestContext
 
         var cut = OpenChat();
 
+        // The tab renders after the page's async load: wait for it rather than read it too early (flaky under a full run).
+        cut.WaitForAssertion(() => Assert.Contains("forgotten when this page closes", cut.Find("#chat-empty").TextContent, StringComparison.Ordinal));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("GetConversation", StringComparison.Ordinal));
-        Assert.Contains("forgotten when this page closes", cut.Find("#chat-empty").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -210,6 +211,9 @@ public sealed class ProjectChatTests : ClientTestContext
         AngleSharp.Dom.IElement? chat = null;
         cut.WaitForAssertion(() => chat = cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat"));
         chat!.Click();
+
+        // The tab's content renders after the click, and after the page's async load under a busy test run: wait for it.
+        cut.WaitForAssertion(() => cut.Find("#chat"));
         return cut;
     }
 

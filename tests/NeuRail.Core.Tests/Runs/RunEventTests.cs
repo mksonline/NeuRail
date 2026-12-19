@@ -26,6 +26,15 @@ public sealed class RunEventTests
         },
         { new WidgetFailed("llm", "Nope.", null), """{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null}""" },
         {
+            // DEC-091: the tokens a step used and why it ran; runs stored before them read back without (the cases above).
+            new WidgetSucceeded("llm", [], 7) { Usage = new ModelUsage(380, 32), Why = new StepWhy(StepWhyKind.Changed) { Changed = ["property:prompt"] } },
+            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[],"elapsedMilliseconds":7,"inputs":[],"parameters":[],"fromCache":false,"usage":{"inputTokens":380,"outputTokens":32,"totalTokens":412},"why":{"kind":"changed","changed":["property:prompt"]}}"""
+        },
+        {
+            new WidgetFailed("llm", "Nope.", null) { Usage = new ModelUsage(10, null), Why = new StepWhy(StepWhyKind.RunThisStep) },
+            """{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null,"usage":{"inputTokens":10,"outputTokens":null,"totalTokens":10},"why":{"kind":"runThisStep","changed":[]}}"""
+        },
+        {
             new ResultPublished("result", "Greeting", "text", "ECHO: Hi"),
             """{"type":"resultPublished","widgetId":"result","title":"Greeting","dataType":"text","value":"ECHO: Hi"}"""
         },

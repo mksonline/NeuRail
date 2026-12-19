@@ -13,7 +13,8 @@ namespace NeuRail.Web.Client.Editor;
 /// Inspector and the node cards render from it. It also shows a stored run from Executions (R1.41), event by event.
 /// </summary>
 /// <param name="labelOf">The label of a widget by id, for the Console's lines.</param>
-public sealed class RunMonitor(Func<string, string> labelOf)
+/// <param name="descriptorOf">A widget's descriptor by id, for <i>Why did this run?</i> in its own words; <see langword="null"/> when unknown.</param>
+public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.Descriptors.WidgetDescriptor?>? descriptorOf = null)
 {
     private readonly Dictionary<string, StepState> _steps = new(StringComparer.Ordinal);
     private readonly List<ConsoleEntry> _console = [];
@@ -58,6 +59,36 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     /// <summary>Each finished or failed step in run order, with its time, for the terminal's timeline (R3.5).</summary>
     public IReadOnlyList<TimelineEntry> Timeline => _timeline;
+
+    /// <summary>The run's slowest step that ran (not from the cache), once two or more have; marked ⏱ (DEC-091).</summary>
+    public TimelineEntry? Slowest => SlowestOf(_timeline);
+
+    /// <summary>The run's step that used the most tokens, once two or more steps finished; marked ¤ (DEC-091).</summary>
+    public TimelineEntry? Costliest => CostliestOf(_timeline);
+
+    /// <summary>The tokens the run's steps used, or <see langword="null"/> when none reported any (DEC-091).</summary>
+    public long? TotalTokens => _timeline.Any(entry => entry.Metrics.Usage?.TotalTokens is not null)
+        ? _timeline.Sum(entry => entry.Metrics.Usage?.TotalTokens ?? 0)
+        : null;
+
+    /// <summary>The slowest step of <paramref name="entries"/> that ran, when two or more did.</summary>
+    /// <param name="entries">A run's timeline.</param>
+    /// <returns>The entry, or <see langword="null"/>.</returns>
+    public static TimelineEntry? SlowestOf(IReadOnlyList<TimelineEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var ran = entries.Where(entry => !entry.FromCache && entry.ElapsedMilliseconds is not null).ToList();
+        return ran.Count < 2 ? null : ran.MaxBy(entry => entry.ElapsedMilliseconds);
+    }
+
+    /// <summary>The step of <paramref name="entries"/> that used the most tokens, when two or more steps finished.</summary>
+    /// <param name="entries">A run's timeline.</param>
+    /// <returns>The entry, or <see langword="null"/> when none used tokens.</returns>
+    public static TimelineEntry? CostliestOf(IReadOnlyList<TimelineEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return entries.Count < 2 ? null : entries.Where(entry => entry.Metrics.Usage?.TotalTokens > 0).MaxBy(entry => entry.Metrics.Usage!.TotalTokens);
+    }
 
     /// <summary>Whether the run reached <see cref="TraceEntry.MaxPerRun"/> trace entries, so later ones weren't kept (R3.4).</summary>
     public bool TraceCapped => _traces > TraceEntry.MaxPerRun;
@@ -179,15 +210,17 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                     Metrics = StepMetrics.From(succeeded),
                 };
                 _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, StepMetrics.From(succeeded)));
-                Log(succeeded.WidgetId, RunLevel.Info, succeeded.FromCache
+                Log(succeeded.WidgetId, RunLevel.Info, (succeeded.FromCache
                     ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
-                    : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.", LineKind.Finish);
+                    : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.") + TokensSuffix(succeeded.Usage), LineKind.Finish);
+                LogWhy(succeeded.WidgetId, succeeded.Why, succeeded.FromCache);
                 break;
             case WidgetFailed failed:
-                _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation };
+                _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed) };
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
-                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.None));
-                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}", LineKind.Fail);
+                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)));
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}" + TokensSuffix(failed.Usage), LineKind.Fail);
+                LogWhy(failed.WidgetId, failed.Why, fromCache: false);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
                 _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.NotTaken) { Message = skipped.Reason };
@@ -336,7 +369,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
         Log(null, completed.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Error, completed.Status switch
         {
-            RunStatus.Succeeded => $"Run finished in {completed.ElapsedMilliseconds} ms.",
+            RunStatus.Succeeded => $"Run finished in {completed.ElapsedMilliseconds} ms." + TotalSuffix(),
             RunStatus.Cancelled => "Run cancelled.",
             _ => "Run failed.",
         }, completed.Status == RunStatus.Succeeded ? LineKind.Run : LineKind.Fail);
@@ -350,6 +383,39 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         WidgetSkipped e => e.WidgetId,
         _ => null,
     };
+
+    /// <summary>Adds a line the editor writes, such as <i>Continued with your edits</i> (DEC-091), under a widget.</summary>
+    /// <param name="widgetId">The widget the line is about.</param>
+    /// <param name="text">The line.</param>
+    public void Note(string widgetId, string text)
+    {
+        Log(widgetId, RunLevel.Info, text);
+        Changed?.Invoke();
+    }
+
+    // " · 412 tokens" after a step's line, when its model calls reported any (DEC-091).
+    private static string TokensSuffix(ModelUsage? usage) =>
+        usage?.TotalTokens is { } total ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" · {total:N0} tokens") : string.Empty;
+
+    private string TotalSuffix() => TotalTokens is { } total
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {total:N0} tokens in all.")
+        : string.Empty;
+
+    // Why did this run? (DEC-091) as a Developer line under the step's own.
+    private void LogWhy(string widgetId, StepWhy? why, bool fromCache)
+    {
+        if (why is null)
+        {
+            return;
+        }
+
+        _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, RunLevel.Info, StepWhyText.Describe(why, fromCache, descriptorOf?.Invoke(widgetId)))
+        {
+            Kind = LineKind.Info,
+            Indent = IndentOf(widgetId) + 1,
+            DeveloperOnly = true,
+        });
+    }
 
     private void Log(string? widgetId, RunLevel level, string text, LineKind kind = LineKind.Run) =>
         _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text) { Kind = kind, Indent = IndentOf(widgetId) });
@@ -604,7 +670,9 @@ public sealed record TimelineEntry(string WidgetId, int? Item, StepStatus Status
 /// </summary>
 /// <param name="ElapsedMilliseconds">How long it ran, without pauses; <see langword="null"/> when not reported.</param>
 /// <param name="FromCache">Whether its result came from the step cache.</param>
-public sealed record StepMetrics(long? ElapsedMilliseconds, bool FromCache)
+/// <param name="Usage">The model tokens it used (DEC-091), or <see langword="null"/>.</param>
+/// <param name="Why">Why it ran or was reused (DEC-091), or <see langword="null"/> in older stored runs.</param>
+public sealed record StepMetrics(long? ElapsedMilliseconds, bool FromCache, ModelUsage? Usage = null, StepWhy? Why = null)
 {
     /// <summary>Nothing measured: a step still running, or one that failed.</summary>
     public static StepMetrics None { get; } = new(null, false);
@@ -612,7 +680,20 @@ public sealed record StepMetrics(long? ElapsedMilliseconds, bool FromCache)
     /// <summary>The figures a succeeded step reported.</summary>
     /// <param name="succeeded">The step's event.</param>
     /// <returns>Its metrics.</returns>
-    public static StepMetrics From(WidgetSucceeded succeeded) => new(succeeded.ElapsedMilliseconds, succeeded.FromCache);
+    public static StepMetrics From(WidgetSucceeded succeeded)
+    {
+        ArgumentNullException.ThrowIfNull(succeeded);
+        return new(succeeded.ElapsedMilliseconds, succeeded.FromCache, succeeded.Usage, succeeded.Why);
+    }
+
+    /// <summary>The figures a failed step reported: no time, but the tokens it used and why it ran.</summary>
+    /// <param name="failed">The step's event.</param>
+    /// <returns>Its metrics.</returns>
+    public static StepMetrics From(WidgetFailed failed)
+    {
+        ArgumentNullException.ThrowIfNull(failed);
+        return new(null, false, failed.Usage, failed.Why);
+    }
 }
 
 /// <summary>An entry of the Issues tab.</summary>

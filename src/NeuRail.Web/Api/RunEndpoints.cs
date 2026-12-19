@@ -108,10 +108,15 @@ internal static class RunEndpoints
             lease?.Dispose();
         }
 
+        // Pinned sample data only for the editor's runs with Use pins on (DEC-091); published and API runs never ask.
+        var pins = input.UsePins && issues.Count == 0 ? await PinEndpoints.ForRunAsync(db, id, workflowId, cancellationToken) : [];
         var options = new RunOptions
         {
             UseCache = input.UseCache,
+            Pins = pins,
             TargetWidgetId = input.TargetWidgetId,
+            TargetMode = input.RunToHere ? RunTargetMode.RunToHere : RunTargetMode.RunThisStep,
+            Scope = $"{id:N}/{workflowId}",
             WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
             Inputs = input.Inputs ?? new Dictionary<string, string>(),
             Control = control,

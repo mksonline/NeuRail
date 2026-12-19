@@ -45,6 +45,44 @@ public interface IEditorApi
     /// <returns><see langword="true"/> when the run took it; <see langword="false"/> when it had moved on or ended.</returns>
     Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken);
 
+    /// <summary>Lists the sample data pinned on a workflow's output ports (R3.24, DEC-091).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="workflowId">The workflow.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The pins.</returns>
+    Task<IReadOnlyList<PinDto>> GetPinsAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
+
+    /// <summary>Pins sample data on a widget's output port (DEC-091), replacing any pin there; the server stores it masked.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="workflowId">The workflow.</param>
+    /// <param name="widgetId">The widget.</param>
+    /// <param name="portId">The output port.</param>
+    /// <param name="input">The data type and the text or CSV.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The pin as kept.</returns>
+    Task<PinDto> PinAsync(Guid projectId, string workflowId, string widgetId, string portId, PinInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Removes the pin on a widget's output port (DEC-091).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="workflowId">The workflow.</param>
+    /// <param name="widgetId">The widget.</param>
+    /// <param name="portId">The output port.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it's removed (or was already gone).</returns>
+    Task UnpinAsync(Guid projectId, string workflowId, string widgetId, string portId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <i>Continue with my edits</i> (DEC-091): continues a run paused before a widget with that widget's new properties.
+    /// </summary>
+    /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
+    /// <param name="properties">The paused widget's whole new properties.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>
+    /// <see langword="null"/> when the run took them; otherwise why not: the properties' errors (the run stays paused), or
+    /// none when the run had moved on or ended.
+    /// </returns>
+    Task<IReadOnlyList<string>?> ContinueWithEditsAsync(string runId, System.Text.Json.Nodes.JsonObject properties, CancellationToken cancellationToken);
+
     /// <summary>Imports a project file as a new project, or reports why it can't (R1.32).</summary>
     /// <param name="import">The file's text, and whether to import despite warnings.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

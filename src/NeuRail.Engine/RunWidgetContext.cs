@@ -31,8 +31,11 @@ internal sealed class RunWidgetContext(
     private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = state.Outputs;
     private readonly RunReferences _references = state.References;
 
+    /// <summary>The tokens this step's model calls report (DEC-091).</summary>
+    public UsageCounter Usage { get; } = new();
+
     /// <inheritdoc />
-    public IServiceProvider Services { get; } = state.Services;
+    public IServiceProvider Services => field ??= new StepServices(state.Services, Usage);
 
     /// <inheritdoc />
     public ILogger Logger { get; } = logger;

@@ -17,13 +17,23 @@ namespace NeuRail.Web.Client.Api;
 /// Whether the run pauses at its widgets' breakpoints so the editor can step it (DEC-081, owner decision Q4); runs
 /// started elsewhere leave it off and never pause. A workflow without breakpoints never pauses either.
 /// </param>
+/// <param name="RunToHere">
+/// With <paramref name="TargetWidgetId"/>: "Run to here" (DEC-091), so the target may come from the cache like any other
+/// step; without it the target always runs ("Run this step").
+/// </param>
+/// <param name="UsePins">
+/// Whether the run takes the workflow's pinned sample data (DEC-091): a widget whose linked outputs are all pinned doesn't
+/// run. The editor's Use pins switch sets it; runs started elsewhere leave it off.
+/// </param>
 public sealed record RunRequestDto(
     WorkflowDocument Document,
     bool UseCache = true,
     string? TargetWidgetId = null,
     ChatRequestDto? Chat = null,
     IReadOnlyDictionary<string, string>? Inputs = null,
-    bool StopAtBreakpoints = false);
+    bool StopAtBreakpoints = false,
+    bool RunToHere = false,
+    bool UsePins = false);
 
 /// <summary>A message from the run panel's Chat tab (R2.6): the run answers it, and Chat reads it through <c>IChatSession</c>.</summary>
 /// <param name="Message">The message.</param>

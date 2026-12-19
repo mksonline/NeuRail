@@ -40,6 +40,19 @@ public sealed class SampleWorkflowTests
     }
 
     [Fact]
+    public async Task HelloWorld_WithEcho_CountsTheModelStepsTokens()
+    {
+        // DEC-091: the engine counts what the model reports, here Echo's 4 characters per token, with no widget code.
+        var events = await RunAsync(Fixtures.HelloWorld, services => services.AddSingleton<IChatClientProvider>(new EchoChatClientProvider()));
+
+        var llm = events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "llm");
+        var reply = "ECHO: Write a cheerful one-line hello to World.";
+        Assert.Equal((reply.Length + 3) / 4, llm.Usage!.OutputTokens);
+        Assert.True(llm.Usage.InputTokens >= ("Write a cheerful one-line hello to World.".Length + 3) / 4);
+        Assert.All(events.OfType<WidgetSucceeded>().Where(step => step.WidgetId != "llm"), step => Assert.Null(step.Usage));
+    }
+
+    [Fact]
     public async Task DocumentSummary_WithEcho_SummarizesTheSampleDocument()
     {
         var sample = Fixtures.ReadFile(Fixtures.SampleDocument);

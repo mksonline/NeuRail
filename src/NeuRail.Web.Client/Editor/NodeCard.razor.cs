@@ -127,6 +127,9 @@ public sealed partial class NodeCard
 
     private void ToggleBreakpoint() => Session.Model.SetBreakpointBefore(Node.Id, !Node.BreaksBefore);
 
+    // "Run to here" (DEC-091): the page that shows the session runs the workflow up to this widget.
+    private Task RunToHereAsync() => Session.RunToHere?.Invoke(Node.Id) ?? Task.CompletedTask;
+
     private void ToggleAdvanced()
     {
         _showAdvanced = !_showAdvanced;

@@ -68,6 +68,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The remembered Chat tab conversations (R2.7), each its user's own.</summary>
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
+    /// <summary>The current workspace's pinned sample data (R3.24, DEC-091), never exported.</summary>
+    public DbSet<PinRecord> Pins => Set<PinRecord>();
+
     /// <summary>The workspace's own templates (R1.42).</summary>
     public DbSet<Template> Templates => Set<Template>();
 
@@ -261,6 +264,18 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             conversation.HasIndex(row => new { row.ProjectId, row.UserId, row.UpdatedAt });
             conversation.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
             conversation.HasOne<NeuRailUser>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<PinRecord>(pin =>
+        {
+            pin.ToTable("PortPins");
+            pin.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            pin.Property(row => row.WorkflowId).HasMaxLength(PinRecord.MaxIdLength);
+            pin.Property(row => row.WidgetId).HasMaxLength(PinRecord.MaxIdLength);
+            pin.Property(row => row.PortId).HasMaxLength(PinRecord.MaxIdLength);
+            pin.Property(row => row.DataType).HasMaxLength(PinRecord.MaxIdLength);
+            pin.HasIndex(row => new { row.ProjectId, row.WorkflowId, row.WidgetId, row.PortId }).IsUnique();
+            pin.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Template>(template =>

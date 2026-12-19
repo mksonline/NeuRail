@@ -1,0 +1,5 @@
+.pin-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.pin-port { font-weight: 500; }
+.pin-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.spacer { flex: 1; }
+.pin-editor { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }

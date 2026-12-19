@@ -63,6 +63,62 @@ public sealed class RunControlApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ContinueWithEdits_PausedBeforeAWidget_RunsItWithThem()
+    {
+        // DEC-091: the paused Text Output publishes under the title given at the pause.
+        await using var run = await StartAsync();
+        await run.NextAsync<RunPaused>();
+
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["title"] = "Edited" }), Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("Edited", (await run.NextAsync<ResultPublished>()).Title);
+        Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
+    }
+
+    [Fact]
+    public async Task ContinueWithEdits_InvalidProperties_Is400AndTheRunStaysPaused()
+    {
+        await using var run = await StartAsync();
+        await run.NextAsync<RunPaused>();
+
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["title"] = new JsonArray(1, 2) }), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(Ct);
+        Assert.Contains("properties.title", problem!.Errors.Keys);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"api/v1/runs/{run.RunId}/continue", null, Ct)).StatusCode);
+        Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
+    }
+
+    [Fact]
+    public async Task ContinueWithEdits_RunOfAnotherUser_Is404()
+    {
+        await using var run = await StartAsync();
+        await run.NextAsync<RunPaused>();
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+
+        var response = await other.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto([]), Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"api/v1/runs/{run.RunId}/stop", null, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ContinueWithEdits_RunThatIsNotPaused_Is409()
+    {
+        var (workspaceId, userId) = await IdsAsync("ada@neurail.test");
+        var registry = _factory.Services.GetRequiredService<RunRegistry>();
+        using var lease = registry.Reserve(workspaceId, userId)!;
+        using var control = new RunControl(TimeProvider.System, TimeSpan.FromMinutes(1));
+        lease.Attach("running", control);
+
+        var response = await _client.PostAsJsonAsync("api/v1/runs/running/continue-with-edits", new ContinueEditsDto([]), Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Stop_PausedRun_EndsItCancelledAndForgetsIt()
     {
         await using var run = await StartAsync();

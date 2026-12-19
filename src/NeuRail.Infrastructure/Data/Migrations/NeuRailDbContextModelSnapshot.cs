@@ -656,6 +656,53 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.ToTable("Ontologies", (string)null);
                 });
 
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.PinRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DataType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PortId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WidgetId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WorkflowId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "WorkflowId", "WidgetId", "PortId")
+                        .IsUnique();
+
+                    b.ToTable("PortPins", (string)null);
+                });
+
             modelBuilder.Entity("NeuRail.Infrastructure.Data.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1180,6 +1227,15 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.HasOne("NeuRail.Infrastructure.Data.Workspace", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.PinRecord", b =>
+                {
+                    b.HasOne("NeuRail.Infrastructure.Data.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -26,6 +26,29 @@ public sealed class EchoChatClientTests
     }
 
     [Fact]
+    public async Task GetResponseAsync_AnyMessages_ReportsTokensAtFourCharactersEach()
+    {
+        using var client = new EchoChatClient();
+
+        // DEC-091: "Be brief." (9) + "hello" (5) = 14 characters in, 4 tokens; "ECHO: hello" (11) out, 3 tokens.
+        var response = await client.GetResponseAsync([new(ChatRole.System, "Be brief."), new(ChatRole.User, "hello")], cancellationToken: Token);
+
+        Assert.Equal((4L, 3L, 7L), (response.Usage!.InputTokenCount, response.Usage.OutputTokenCount, response.Usage.TotalTokenCount));
+    }
+
+    [Fact]
+    public async Task GetStreamingResponseAsync_AnyMessages_EndsWithTheUsage()
+    {
+        using var client = new EchoChatClient();
+
+        var updates = await client.GetStreamingResponseAsync([new(ChatRole.User, "hello")], cancellationToken: Token).ToListAsync(Token);
+
+        var usage = Assert.Single(updates.SelectMany(update => update.Contents).OfType<UsageContent>());
+        Assert.Equal((2L, 3L), (usage.Details.InputTokenCount, usage.Details.OutputTokenCount));
+        Assert.Equal("ECHO: hello", updates.ToChatResponse().Text);
+    }
+
+    [Fact]
     public async Task GetResponseAsync_JsonMode_AnswersAnEmptyObject()
     {
         using var client = new EchoChatClient();

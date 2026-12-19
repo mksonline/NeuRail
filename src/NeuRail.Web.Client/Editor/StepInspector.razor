@@ -15,6 +15,11 @@
     <div class="inspector-options">
         <MudSwitch T="bool" Value="UseCache" ValueChanged="UseCacheChanged" Color="Color.Primary" id="use-cache"
                    Label="Reuse cached steps" title="Steps whose inputs and properties haven't changed reuse their last result." />
+        @if (Session.Pins.Count > 0)
+        {
+            <MudSwitch T="bool" Value="Session.UsePins" ValueChanged="@((bool on) => Session.UsePins = on)" Color="Color.Primary" id="use-pins"
+                       Label="Use pins" title="Widgets whose outputs are pinned don't run; the run takes their pinned sample data." />
+        }
         @if (Session.Model.HasBreakpoints)
         {
             <MudSwitch T="bool" Value="StopAtBreakpoints" ValueChanged="StopAtBreakpointsChanged" Color="Color.Primary" id="stop-at-breakpoints"
@@ -87,7 +92,7 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" @bind-Developer="_developer"
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" @bind-Developer="_developer"
                           OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">
@@ -103,6 +108,10 @@
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Replay"
                                OnClick="RunStepAsync" Disabled="Run.IsRunning" id="run-step" title="Runs this widget again, reusing the cached results of the widgets before it.">Run this step</MudButton>
                 </div>
+                @if (Session.Selected is { } selectedId && Session.Model.Find(selectedId) is { } selectedNode)
+                {
+                    <PinPanel Node="selectedNode" />
+                }
                 @if (SelectedStep is not { } step)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="step-not-run">This widget hasn't run yet.</MudText>
@@ -112,7 +121,11 @@
                     <dl class="facts" id="step-facts">
                         <dt>Status</dt><dd id="step-status">@StatusName(step.Status)</dd>
                         <dt>Time</dt><dd>@Seconds(step.ElapsedMilliseconds)</dd>
-                        <dt>Cache</dt><dd id="step-cache">@(step.Status == StepStatus.Succeeded ? step.FromCache ? "Hit: reused its last result" : "Miss: ran" : "—")</dd>
+                        <dt>Why it ran</dt><dd id="step-cache">@WhyText(step)</dd>
+                        @if (StepWhyText.Tokens(step.Metrics.Usage) is { } tokens)
+                        {
+                            <dt>Tokens</dt><dd id="step-tokens">@tokens</dd>
+                        }
                     </dl>
                     @if (step.Message is not null)
                     {

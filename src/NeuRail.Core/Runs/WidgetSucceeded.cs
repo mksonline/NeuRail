@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace NeuRail.Core.Runs;
 
 /// <summary>A widget has finished successfully.</summary>
@@ -14,4 +16,12 @@ public sealed record WidgetSucceeded(string WidgetId, IReadOnlyList<OutputPrevie
 
     /// <summary>Whether the outputs came from the step cache instead of running the widget (DEC-044).</summary>
     public bool FromCache { get; init; }
+
+    /// <summary>The model tokens it used (DEC-091); <see langword="null"/> when it called no model or came from the cache.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelUsage? Usage { get; init; }
+
+    /// <summary>Why it ran or was reused (DEC-091); <see langword="null"/> in runs stored before it was recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StepWhy? Why { get; init; }
 }

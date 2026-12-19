@@ -24,6 +24,13 @@ public sealed partial class LiveTerminal
     [Parameter]
     public RunPaused? Paused { get; set; }
 
+    /// <summary>
+    /// Whether the widget the run waits before was edited since the run took it (DEC-091): Continue then becomes
+    /// <i>Continue with my edits</i>.
+    /// </summary>
+    [Parameter]
+    public bool HasEdits { get; set; }
+
     /// <summary>Gets or sets whether a run is in progress.</summary>
     [Parameter]
     public bool IsRunning { get; set; }

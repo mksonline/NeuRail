@@ -20,6 +20,11 @@ public sealed partial class RunTimeline
 
     private long Longest => Entries.Where(entry => !entry.FromCache).Max(entry => entry.ElapsedMilliseconds) ?? 0;
 
+    // The slowest and the costliest step get a mark after their time (DEC-091).
+    private string MarkOf(TimelineEntry entry) =>
+        (ReferenceEquals(entry, RunMonitor.SlowestOf(Entries)) ? " ⏱" : string.Empty)
+        + (ReferenceEquals(entry, RunMonitor.CostliestOf(Entries)) ? " ¤" : string.Empty);
+
     private string NameOf(TimelineEntry entry) => entry.Item is { } item ? $"{LabelOf(entry.WidgetId)} (item {item + 1})" : LabelOf(entry.WidgetId);
 
     /// <summary>A step's time as the timeline shows it.</summary>
@@ -32,7 +37,8 @@ public sealed partial class RunTimeline
         {
             { Status: StepStatus.Failed } => "failed",
             { FromCache: true } => "cached",
-            _ => StepInspector.Seconds(entry.ElapsedMilliseconds),
+            _ => StepInspector.Seconds(entry.ElapsedMilliseconds)
+                + (entry.Metrics.Usage?.TotalTokens is { } tokens ? string.Create(CultureInfo.InvariantCulture, $" · {tokens:N0} tokens") : string.Empty),
         };
     }
 

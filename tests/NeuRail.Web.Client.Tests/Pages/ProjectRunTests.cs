@@ -101,11 +101,58 @@ public sealed class ProjectRunTests : ClientTestContext
 
         cut.Find("#run-step").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Miss: ran", cut.Find("#step-cache").TextContent));
+        // The fake run reports no why (like a run stored before DEC-091): the step ran, without a reason.
+        cut.WaitForAssertion(() => Assert.Equal("Ran.", cut.Find("#step-cache").TextContent));
         var request = Assert.Single(Api.RunRequests);
         Assert.Equal(("llm", true), (request.TargetWidgetId, request.UseCache));
         Assert.Contains("prompt from Greeting · prompt · text · 5 characters", cut.Find("[data-kind=input]").TextContent, StringComparison.Ordinal);
         Assert.Equal("ECHO: Hello", cut.Find("[data-kind=output] .preview").TextContent);
+    }
+
+    [Fact]
+    public void RunThisStep_StepWithTokensAndAWhy_ShowsThemInTheInspector()
+    {
+        // DEC-091: the step's tokens and why it ran, in the widget's own words.
+        var index = Api.RunEvents.FindIndex(runEvent => runEvent is WidgetSucceeded { WidgetId: "llm" });
+        Api.RunEvents[index] = ((WidgetSucceeded)Api.RunEvents[index]) with
+        {
+            Usage = new ModelUsage(380, 32),
+            Why = new StepWhy(StepWhyKind.Changed) { Changed = ["input:prompt"] },
+        };
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("[data-node=llm]").Click();
+        StepTab(cut).Click();
+
+        cut.Find("#run-step").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Ran because the input Prompt changed.", cut.Find("#step-cache").TextContent));
+        Assert.Equal("412 tokens (380 in, 32 out)", cut.Find("#step-tokens").TextContent);
+    }
+
+    [Fact]
+    public void RunToHere_OnACard_RunsUpToItsWidgetAndMayReuseIt()
+    {
+        var cut = RenderPage();
+
+        cut.Find("[data-node=llm] .run-to-here").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(Api.RunRequests));
+        var request = Api.RunRequests[0];
+        Assert.Equal(("llm", true, true), (request.TargetWidgetId, request.RunToHere, request.UseCache));
+    }
+
+    [Fact]
+    public void RunThisStep_FromTheInspector_DoesNotAskForRunToHere()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("[data-node=llm]").Click();
+        StepTab(cut).Click();
+
+        cut.Find("#run-step").Click();
+
+        cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).RunToHere));
     }
 
     [Fact]
@@ -486,6 +533,110 @@ public sealed class ProjectRunTests : ClientTestContext
             [("run-9", RunCommand.Step), ("run-9", RunCommand.StepInto), ("run-9", RunCommand.Continue), ("run-9", RunCommand.Stop)],
             Api.RunCommands);
         hold.SetResult();
+    }
+
+    [Fact]
+    public void Run_PausedWidgetEdited_ContinuesWithTheEditsAndSaysSo()
+    {
+        // DEC-091: an edit to the paused widget turns Continue into Continue with my edits.
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.Clear();
+        Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new RunPaused("llm", "before")]);
+        var cut = RenderPage();
+        cut.Find("[data-node=llm] .breakpoint").Click();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-state").TextContent));
+        var session = cut.FindComponent<StepInspector>().Instance.Session;
+
+        cut.InvokeAsync(() => session.Model.SetProperty("llm", "model", "llama3.2"));
+        cut.WaitForAssertion(() => Assert.Equal("Continue with my edits", cut.Find("#pause-continue").TextContent.Trim()));
+        cut.Find("#pause-continue").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("run-9", Assert.Single(Api.ContinuedEdits).RunId));
+        Assert.Equal("llama3.2", Api.ContinuedEdits[0].Properties["model"]!.GetValue<string>());
+        Assert.Empty(Api.RunCommands);
+        Assert.Contains("✎ Continued with your edits to LLM Chat (Model).", cut.Find("#console").TextContent, StringComparison.Ordinal);
+        hold.SetResult();
+    }
+
+    [Fact]
+    public void Run_PausedWidgetEditsRefused_StaysPausedAndSaysWhy()
+    {
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.ContinueEditsAnswer = ["\"Model\" must be text."];
+        Api.RunEvents.Clear();
+        Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new RunPaused("llm", "before")]);
+        var cut = RenderPage();
+        cut.Find("[data-node=llm] .breakpoint").Click();
+        cut.Find("#run").Click();
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pause-continue:not([disabled])")));
+        var session = cut.FindComponent<StepInspector>().Instance.Session;
+
+        cut.InvokeAsync(() => session.Model.SetProperty("llm", "model", "llama3.2"));
+        cut.Find("#pause-continue").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(Api.ContinuedEdits));
+        Assert.DoesNotContain("Continued with your edits", cut.Find("#console").TextContent, StringComparison.Ordinal);
+        Assert.Equal("Continue with my edits", cut.Find("#pause-continue").TextContent.Trim());
+        hold.SetResult();
+    }
+
+    [Fact]
+    public void Pins_OnAWidget_MarkTheCardAndRunsUseThemUntilSwitchedOff()
+    {
+        // DEC-091: a pinned widget shows 📌, and runs take its pins while Use pins is on.
+        Api.Pins.Add((_project.Id, "main", new PinDto("llm", "response", "text", "Pinned hello")));
+        var cut = RenderPage();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node=llm] .pin-mark")));
+        Assert.Empty(cut.FindAll("[data-node=tone] .pin-mark"));
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+        cut.WaitForAssertion(() => Assert.True(Assert.Single(Api.RunRequests).UsePins));
+        // MudSwitch may put the id on its input or on a wrapper around it.
+        var usePins = cut.Find("#use-pins");
+        (usePins.TagName == "INPUT" ? usePins : usePins.QuerySelector("input")!).Change(false);
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, Api.RunRequests.Count));
+        Assert.False(Api.RunRequests[1].UsePins);
+    }
+
+    [Fact]
+    public void Run_WithoutPins_DoesNotAskForThem()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).UsePins));
+        Assert.Empty(cut.FindAll("#use-pins"));
+    }
+
+    [Fact]
+    public void PinPanel_SampleTextPinned_IsKeptAndShown()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("[data-node=llm]").Click();
+        StepTab(cut).Click();
+
+        cut.Find("[data-port=response] .pin-edit").Click();
+        cut.Find(".pin-draft textarea").Change("A sample reply");
+        cut.Find(".pin-save").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("📌 A sample reply", cut.Find("[data-port=response] .pin-preview").TextContent, StringComparison.Ordinal));
+        Assert.Equal(("llm", "response", "text"), (Api.Pins[0].Pin.WidgetId, Api.Pins[0].Pin.PortId, Api.Pins[0].Pin.DataType));
+        Assert.NotNull(cut.Find("[data-node=llm] .pin-mark"));
+
+        cut.Find("[data-port=response] .pin-remove").Click();
+        cut.WaitForAssertion(() => Assert.Empty(Api.Pins));
+        Assert.Empty(cut.FindAll("[data-node=llm] .pin-mark"));
     }
 
     [Fact]

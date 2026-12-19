@@ -115,12 +115,16 @@ public sealed class WorkflowRunner
         EngineLog.RunStarted(_logger, runId, workflow.Id, workflow.Widgets.Count);
         yield return new RunStarted(runId, workflow.Id);
 
-        var (order, issues) = Prepare(workflow, options.TargetWidgetId);
+        var (prepared, issues) = Prepare(workflow, options.TargetWidgetId);
         if (issues.Any(issue => issue.Severity == IssueSeverity.Error))
         {
             yield return Complete(runId, RunStatus.Failed, issues, started);
             yield break;
         }
+
+        // Pinned widgets don't run, nor do the widgets that only feed them (DEC-091).
+        var pinned = PinPlan.Pinned(prepared, options.Pins);
+        var order = PinPlan.WithoutPinnedUpstream(prepared, pinned.Keys);
 
         var outputs = new Dictionary<(string WidgetId, string PortId), object>();
         var state = new RunState(
@@ -130,7 +134,10 @@ public sealed class WorkflowRunner
             outputs,
             new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs),
             new RunServices(_services, options.Inputs),
-            Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds));
+            Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds))
+        {
+            Pinned = pinned,
+        };
         foreach (var widget in order)
         {
             if (cancellationToken.IsCancellationRequested)
@@ -224,7 +231,7 @@ public sealed class WorkflowRunner
     /// for their items first) pause too, and the widget's time quota hasn't started. When the run is stopped, closed or
     /// waits too long, it sets <see cref="RunState.End"/>.
     /// </summary>
-    private static async IAsyncEnumerable<RunEvent> GateBeforeAsync(RunState state, AnalyzedWidget widget, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<RunEvent> GateBeforeAsync(RunState state, AnalyzedWidget widget, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         const string before = WidgetBase.BreakpointBefore;
         if (state.Control is not { } control || !control.ShouldPause(before, widget.Node.Breakpoints?.Contains(before, StringComparer.Ordinal) == true))
@@ -234,7 +241,14 @@ public sealed class WorkflowRunner
 
         // The wait starts before the event goes out, so a step sent the moment the browser sees it finds the run waiting.
         var pause = new RunPaused(widget.Id, before) { Item = state.ItemIndex };
-        var waiting = control.WaitAsync(pause, cancellationToken);
+        // Continue with my edits (DEC-091): new properties for this widget get a save's checks before the run takes them.
+        WidgetBase? edited = null;
+        var waiting = control.WaitAsync(pause, cancellationToken, properties =>
+        {
+            var (fresh, errors) = PropertyCheck.Fresh(_catalog, widget.Descriptor, properties);
+            edited = errors.Count == 0 ? fresh : edited;
+            return errors;
+        });
         yield return pause;
         ResumeKind? how = null;
         try
@@ -244,6 +258,11 @@ public sealed class WorkflowRunner
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The page was closed while the run waited.
+        }
+
+        if (how == ResumeKind.Continue && control.TakeEdits() is { } edits && edited is not null)
+        {
+            widget.Edit(edits, edited);
         }
 
         if (how is { } resumed)
@@ -621,6 +640,11 @@ public sealed class WorkflowRunner
         string? loopKey,
         CancellationToken cancellationToken)
     {
+        if (state.Pinned.TryGetValue(widget.Id, out var pins))
+        {
+            return PinnedOutcome(widget, state, pins);
+        }
+
         var (step, refused) = await PrepareAsync(widget, run, state, loopKey, cancellationToken).ConfigureAwait(false);
         if (refused is not null)
         {
@@ -628,14 +652,40 @@ public sealed class WorkflowRunner
         }
 
         var started = _time.GetTimestamp();
-        var result = await InvokeAsync(widget, run, state, step!, CacheBypassFor(state, widget, step!) == CacheBypass.None, cancellationToken).ConfigureAwait(false);
+        var bypass = CacheBypassFor(state, widget, step!);
+        var result = await InvokeAsync(widget, run, state, step!, bypass == CacheBypass.None, cancellationToken).ConfigureAwait(false);
+        var why = Why(state, widget, step!, bypass, result.FromCache, loopKey);
         if (result.Outcome.Status != RunStatus.Succeeded)
         {
-            return result.Outcome;
+            return result.Outcome.Failure is { } failure
+                ? result.Outcome with { Failure = failure with { Usage = result.Usage, Why = why } }
+                : result.Outcome;
         }
+
+        result = result with { Why = why };
 
         // A step's time leaves out its pauses, so a breakpoint doesn't make it look slow.
         return Succeeded(widget, state, step!, result, (long)(_time.GetElapsedTime(started) - result.Paused).TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// Why the step ran or was reused (DEC-091), and keeps its key parts for the next step's answer: a bypass says why
+    /// it couldn't be reused, a miss what changed since the widget's last step.
+    /// </summary>
+    private StepWhy Why(RunState state, AnalyzedWidget widget, PreparedStep step, CacheBypass bypass, bool fromCache, string? loopKey)
+    {
+        var widgetKey = string.Join('\u001f', state.WorkspaceId, state.Options.Scope, widget.Id, loopKey ?? string.Empty);
+        var why = bypass switch
+        {
+            CacheBypass.CacheOff => new StepWhy(StepWhyKind.CacheOff),
+            CacheBypass.Target => new StepWhy(StepWhyKind.RunThisStep),
+            CacheBypass.NotCacheable => new StepWhy(StepWhyKind.NotCacheable),
+            CacheBypass.Breakpoint => new StepWhy(StepWhyKind.Breakpoint),
+            _ when fromCache => new StepWhy(StepWhyKind.CacheHit),
+            _ => _cache.WhyMissed(widgetKey, step.Key.Parts),
+        };
+        _cache.RememberParts(widgetKey, step.Key.Parts);
+        return why;
     }
 
     /// <summary>Why a step can't come from the cache this time, or <see cref="CacheBypass.None"/> when it can.</summary>
@@ -646,8 +696,8 @@ public sealed class WorkflowRunner
             return CacheBypass.CacheOff;
         }
 
-        // "Run this step" always runs its target.
-        if (widget.Id == state.Options.TargetWidgetId)
+        // "Run this step" always runs its target; "Run to here" lets it come from the cache.
+        if (widget.Id == state.Options.TargetWidgetId && state.Options.TargetMode == RunTargetMode.RunThisStep)
         {
             return CacheBypass.Target;
         }
@@ -735,7 +785,7 @@ public sealed class WorkflowRunner
                 outputs[(widget.Id, port)] = value;
             }
 
-            return new StepResult(true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero);
+            return new StepResult(true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero, Usage: null);
         }
 
         var timeoutSeconds = state.TimeoutSeconds;
@@ -751,11 +801,11 @@ public sealed class WorkflowRunner
             return new StepResult(false, WidgetOutcome.Failed(
                 widget,
                 SecretText.Redact(exception.Message, references.Secrets),
-                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets)), timeout.Paused);
+                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets)), timeout.Paused, context.Usage.Total);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new StepResult(false, WidgetOutcome.Cancelled, timeout.Paused);
+            return new StepResult(false, WidgetOutcome.Cancelled, timeout.Paused, context.Usage.Total);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
@@ -765,7 +815,7 @@ public sealed class WorkflowRunner
                 $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
                 timeoutSeconds < _options.WidgetTimeoutSeconds
                     ? "Try again, or allow more time per widget in the project's Configuration."
-                    : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds."), timeout.Paused);
+                    : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds."), timeout.Paused, context.Usage.Total);
         }
         finally
         {
@@ -783,7 +833,7 @@ public sealed class WorkflowRunner
                 context.Published));
         }
 
-        return new StepResult(false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused);
+        return new StepResult(false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused, context.Usage.Total);
     }
 
     /// <summary>A succeeded step's outcome: previews of its inputs, outputs and query parameters, and the step recommendations.</summary>
@@ -811,6 +861,8 @@ public sealed class WorkflowRunner
                 inputTexts[i].Length,
                 Preview(inputTexts[i])))],
             FromCache = fromCache,
+            Usage = result.Usage,
+            Why = result.Why,
             Parameters = [.. step.Fill.Parameters.Select(parameter => new ParameterPreview(
                 "@" + parameter.Name, parameter.Filled, Preview(SecretText.Redact(parameter.Value, secrets))))],
         };
@@ -825,6 +877,26 @@ public sealed class WorkflowRunner
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
             .Select(port => outputs[(widget.Id, port.Id)])]));
         return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, result.Outcome.Published, advice);
+    }
+
+    /// <summary>A pinned widget's step (DEC-091): its outputs are the pins, it reports them as previews, and it didn't run.</summary>
+    private WidgetOutcome PinnedOutcome(AnalyzedWidget widget, RunState state, Dictionary<string, object> pins)
+    {
+        foreach (var (port, value) in pins)
+        {
+            state.Outputs[(widget.Id, port)] = value;
+        }
+
+        var secrets = state.References.Secrets;
+        var succeeded = new WidgetSucceeded(
+            widget.Id,
+            [.. widget.Descriptor.Outputs.Where(port => pins.ContainsKey(port.Id))
+                .Select(port => new OutputPreview(port.Id, port.DataType, Preview(SecretText.Redact(Text(pins[port.Id], port.DataType), secrets))))],
+            0)
+        {
+            Why = new StepWhy(StepWhyKind.Pinned),
+        };
+        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded);
     }
 
     private string Text(object value, string dataType) => StepReport.Text(_catalog.DataTypes, value, dataType);
@@ -870,7 +942,12 @@ public sealed class WorkflowRunner
     /// <param name="FromCache">Whether the outputs came from the cache.</param>
     /// <param name="Outcome">The outcome: succeeded with its published results, or failed or cancelled.</param>
     /// <param name="Paused">How long the step waited at its checkpoints, left out of its time.</param>
-    private sealed record StepResult(bool FromCache, WidgetOutcome Outcome, TimeSpan Paused);
+    /// <param name="Usage">The tokens its model calls reported (DEC-091); <see langword="null"/> from the cache or without calls.</param>
+    private sealed record StepResult(bool FromCache, WidgetOutcome Outcome, TimeSpan Paused, ModelUsage? Usage)
+    {
+        /// <summary>Why it ran or was reused (DEC-091), added once the outcome is known.</summary>
+        public StepWhy? Why { get; init; }
+    }
 
     /// <summary>Why a step can't come from the cache this time.</summary>
     private enum CacheBypass

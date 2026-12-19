@@ -38,6 +38,12 @@
         <button type="button" class="@(Node.BreaksBefore ? "breakpoint on nodrag" : "breakpoint nodrag")" @onclick="ToggleBreakpoint" @onclick:stopPropagation="true"
                 aria-pressed="@(Node.BreaksBefore ? "true" : "false")" aria-label="@($"Pause before {Node.DisplayName}")"
                 title="@(Node.BreaksBefore ? "Breakpoint: the run pauses here when it stops at breakpoints. Click to remove." : "Add a breakpoint: the run pauses before this widget.")"></button>
+        @if (Session.Pins.Any(pin => pin.WidgetId == Node.Id))
+        {
+            <span class="pin-mark" role="img" aria-label="Pinned sample data" title="Pinned sample data: while Use pins is on, runs here take it and this widget doesn't run.">📌</span>
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.SkipNext" Size="Size.Small" OnClick="RunToHereAsync" Disabled="@(Session.Run.IsRunning || Session.RunToHere is null)"
+                       aria-label="@($"Run to here: {Node.DisplayName}")" title="Run to here: runs this widget and what it needs, reusing cached results, and stops after it." Class="run-to-here nodrag" />
         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="Remove" aria-label="@($"Remove {Node.DisplayName}")" Class="remove" />
     </header>
 

@@ -18,7 +18,7 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
     public string Id { get; } = node.Id;
 
     /// <summary>The node from the workflow: its properties, version and input settings.</summary>
-    public WidgetNode Node { get; } = node;
+    public WidgetNode Node { get; private set; } = node;
 
     /// <summary>The label to show: the node's label, else the widget's name.</summary>
     public string Label => string.IsNullOrWhiteSpace(Node.Label) ? Descriptor.Name : Node.Label;
@@ -35,7 +35,20 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
     public WidgetDescriptor Descriptor { get; } = descriptor;
 
     /// <summary>The configured widget that runs.</summary>
-    public WidgetBase Widget { get; } = widget;
+    public WidgetBase Widget { get; private set; } = widget;
+
+    /// <summary>
+    /// Takes the properties given at a pause before this widget (<i>Continue with my edits</i>, DEC-091): the node gets
+    /// them, and the widget instance is one they were bound to and checked on, so a property removed in the edit is back
+    /// at its default.
+    /// </summary>
+    /// <param name="properties">The widget's whole new properties.</param>
+    /// <param name="bound">A fresh widget of this type with <paramref name="properties"/> bound.</param>
+    public void Edit(System.Text.Json.Nodes.JsonObject properties, WidgetBase bound)
+    {
+        Node = Node with { Properties = properties };
+        Widget = bound;
+    }
 
     /// <summary>The resolved links into this widget, in link order.</summary>
     public List<ResolvedLink> Incoming { get; } = [];

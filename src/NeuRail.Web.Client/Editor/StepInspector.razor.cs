@@ -174,6 +174,11 @@ public sealed partial class StepInspector : IDisposable
 
     private string LabelOf(string widgetId) => Session.Model.Find(widgetId)?.DisplayName ?? Run.LabelOf(widgetId);
 
+    // Why did this run? (DEC-091), in the widget's own words; a step still running or skipped has no answer yet.
+    private string WhyText(StepState step) => step.Status is StepStatus.Succeeded or StepStatus.Failed
+        ? StepWhyText.Describe(step.Metrics.Why, step.FromCache, Session.Model.Find(step.WidgetId)?.Descriptor)
+        : "—";
+
     private List<RunSummaryDto> CompareChoices => [.. History.Where(run => run.Id != Run.Stored?.Id)];
 
     private string IssuesTitle => $"Issues ({Run.Issues.Count + (Session.Check?.Issues.Count ?? 0)})";

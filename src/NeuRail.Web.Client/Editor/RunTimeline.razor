@@ -7,7 +7,7 @@
             <li @key="index" class="@(entry.Status == StepStatus.Failed ? "timeline-row failed" : "timeline-row")">
                 <span class="timeline-label" title="@NameOf(entry)">@NameOf(entry)</span>
                 <span class="timeline-track" aria-hidden="true"><span class="timeline-bar" style="@WidthStyle(entry)"></span></span>
-                <span class="timeline-time">@TimeText(entry)</span>
+                <span class="timeline-time">@TimeText(entry)@MarkOf(entry)</span>
             </li>
         }
     </ol>

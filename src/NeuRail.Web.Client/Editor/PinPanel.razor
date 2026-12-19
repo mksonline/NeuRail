@@ -1,0 +1,40 @@
+@* Pinned sample data on the selected widget's text and table outputs (R3.24, DEC-091). *@
+@if (Ports.Count > 0)
+{
+    <section class="pin-panel" id="pin-panel" aria-label="Pinned sample data">
+        <h4 class="sub">Pinned sample data</h4>
+        @foreach (var port in Ports)
+        {
+            var pin = Session.PinOf(Node.Id, port.Id);
+            <div class="pin-row" data-port="@port.Id" @key="port.Id">
+                <span class="pin-port">@port.Label</span>
+                @if (pin is not null)
+                {
+                    <span class="pin-preview" title="@pin.Preview">📌 @pin.Preview</span>
+                }
+                else
+                {
+                    <span class="mud-text-secondary">Not pinned</span>
+                }
+                <span class="spacer"></span>
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(port))" Class="pin-edit">@(pin is null ? "Pin sample data…" : "Change…")</MudButton>
+                @if (pin is not null)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => UnpinAsync(port))" Class="pin-remove">Unpin</MudButton>
+                }
+            </div>
+            @if (_editing == port.Id)
+            {
+                <div class="pin-editor">
+                    <MudTextField T="string" @bind-Value="_draft" Lines="5" Variant="Variant.Outlined" Class="pin-draft" MaxLength="MaxLength"
+                                  Label="@(IsTable(port) ? "CSV: the first line names the columns" : "Text")" />
+                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(port))" Class="pin-save" Disabled="_saving">Pin</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Cancel" Class="pin-cancel">Cancel</MudButton>
+                </div>
+            }
+        }
+        <p class="mud-text-secondary hint">
+            Pins stay with the project and are never exported. While Use pins is on, runs here take them and this widget doesn't run.
+        </p>
+    </section>
+}

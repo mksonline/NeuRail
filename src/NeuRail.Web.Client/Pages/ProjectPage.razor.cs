@@ -96,6 +96,7 @@ public sealed partial class ProjectPage : IDisposable
         if (Session is not null)
         {
             Session.Model.Changed -= OnEdited;
+            Session.RunToHere = null;
         }
 
         _run?.Cancel();
@@ -126,9 +127,11 @@ public sealed partial class ProjectPage : IDisposable
         }
 
         Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
+        Session.RunToHere = target => RunWorkflowAsync(target, null, runToHere: true);
         model.Changed += OnEdited;
         _panelOpen = model.Nodes.Count == 0 || PanelMode == WidgetPanelMode.Docked;
         _ = LoadResourcesAsync(Session);
+        _ = LoadPinsAsync(Session);
         await RestoreChatAsync(Session);
         await ShowStoredRunsAsync(Session);
     }
@@ -520,7 +523,7 @@ public sealed partial class ProjectPage : IDisposable
 
     /// <summary>
     /// Runs the workflow as it is on the canvas and feeds the Step Inspector as the events arrive. "Run this step"
-    /// (<paramref name="target"/>) always reuses the cached steps before it.
+    /// (<paramref name="target"/>) always reuses the cached steps before it; "Run to here" (DEC-091) may reuse the target's too.
     /// </summary>
     private Task RunWorkflowAsync(string? target) => RunWorkflowAsync(target, null);
 
@@ -541,7 +544,7 @@ public sealed partial class ProjectPage : IDisposable
         _inspectorTab = StepInspector.ChatTab;
     }
 
-    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat, Dictionary<string, string>? inputs = null)
+    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat, Dictionary<string, string>? inputs = null, bool runToHere = false)
     {
         if (Session is not { } session || session.Run.IsRunning)
         {
@@ -570,10 +573,13 @@ public sealed partial class ProjectPage : IDisposable
         var confirmTools = false;
         try
         {
-            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target, chat, inputs)
+            session.RunDocument = session.Model.ToDocument();
+            var request = new RunRequestDto(session.RunDocument, _useCache || target is not null, target, chat, inputs)
             {
                 // Runs started here pause at breakpoints while the switch is on (DEC-081, Q4).
                 StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
+                RunToHere = runToHere && target is not null,
+                UsePins = session.UsePins && session.Pins.Count > 0,
             };
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
@@ -604,25 +610,68 @@ public sealed partial class ProjectPage : IDisposable
         // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
         {
-            await RunWorkflowAsync(target, chat, inputs);
+            await RunWorkflowAsync(target, chat, inputs, runToHere);
         }
     }
 
     // Steps, continues or stops the paused run; the run's stream reports the pause ending, so nothing changes here.
     private async Task ControlRunAsync(RunCommand command)
     {
-        if (Session?.Run.RunId is not { } runId)
+        if (Session is not { Run.RunId: { } runId } session)
         {
             return;
         }
 
         try
         {
+            if (command == RunCommand.Continue && session.PausedEdits is { } edits && session.Run.Paused is { WidgetId: var widgetId })
+            {
+                await ContinueWithEditsAsync(session, runId, widgetId, (System.Text.Json.Nodes.JsonObject)edits.DeepClone());
+                return;
+            }
+
             await Editor.ControlRunAsync(runId, command, PageToken);
         }
         catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
         {
             Snackbar.Add(exception.Message, Severity.Warning);
+        }
+    }
+
+    // The workflow's pinned sample data (DEC-091); without it the editor works as before.
+    private async Task LoadPinsAsync(EditorSession session)
+    {
+        try
+        {
+            session.SetPins(await Editor.GetPinsAsync(Id, WorkflowDocument.MainId, PageToken));
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            // Pins are optional: the runs simply don't use any.
+        }
+        catch (OperationCanceledException)
+        {
+            // The page closed.
+        }
+    }
+
+    // Continue with my edits (DEC-091): the paused widget runs with its edited properties; refused ones keep the run paused.
+    private async Task ContinueWithEditsAsync(EditorSession session, string runId, string widgetId, System.Text.Json.Nodes.JsonObject properties)
+    {
+        var node = session.Model.Find(widgetId);
+        var names = session.PausedEditIds()
+            .Select(id => node?.Descriptor?.Properties.FirstOrDefault(property => property.Id == id)?.Label ?? id)
+            .ToList();
+        var refused = await Editor.ContinueWithEditsAsync(runId, properties, PageToken);
+        if (refused is null)
+        {
+            session.AcceptEdits(widgetId, properties);
+            session.Run.Note(widgetId, $"✎ Continued with your edits to {node?.DisplayName ?? widgetId} ({string.Join(", ", names)}).");
+        }
+        else if (refused.Count > 0)
+        {
+            Snackbar.Add($"The run is still paused: {string.Join(" ", refused)}", Severity.Warning);
         }
     }
 
