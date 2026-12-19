@@ -69,7 +69,7 @@ internal sealed partial class DataTableSource(
                 ? await ReadCsvAsync(query, maxRows, linked.Token).ConfigureAwait(false)
                 : await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
             Log.Read(logger, table.Rows.Count, table.Columns.Count, table.Truncated);
-            return table;
+            return await LabelAsync(query, table, linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -149,6 +149,40 @@ internal sealed partial class DataTableSource(
             _ => throw new WidgetException($"The credential \"{name}\" has no engine NeuRail knows.", "Set its engine to sqlite or sqlserver on the Credentials page."),
         };
     }
+
+    // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
+    // for its detail (or a name that looks personal) and the source's floor, so every text made from the table masks it.
+    private async Task<Table> LabelAsync(DataTableQuery query, Table table, CancellationToken cancellationToken)
+    {
+        Dictionary<string, Sensitivity>? labels = null;
+        if (!string.IsNullOrWhiteSpace(query.Ontology) && await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false) is { } document)
+        {
+            var source = query.Connection.IsEmpty ? ReferenceSyntax.Store.Reference(query.Store ?? string.Empty) : query.Connection.Name;
+            var named = query.Connection.IsEmpty ? query.Path : query.Table;
+            labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (thing, definition) in document.Classes)
+            {
+                if (!string.Equals(definition.Annotation(OntologyAnnotations.Source), source, StringComparison.OrdinalIgnoreCase)
+                    || (named is not null && !(query.Connection.IsEmpty
+                        ? string.Equals(definition.Annotation(OntologyAnnotations.Table), named.Trim(), StringComparison.OrdinalIgnoreCase)
+                        : string.Equals(Bare(definition.Annotation(OntologyAnnotations.Table)), Bare(named), StringComparison.OrdinalIgnoreCase))))
+                {
+                    continue;
+                }
+
+                foreach (var (column, label) in OntologySensitivity.Columns(document, thing))
+                {
+                    labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
+                }
+            }
+        }
+
+        return OntologySensitivity.Apply(table, labels, query.Floor);
+    }
+
+    // A table's own name, without a schema or quotes: dbo.[customers] and customers are the same table here, as the
+    // ontology rule matches them, so a label can't be missed by how the name is written.
+    private static string? Bare(string? name) => name?.Split('.')[^1].Trim().Trim('[', ']', '"', '`');
 
     // The ontology check for a read that names an ontology; the source is the credential, as neurail.source names it.
     private async Task<OntologyQueryRule?> OntologyRuleAsync(DataTableQuery query, string credential, CancellationToken cancellationToken)

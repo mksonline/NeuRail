@@ -31,6 +31,7 @@ internal sealed class RunWidgetContext(
     RunReferences references) : IWidgetContext
 {
     private readonly List<ResultPublished> _published = [];
+    private readonly List<TraceEntry> _traces = [];
 
     /// <inheritdoc />
     public IServiceProvider Services { get; } = services;
@@ -43,6 +44,27 @@ internal sealed class RunWidgetContext(
 
     /// <summary>The results the widget published, in order, with text redacted.</summary>
     public IReadOnlyList<ResultPublished> Published => _published;
+
+    // The step's trace entries (DEC-070), with the run's secrets redacted; the runner caps them per run.
+    public IReadOnlyList<TraceEntry> Traces => _traces;
+
+    public void RaiseTrace(TraceEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (_traces.Count >= TraceEntry.MaxPerRun)
+        {
+            return;
+        }
+
+        // Created again, so the limits hold whoever built the entry, then the run's secrets are redacted.
+        string Mask(string text) => SecretRedactor.Redact(text, references.Secrets);
+        var limited = TraceEntry.Create(entry.Kind, entry.Message, entry.Details);
+        _traces.Add(limited with
+        {
+            Message = Mask(limited.Message),
+            Details = limited.Details?.ToDictionary(pair => pair.Key, pair => Mask(pair.Value), StringComparer.Ordinal),
+        });
+    }
 
     /// <summary>The values the widget receives, in link order, each with the link it came through, before Combine.</summary>
     /// <param name="widget">The widget.</param>

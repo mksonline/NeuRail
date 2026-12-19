@@ -15,7 +15,7 @@ internal static class Workflows
         typeof(SourceWidget), typeof(DocumentsWidget), typeof(JoinWidget), typeof(UpperWidget), typeof(SinkWidget),
         typeof(DocumentsSinkWidget), typeof(NumberWidget), typeof(QuietWidget), typeof(PickyWidget), typeof(WhoWidget),
         typeof(FailingWidget), typeof(RefusingWidget), typeof(WaitingWidget), typeof(CollectWidget), typeof(NamedWidget),
-        typeof(FlakyWidget), typeof(SlowWidget), typeof(CallWidget), typeof(RememberWidget), typeof(AssistedWidget), typeof(LeakyWidget),
+        typeof(FlakyWidget), typeof(SlowWidget), typeof(CallWidget), typeof(RememberWidget), typeof(AssistedWidget), typeof(LeakyWidget), typeof(TracingWidget),
         typeof(NeedyWidget), typeof(StoreReaderWidget), typeof(KnowledgeWidget), typeof(AskWidget), typeof(TwoOutputsWidget), typeof(TableWidget), typeof(ChartSinkWidget),
     ]);
 

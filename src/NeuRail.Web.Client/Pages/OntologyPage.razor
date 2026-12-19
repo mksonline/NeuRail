@@ -62,8 +62,10 @@
             </div>
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="RefreshSuggestionsAsync" Disabled="Busy" id="refresh">Refresh suggestions</MudButton>
             <MudMenu Label="Export" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileDownload" EndIcon="@Icons.Material.Filled.ArrowDropDown" Disabled="Busy" id="export">
-                <MudMenuItem Href="@ExportUrl(OntologyFormat.Yaml)" UserAttributes="Download" id="export-yaml">As YAML</MudMenuItem>
-                <MudMenuItem Href="@ExportUrl(OntologyFormat.Json)" UserAttributes="Download" id="export-json">As JSON</MudMenuItem>
+                <MudMenuItem Href="@ExportUrl(OntologyFormat.Yaml)" download="" id="export-yaml">As YAML</MudMenuItem>
+                <MudMenuItem Href="@ExportUrl(OntologyFormat.Json)" download="" id="export-json">As JSON</MudMenuItem>
+                <MudMenuItem Href="@CheckReportUrl("sarif")" download="" id="export-sarif">Check as SARIF</MudMenuItem>
+                <MudMenuItem Href="@CheckReportUrl("json")" download="" id="export-check-json">Check as JSON</MudMenuItem>
             </MudMenu>
             <span class="spacer"></span>
             @if (Model.CanUndo)

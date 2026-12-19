@@ -25,6 +25,8 @@ public sealed partial class OntologyMapView
     private string? _renaming;
     private string _renameText = string.Empty;
     private string? _describing;
+    private (string Thing, string Detail)? _lowering;
+    private string _lowerReason = string.Empty;
     private string _describeText = string.Empty;
     private string? _why;
     private string? _command;
@@ -317,6 +319,37 @@ public sealed partial class OntologyMapView
         {
             await EditAsync(document => OntologyMapEdits.Describe(document, thing, _describeText), $"Describe {thing}");
         }
+    }
+
+    // Lowering a 🔒 asks why (spec §5.5b); the reason is written in neurail.sensitivity_override and audited on save.
+    private void StartLower(string thing, string detail)
+    {
+        _lowering = (thing, detail);
+        _lowerReason = string.Empty;
+    }
+
+    private async Task LowerKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LowerAsync();
+        }
+        else if (args.Key == "Escape")
+        {
+            _lowering = null;
+        }
+    }
+
+    private async Task LowerAsync()
+    {
+        if (_lowering is not { } lowering || string.IsNullOrWhiteSpace(_lowerReason))
+        {
+            return;
+        }
+
+        _lowering = null;
+        var reason = _lowerReason;
+        await EditAsync(document => OntologyMapEdits.LowerSensitivity(document, lowering.Thing, lowering.Detail, reason), $"Lower {lowering.Thing}'s {lowering.Detail} to Internal");
     }
 
     private void ToggleWhy(string thing) => _why = _why == thing ? null : thing;

@@ -63,6 +63,45 @@ public sealed class OntologyMapViewTests : ClientTestContext
     }
 
     [Fact]
+    public void Lock_LoweringAsksWhyThenWritesTheOverride()
+    {
+        var ontology = Api.AddOntology("Sales", OntologySamples.Map);
+        var cut = RenderPage(ontology.Id);
+
+        cut.Find("#lock-CustMstr-email").Click();
+        Assert.True(cut.Find("#lower-confirm").HasAttribute("disabled"));
+        cut.Find("#lower-cancel").Click();
+        Assert.Empty(cut.FindAll("#lower-reason"));
+
+        cut.Find("#lock-CustMstr-email").Click();
+        cut.Find("#lower-reason").Input("Only test data");
+        cut.Find("#lower-reason").KeyDown("Enter");
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#lock-CustMstr-email")));
+        var saved = OntologySerializer.Read(cut.Find("#ontology-text").GetAttribute("value")!).Document!;
+        Assert.Equal("internal", saved.Slots["email"].Annotation(OntologyAnnotations.Sensitivity));
+        Assert.Equal("Only test data", saved.Slots["email"].Annotations[OntologyAnnotations.SensitivityOverride].Entries["reason"].Text);
+        Assert.Contains("Undo: Lower CustMstr's email to Internal", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Lock_EscapeCancelsAndTheButtonLowers()
+    {
+        var ontology = Api.AddOntology("Sales", OntologySamples.Map);
+        var cut = RenderPage(ontology.Id);
+
+        cut.Find("#lock-CustMstr-email").Click();
+        cut.Find("#lower-reason").KeyDown("Escape");
+        Assert.Empty(cut.FindAll("#lower-reason"));
+
+        cut.Find("#lock-CustMstr-email").Click();
+        cut.Find("#lower-reason").Input("Masked upstream");
+        cut.Find("#lower-confirm").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Masked upstream", cut.Find("#ontology-text").GetAttribute("value")!, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Peek_UnknownThing_ShowsTheServersReason()
     {
         var ontology = Api.AddOntology("Sales", OntologySamples.Map);
@@ -118,6 +157,33 @@ public sealed class OntologyMapViewTests : ClientTestContext
         cut.Find("#map-question").Input("total invoices per customer");
 
         cut.WaitForAssertion(() => Assert.Contains("Would ask Sales about", cut.Find("#question-preview").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TryAQuestion_ConfirmedThings_ExplainShowsTheReads()
+    {
+        var confirmed = OntologySamples.Map.Replace("neurail.status: draft", "neurail.status: confirmed", StringComparison.Ordinal);
+        var ontology = Api.AddOntology("Sales", confirmed);
+        var cut = RenderPage(ontology.Id);
+
+        cut.Find("#map-question").Input("total invoices per customer");
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Sales: SELECT id, customer_id, amount FROM invoices (at most 200 rows, confirmed details only)", cut.Find("#question-explain").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Export_CheckAsSarifOrJson_AreDownloadLinks()
+    {
+        RenderHosts();
+        var ontology = Api.AddOntology("Sales", OntologySamples.Map);
+        var cut = RenderPage(ontology.Id);
+
+        cut.Find("#export button").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal($"api/v1/ontologies/{ontology.Id}/check-report?format=sarif", Popovers.Find("#export-sarif").GetAttribute("href")));
+        Assert.Equal($"api/v1/ontologies/{ontology.Id}/check-report?format=json", Popovers.Find("#export-check-json").GetAttribute("href"));
+        Assert.True(Popovers.Find("#export-sarif").HasAttribute("download"));
     }
 
     [Fact]

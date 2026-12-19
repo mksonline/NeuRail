@@ -274,6 +274,18 @@ public static class IssueCodes
     /// <summary>FCH7303: a thing's source or table couldn't be read for the sample check (a warning; the check skipped it).</summary>
     public const string OntologySampleUnreadable = "FCH7303";
 
+    /// <summary>FCH7304: a detail's sample values look sensitive (emails, phone or card numbers) but it isn't Confidential (a warning).</summary>
+    public const string OntologyValuesLookSensitive = "FCH7304";
+
+    /// <summary>
+    /// FCH7601: a detail's sensitivity was lowered by a user (a warning that can't be suppressed while the override stands,
+    /// spec §5.5b); shown in Check, on the map, at the start of a run's trace and in the SARIF export.
+    /// </summary>
+    public const string SensitivityLowered = "FCH7601";
+
+    /// <summary>FCH7602: a lowered sensitivity has no reason: <c>neurail.sensitivity_override</c> needs <c>reason</c> (an error).</summary>
+    public const string SensitivityLoweredWithoutReason = "FCH7602";
+
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";
 

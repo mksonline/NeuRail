@@ -55,6 +55,21 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Peek_ALabelLoweredButNotSaved_StillMasks()
+    {
+        var (id, document) = await DraftAsync();
+        var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
+        var email = read.Slots.Find("email") ?? new OntologySlot();
+        var lowered = OntologySerializer.Write(
+            read with { Slots = read.Slots.SetItem("email", email.WithAnnotation(OntologyAnnotations.Sensitivity, "public")) }, OntologyFormat.Yaml);
+
+        var response = await _client.PostAsJsonAsync($"api/v1/ontologies/{id}/peek", new OntologySampleDto(lowered, OntologyFormat.Yaml, "Customer"), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("@acme.test", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Peek_BadInput_Is400()
     {
         var (id, document) = await DraftAsync();

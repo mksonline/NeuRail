@@ -18,6 +18,7 @@ public sealed class LeakyWidget : WidgetBase
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         context.Set(Text, $"sent {Token}");
+        Trace(context, TraceKind.Query, $"Calling with {Token}.", new Dictionary<string, string> { ["token"] = Token });
         throw new WidgetException($"The server refused {Token}.", $"Check {Token}.");
     }
 }

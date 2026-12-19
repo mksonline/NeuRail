@@ -62,7 +62,7 @@ public sealed record OntologyPeek(string Thing, IReadOnlyList<IReadOnlyList<Onto
 public sealed record OntologyPeekCell(string Detail, string? Value, Sensitivity Sensitivity = Sensitivity.Internal)
 {
     /// <summary>What a masked value shows.</summary>
-    public const string Mask = "••••";
+    public const string Mask = SensitivityHints.Mask;
 
     /// <summary>Gets whether the value is hidden.</summary>
     public bool IsMasked => Sensitivity == Sensitivity.Confidential;

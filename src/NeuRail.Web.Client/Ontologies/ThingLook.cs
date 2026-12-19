@@ -21,8 +21,6 @@ public static class ThingLook
         (["project", "task", "ticket", "case", "issue"], Icons.Material.Outlined.Assignment),
     ];
 
-    private static readonly string[] SensitiveWords = ["email", "phone", "ssn", "sin_", "salary", "birth", "address", "card", "password", "token", "secret", "iban"];
-
     /// <summary>The icon for a thing's name.</summary>
     /// <param name="name">The name.</param>
     /// <returns>A Material icon.</returns>
@@ -45,9 +43,6 @@ public static class ThingLook
     public static bool IsConfidential(string name, OntologySlot slot)
     {
         ArgumentNullException.ThrowIfNull(slot);
-        return slot.Annotation(OntologyAnnotations.Sensitivity) is { } label
-            ? string.Equals(label, "confidential", StringComparison.OrdinalIgnoreCase)
-            : SensitiveWords.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase)
-                || (slot.Annotation(OntologyAnnotations.Column)?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false));
+        return OntologySensitivity.Of(name, slot) == NeuRail.Core.Data.Sensitivity.Confidential;
     }
 }

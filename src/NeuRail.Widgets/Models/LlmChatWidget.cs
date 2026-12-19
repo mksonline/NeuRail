@@ -1,4 +1,6 @@
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
 
 namespace NeuRail.Widgets.Models;
@@ -15,6 +17,13 @@ public sealed class LlmChatWidget : ModelWidgetBase
     [Input("Prompt")]
     public Input<string> Prompt { get; } = new();
 
+    /// <summary>
+    /// An ontology, such as a Data Map's: the model is told the confirmed things the prompt touches and how they link
+    /// (the context pack, spec §5.6), within <see cref="OntologyContextPackBuilder.DefaultBudgetTokens"/> tokens.
+    /// </summary>
+    [Input("Ontology", Required = false, Description = "Optional. Tells the model what your data means: the confirmed things the prompt touches, and how they link.")]
+    public Input<OntologyDocument> Ontology { get; } = new();
+
     /// <summary>The model's reply.</summary>
     [Output("Response")]
     public Output<string> Response { get; } = new();
@@ -23,7 +32,15 @@ public sealed class LlmChatWidget : ModelWidgetBase
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var model = await ResolveAsync(context, cancellationToken);
-        var reply = await model.Chat.GetResponseAsync(model.Messages(new ChatMessage(ChatRole.User, context.Get(Prompt))), model.Options, cancellationToken);
+        var prompt = context.Get(Prompt) ?? string.Empty;
+        List<ChatMessage> messages = [new(ChatRole.User, prompt)];
+        if (context.Get(Ontology) is { } ontology)
+        {
+            var pack = ContextPacks.Build(context, ontology, prompt);
+            messages.Insert(0, new ChatMessage(ChatRole.System, pack.Text));
+        }
+
+        var reply = await model.Chat.GetResponseAsync(model.Messages(messages), model.Options, cancellationToken);
         context.Set(Response, reply.Text);
     }
 }

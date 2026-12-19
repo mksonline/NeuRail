@@ -232,6 +232,17 @@ public sealed class ChartWidgetTests
 
     private static XDocument Svg(Chart chart) => XDocument.Parse(chart.Svg);
 
+    [Fact]
+    public async Task Execute_ConfidentialLabels_AreMasked()
+    {
+        var people = new Table("People", [new("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }, new("Billed", ColumnType.Number)], [["ana@x.io", 2m], [null, 1m]]);
+        var harness = Harness(people, w => w.Values = "Billed");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal([SensitivityHints.Mask, "(empty)"], harness.Output(w => w.Chart)!.Spec.Labels);
+    }
+
     private static WidgetTestHarness<ChartWidget> Harness(Table table, Action<ChartWidget>? configure = null) =>
         new WidgetTestHarness<ChartWidget>(configure).WithInput(w => w.Table, table);
 }

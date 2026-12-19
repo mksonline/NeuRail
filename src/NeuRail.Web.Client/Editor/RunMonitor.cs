@@ -3,6 +3,7 @@ using System.Text.Json;
 using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 
 namespace NeuRail.Web.Client.Editor;
 
@@ -199,6 +200,16 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             case ResultPublished published:
                 _results.Add(new RunResult(published.WidgetId, published.Title, TextOf(published.Value)));
                 Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.");
+                break;
+            case TraceRaised trace:
+                _console.Add(new ConsoleEntry(
+                    _console.Count + 1,
+                    trace.WidgetId,
+                    trace.Entry.Kind is TraceKind.Warning or TraceKind.NeedsYou ? RunLevel.Warning : RunLevel.Info,
+                    $"{LabelOf(trace.WidgetId)} · {trace.Entry.Kind}: {trace.Entry.Message}")
+                {
+                    Details = trace.Entry.Details,
+                });
                 break;
             case RunCompleted completed:
                 Complete(completed);
@@ -399,7 +410,11 @@ public sealed class IterationState(string FrameId, int Index)
 /// <param name="WidgetId">The widget it is about, or <see langword="null"/> for the run.</param>
 /// <param name="Level">How it reads.</param>
 /// <param name="Text">The line.</param>
-public sealed record ConsoleEntry(int Number, string? WidgetId, RunLevel Level, string Text);
+public sealed record ConsoleEntry(int Number, string? WidgetId, RunLevel Level, string Text)
+{
+    /// <summary>A trace entry's details (DEC-070), such as the context pack or the query; <see langword="null"/> for other lines.</summary>
+    public IReadOnlyDictionary<string, string>? Details { get; init; }
+}
 
 /// <summary>An entry of the Issues tab.</summary>
 /// <param name="WidgetId">The widget it is about, or <see langword="null"/> for the workflow.</param>

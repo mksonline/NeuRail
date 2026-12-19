@@ -271,6 +271,21 @@ public sealed class CalculateWidgetTests
             w.Name = "Summary";
         });
 
+    [Fact]
+    public async Task Execute_KeepsLabels_AndAFormulaOverAConfidentialColumnIsConfidential()
+    {
+        var people = new Table(
+            "People",
+            [new("name", ColumnType.Text), new("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }, new("amount", ColumnType.Number)],
+            [["Ana", "ana@x.io", 2m]]);
+        var harness = Harness(w => w.Formulas = new() { ["Contact"] = "concat(name, email)", ["Twice"] = "amount * 2" }, ("People", people));
+
+        await harness.RunAsync(Token);
+
+        var result = harness.Output(w => w.Result)!;
+        Assert.Equal([null, Sensitivity.Confidential, null, Sensitivity.Confidential, null], result.Columns.Select(column => column.Sensitivity));
+    }
+
     private static WidgetTestHarness<CalculateWidget> Harness(Action<CalculateWidget> configure, params (string Name, Table Table)[] tables)
     {
         var harness = new WidgetTestHarness<CalculateWidget>(configure);

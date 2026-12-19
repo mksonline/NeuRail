@@ -289,3 +289,18 @@ pre {
 .items .item.failed {
     color: var(--mud-palette-error);
 }
+
+/* A trace entry's details (DEC-070): the context pack, the query, the rows read (Confidential values masked). */
+.trace-details summary {
+    cursor: pointer;
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.trace-detail pre {
+    margin: 2px 0 6px;
+    max-height: 16rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: 0.75rem;
+}

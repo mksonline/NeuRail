@@ -116,7 +116,38 @@ public static class OntologyMapEdits
     {
         ArgumentNullException.ThrowIfNull(document);
         var slot = document.SlotOf(thing, detail) ?? throw new ArgumentException($"{thing} has no detail named {detail}.", nameof(detail));
-        return document with { Slots = document.Slots.SetItem(detail, slot.WithAnnotation(OntologyAnnotations.Sensitivity, "confidential")) };
+        var raised = slot.WithAnnotation(OntologyAnnotations.Sensitivity, "confidential");
+        return document with { Slots = document.Slots.SetItem(detail, raised with { Annotations = raised.Annotations.Remove(OntologyAnnotations.SensitivityOverride) }) };
+    }
+
+    /// <summary>
+    /// Lowers a Confidential detail to Internal (spec §5.5b): the label and a <c>neurail.sensitivity_override</c> with
+    /// where it came from and why, so Check keeps warning (FCH7601) and saving audits it. A reason is required.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="thing">The thing.</param>
+    /// <param name="detail">The detail.</param>
+    /// <param name="reason">Why it may be shown, such as "Only test data".</param>
+    /// <returns>The new document.</returns>
+    /// <exception cref="ArgumentException">The reason is empty or longer than 500 characters, or the detail doesn't exist.</exception>
+    public static OntologyDocument LowerSensitivity(OntologyDocument document, string thing, string detail, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+        {
+            throw new ArgumentException("Say why it may be shown, in at most 500 characters.", nameof(reason));
+        }
+
+        var slot = document.SlotOf(thing, detail) ?? throw new ArgumentException($"{thing} has no detail named {detail}.", nameof(detail));
+        var from = OntologySensitivity.Of(detail, slot).ToString().ToLowerInvariant();
+        var lowered = slot.WithAnnotation(OntologyAnnotations.Sensitivity, "internal");
+        lowered = lowered with
+        {
+            Annotations = lowered.Annotations.SetItem(
+                OntologyAnnotations.SensitivityOverride,
+                OntologyValue.Map(OntologyMap.Of(("from", OntologyValue.Of(from)), ("reason", OntologyValue.Of(reason.Trim()))))),
+        };
+        return document with { Slots = document.Slots.SetItem(detail, lowered) };
     }
 
     /// <summary>

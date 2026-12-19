@@ -69,4 +69,22 @@ public interface IWidgetContext
     /// <param name="value">The result.</param>
     /// <param name="title">An optional title for the result.</param>
     void Publish<T>(T value, string? title = null);
+
+    /// <summary>
+    /// Sends a trace entry (DEC-070): the engine reports it as a <c>TraceRaised</c> run event, capped per run. The
+    /// default keeps nothing, so other contexts need no change. Widgets call <c>WidgetBase.Trace</c> instead.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    void RaiseTrace(TraceEntry entry)
+    {
+    }
+
+    /// <summary>
+    /// Waits at a breakpoint when one is set on this widget under <paramref name="name"/> (DEC-070): <c>before</c> or a
+    /// checkpoint's name. M11.2 saves breakpoints but never pauses, so the default completes at once; M12 pauses here.
+    /// </summary>
+    /// <param name="name">The breakpoint's name.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>A task that completes when the run may go on.</returns>
+    ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 }

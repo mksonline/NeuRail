@@ -152,6 +152,46 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReadAsync_PersonalColumnUnderAnOntology_IsLabelledAndMaskedAtTheSource()
+    {
+        await AddOntologyAsync("Billing", confirmedCustomer: true, confirmedEmail: true);
+
+        var table = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Table = "customers", Ontology = "Billing" });
+
+        Assert.Equal([Sensitivity.Internal, Sensitivity.Internal, Sensitivity.Confidential], table.Columns.Select(column => column.Sensitivity));
+        var text = (string)BuiltInDataTypes.TableToText.Convert(table);
+        Assert.DoesNotContain("ap@acme.test", text, StringComparison.Ordinal);
+        Assert.Contains("Acme", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("SELECT name, email AS contact FROM customers")]
+    [InlineData("SELECT name, upper(email) AS contact FROM customers")]
+    public async Task ReadAsync_RenamedOrComputedColumn_WhereTheThingHasAConfidentialDetail_IsMasked(string sql)
+    {
+        await AddOntologyAsync("Billing", confirmedCustomer: true, confirmedEmail: true);
+
+        var table = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Sql = sql, Ontology = "Billing" });
+
+        Assert.Equal([Sensitivity.Internal, Sensitivity.Confidential], table.Columns.Select(column => column.Sensitivity));
+        Assert.DoesNotContain("@acme.test", (string)BuiltInDataTypes.TableToText.Convert(table), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ReadAsync_Floor_LabelsEveryColumnWithOrWithoutAnOntology()
+    {
+        await AddOntologyAsync("Billing", confirmedCustomer: true);
+
+        var floored = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Sql = "SELECT name FROM customers", Ontology = "Billing", Floor = Sensitivity.Confidential });
+        var plain = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Sql = "SELECT email FROM customers" });
+        var internalFloor = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Sql = "SELECT email FROM customers", Floor = Sensitivity.Internal });
+
+        Assert.Equal(Sensitivity.Confidential, Assert.Single(floored.Columns).Sensitivity);
+        Assert.Null(Assert.Single(plain.Columns).Sensitivity);
+        Assert.Equal(Sensitivity.Internal, Assert.Single(internalFloor.Columns).Sensitivity);
+    }
+
+    [Fact]
     public async Task ReadAsync_WholeTableThatIsADraft_IsRefused()
     {
         await AddOntologyAsync("Billing", confirmedCustomer: false);
@@ -281,11 +321,15 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
     }
 
     // The drafted Shop ontology, with Customer confirmed or not; its email stays a draft detail.
-    private async Task AddOntologyAsync(string name, bool confirmedCustomer)
+    private async Task AddOntologyAsync(string name, bool confirmedCustomer, bool confirmedEmail = false)
     {
         var draft = await DraftAsync(new OntologySource(OntologySourceKind.Database, "Shop"));
         var customer = draft.Classes["Customer"];
-        if (confirmedCustomer)
+        if (confirmedCustomer && confirmedEmail)
+        {
+            customer = customer.WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Confirmed);
+        }
+        else if (confirmedCustomer)
         {
             customer = customer.WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Confirmed) with
             {

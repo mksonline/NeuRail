@@ -193,6 +193,22 @@ public sealed class OntologyApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Update_LoweredWithoutAReason_Is400_WithTheOverridesReason_IsAudited()
+    {
+        var labelled = Sales.Replace("  name: {}", "  name:\n    annotations: { neurail.sensitivity: confidential }", StringComparison.Ordinal);
+        var created = await CreateAsync("Sales", labelled);
+        var overridden = Sales.Replace("  name: {}", "  name:\n    annotations:\n      neurail.sensitivity: internal\n      neurail.sensitivity_override: { from: confidential, reason: shown on invoices }", StringComparison.Ordinal);
+
+        var refused = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}", new OntologyInputDto("Sales", null, OntologyFormat.Yaml, Sales, created.Version), Ct);
+        var saved = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}", new OntologyInputDto("Sales", null, OntologyFormat.Yaml, overridden, created.Version), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Customer.name confidential → internal", await refused.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.True(await AuditedAsync(AuditEventTypes.OntologySensitivityLowered, "Sales: Customer.name confidential → internal (shown on invoices)"));
+    }
+
+    [Fact]
     public async Task Update_Reset_IsAuditedAsAReset()
     {
         var created = await CreateAsync("Sales", Sales);
@@ -299,6 +315,69 @@ public sealed class OntologyApiTests : IAsyncLifetime
         var response = await other.PostAsJsonAsync("api/v1/ontologies/check", new OntologyCheckDto(Sales, OntologyFormat.Yaml, created.Id), Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckReport_Sarif_HasTheLoweredLabelWithItsPosition()
+    {
+        const string lowered = """
+            id: https://neurail.local/onto/sales
+            name: Sales
+            classes:
+              Customer:
+                slots: [id, email]
+                annotations: { neurail.source: Invoices, neurail.table: customers, neurail.status: confirmed }
+            slots:
+              id: { identifier: true, range: integer }
+              email:
+                annotations:
+                  neurail.sensitivity: internal
+                  neurail.sensitivity_override: { from: confidential, reason: Only test data }
+            """;
+        var created = await CreateAsync("Sales", lowered.ReplaceLineEndings("\n"));
+
+        var response = await _client.GetAsync($"api/v1/ontologies/{created.Id}/check-report", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(("application/sarif+json", "sales.check.sarif"), (response.Content.Headers.ContentType?.MediaType, response.Content.Headers.ContentDisposition?.FileName));
+        var sarif = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal("2.1.0", (string?)sarif["version"]);
+        var run = sarif["runs"]![0]!;
+        Assert.Equal("NeuRail ontology check", (string?)run["tool"]!["driver"]!["name"]);
+        var result = run["results"]!.AsArray().Single(each => (string?)each!["ruleId"] == IssueCodes.SensitivityLowered)!;
+        Assert.Equal("warning", (string?)result["level"]);
+        Assert.Contains("Only test data", (string?)result["message"]!["text"], StringComparison.Ordinal);
+        var location = result["locations"]![0]!;
+        Assert.Equal("sales.ontology.yaml", (string?)location["physicalLocation"]!["artifactLocation"]!["uri"]);
+        Assert.True((int)location["physicalLocation"]!["region"]!["startLine"]! > 1);
+        Assert.Equal("slots.email.annotations.neurail.sensitivity_override", (string?)location["logicalLocations"]![0]!["fullyQualifiedName"]);
+        Assert.Contains(run["tool"]!["driver"]!["rules"]!.AsArray(), rule => (string?)rule!["id"] == IssueCodes.SensitivityLowered);
+    }
+
+    [Fact]
+    public async Task CheckReport_Json_ListsTheIssues()
+    {
+        var created = await CreateAsync("Sales", Sales);
+
+        var response = await _client.GetAsync($"api/v1/ontologies/{created.Id}/check-report?format=JSON", Ct);
+
+        Assert.Equal(("application/json", "sales.check.json"), (response.Content.Headers.ContentType?.MediaType, response.Content.Headers.ContentDisposition?.FileName));
+        var report = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal("sales.ontology.yaml", (string?)report["file"]);
+        var issue = report["issues"]!.AsArray().First(each => (string?)each!["code"] == IssueCodes.OntologyUnknownSource)!;
+        Assert.Equal("warning", (string?)issue["severity"]);
+        Assert.NotNull((string?)issue["recommendation"]);
+    }
+
+    [Fact]
+    public async Task CheckReport_BadFormatOrAnotherWorkspace_IsRefused()
+    {
+        var created = await CreateAsync("Sales", Sales);
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"api/v1/ontologies/{created.Id}/check-report?format=xml", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/ontologies/{created.Id}/check-report", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"api/v1/ontologies/{Guid.NewGuid()}/check-report?format=sarif", Ct)).StatusCode);
     }
 
     [Fact]

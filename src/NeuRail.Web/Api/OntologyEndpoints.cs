@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
@@ -48,6 +47,7 @@ internal static class OntologyEndpoints
         ontologies.MapDelete("/{id:guid}", DeleteAsync);
         ontologies.MapGet("/{id:guid}/usage", UsageAsync);
         ontologies.MapGet("/{id:guid}/export", ExportAsync);
+        ontologies.MapGet("/{id:guid}/check-report", CheckReportAsync);
         ontologies.MapPost("/{id:guid}/refresh-suggestions", RefreshAsync).RequireRateLimiting(RateLimits.CredentialTest);
         ontologies.MapOntologyHelperEndpoints();
     }
@@ -157,6 +157,14 @@ internal static class OntologyEndpoints
         var before = OntologySerializer.Read(row.Document, row.Format).Document;
         var after = OntologySerializer.Read(input.Document, input.Format).Document!;
         var lowered = before is null ? [] : Lowered(before, after);
+        if (lowered.Any(change => change.Why is null) && ApiEndpoints.Optional(input.Reason) is null)
+        {
+            // Lowering a label needs a reason (spec §5.5b): the request's, or the override's in the document.
+            return TypedResults.ValidationProblem(
+                new Dictionary<string, string[]> { ["reason"] = [$"Say why {string.Join(", ", lowered.Where(change => change.Why is null).Select(change => change.Change))} may be shown: lower it on the Data Map's 🔒, or add neurail.sensitivity_override with a reason."] },
+                title: ProblemTitle);
+        }
+
         var oldName = row.Name;
         row.Name = input.Name;
         row.Description = ApiEndpoints.Optional(input.Description);
@@ -180,10 +188,11 @@ internal static class OntologyEndpoints
             }
 
             // Saved: now the lowered labels, each its own entry (who, when, from, to and why).
-            foreach (var change in lowered)
+            foreach (var (change, why) in lowered)
             {
+                var because = reason ?? why;
                 await audit.WriteAsync(
-                    new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, $"{row.Name}: {change}{(reason is null ? string.Empty : $" ({reason})")}", actor.IpAddress),
+                    new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, $"{row.Name}: {change}{(because is null ? string.Empty : $" ({because})")}", actor.IpAddress),
                     CancellationToken.None);
             }
         }
@@ -225,6 +234,32 @@ internal static class OntologyEndpoints
     {
         var name = await db.Ontologies.AsNoTracking().Where(row => row.Id == id).Select(row => row.Name).FirstOrDefaultAsync(cancellationToken);
         return name is null ? TypedResults.NotFound() : TypedResults.Ok(new OntologyUsageDto(await WorkflowsUsingAsync(db, name, cancellationToken)));
+    }
+
+    // The saved ontology's check as SARIF 2.1.0 or JSON (spec §5.5b): names, messages and positions, never data values.
+    private static async Task<Results<NotFound, ValidationProblem, FileContentHttpResult>> CheckReportAsync(
+        Guid id, string? format, NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        var sarif = string.IsNullOrEmpty(format) || string.Equals(format, "sarif", StringComparison.OrdinalIgnoreCase);
+        if (!sarif && !string.Equals(format, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["format"] = ["Export the check as sarif or json."] }, title: ProblemTitle);
+        }
+
+        var row = await db.Ontologies.AsNoTracking().FirstOrDefaultAsync(each => each.Id == id, cancellationToken);
+        if (row is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var suggested = row.Suggested is null ? null : OntologySerializer.Read(row.Suggested, OntologyFormat.Yaml).Document;
+        var context = await ContextAsync(db, OntologySerializer.Read(row.Document, row.Format).Document, suggested, cancellationToken);
+        var result = OntologyValidator.Default.Check(row.Document, row.Format, context);
+        var file = FileName(row.Name) + (row.Format == OntologyFormat.Json ? ".ontology.json" : ".ontology.yaml");
+        List<(ValidationIssue Issue, OntologySpan? Span)> issues = [.. result.Issues.Select(issue => (issue, result.Positions.Find(issue.Path)))];
+        return sarif
+            ? TypedResults.File(Encoding.UTF8.GetBytes(OntologyCheckReport.Sarif(file, issues)), "application/sarif+json", FileName(row.Name) + ".check.sarif")
+            : TypedResults.File(Encoding.UTF8.GetBytes(OntologyCheckReport.Json(file, issues)), "application/json", FileName(row.Name) + ".check.json");
     }
 
     private static async Task<Results<NotFound, ValidationProblem, FileContentHttpResult>> ExportAsync(
@@ -490,15 +525,11 @@ internal static class OntologyEndpoints
         };
     }
 
-    // Every detail whose sensitivity went down, as "Thing.detail confidential → internal". No label counts as internal.
-    private static List<string> Lowered(OntologyDocument before, OntologyDocument after)
+    // Every detail whose effective sensitivity went down (its label, else what its name suggests), as
+    // "Thing.detail confidential → internal", with the override's reason when the document gives one.
+    private static List<(string Change, string? Why)> Lowered(OntologyDocument before, OntologyDocument after)
     {
-        static Sensitivity Level(OntologyDocument document, string thing, string slot) =>
-            document.SlotOf(thing, slot)?.Annotation(OntologyAnnotations.Sensitivity) is { } text && Enum.TryParse<Sensitivity>(text, ignoreCase: true, out var level)
-                ? level
-                : Sensitivity.Internal;
-
-        var lowered = new List<string>();
+        var lowered = new List<(string Change, string? Why)>();
         foreach (var (thing, _) in before.Classes)
         {
             if (after.Classes.Find(thing) is null)
@@ -506,12 +537,18 @@ internal static class OntologyEndpoints
                 continue;
             }
 
-            foreach (var slot in before.SlotNamesOf(thing).Where(slot => after.SlotNamesOf(thing).Contains(slot, StringComparer.Ordinal)))
+            foreach (var detail in before.SlotNamesOf(thing).Where(detail => after.SlotNamesOf(thing).Contains(detail, StringComparer.Ordinal)))
             {
-                var (from, to) = (Level(before, thing, slot), Level(after, thing, slot));
+                if (before.SlotOf(thing, detail) is not { } old || after.SlotOf(thing, detail) is not { } now || after.IsLink(now))
+                {
+                    continue;
+                }
+
+                var (from, to) = (OntologySensitivity.Of(detail, old), OntologySensitivity.Of(detail, now));
                 if (to < from)
                 {
-                    lowered.Add($"{thing}.{slot} {from.ToString().ToLowerInvariant()} → {to.ToString().ToLowerInvariant()}");
+                    var why = now.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim();
+                    lowered.Add(($"{thing}.{detail} {from.ToString().ToLowerInvariant()} → {to.ToString().ToLowerInvariant()}", string.IsNullOrEmpty(why) ? null : why));
                 }
             }
         }

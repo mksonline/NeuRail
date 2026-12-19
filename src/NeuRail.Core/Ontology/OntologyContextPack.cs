@@ -1,0 +1,344 @@
+using System.Globalization;
+using System.Text;
+using NeuRail.Core.Data;
+using NeuRail.Core.References;
+using NeuRail.Core.Services;
+using NeuRail.Core.Widgets;
+
+namespace NeuRail.Core.Ontology;
+
+/// <summary>
+/// What a model is told about the data (spec §5.6): the confirmed things a question touches, their details (Confidential
+/// ones named but never their values), where they live and the confirmed links between them, within a token budget.
+/// Drafts are never in it. Built by <see cref="OntologyContextPackBuilder"/>.
+/// </summary>
+/// <param name="Text">The pack as the model reads it.</param>
+/// <param name="Things">The things in it, in the ontology's order.</param>
+/// <param name="Links">The confirmed links between them.</param>
+/// <param name="Truncated">Whether the budget cut it.</param>
+public sealed record OntologyContextPack(string Text, IReadOnlyList<string> Things, IReadOnlyList<OntologyPackLink> Links, bool Truncated);
+
+/// <summary>A confirmed link in a context pack: each <paramref name="From"/> has one or many <paramref name="To"/> through <paramref name="Name"/>.</summary>
+/// <param name="From">The thing the link belongs to.</param>
+/// <param name="Name">The link's name.</param>
+/// <param name="To">The thing it points to.</param>
+/// <param name="Many">Whether each one has many.</param>
+public sealed record OntologyPackLink(string From, string Name, string To, bool Many);
+
+/// <summary>
+/// A read Chat plans for a thing (spec §5.6): a template query of the thing's confirmed details only, under the
+/// ontology, so QueryGuard and the confirmed-only rule check it again where it runs. Nothing from the question enters
+/// the query: only names the ontology confirmed.
+/// </summary>
+/// <param name="Thing">The thing read.</param>
+/// <param name="Source">Where it lives, as <c>neurail.source</c> names it.</param>
+/// <param name="Query">The read.</param>
+/// <param name="Statement">The query as Explain shows it.</param>
+public sealed record OntologyPlannedRead(string Thing, string Source, DataTableQuery Query, string Statement);
+
+/// <summary>Builds <see cref="OntologyContextPack"/>s and the reads that go with them (spec §5.6).</summary>
+public static class OntologyContextPackBuilder
+{
+    /// <summary>The default budget, in tokens (plan §7).</summary>
+    public const int DefaultBudgetTokens = 1_500;
+
+    /// <summary>The characters counted per token when the budget is applied (a common estimate for English).</summary>
+    public const int CharactersPerToken = 4;
+
+    /// <summary>
+    /// The confirmed things a question touches: by name, alias or label, or by one of their confirmed details' names (not links, which name other things),
+    /// matched word by word with simple endings ignored (customers, invoiced). When it touches none, every confirmed thing.
+    /// </summary>
+    /// <param name="document">The ontology.</param>
+    /// <param name="question">The question.</param>
+    /// <returns>The things, in the ontology's order.</returns>
+    public static IReadOnlyList<string> Touched(OntologyDocument document, string question)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(question);
+        var words = Stems(question).ToHashSet(StringComparer.Ordinal);
+        var confirmed = document.Classes.Where(pair => pair.Value.IsConfirmed).Select(pair => pair.Key).ToList();
+        bool Mentioned(string? name) => name is { Length: > 0 } && Stems(name) is { Count: > 0 } parts && parts.All(words.Contains);
+        var touched = confirmed.Where(thing =>
+        {
+            var definition = document.Classes.Find(thing)!;
+            return Mentioned(thing) || definition.Aliases.Any(Mentioned) || Mentioned(definition.Annotation(OntologyAnnotations.Label))
+                || document.SlotNamesOf(thing).Any(detail => detail.Length >= 4 && document.IsConfirmed(thing, detail)
+                    && document.SlotOf(thing, detail) is { } slot && !document.IsLink(slot) && Mentioned(detail));
+        }).ToList();
+        return touched.Count > 0 ? touched : confirmed;
+    }
+
+    /// <summary>The context pack for a question.</summary>
+    /// <param name="document">The ontology.</param>
+    /// <param name="question">The question.</param>
+    /// <param name="budgetTokens">The budget, in tokens; at least 100.</param>
+    /// <returns>The pack.</returns>
+    public static OntologyContextPack Build(OntologyDocument document, string question, int budgetTokens = DefaultBudgetTokens)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentOutOfRangeException.ThrowIfLessThan(budgetTokens, 100);
+        var things = Touched(document, question);
+        var links = Links(document, things);
+        var budget = budgetTokens * CharactersPerToken;
+        var text = new StringBuilder("Data the question may need (confirmed by people; anything else is unknown):");
+        if (document.Name is { Length: > 0 } name)
+        {
+            text.Append(" ontology ").Append(name).Append('.');
+        }
+
+        var lines = things.Select(thing => Line(document, thing)).ToList();
+        if (links.Count > 0)
+        {
+            lines.Add("Links (join only on these):");
+            lines.AddRange(links.Select(link => $"- Each {link.From} {link.Name} → {(link.Many ? "many" : "one")} {link.To}{JoinHint(document, link)}"));
+        }
+
+        var truncated = false;
+        foreach (var line in lines)
+        {
+            if (text.Length + line.Length + 1 > budget)
+            {
+                truncated = true;
+                break;
+            }
+
+            text.Append('\n').Append(line);
+        }
+
+        if (truncated)
+        {
+            text.Append("\n(More was left out to fit.)");
+        }
+
+        return new OntologyContextPack(text.ToString(), things, links, truncated);
+    }
+
+    /// <summary>
+    /// The reads for the things a pack names (spec §5.6): one per thing that says where it lives, through the sources
+    /// linked to the widget when <paramref name="sources"/> is given, each read under the ontology so only confirmed
+    /// details come back.
+    /// </summary>
+    /// <param name="document">The ontology.</param>
+    /// <param name="things">The things, such as a pack's.</param>
+    /// <param name="sources">The sources linked to the widget, or <see langword="null"/> to allow every source the ontology names.</param>
+    /// <param name="ontology">The ontology's workspace name, which the read checks against; <see langword="null"/> for the sources' own.</param>
+    /// <param name="maxRows">The most rows per read.</param>
+    /// <returns>The reads, and the things that can't be read with the reason.</returns>
+    public static (IReadOnlyList<OntologyPlannedRead> Reads, IReadOnlyList<string> Skipped) Reads(
+        OntologyDocument document, IEnumerable<string> things, IReadOnlyCollection<TableSource>? sources, string? ontology, int maxRows)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(things);
+        var reads = new List<OntologyPlannedRead>();
+        var skipped = new List<string>();
+        foreach (var thing in things)
+        {
+            if (document.Classes.Find(thing) is not { } definition || !definition.IsConfirmed)
+            {
+                skipped.Add($"{thing}: not confirmed");
+                continue;
+            }
+
+            if (definition.Annotation(OntologyAnnotations.Source) is not { Length: > 0 } source || definition.Annotation(OntologyAnnotations.Table) is not { Length: > 0 } table)
+            {
+                skipped.Add($"{thing}: no source or table");
+                continue;
+            }
+
+            var linked = sources?.FirstOrDefault(each => string.Equals(each.Source, source, StringComparison.OrdinalIgnoreCase));
+            if (sources is not null && linked is null)
+            {
+                skipped.Add($"{thing}: its source {source} isn't linked");
+                continue;
+            }
+
+            var name = linked?.Ontology ?? ontology;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                skipped.Add($"{thing}: no ontology to check the read against");
+                continue;
+            }
+
+            var columns = Columns(document, thing);
+            if (columns.Count == 0)
+            {
+                skipped.Add($"{thing}: no confirmed details");
+                continue;
+            }
+
+            var query = QueryFor(source, table, maxRows);
+            if (query is null)
+            {
+                skipped.Add($"{thing}: only CSV files are read as tables");
+                continue;
+            }
+
+            reads.Add(new OntologyPlannedRead(
+                thing,
+                source,
+                query with { Ontology = name, Name = thing, Floor = linked?.Floor },
+                string.Create(CultureInfo.InvariantCulture, $"SELECT {string.Join(", ", columns)} FROM {table} (at most {maxRows} rows, confirmed details only)")));
+        }
+
+        return (reads, skipped);
+    }
+
+    /// <summary>
+    /// How a thing's table is read, as <c>neurail.source</c> and <c>neurail.table</c> name it: a database table, or a CSV
+    /// or TSV file in a document store; <see langword="null"/> for a document that isn't a table.
+    /// </summary>
+    /// <param name="source">The source: a database credential's name or a <c>$store:</c> reference.</param>
+    /// <param name="table">The table, or the file's path in the store.</param>
+    /// <param name="maxRows">The most rows.</param>
+    /// <returns>The read.</returns>
+    public static DataTableQuery? QueryFor(string source, string table, int maxRows)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(table);
+        if (ReferenceSyntax.Store.ReferencedNames(source) is [var store])
+        {
+            return table.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) || table.EndsWith(".tsv", StringComparison.OrdinalIgnoreCase)
+                ? new DataTableQuery { Store = store, Path = table, MaxRows = maxRows }
+                : null;
+        }
+
+        return new DataTableQuery { Connection = new CredentialRef(source), Table = table, MaxRows = maxRows };
+    }
+
+    // The columns a read of the thing returns, as the confirmed-only rule selects them: its confirmed details and the
+    // columns of its confirmed links (so rows of two things can be matched), by the column they read.
+    private static List<string> Columns(OntologyDocument document, string thing) =>
+    [
+        .. document.SlotNamesOf(thing)
+            .Where(detail => document.IsConfirmed(thing, detail) && document.SlotOf(thing, detail) is not null)
+            .Select(detail => document.SlotOf(thing, detail)!.Annotation(OntologyAnnotations.Column) ?? detail),
+    ];
+
+    private static string Line(OntologyDocument document, string thing)
+    {
+        var definition = document.Classes.Find(thing)!;
+        var line = new StringBuilder("- ").Append(thing);
+        if (definition.Aliases.Count > 0)
+        {
+            line.Append(" (also ").AppendJoin(", ", definition.Aliases).Append(')');
+        }
+
+        if (definition.Description is { Length: > 0 } meaning)
+        {
+            line.Append(": ").Append(meaning.Length > 200 ? meaning[..199] + "…" : meaning.TrimEnd('.'));
+        }
+
+        var details = document.SlotNamesOf(thing)
+            .Where(detail => document.IsConfirmed(thing, detail) && document.SlotOf(thing, detail) is { } slot && !document.IsLink(slot))
+            .Select(detail =>
+            {
+                var slot = document.SlotOf(thing, detail)!;
+                var notes = new List<string>();
+                if (slot.Identifier == true)
+                {
+                    notes.Add("identifier");
+                }
+
+                if (slot.Range is { Length: > 0 } range && !document.Classes.ContainsKey(range))
+                {
+                    notes.Add(range);
+                }
+
+                if (OntologySensitivity.Of(detail, slot) == Sensitivity.Confidential)
+                {
+                    notes.Add("confidential: values masked");
+                }
+
+                return notes.Count == 0 ? detail : $"{detail} ({string.Join(", ", notes)})";
+            })
+            .ToList();
+        if (details.Count > 0)
+        {
+            line.Append(". Details: ").AppendJoin(", ", details);
+        }
+
+        if (definition.Annotation(OntologyAnnotations.Source) is { } source)
+        {
+            line.Append(". In ").Append(source);
+            if (definition.Annotation(OntologyAnnotations.Table) is { } table)
+            {
+                line.Append(", ").Append(table);
+            }
+        }
+
+        return line.Append('.').ToString();
+    }
+
+    // The confirmed links whose both ends are in the pack.
+    private static List<OntologyPackLink> Links(OntologyDocument document, IReadOnlyList<string> things)
+    {
+        var included = things.ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. things.SelectMany(thing => document.SlotNamesOf(thing)
+                .Select(detail => (detail, slot: document.SlotOf(thing, detail)))
+                .Where(each => each.slot is not null && document.IsLink(each.slot) && included.Contains(each.slot.Range!) && document.IsConfirmed(thing, each.detail))
+                .Select(each => new OntologyPackLink(thing, each.detail, each.slot!.Range!, each.slot.Multivalued == true))),
+        ];
+    }
+
+    // How rows of two things match: the link's column against the target's identifier, when both are known.
+    private static string JoinHint(OntologyDocument document, OntologyPackLink link)
+    {
+        var column = document.SlotOf(link.From, link.Name)?.Annotation(OntologyAnnotations.Column) ?? link.Name;
+        var identifier = document.SlotNamesOf(link.To).FirstOrDefault(detail => document.SlotOf(link.To, detail)?.Identifier == true);
+        return identifier is null
+            ? string.Empty
+            : $" (match {link.From}.{column} with {link.To}.{document.SlotOf(link.To, identifier)!.Annotation(OntologyAnnotations.Column) ?? identifier})";
+    }
+
+    // The words of a text, lower case, with simple endings dropped, so "Customers" and "customer" or "invoiced" and
+    // "Invoice" match; camelCase and snake_case split into words.
+    private static List<string> Stems(string text)
+    {
+        var words = new List<string>();
+        var word = new StringBuilder();
+        void Flush()
+        {
+            if (word.Length > 0)
+            {
+                words.Add(Stem(word.ToString().ToLowerInvariant()));
+                word.Clear();
+            }
+        }
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (!char.IsLetterOrDigit(c))
+            {
+                Flush();
+                continue;
+            }
+
+            if (char.IsUpper(c) && i > 0 && char.IsLower(text[i - 1]))
+            {
+                Flush();
+            }
+
+            word.Append(c);
+        }
+
+        Flush();
+        return words;
+    }
+
+    private static string Stem(string word)
+    {
+        foreach (var ending in (string[])["ing", "ed", "es", "s", "e"])
+        {
+            if (word.Length - ending.Length >= 3 && word.EndsWith(ending, StringComparison.Ordinal))
+            {
+                return word[..^ending.Length];
+            }
+        }
+
+        return word;
+    }
+}

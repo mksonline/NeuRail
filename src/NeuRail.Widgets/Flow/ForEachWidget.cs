@@ -75,7 +75,8 @@ public sealed class ForEachWidget : WidgetBase, IFrameWidget
 
         if (context.Get(Rows) is { } table)
         {
-            lists.Add([.. table.Rows.Select(row => string.Join('\n', table.Columns.Select((column, i) => $"{column.Name}: {Table.CellText(row[i])}")))]);
+            // A Confidential column's values stay masked in each item, as they are in the table's text (DEC-079).
+            lists.Add([.. table.Rows.Select(row => string.Join('\n', table.Columns.Select((column, i) => $"{column.Name}: {SensitivityHints.CellText(column, row[i])}")))]);
         }
 
         return lists.Count switch

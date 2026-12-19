@@ -64,6 +64,7 @@ internal sealed class EngineHarness
         IterationCompleted completed => $"{completed.FrameId} item {completed.Index} {completed.Status}",
         IssueRaised raised => $"{raised.WidgetId} {raised.Issue.Code}",
         ResultPublished published => $"{published.WidgetId} published {published.DataType} \"{published.Title}\": {published.Value}",
+        TraceRaised trace => $"{trace.WidgetId} trace {trace.Entry.Kind}: {trace.Entry.Message}",
         RunCompleted completed => $"run {completed.Status}",
         _ => throw new ArgumentOutOfRangeException(nameof(runEvent)),
     };

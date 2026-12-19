@@ -56,4 +56,10 @@ public sealed record DataTableQuery
     /// refused unless every table, column and join is a confirmed thing, detail or link of it (FCH7407, FCH7408).
     /// </summary>
     public string? Ontology { get; init; }
+
+    /// <summary>
+    /// Gets the source's floor (spec §5.5b): no column is labelled below it, so its values are masked as the label says.
+    /// <see langword="null"/> when the source has none.
+    /// </summary>
+    public Sensitivity? Floor { get; init; }
 }

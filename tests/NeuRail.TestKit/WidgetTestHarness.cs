@@ -47,6 +47,9 @@ public sealed class WidgetTestHarness<TWidget>
     /// <summary>The results the widget published.</summary>
     public IReadOnlyList<PublishedResult> Published => Context.Published;
 
+    /// <summary>The trace entries the widget raised (DEC-070).</summary>
+    public IReadOnlyList<TraceEntry> Traces => Context.Traces;
+
     /// <summary>Adds a value to one of the widget's inputs.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>
     /// <param name="port">Selects the input, for example <c>w =&gt; w.Prompt</c>.</param>

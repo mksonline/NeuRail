@@ -1,11 +1,9 @@
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
-using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Tables;
 
 namespace NeuRail.Infrastructure.Ontologies;
 
@@ -58,6 +56,17 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
                     }
                 }
 
+                // Suggestions from values (spec §5.5b): emails, phone or card numbers under a detail that isn't
+                // Confidential. The message names the detail only, never a value.
+                if (!document.IsLink(slot) && SensitivitySuggested(detail, slot, table, column))
+                {
+                    issues.Add(ValidationIssue.Warning(
+                            IssueCodes.OntologyValuesLookSensitive,
+                            $"{name}'s {detail} looks like personal data (emails, phone or card numbers), but isn't Confidential.",
+                            $"Mark it Confidential (type \"mark {detail} confidential\"), so its values are masked wherever they are shown.")
+                        .AtPath($"classes.{name}.{detail}"));
+                }
+
                 if (document.IsLink(slot) && document.Classes.Find(slot.Range!) is { } target
                     && await ReadAsync(slot.Range!, target, read, issues, cancellationToken).ConfigureAwait(false) is { } targetTable)
                 {
@@ -98,42 +107,43 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     ];
 
     /// <summary>
+    /// Whether an unlabelled detail's sample values suggest it is sensitive while it isn't Confidential: at least three values,
+    /// and more than half of them look like emails, phone or card numbers, or government ids.
+    /// </summary>
+    internal static bool SensitivitySuggested(string detail, OntologySlot slot, Table table, int column)
+    {
+        // A label a user set (or lowered, with FCH7601) is their call: only unlabelled details get the suggestion.
+        if (OntologySensitivity.Label(slot) is not null || SensitivityOf(detail, slot, table.Columns[column]) == Sensitivity.Confidential)
+        {
+            return false;
+        }
+
+        var values = table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).Take(IOntologySampleChecker.MaxRows).Select(Table.CellText).ToList();
+        return values.Count >= 3 && values.Count(SensitivityHints.IsSensitiveValue) * 2 > values.Count;
+    }
+
+    /// <summary>
     /// A detail's label: the ontology's <c>neurail.sensitivity</c>, the column's own label, or Confidential when its name
-    /// looks personal or secret (safe by default until M11.2d's suggestions); Internal otherwise.
+    /// looks personal or secret (<see cref="SensitivityHints"/>); otherwise the column's own label, or Internal.
     /// </summary>
     internal static Sensitivity SensitivityOf(string detail, OntologySlot slot, TableColumn column)
     {
-        var labelled = slot.Annotation(OntologyAnnotations.Sensitivity) is { } text && Enum.TryParse<Sensitivity>(text, true, out var parsed) ? parsed : (Sensitivity?)null;
+        var labelled = OntologySensitivity.Label(slot);
         if (labelled == Sensitivity.Confidential || column.Sensitivity == Sensitivity.Confidential)
         {
             return Sensitivity.Confidential;
         }
 
-        return labelled ?? (SensitiveNames.Any(word => detail.Contains(word, StringComparison.OrdinalIgnoreCase) || column.Name.Contains(word, StringComparison.OrdinalIgnoreCase))
+        return labelled ?? (OntologySensitivity.Of(detail, slot) == Sensitivity.Confidential || SensitivityHints.IsSensitiveName(column.Name)
             ? Sensitivity.Confidential
             : column.Sensitivity ?? Sensitivity.Internal);
     }
 
-    private static readonly string[] SensitiveNames = ["email", "phone", "ssn", "sin_", "salary", "birth", "address", "card", "password", "token", "secret", "iban"];
-
     // How a thing's table is read: its source as neurail.source names it, the whole table, capped.
-    private static DataTableQuery? Query(OntologyClass thing, int maxRows)
-    {
-        if (thing.Annotation(OntologyAnnotations.Source) is not { Length: > 0 } source || thing.Annotation(OntologyAnnotations.Table) is not { Length: > 0 } table)
-        {
-            return null;
-        }
-
-        if (ReferenceSyntax.Store.ReferencedNames(source) is [var store])
-        {
-            // Documents aren't tables: only CSV files are sampled.
-            return DataTableSource.CsvExtensions.Contains(Path.GetExtension(table), StringComparer.OrdinalIgnoreCase)
-                ? new DataTableQuery { Store = store, Path = table, MaxRows = maxRows }
-                : null;
-        }
-
-        return new DataTableQuery { Connection = new CredentialRef(source), Table = table, MaxRows = maxRows };
-    }
+    private static DataTableQuery? Query(OntologyClass thing, int maxRows) =>
+        thing.Annotation(OntologyAnnotations.Source) is { Length: > 0 } source && thing.Annotation(OntologyAnnotations.Table) is { Length: > 0 } table
+            ? OntologyContextPackBuilder.QueryFor(source, table, maxRows)
+            : null;
 
     private async Task<Table?> ReadAsync(
         string name, OntologyClass thing, Dictionary<string, Table?> read, List<ValidationIssue> issues, CancellationToken cancellationToken)

@@ -120,6 +120,22 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     /// <inheritdoc />
     public void SetVariable(string name, string value) => Variables[name] = value;
 
+    /// <summary>The trace entries the widget raised (DEC-070), in order.</summary>
+    public List<TraceEntry> Traces { get; } = [];
+
+    /// <summary>The breakpoints the widget passed, in order: <c>before</c> and its checkpoints.</summary>
+    public List<string> Checkpoints { get; } = [];
+
+    /// <inheritdoc />
+    public void RaiseTrace(TraceEntry entry) => Traces.Add(entry);
+
+    /// <inheritdoc />
+    public ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken)
+    {
+        Checkpoints.Add(name);
+        return ValueTask.CompletedTask;
+    }
+
     /// <summary>The ids of the outputs that count as linked, or <see langword="null"/> (the default) for all of them.</summary>
     public ISet<string>? LinkedOutputs { get; set; }
 

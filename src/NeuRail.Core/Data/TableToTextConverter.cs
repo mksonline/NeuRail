@@ -46,7 +46,9 @@ internal sealed class TableToTextConverter : IDataConverter
         text.Append('|').AppendJoin('|', table.Columns.Select(column => column.Type == ColumnType.Number ? "---:" : "---")).Append("|\n");
         foreach (var row in table.Rows.Take(TableLimits.TextRows))
         {
-            text.Append("| ").AppendJoin(" | ", row.Select(cell => Cell(ToText(cell)))).Append(" |\n");
+            // Redaction at the source (spec §5.5b): a Confidential column's values never leave as text, so previews,
+            // traces and prompts built from this text can't show them.
+            text.Append("| ").AppendJoin(" | ", row.Select((cell, index) => Masked(table, index, cell))).Append(" |\n");
         }
 
         if (table.Rows.Count > TableLimits.TextRows)
@@ -56,6 +58,11 @@ internal sealed class TableToTextConverter : IDataConverter
 
         return text.ToString().TrimEnd();
     }
+
+    private static string Masked(Table table, int index, object? cell) =>
+        index < table.Columns.Count && table.Columns[index].Sensitivity == Sensitivity.Confidential && cell is not (null or "")
+            ? SensitivityHints.Mask
+            : Cell(ToText(cell));
 
     /// <summary>A cell's value as text: a date at midnight UTC as <c>yyyy-MM-dd</c>, yes/no as <c>yes</c> or <c>no</c>, others as expressions write them.</summary>
     /// <param name="value">The cell.</param>

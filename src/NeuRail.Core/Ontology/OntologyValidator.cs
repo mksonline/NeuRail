@@ -12,7 +12,7 @@ namespace NeuRail.Core.Ontology;
 /// </summary>
 public sealed class OntologyValidator
 {
-    private static readonly IOntologyRule[] BuiltIn = [new SafetyRule(), new ReferenceRule(), new ContradictionRule()];
+    private static readonly IOntologyRule[] BuiltIn = [new SafetyRule(), new ReferenceRule(), new ContradictionRule(), new SensitivityRule()];
 
     /// <summary>Creates a validator with the built-in rules and more.</summary>
     /// <param name="rules">Rules to run after the built-in ones, such as a package's.</param>

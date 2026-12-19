@@ -2,6 +2,7 @@ using System.Text.Json;
 using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Editor;
 
@@ -24,6 +25,21 @@ public sealed class RunMonitorTests
         Assert.Equal("b", _monitor.TargetWidgetId);
         Assert.Empty(_monitor.Steps);
         Assert.Equal("Run this step requested for B.", Assert.Single(_monitor.Console).Text);
+    }
+
+    [Fact]
+    public void Apply_TraceRaised_IsAConsoleLineWithItsDetails()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.Info, "Context pack: 2 things, 1 links.", new Dictionary<string, string> { ["pack"] = "- Customer" })));
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.NeedsYou, "Waiting.")));
+
+        var pack = _monitor.Console[^2];
+        Assert.Equal(("chat", RunLevel.Info, "CHAT · Info: Context pack: 2 things, 1 links."), (pack.WidgetId, pack.Level, pack.Text));
+        Assert.Equal("- Customer", pack.Details!["pack"]);
+        Assert.Equal(RunLevel.Warning, _monitor.Console[^1].Level);
+        Assert.Null(_monitor.Console[0].Details);
     }
 
     [Fact]

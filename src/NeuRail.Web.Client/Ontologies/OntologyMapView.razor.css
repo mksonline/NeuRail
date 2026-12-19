@@ -329,6 +329,38 @@
 
 .lock {
     font-size: 0.75rem;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+}
+
+.lock:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    border-radius: 2px;
+}
+
+/* Lowering a 🔒 asks why, in the card itself (spec §5.5b). */
+.lower {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 4px;
+    font-size: 0.75rem;
+}
+
+.lower input {
+    font: inherit;
+    padding: 2px 4px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 4px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+.lower-actions {
+    display: flex;
+    gap: 8px;
 }
 
 .card-foot {
@@ -552,4 +584,20 @@
 @media (prefers-reduced-motion: reduce) {
     .link.suggested { animation: none; }
     .card, .ring-fill { transition: none; }
+}
+
+/* Explain (M11.2d): the reads Chat would run, one per line. */
+.explain {
+    margin-top: 4px;
+    font-size: 0.75rem;
+}
+
+.explain summary {
+    cursor: pointer;
+    color: var(--mud-palette-text-secondary);
+}
+
+.explain code {
+    white-space: pre-wrap;
+    word-break: break-word;
 }

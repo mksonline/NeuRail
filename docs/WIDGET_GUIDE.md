@@ -209,14 +209,14 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.document-loader` | Document Loader | Loaders (Expert view's panel only, from It 2 · M10.1) | none | `documents`: documents | It 1 |
 | `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
 | `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
-| `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text | `response`: text | It 1 |
+| `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text; `ontology`: ontology, optional (M11.2d: adds the context pack) | `response`: text | It 1 |
 | `flowchemy.set-variable` | Set Variable | Logic | `input`: text, optional | `output`: text | It 1 |
 | `flowchemy.http-request` | HTTP Request | Tools | `body`: text, optional | `response`: text | It 1 |
 | `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 |
 | `flowchemy.run-tool` | Run Tool | Tools | `inputs`: text, multiple, optional (named) | `result`: text | It 1 · M7 |
 | `flowchemy.save-to-store` | Save to Store | Outputs | `text`: text | `savedPath`: text | It 1 · M7 |
 | `flowchemy.data-source` | Data Source | Loaders | none | `documents`: documents, `knowledge`: knowledge | It 2 · M10 |
-| `flowchemy.chat` | Chat | Models | `knowledge`: knowledge, multiple; `question`: text, optional; `brief`: text, optional | `answer`: answer (publishes it in the Chat tab) | It 2 · M10 |
+| `flowchemy.chat` | Chat | Models | `knowledge`: knowledge, multiple, optional (M11.2d); `tables`: table-source, multiple, optional; `ontology`: ontology, optional; `question`: text, optional; `brief`: text, optional | `answer`: answer (publishes it in the Chat tab) | It 2 · M10, M11.2d |
 | `flowchemy.data-table` | Data Table | Data | none | `table`: table; `source`: table-source (M11.2c) | It 2 · M11 |
 | `flowchemy.data-map` | Data Map | Data | `tables`: table-source, multiple, optional; `documents`: knowledge, multiple, optional | `ontology`: ontology | It 2 · M11.2c |
 | `flowchemy.calculate` | Calculate | Numbers | `tables`: table, multiple (named) | `result`: table | It 2 · M11 |
@@ -227,6 +227,8 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.end` | End | Flow | `result`: text | none (publishes a named result) | It 2 · M11.1 |
 | `flowchemy.if-else` | If / Else | Flow | `input`: text, optional | `yes`, `no`: text, branches | It 2 · M11.1 |
 | `flowchemy.for-each` | For Each | Flow | `list`: text, `documents`: documents, `rows`: table (one of them); `result`: text (the loop-back) | `item`: text, `results`: table | It 2 · M11.1 |
+
+**Trace and checkpoints (DEC-070, DEC-079, M11.2d).** A widget says what it did with the protected `Trace(context, kind, message, details)` (kinds: Step, Input, Output, Decision, Query, Warning, NeedsYou, Info), and marks a place a run may pause with `await CheckpointAsync(context, "before-query", cancellationToken)`. Every widget has the breakpoint `before` (`WidgetBase.BreakpointBefore`). Details must never hold secrets or Confidential values: mask them first (`SensitivityHints.Mask`); the engine also redacts the run's secrets and caps the run at 2,000 entries. Tests read `WidgetTestHarness.Traces` and `TestWidgetContext.Checkpoints`. Chat traces the context pack (Info), the things and links it chose (Decision), each read (Query, with the statement) and its rows (Output, masked); `ContextPacks.Build` does the pack and the FCH7601 warnings for both Chat and LLM Chat.
 
 - **Document Loader** reads one uploaded file, or a file or folder of a store (`store` as `$store:Name`, `path` inside it; a folder loads every readable file directly in it, at most 200), with the `IDocumentParser` registered for each extension: `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.csv` and `.tsv`. A scanned PDF page loads as a note that it needs OCR. A missing file or path, or an unsupported type, fails with a recommendation.
 - **Run Tool** (R1.37) runs a tool from the Tools page. Picking the tool adds a named input for each of its inputs; an unnamed link fills its first input. `output` picks one of several outputs; empty passes the only output, or all of them as a JSON object. The runner's refusals (tools off, not confirmed, no interpreter or isolation, a key refused) fail the step with their advice.

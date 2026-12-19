@@ -131,9 +131,22 @@
                                 <li>
                                     @if (detail.Confidential)
                                     {
-                                        <span class="lock" title="Confidential: masked wherever it is shown" role="img" aria-label="Confidential">🔒</span>
+                                        <button type="button" class="lock" title="Confidential: masked wherever it is shown. Click to lower it, with a reason."
+                                                aria-label="@($"{detail.Name} is confidential: lower it")" disabled="@Disabled"
+                                                @onclick="() => StartLower(card.Thing, detail.Name)" id="@($"lock-{card.Thing}-{detail.Name}")">🔒</button>
                                     }
                                     <span>@detail.Name</span>
+                                </li>
+                            }
+                            @if (_lowering is { } lowering && lowering.Thing == card.Thing)
+                            {
+                                <li class="lower">
+                                    <label for="lower-reason">Why may @lowering.Detail be shown? It stays flagged (FCH7601) and the change is audited.</label>
+                                    <input id="lower-reason" @bind="_lowerReason" @bind:event="oninput" @onkeydown="LowerKey" maxlength="500" placeholder="e.g. Only test data" />
+                                    <span class="lower-actions">
+                                        <button type="button" id="lower-confirm" @onclick="LowerAsync" disabled="@string.IsNullOrWhiteSpace(_lowerReason)">Lower to Internal</button>
+                                        <button type="button" id="lower-cancel" @onclick="() => _lowering = null">Cancel</button>
+                                    </span>
                                 </li>
                             }
                             @if (DetailsOf(card.Thing).Count > 4)
@@ -336,6 +349,18 @@
                             }
                         }
                     </p>
+                    @if (preview.Queries.Count > 0)
+                    {
+                        <details class="explain" id="question-explain">
+                            <summary>Explain: what Chat would read</summary>
+                            <ul>
+                                @foreach (var query in preview.Queries)
+                                {
+                                    <li><code>@query</code></li>
+                                }
+                            </ul>
+                        </details>
+                    }
                 }
             </div>
         </div>

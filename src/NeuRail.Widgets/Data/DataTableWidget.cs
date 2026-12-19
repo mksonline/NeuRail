@@ -67,6 +67,14 @@ public sealed class DataTableWidget : WidgetBase
         Description = "Optional. Reads only the tables, columns and joins this ontology has confirmed; anything else is refused before it reaches the database.")]
     public string? Ontology { get; set; }
 
+    /// <summary>
+    /// The source's sensitivity floor (spec §5.5b): no column is labelled below it, so with Confidential every value is
+    /// masked in previews, traces and prompts. Public sets no floor.
+    /// </summary>
+    [Property("Sensitivity floor", Group = PropertyGroup.Advanced,
+        Description = "The least sensitive any column of this source can be. Confidential masks every value outside the database; Public sets no floor.")]
+    public Sensitivity Floor { get; set; } = Sensitivity.Public;
+
     /// <summary>The table's name for formulas, such as <c>Invoices</c>; empty for the table's or file's name.</summary>
     [Property("Table name", Group = PropertyGroup.Advanced, Placeholder = "e.g. Invoices",
         Description = "The name Calculate's formulas use, as in Invoices.amount. Empty: the table's or the file's name.")]
@@ -135,9 +143,11 @@ public sealed class DataTableWidget : WidgetBase
     {
         var path = string.IsNullOrWhiteSpace(Path) ? null : StoreField.Normalize(Path);
         var ontology = OntologyField.NameOf(Ontology);
-        context.Set(Source, Connection.IsEmpty
+        Sensitivity? floor = Floor == Sensitivity.Public ? null : Floor;
+        var tableSource = Connection.IsEmpty
             ? new TableSource(ReferenceSyntax.Store.Reference(StoreField.NameOf(Store) ?? string.Empty), path, ontology)
-            : new TableSource(Connection.Name, string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(), ontology));
+            : new TableSource(Connection.Name, string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(), ontology);
+        context.Set(Source, tableSource with { Floor = floor });
 
         // Rows only when they are wanted (DEC-067): a widget linked only through Source reads nothing.
         if (!context.IsLinked(Table) && context.IsLinked(Source))
@@ -159,6 +169,7 @@ public sealed class DataTableWidget : WidgetBase
                 Timeout = TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, MaxTimeoutSeconds)),
                 Name = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim(),
                 Ontology = ontology,
+                Floor = floor,
             },
             cancellationToken);
         context.Set(Table, table);

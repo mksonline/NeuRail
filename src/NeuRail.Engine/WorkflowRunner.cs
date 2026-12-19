@@ -211,6 +211,11 @@ public sealed class WorkflowRunner
             yield break;
         }
 
+        foreach (var trace in Traces(state, widget, outcome))
+        {
+            yield return trace;
+        }
+
         if (outcome.Status == RunStatus.Failed)
         {
             foreach (var issue in outcome.Advice)
@@ -571,6 +576,7 @@ public sealed class WorkflowRunner
         var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings);
         var started = _time.GetTimestamp();
         IReadOnlyList<ResultPublished> published;
+        IReadOnlyList<TraceEntry> traces = [];
         CachedStep? cached = null;
         var fromCache = useCache && _cache.TryGet(key, out cached);
         if (fromCache)
@@ -597,7 +603,8 @@ public sealed class WorkflowRunner
                 return Failed(
                     widget,
                     SecretRedactor.Redact(exception.Message, references.Secrets),
-                    exception.Recommendation is null ? null : SecretRedactor.Redact(exception.Recommendation, references.Secrets));
+                    exception.Recommendation is null ? null : SecretRedactor.Redact(exception.Recommendation, references.Secrets),
+                    context.Traces);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -611,7 +618,8 @@ public sealed class WorkflowRunner
                     $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
                     timeoutSeconds < _options.WidgetTimeoutSeconds
                         ? "Try again, or allow more time per widget in the project's Configuration."
-                        : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds.");
+                        : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds.",
+                    context.Traces);
             }
             finally
             {
@@ -621,6 +629,7 @@ public sealed class WorkflowRunner
             }
 
             published = context.Published;
+            traces = context.Traces;
 
             if (cacheable)
             {
@@ -659,7 +668,7 @@ public sealed class WorkflowRunner
         advice.AddRange(StepAdvisor.AdviseTables(widget, [.. widget.Descriptor.Outputs
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
             .Select(port => outputs[(widget.Id, port.Id)])]));
-        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, published, advice);
+        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, published, advice) { Traces = traces };
     }
 
     /// <summary>The value as text (converted when it isn't text); empty when the data type has no text form.</summary>
@@ -729,8 +738,27 @@ public sealed class WorkflowRunner
         return null;
     }
 
-    private static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation) =>
-        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation));
+    /// <summary>A step's trace entries as run events, until the run has <see cref="TraceEntry.MaxPerRun"/>; then one warning, then none.</summary>
+    private static IEnumerable<RunEvent> Traces(RunState state, AnalyzedWidget widget, WidgetOutcome outcome)
+    {
+        foreach (var entry in outcome.Traces)
+        {
+            if (state.Traces < TraceEntry.MaxPerRun)
+            {
+                state.Traces++;
+                yield return new TraceRaised(widget.Id, entry);
+            }
+            else if (state.Traces == TraceEntry.MaxPerRun)
+            {
+                state.Traces++;
+                yield return new TraceRaised(widget.Id, TraceEntry.Create(
+                    TraceKind.Warning, $"The trace stopped at {TraceEntry.MaxPerRun:N0} entries; the run goes on without it."));
+            }
+        }
+    }
+
+    private static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation, IReadOnlyList<TraceEntry>? traces = null) =>
+        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation)) { Traces = traces ?? [] };
 
     /// <summary>What one run keeps while it goes through its widgets.</summary>
     private sealed class RunState(
@@ -770,6 +798,9 @@ public sealed class WorkflowRunner
 
         /// <summary>How many widgets have started, counting frame members once per item (FCH4009).</summary>
         public long WidgetRuns { get; set; }
+
+        /// <summary>How many trace entries the run has reported (DEC-070), up to one past the cap.</summary>
+        public int Traces { get; set; }
 
         /// <summary>A widget was blocked: the run fails at the end, or, inside a frame, the item fails.</summary>
         public void Fail(FrameInfo? frame)
@@ -814,5 +845,8 @@ public sealed class WorkflowRunner
         public IReadOnlyList<ResultPublished> Published { get; } = Published ?? [];
 
         public IReadOnlyList<ValidationIssue> Advice { get; } = Advice ?? [];
+
+        /// <summary>The trace entries the widget raised, secrets redacted.</summary>
+        public IReadOnlyList<TraceEntry> Traces { get; init; } = [];
     }
 }

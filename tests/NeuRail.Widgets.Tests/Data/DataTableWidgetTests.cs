@@ -39,6 +39,24 @@ public sealed class DataTableWidgetTests
     }
 
     [Fact]
+    public async Task Execute_SensitivityFloor_GoesWithTheReadAndTheSource()
+    {
+        var source = new FakeSource();
+        var harness = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Connection = new CredentialRef("Invoices"); w.TableName = "customers"; w.Floor = Sensitivity.Confidential; },
+            services => services.AddSingleton<IDataTableSource>(source));
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(Sensitivity.Confidential, source.Query!.Floor);
+        Assert.Equal(Sensitivity.Confidential, harness.Output(w => w.Source)!.Floor);
+    }
+
+    [Fact]
+    public void Widget_FloorRoundTripsThroughJson() =>
+        WidgetAssert.RoundTrips<DataTableWidget>(w => { w.Connection = new CredentialRef("Invoices"); w.TableName = "t"; w.Floor = Sensitivity.Internal; });
+
+    [Fact]
     public async Task Execute_WithAnOntology_PassesItsName()
     {
         var source = new FakeSource();

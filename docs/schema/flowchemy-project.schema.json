@@ -76,6 +76,13 @@
           "description": "Settings by input port id, for inputs that take several links.",
           "propertyNames": { "$ref": "#/$defs/portId" },
           "additionalProperties": { "$ref": "#/$defs/inputSettings" }
+        },
+        "breakpoints": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+          "uniqueItems": true,
+          "description": "Where a run pauses (DEC-070): \"before\" or a checkpoint's name, such as \"before-query\". Saved from M11.2; runs pause from M12."
         }
       }
     },

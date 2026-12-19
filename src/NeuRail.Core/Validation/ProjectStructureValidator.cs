@@ -26,7 +26,7 @@ internal static class ProjectStructureValidator
     private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "frames", "viewport"];
     private static readonly string[] FrameFields = ["id", "owner", "position", "size", "widgets"];
     private static readonly string[] SizeFields = ["width", "height"];
-    private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs"];
+    private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs", "breakpoints"];
     private static readonly string[] LinkEnds = ["from", "to"];
     private static readonly string[] LinkFields = ["from", "to", "name"];
     private static readonly string[] InputFields = ["names", "combine", "ifSourceFails"];
@@ -365,6 +365,7 @@ internal static class ProjectStructureValidator
             RequireNumber(position, "y", positionPath, issues);
         }
 
+        Breakpoints(widget, path, issues);
         var inputs = OptionalObject(widget, "inputs", path, issues);
         if (inputs is not null && widget["id"] is JsonValue id && id.GetValueKind() == JsonValueKind.String)
         {
@@ -374,6 +375,36 @@ internal static class ProjectStructureValidator
             }
         }
     }
+
+    // Breakpoints (DEC-070): at most 20 distinct names such as "before" or "before-query".
+    private static void Breakpoints(JsonObject widget, string path, List<ValidationIssue> issues)
+    {
+        if (widget["breakpoints"] is not { } node)
+        {
+            return;
+        }
+
+        var at = Join(path, "breakpoints");
+        if (node is not JsonArray names)
+        {
+            issues.Add(WrongType(at, "an array"));
+            return;
+        }
+
+        if (names.Count > 20
+            || names.Any(name => name is not JsonValue value || value.GetValueKind() != JsonValueKind.String || !IsBreakpointName(value.GetValue<string>()))
+            || names.Select(name => name!.GetValue<string>()).Distinct(StringComparer.Ordinal).Count() != names.Count)
+        {
+            issues.Add(Error(
+                IssueCodes.InvalidFieldValue,
+                at,
+                "\"breakpoints\" holds at most 20 different names of lower-case letters, digits and dashes, such as \"before\".",
+                "Remove the breakpoints, or fix their names."));
+        }
+    }
+
+    private static bool IsBreakpointName(string name) =>
+        name.Length is >= 1 and <= 40 && char.IsAsciiLetterLower(name[0]) && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
     private static void ValidateInput(
         string widgetId, string port, JsonNode? node, string path, Dictionary<PortAddress, HashSet<string>> inputNames, List<ValidationIssue> issues)

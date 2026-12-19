@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
@@ -46,7 +47,8 @@ internal static class OntologyHelperEndpoints
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyPeek>>> PeekAsync(
         Guid id, OntologySampleDto input, NeuRailDbContext db, IOntologySampleChecker checker, CancellationToken cancellationToken)
     {
-        if (!await db.Ontologies.AnyAsync(row => row.Id == id, cancellationToken))
+        var saved = await db.Ontologies.Where(row => row.Id == id).Select(row => new { row.Document, row.Format }).FirstOrDefaultAsync(cancellationToken);
+        if (saved is null)
         {
             return TypedResults.NotFound();
         }
@@ -63,7 +65,14 @@ internal static class OntologyHelperEndpoints
 
         try
         {
-            return TypedResults.Ok(await checker.PeekAsync(document, input.Thing, cancellationToken));
+            // Masked by the stricter of the sent and the saved label: a label lowered but not yet saved (so without its
+            // reason and audit) shows nothing more.
+            var peek = await checker.PeekAsync(document, input.Thing, cancellationToken);
+            var before = OntologySerializer.Read(saved.Document, saved.Format).Document;
+            return TypedResults.Ok(before is null ? peek : peek with
+            {
+                Rows = [.. peek.Rows.Select(row => (IReadOnlyList<OntologyPeekCell>)[.. row.Select(cell => Stricter(before, input.Thing, cell))])],
+            });
         }
         catch (WidgetException exception)
         {
@@ -107,6 +116,17 @@ internal static class OntologyHelperEndpoints
     }
 
     // The editor's document, read as the editor reads it; null when it doesn't read or has errors.
+    private static OntologyPeekCell Stricter(OntologyDocument saved, string thing, OntologyPeekCell cell)
+    {
+        if (saved.SlotOf(thing, cell.Detail) is not { } slot || OntologySensitivity.Of(cell.Detail, slot) <= cell.Sensitivity)
+        {
+            return cell;
+        }
+
+        var label = OntologySensitivity.Of(cell.Detail, slot);
+        return cell with { Sensitivity = label, Value = label == Sensitivity.Confidential && !string.IsNullOrEmpty(cell.Value) ? OntologyPeekCell.Mask : cell.Value };
+    }
+
     private static OntologyDocument? Read(OntologySampleDto input)
     {
         if (string.IsNullOrEmpty(input.Document) || input.Document.Length > OntologyLimits.MaxBytes || !Enum.IsDefined(input.Format))

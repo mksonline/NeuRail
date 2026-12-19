@@ -37,6 +37,7 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         _stores.Files["sales.csv"] = Encoding.UTF8.GetBytes("region,amount,email\nNorth,1200.50,a@b.test\nSouth,900,c@d.test\n");
         _stores.Files["customers.csv"] = Encoding.UTF8.GetBytes("code,name,email\nA1,Acme,ap@acme.test\n007,Bolt,b@bolt.test\n");
         _stores.Files["orders.csv"] = Encoding.UTF8.GetBytes("order_id,cust,note\n1,A1,x\n2,007,y\n3,ZZ,z\n4,,w\n");
+        _stores.Files["contacts.csv"] = Encoding.UTF8.GetBytes("id,reach,city\n1,a@x.test,Oslo\n2,b@y.test,Rome\n3,+1 416 555 0100,Lima\n4,,Kyiv\n");
         _stores.Files["contract-1.txt"] = Encoding.UTF8.GetBytes("Contract C-1 with customer 1234567, contact ap@acme.test, renews 2027-03-01.");
         await using var scope = _host.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(
@@ -138,6 +139,29 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         Assert.Equal(Sensitivity.Confidential, OntologySampleChecker.SensitivityOf("contact", plain, new TableColumn("phone_no", ColumnType.Text)));
         Assert.Equal(Sensitivity.Public, OntologySampleChecker.SensitivityOf("city", plain, new TableColumn("city", ColumnType.Text) { Sensitivity = Sensitivity.Public }));
         Assert.Equal(Sensitivity.Internal, OntologySampleChecker.SensitivityOf("city", plain, new TableColumn("city", ColumnType.Text)));
+    }
+
+    [Fact]
+    public async Task CheckAsync_ValuesLookPersonal_SuggestsConfidentialWithFch7304WithoutTheValues()
+    {
+        var document = new OntologyDocument
+        {
+            Classes = OntologyMap.Of(("Contact", new OntologyClass
+            {
+                Slots = ["id", "reach", "city"],
+                Annotations = OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of("$store:Data")), (OntologyAnnotations.Table, OntologyValue.Of("contacts.csv"))),
+            })),
+            Slots = OntologyMap.Of(("id", new OntologySlot()), ("reach", new OntologySlot()), ("city", new OntologySlot())),
+        };
+        var labelled = document with { Slots = document.Slots.SetItem("reach", new OntologySlot().WithAnnotation(OntologyAnnotations.Sensitivity, "internal")) };
+
+        var report = await CheckAsync(document);
+        var quiet = await CheckAsync(labelled);
+
+        var issue = Assert.Single(report.Issues);
+        Assert.Equal((IssueCodes.OntologyValuesLookSensitive, IssueSeverity.Warning, "classes.Contact.reach"), (issue.Code, issue.Severity, issue.Path));
+        Assert.DoesNotContain("@", issue.Message, StringComparison.Ordinal);
+        Assert.Empty(quiet.Issues);
     }
 
     [Fact]

@@ -13,6 +13,12 @@ namespace NeuRail.Web.Client.Ontologies;
 /// <param name="Unconfirmed">Links between them that aren't confirmed, which Chat won't use.</param>
 public sealed record QuestionPreview(IReadOnlyList<string> Things, IReadOnlyList<string> Sources, IReadOnlyList<MapLink> Links, IReadOnlyList<MapLink> Unconfirmed)
 {
+    /// <summary>
+    /// Explain (spec §5.6, M11.2d): the reads Chat would run for these things, as <c>source: statement</c>; only
+    /// confirmed things, only their confirmed details, with no value from the question in them.
+    /// </summary>
+    public IReadOnlyList<string> Queries { get; init; } = [];
+
     /// <summary>Works out what a question would touch.</summary>
     /// <param name="document">The ontology.</param>
     /// <param name="question">The question.</param>
@@ -31,8 +37,12 @@ public sealed record QuestionPreview(IReadOnlyList<string> Things, IReadOnlyList
         var sources = things.Select(thing => document.Classes[thing].Annotation(OntologyAnnotations.Source)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var between = OntologyMapEdits.Links(document).Where(link => things.Contains(link.Thing) && things.Contains(link.Target)).ToList();
         // Chat joins only on links it may use: confirmed, between confirmed things (spec §5.2).
+        var reads = NeuRail.Core.Ontology.OntologyContextPackBuilder.Reads(document, things, null, document.Name ?? "ontology", NeuRail.Core.Data.TableLimits.TextRows).Reads;
         return new QuestionPreview(
-            things, sources, [.. between.Where(link => document.IsConfirmed(link.Thing, link.Name))], [.. between.Where(link => !document.IsConfirmed(link.Thing, link.Name))]);
+            things, sources, [.. between.Where(link => document.IsConfirmed(link.Thing, link.Name))], [.. between.Where(link => !document.IsConfirmed(link.Thing, link.Name))])
+        {
+            Queries = [.. reads.Select(read => $"{ThingLook.SourceName(read.Source)}: {read.Statement}")],
+        };
     }
 
     private static IEnumerable<string> Names(OntologyDocument document, string name, OntologyClass thing) =>

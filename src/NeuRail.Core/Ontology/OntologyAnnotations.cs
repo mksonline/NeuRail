@@ -31,6 +31,13 @@ public static class OntologyAnnotations
     /// <summary>The detail's label: <c>public</c>, <c>internal</c> or <c>confidential</c>.</summary>
     public const string Sensitivity = "neurail.sensitivity";
 
+    /// <summary>
+    /// <c>neurail.sensitivity_override</c>: a map written when a user lowers a detail's label (spec §5.5b), with
+    /// <c>from</c> (the label before) and <c>reason</c> (why). While it stands, Check shows FCH7601, which can't be
+    /// suppressed; without a reason it is FCH7602.
+    /// </summary>
+    public const string SensitivityOverride = "neurail.sensitivity_override";
+
     /// <summary>A <see cref="Status"/>: NeuRail suggested it and nobody confirmed it yet.</summary>
     public const string Draft = "draft";
 

@@ -20,6 +20,7 @@ internal sealed class Calculation
     private readonly JoinKind _join;
     private readonly List<(string? Table, string Column)> _keys;
     private readonly List<(string Column, Expression Formula)> _formulas;
+    private readonly List<string> _formulaTexts;
     private readonly CancellationToken _cancellationToken;
 
     /// <summary>Prepares a run.</summary>
@@ -43,6 +44,7 @@ internal sealed class Calculation
         _join = join;
         _keys = keys;
         _formulas = [.. formulas.Select(pair => (pair.Column, Parse(pair.Column, pair.Formula)))];
+        _formulaTexts = [.. formulas.Select(pair => pair.Formula)];
         _cancellationToken = cancellationToken;
     }
 
@@ -158,7 +160,7 @@ internal sealed class Calculation
     private Table Rows(string name, List<IReadOnlyList<object?>?[]> rows)
     {
         // Every column of every table, named Table_column where two tables share a column name; then the formulas.
-        var sources = new List<(int Table, int Column, string Name, ColumnType Type)>();
+        var sources = new List<(int Table, int Column, string Name, ColumnType Type, Sensitivity? Sensitivity)>();
         var shared = _tables.SelectMany(table => table.Table.Columns.Select(column => column.Name))
             .GroupBy(column => column, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -167,7 +169,7 @@ internal sealed class Calculation
             for (var c = 0; c < _tables[t].Table.Columns.Count; c++)
             {
                 var column = _tables[t].Table.Columns[c];
-                sources.Add((t, c, shared.Contains(column.Name) ? $"{_tables[t].Name}_{column.Name}" : column.Name, column.Type));
+                sources.Add((t, c, shared.Contains(column.Name) ? $"{_tables[t].Name}_{column.Name}" : column.Name, column.Type, column.Sensitivity));
             }
         }
 
@@ -179,7 +181,7 @@ internal sealed class Calculation
             values.Add([.. sources.Select(source => rows[r][source.Table]?[source.Column]), .. computed]);
         }
 
-        return Build(name, [.. sources.Select(source => (source.Name, (ColumnType?)source.Type))], values);
+        return Build(name, [.. sources.Select(source => (source.Name, (ColumnType?)source.Type, source.Sensitivity))], values);
     }
 
     private Table Grouped(string name, List<IReadOnlyList<object?>?[]> rows)
@@ -200,7 +202,7 @@ internal sealed class Calculation
             values.Add([.. keys.Select(key => first[key.Table]?[key.Column]), .. computed]);
         }
 
-        var names = keys.Select((key, i) => (_keys[i].Column, (ColumnType?)_tables[key.Table].Table.Columns[key.Column].Type)).ToList();
+        var names = keys.Select((key, i) => (_keys[i].Column, (ColumnType?)_tables[key.Table].Table.Columns[key.Column].Type, _tables[key.Table].Table.Columns[key.Column].Sensitivity)).ToList();
         return Build(name, names, values);
     }
 
@@ -230,10 +232,14 @@ internal sealed class Calculation
         return computed;
     }
 
-    // Columns of the source tables keep their types; a formula's column takes the type its values share, else text.
-    private Table Build(string name, List<(string Name, ColumnType? Type)> sources, List<object?[]> values)
+    // Columns of the source tables keep their types and sensitivity; a formula's column takes the type its values share,
+    // else text, and is Confidential when its formula names a Confidential column (redaction at the source, DEC-079).
+    private Table Build(string name, List<(string Name, ColumnType? Type, Sensitivity? Sensitivity)> sources, List<object?[]> values)
     {
-        var columns = sources.Select(source => new TableColumn(source.Name, source.Type ?? ColumnType.Text)).ToList();
+        var columns = sources.Select(source => new TableColumn(source.Name, source.Type ?? ColumnType.Text) { Sensitivity = source.Sensitivity }).ToList();
+        var secret = _tables.SelectMany(table => table.Table.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name))
+            .Concat(sources.Where(source => source.Sensitivity == Sensitivity.Confidential).Select(source => source.Name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var f = 0; f < _formulas.Count; f++)
         {
             var index = sources.Count + f;
@@ -250,7 +256,8 @@ internal sealed class Calculation
                 throw new WidgetException($"The formula {formulaColumn} has the name of a column the tables already have.", "Give the formula another name.");
             }
 
-            columns.Add(new TableColumn(formulaColumn, type));
+            var words = System.Text.RegularExpressions.Regex.Split(_formulaTexts[f], @"[^\w]+");
+            columns.Add(new TableColumn(formulaColumn, type) { Sensitivity = words.Any(secret.Contains) ? Sensitivity.Confidential : null });
         }
 
         try

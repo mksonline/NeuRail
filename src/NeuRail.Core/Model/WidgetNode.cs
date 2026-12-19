@@ -31,4 +31,10 @@ public sealed record WidgetNode
     /// fails (R1.48). <see langword="null"/> when no input has any.
     /// </summary>
     public IReadOnlyDictionary<string, InputSettings>? Inputs { get; init; }
+
+    /// <summary>
+    /// Gets the breakpoints set on the widget (DEC-070): <c>before</c> and checkpoint names. Saved and round-tripped
+    /// from M11.2; M12 pauses at them. <see langword="null"/> when none is set.
+    /// </summary>
+    public IReadOnlyList<string>? Breakpoints { get; init; }
 }

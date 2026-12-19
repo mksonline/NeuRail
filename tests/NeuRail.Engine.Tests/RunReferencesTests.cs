@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 using Microsoft.Extensions.DependencyInjection;
 using static NeuRail.Engine.Tests.Workflows;
 
@@ -165,6 +166,44 @@ public sealed class RunReferencesTests
         Assert.Equal("Check [redacted].", failed.Recommendation);
         Assert.All(events.OfType<WidgetSucceeded>(), step => Assert.DoesNotContain(
             KeyValue, string.Join("|", step.Inputs.Select(port => port.Text).Concat(step.Outputs.Select(port => port.Text))), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_FailedStepsTrace_ReportedWithTheKeyRedacted()
+    {
+        var references = new FakeReferences { Keys = { ["OpenAI"] = KeyValue } };
+        var workflow = Workflow([Node("l", "test.leaky", new JsonObject { ["token"] = "$api:OpenAI" })]);
+
+        var events = await Harness(references).RunAsync(workflow, Token);
+
+        var trace = Assert.Single(events.OfType<TraceRaised>());
+        Assert.Equal("l", trace.WidgetId);
+        Assert.Equal(TraceKind.Query, trace.Entry.Kind);
+        Assert.Equal("Calling with [redacted].", trace.Entry.Message);
+        Assert.Equal("[redacted]", trace.Entry.Details!["token"]);
+        Assert.True(events.IndexOf(trace) < events.FindIndex(each => each is WidgetFailed));
+    }
+
+    [Fact]
+    public async Task RunAsync_ManyTraceEntries_CappedPerRunWithOneWarning()
+    {
+        var references = new FakeReferences { Keys = { ["Any"] = KeyValue } };
+        var workflow = Workflow(
+            [
+                Node("a", "test.tracing", new JsonObject { ["count"] = 1_500, ["token"] = "$api:Any" }),
+                Node("b", "test.tracing", new JsonObject { ["count"] = 1_500 }),
+            ]);
+
+        var events = await Harness(references).RunAsync(workflow, Token);
+
+        var traces = events.OfType<TraceRaised>().ToList();
+        Assert.Equal(TraceEntry.MaxPerRun + 1, traces.Count);
+        Assert.Equal(1_500, traces.Count(trace => trace.WidgetId == "a"));
+        Assert.Equal("Step 0 with [redacted].", traces[0].Entry.Message);
+        Assert.Equal(TraceKind.Warning, traces[^1].Entry.Kind);
+        Assert.Contains("stopped at 2,000 entries", traces[^1].Entry.Message, StringComparison.Ordinal);
+        Assert.IsType<RunCompleted>(events[^1]);
+        Assert.Equal(RunStatus.Succeeded, ((RunCompleted)events[^1]).Status);
     }
 
     [Fact]

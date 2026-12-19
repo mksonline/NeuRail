@@ -54,6 +54,38 @@ public sealed class OntologyMapLogicTests
         Assert.True(ThingLook.IsConfidential("email", document.SlotOf("CustMstr", "email")!));
     }
 
+    [Fact]
+    public void LowerSensitivity_WritesTheLabelAndTheOverrideWithItsReason()
+    {
+        Assert.True(ThingLook.IsConfidential("email", Map.SlotOf("CustMstr", "email")!));
+
+        var lowered = OntologyMapEdits.LowerSensitivity(Map, "CustMstr", "email", "  Only test data ");
+
+        var slot = lowered.Slots["email"];
+        Assert.Equal("internal", slot.Annotation(OntologyAnnotations.Sensitivity));
+        var overridden = slot.Annotations[OntologyAnnotations.SensitivityOverride];
+        Assert.Equal(("confidential", "Only test data"), (overridden.Entries["from"].Text, overridden.Entries["reason"].Text));
+        Assert.False(ThingLook.IsConfidential("email", lowered.SlotOf("CustMstr", "email")!));
+        Assert.Contains(OntologyValidator.Default.Validate(lowered), issue => issue.Code == IssueCodes.SensitivityLowered);
+
+        var raised = OntologyMapEdits.MarkConfidential(lowered, "CustMstr", "email");
+        Assert.False(raised.Slots["email"].Annotations.ContainsKey(OntologyAnnotations.SensitivityOverride));
+        Assert.DoesNotContain(OntologyValidator.Default.Validate(raised), issue => issue.Code == IssueCodes.SensitivityLowered);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void LowerSensitivity_NoReason_Refused(string reason) =>
+        Assert.Throws<ArgumentException>(() => OntologyMapEdits.LowerSensitivity(Map, "CustMstr", "email", reason));
+
+    [Fact]
+    public void LowerSensitivity_UnknownDetailOrLongReason_Refused()
+    {
+        Assert.Throws<ArgumentException>(() => OntologyMapEdits.LowerSensitivity(Map, "CustMstr", "phone", "why"));
+        Assert.Throws<ArgumentException>(() => OntologyMapEdits.LowerSensitivity(Map, "CustMstr", "email", new string('x', 501)));
+    }
+
     [Theory]
     [InlineData("", "Type a sentence")]
     [InlineData("call Nobody Somebody", "no thing called Nobody")]

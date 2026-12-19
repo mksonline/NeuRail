@@ -79,8 +79,6 @@ public sealed partial class OntologyPage
 
     private IReadOnlyList<OntologyThingChanges> Changes => _changes;
 
-    private static Dictionary<string, object?> Download { get; } = new() { ["download"] = string.Empty };
-
     private bool IsDirty => Model.IsDirty || Ontology is not null
         && (!string.Equals(Name, Ontology.Name, StringComparison.Ordinal) || !string.Equals(Description, Ontology.Description ?? string.Empty, StringComparison.Ordinal));
 
@@ -206,6 +204,9 @@ public sealed partial class OntologyPage
     };
 
     private string ExportUrl(OntologyFormat format) => $"api/v1/ontologies/{Id}/export?format={(format == OntologyFormat.Json ? "json" : "yaml")}";
+
+    // The saved version's check (spec §5.5b): SARIF 2.1.0 for review tools, or plain JSON.
+    private string CheckReportUrl(string format) => $"api/v1/ontologies/{Id}/check-report?format={format}";
 
     private Variant FormatVariant(OntologyFormat format) => Model.Format == format ? Variant.Filled : Variant.Outlined;
 

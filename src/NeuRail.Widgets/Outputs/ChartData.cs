@@ -74,7 +74,7 @@ internal static class ChartData
             throw new WidgetException($"\"{table.Name}\" has {rows.Count} rows; a chart draws at most {ChartSpec.MaxLabels}.", "Group the rows with Calculate first, such as by month or by client.");
         }
 
-        var labels = rows.Select(pair => xIndex < 0 ? (pair.i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : Label(pair.row[xIndex])).ToList();
+        var labels = rows.Select(pair => xIndex < 0 ? (pair.i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : Label(table.Columns[xIndex], pair.row[xIndex])).ToList();
         var data = series.Select(index => new ChartSeries(table.Columns[index].Name, [.. rows.Select(pair => (decimal?)pair.row[index])])).ToList();
         if (kind == ChartKind.Pie)
         {
@@ -109,7 +109,9 @@ internal static class ChartData
     /// <summary>The longest label kept in a spec.</summary>
     public const int MaxLabelLength = 200;
 
-    private static string Label(object? cell) => cell is null ? "(empty)" : Table.CellText(cell) is { Length: > MaxLabelLength } longer ? longer[..MaxLabelLength] + "…" : Table.CellText(cell);
+    // A Confidential column's values are masked, like everywhere a table is shown (DEC-079).
+    private static string Label(TableColumn column, object? cell) =>
+        cell is null ? "(empty)" : SensitivityHints.CellText(column, cell) is { Length: > MaxLabelLength } longer ? longer[..MaxLabelLength] + "…" : SensitivityHints.CellText(column, cell);
 
     private static int Find(Table table, string name) =>
         table.IndexOf(name) is >= 0 and var index ? index

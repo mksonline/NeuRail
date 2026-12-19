@@ -47,6 +47,8 @@ public abstract class WidgetBase
         try
         {
             ThrowIfNotReady(metadata, context);
+            // The run events already say when a step started and finished (DEC-079), so the base adds no trace lines.
+            await context.WaitAtBreakpointAsync(BreakpointBefore, cancellationToken).ConfigureAwait(false);
             await ExecuteCoreAsync(context, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsUnexpected(exception, cancellationToken))
@@ -69,6 +71,37 @@ public abstract class WidgetBase
     /// <summary>Checks the widget's settings beyond what attributes express; the default finds nothing.</summary>
     /// <returns>Issues to report, for example a template placeholder without a value.</returns>
     public virtual IEnumerable<ValidationIssue> Validate() => [];
+
+    /// <summary>The breakpoint every widget has (DEC-070): the run waits there before the widget's own work.</summary>
+    public const string BreakpointBefore = "before";
+
+    /// <summary>
+    /// Adds a line to the run's trace (DEC-070, spec §5.8), such as the sources chosen or the query run. Details must
+    /// not hold secrets or Confidential values: mask them first; the engine also redacts the run's secrets.
+    /// </summary>
+    /// <param name="context">The run context.</param>
+    /// <param name="kind">What the entry tells.</param>
+    /// <param name="message">One line.</param>
+    /// <param name="details">Named details, or <see langword="null"/>.</param>
+    protected static void Trace(IWidgetContext context, TraceKind kind, string message, IReadOnlyDictionary<string, string>? details = null)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        context.RaiseTrace(TraceEntry.Create(kind, message, details));
+    }
+
+    /// <summary>
+    /// Marks an inner checkpoint, such as "before the query" (DEC-070): a breakpoint set under <paramref name="name"/>
+    /// pauses the run here from M12; in M11.2 it goes on at once.
+    /// </summary>
+    /// <param name="context">The run context.</param>
+    /// <param name="name">The checkpoint's name: letters, digits and dashes.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>A task that completes when the run may go on.</returns>
+    protected static ValueTask CheckpointAsync(IWidgetContext context, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.WaitAtBreakpointAsync(name, cancellationToken);
+    }
 
     /// <summary>Does the widget's work: read inputs, write outputs, publish results.</summary>
     /// <param name="context">What the widget can see and do during this run.</param>
