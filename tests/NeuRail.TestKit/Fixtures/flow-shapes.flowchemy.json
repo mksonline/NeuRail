@@ -1,0 +1,87 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Review the contracts",
+  "description": "Demo step 11: Start asks for a margin, If / Else sends the run to review, For Each writes one line per contract.",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "start",
+          "type": "flowchemy.start",
+          "version": 1,
+          "label": "Start",
+          "position": { "x": 40, "y": 40 },
+          "properties": { "inputs": { "margin": "number, required = 0.08" } }
+        },
+        {
+          "id": "contracts",
+          "type": "flowchemy.text-input",
+          "version": 1,
+          "label": "Contracts",
+          "position": { "x": 40, "y": 220 },
+          "properties": { "value": "Acme, ends 2027-03-31\nGlobex, ends 2026-12-31\nInitech, ends 2027-06-30" }
+        },
+        {
+          "id": "check",
+          "type": "flowchemy.if-else",
+          "version": 1,
+          "label": "Margin check",
+          "position": { "x": 320, "y": 220 },
+          "properties": { "condition": "$var:margin < 0.10" }
+        },
+        {
+          "id": "each",
+          "type": "flowchemy.for-each",
+          "version": 1,
+          "label": "Each contract",
+          "position": { "x": 600, "y": 160 }
+        },
+        {
+          "id": "line",
+          "type": "flowchemy.prompt-template",
+          "version": 1,
+          "label": "Review line",
+          "position": { "x": 900, "y": 180 },
+          "properties": { "template": "{{index}}. Review {input}" }
+        },
+        {
+          "id": "review",
+          "type": "flowchemy.end",
+          "version": 1,
+          "label": "Review list",
+          "position": { "x": 1260, "y": 160 },
+          "properties": { "name": "Review" }
+        },
+        {
+          "id": "approved",
+          "type": "flowchemy.end",
+          "version": 1,
+          "label": "Approved",
+          "position": { "x": 600, "y": 420 },
+          "properties": { "name": "Approved" }
+        }
+      ],
+      "links": [
+        { "from": "contracts.text", "to": "check.input" },
+        { "from": "check.yes", "to": "each.list" },
+        { "from": "check.no", "to": "approved.result" },
+        { "from": "each.item", "to": "line.input" },
+        { "from": "line.prompt", "to": "each.result" },
+        { "from": "each.results", "to": "review.result" }
+      ],
+      "frames": [
+        {
+          "id": "frame-1",
+          "owner": "each",
+          "position": { "x": 860, "y": 120 },
+          "size": { "width": 320, "height": 200 },
+          "widgets": ["line"]
+        }
+      ]
+    }
+  ]
+}

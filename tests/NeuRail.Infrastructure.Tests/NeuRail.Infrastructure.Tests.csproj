@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The shared framework, not a package: EphemeralDataProtectionProvider and Kestrel for the fake model servers. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NeuRail.Infrastructure\NeuRail.Infrastructure.csproj" />
+    <ProjectReference Include="..\NeuRail.TestKit\NeuRail.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>

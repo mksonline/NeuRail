@@ -1,0 +1,202 @@
+/* The text is the page: it takes the width, and the problems and the comparison sit beside it as a narrow column that
+   moves under it on small screens. Everything else stays quiet so the underlines are what the eye finds. */
+
+.onto-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 24px 24px;
+}
+
+.onto-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.identity {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    align-items: baseline;
+}
+
+.identity ::deep .name-field {
+    flex: 0 1 260px;
+}
+
+.identity ::deep .name-field input {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.identity ::deep .description-field {
+    flex: 1 1 320px;
+}
+
+.save-state {
+    flex: none;
+    font-size: 0.8125rem;
+}
+
+.save-state.dirty {
+    color: var(--mud-palette-warning-darken);
+    font-weight: 600;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.format {
+    display: inline-flex;
+}
+
+.format ::deep .mud-button-root:first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.format ::deep .mud-button-root:last-child {
+    margin-left: -1px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: 16px;
+    align-items: start;
+}
+
+.side {
+    position: sticky;
+    top: 72px;
+    max-height: 76vh;
+    overflow: auto;
+}
+
+.problems,
+.cards,
+.changes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.problems .problem {
+    padding: 8px 0 8px 12px;
+    border-left: 3px solid var(--onto-mark, var(--mud-palette-lines-default));
+}
+
+.problems .problem + .problem {
+    margin-top: 6px;
+}
+
+.problem.error {
+    --onto-mark: var(--mud-palette-error);
+}
+
+.problem.warning {
+    --onto-mark: var(--mud-palette-warning);
+}
+
+.problem.info {
+    --onto-mark: var(--mud-palette-info);
+}
+
+.where {
+    display: flex;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.where code {
+    color: var(--mud-palette-text-primary);
+    font-weight: 600;
+}
+
+.message {
+    font-size: 0.875rem;
+}
+
+.fix {
+    margin-top: 2px;
+    font-size: 0.8125rem;
+}
+
+.compare-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.cards .card {
+    padding: 8px 12px 10px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+}
+
+.cards .card + .card {
+    margin-top: 8px;
+}
+
+.card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+}
+
+.thing {
+    font-weight: 600;
+}
+
+.change {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.kind {
+    display: inline-block;
+    min-width: 4.5em;
+    font-weight: 600;
+}
+
+.added .kind {
+    color: var(--mud-palette-success-darken);
+}
+
+.changed .kind {
+    color: var(--mud-palette-warning-darken);
+}
+
+.removed .kind {
+    color: var(--mud-palette-error);
+}
+
+@media (max-width: 960px) {
+    .onto-page {
+        padding: 12px;
+    }
+
+    .workbench {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .side {
+        position: static;
+        max-height: none;
+    }
+}

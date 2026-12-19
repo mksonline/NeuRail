@@ -1,0 +1,21 @@
+.browse-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.browse-head ::deep #browse-location {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.file-name {
+    overflow-wrap: anywhere;
+}
+
+.file-size {
+    margin-left: 12px;
+    font-size: 12px;
+    white-space: nowrap;
+}

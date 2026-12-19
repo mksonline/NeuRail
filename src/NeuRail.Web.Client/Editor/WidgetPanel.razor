@@ -1,0 +1,56 @@
+<aside class="@PanelClass" aria-label="Widgets" id="widget-panel">
+    <header class="panel-header">
+        <MudText Typo="Typo.subtitle2" HtmlTag="h2">Add widgets</MudText>
+        <span class="spacer"></span>
+        <MudIconButton Icon="@(Mode == WidgetPanelMode.Docked ? Icons.Material.Filled.PushPin : Icons.Material.Outlined.PushPin)" Size="Size.Small"
+                       OnClick="TogglePinAsync" aria-label="@(Mode == WidgetPanelMode.Docked ? "Unpin the panel so it floats" : "Pin the panel to dock it")"
+                       aria-pressed="@(Mode == WidgetPanelMode.Docked ? "true" : "false")" id="pin-panel" />
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="OnClose" aria-label="Close the widget panel" id="close-panel" />
+    </header>
+    <div class="views" role="radiogroup" aria-label="View">
+        <button type="button" role="radio" aria-checked="@(Session.View == EditorView.Designer ? "true" : "false")"
+                class="@(Session.View == EditorView.Designer ? "view on" : "view")" @onclick="@(() => SetViewAsync(EditorView.Designer))" id="view-designer">Designer</button>
+        <button type="button" role="radio" aria-checked="@(Session.View == EditorView.Expert ? "true" : "false")"
+                class="@(Session.View == EditorView.Expert ? "view on" : "view")" @onclick="@(() => SetViewAsync(EditorView.Expert))" id="view-expert">Expert</button>
+    </div>
+    <MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="Search widgets" Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                  Class="search" aria-label="Search widgets" id="widget-search" />
+    <div class="categories">
+        @if (Groups.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary pa-2" id="no-widgets">No widget matches “@_search”.</MudText>
+        }
+
+        @foreach (var group in Groups)
+        {
+            var collapsed = _collapsed.Contains(group.Key) && string.IsNullOrWhiteSpace(_search);
+            <section class="category" @key="group.Key">
+                <button type="button" class="category-header" aria-expanded="@(collapsed ? "false" : "true")" @onclick="@(() => Toggle(group.Key))"
+                        style="@($"--accent: {CategoryColors.Of(group.Key)};")">
+                    <MudIcon Icon="@(collapsed ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                    <span>@group.Key</span>
+                    <span class="count">@group.Count()</span>
+                </button>
+                @if (!collapsed)
+                {
+                    @foreach (var widget in group)
+                    {
+                        <button type="button" class="widget" draggable="true" @key="widget.TypeId" data-widget="@widget.TypeId"
+                                @ondragstart="@(() => Session.DraggedWidget = widget.TypeId)" @onclick="@(() => OnAdd.InvokeAsync(widget.TypeId))"
+                                title="Click to add in the middle of the canvas, or drag onto it" style="@($"--accent: {CategoryColors.Of(widget.Category)};")">
+                            <WidgetGlyph Icon="@widget.Icon" Class="widget-icon" />
+                            <span class="widget-text">
+                                <span class="widget-name">@widget.Name</span>
+                                @if (widget.Description is { } description)
+                                {
+                                    <span class="widget-description">@description</span>
+                                }
+                            </span>
+                        </button>
+                    }
+                }
+            </section>
+        }
+    </div>
+</aside>

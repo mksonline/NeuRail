@@ -1,0 +1,7 @@
+@* Shown by the router for pages that need a signed-in user; the server renders the sign-in page. *@
+@inject NavigationManager Navigation
+
+@code {
+    /// <inheritdoc />
+    protected override void OnInitialized() => Navigation.NavigateToSignIn();
+}

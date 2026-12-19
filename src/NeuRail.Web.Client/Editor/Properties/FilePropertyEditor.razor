@@ -1,0 +1,24 @@
+@inherits PropertyEditorBase
+
+<MudSelect T="Guid?" Value="@FileId" ValueChanged="SetFile" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+           InputId="@FieldId" aria-label="@Property.Label" Placeholder="Choose a file" ToStringFunc="@NameOf"
+           Error="@(ErrorText is not null)" ErrorText="@ErrorText" HelperText="@Helper">
+    @foreach (var file in Session.Files)
+    {
+        <MudSelectItem T="Guid?" Value="@file.Id">@file.FileName</MudSelectItem>
+    }
+</MudSelect>
+
+@code {
+    private Guid? FileId => Value is System.Text.Json.Nodes.JsonObject file && Guid.TryParse(file["id"]?.GetValue<string>(), out var id) ? id : null;
+
+    private string? Helper => Session.Files.Count == 0 ? "No files yet: upload one from Files in the project settings menu." : null;
+
+    private string NameOf(Guid? id) =>
+        Session.Files.FirstOrDefault(file => file.Id == id)?.FileName
+        ?? (Value is System.Text.Json.Nodes.JsonObject file ? file["name"]?.GetValue<string>() ?? string.Empty : string.Empty);
+
+    private void SetFile(Guid? id) => Set(Session.Files.FirstOrDefault(file => file.Id == id) is { } chosen
+        ? new System.Text.Json.Nodes.JsonObject { ["id"] = chosen.Id.ToString(), ["name"] = chosen.FileName }
+        : null);
+}

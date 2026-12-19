@@ -1,0 +1,113 @@
+/* One scroll box holds the gutter and both layers; the textarea and the underline layer share every metric, so the
+   wavy lines sit exactly under the characters they mark. */
+.onto-editor {
+    --onto-font: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+    --onto-size: 13px;
+    --onto-line: 20px;
+    display: flex;
+    max-height: 68vh;
+    overflow: auto;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    font-family: var(--onto-font);
+    font-size: var(--onto-size);
+    line-height: var(--onto-line);
+}
+
+.onto-editor:focus-within {
+    border-color: var(--mud-palette-primary);
+    box-shadow: 0 0 0 1px var(--mud-palette-primary);
+}
+
+.onto-editor.disabled {
+    opacity: 0.7;
+}
+
+.gutter {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    flex: none;
+    min-width: 3.5em;
+    padding: 8px 0;
+    background: var(--mud-palette-background-gray);
+    color: var(--mud-palette-text-secondary);
+    text-align: right;
+    user-select: none;
+}
+
+.gutter .line {
+    height: var(--onto-line);
+    padding: 0 10px 0 14px;
+}
+
+/* A line with a problem carries a bar in the problem's colour, so it is found while scrolling. */
+.gutter .marked {
+    box-shadow: inset 3px 0 0 var(--onto-mark);
+    color: var(--mud-palette-text-primary);
+    font-weight: 600;
+}
+
+.layers {
+    position: relative;
+    flex: 1 0 auto;
+}
+
+.backdrop,
+.input {
+    margin: 0;
+    padding: 8px 12px;
+    border: 0;
+    font: inherit;
+    line-height: inherit;
+    letter-spacing: 0;
+    white-space: pre;
+    tab-size: 2;
+}
+
+.backdrop {
+    position: absolute;
+    inset: 0;
+    color: transparent;
+    pointer-events: none;
+}
+
+.input {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 100%;
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    color: var(--mud-palette-text-primary);
+    caret-color: var(--mud-palette-primary);
+    outline: none;
+}
+
+.problem {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+}
+
+.error,
+.gutter .marked.error {
+    --onto-mark: var(--mud-palette-error);
+    text-decoration-color: var(--mud-palette-error);
+}
+
+.warning,
+.gutter .marked.warning {
+    --onto-mark: var(--mud-palette-warning);
+    text-decoration-color: var(--mud-palette-warning);
+}
+
+.info,
+.gutter .marked.info {
+    --onto-mark: var(--mud-palette-info);
+    text-decoration-color: var(--mud-palette-info);
+}

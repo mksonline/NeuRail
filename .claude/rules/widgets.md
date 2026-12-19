@@ -1,12 +1,12 @@
 ---
 paths:
-  - "src/Flowchemy.Widgets*/**/*.cs"
-  - "tests/Flowchemy.Widgets*/**/*.cs"
+  - "src/NeuRail.Widgets*/**/*.cs"
+  - "tests/NeuRail.Widgets*/**/*.cs"
 ---
 # Widget rules
 Full guide: `docs/WIDGET_GUIDE.md`. Scaffold new widgets with `/widget-new`.
 
-- One widget per file, `sealed`, named `<Name>Widget`, deriving from `WidgetBase` with a `[Widget]` attribute. Built-in type ids are `flowchemy.<kebab-name>`; never change a published type id.
+- One widget per file, `sealed`, named `<Name>Widget`, deriving from `WidgetBase` with a `[Widget]` attribute. Built-in type ids are `flowchemy.<kebab-name>` (prefix kept on purpose, DEC-061); never change a published type id.
 - Ports: `[Input]`/`[Output]` on `Input<T>`/`Output<T>` properties. Port ids come from property names, so renaming one is a breaking change: bump `Version` and add a migration.
 - Properties: `[Property]` on public get/set properties with safe defaults. Secrets are never properties; reference a credential (`CredentialRef`).
 - Behaviour goes in `ExecuteCoreAsync` only. Get services from `context.Services`; don't create HTTP clients or touch the file system directly.

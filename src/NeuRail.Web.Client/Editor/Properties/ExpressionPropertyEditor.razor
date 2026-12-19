@@ -1,0 +1,20 @@
+@inherits PropertyEditorBase
+
+<div class="expression">
+    <MudTextField T="string" Value="@Text" ValueChanged="SetText" InputId="@FieldId" Placeholder="@(Property.Placeholder ?? "e.g. round($var:Price * 1.2, 2)")"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" DebounceInterval="300" Class="code"
+                  Error="@(Problems.Count > 0)" ErrorText="@string.Join(" ", Problems)"
+                  HelperText="@(Text.Length == 0 ? "An expression: numbers, $var: names, steps.<label>.<field>, functions such as round or if." : "Looks right. The value shows here after a run.")" />
+    <ReferencePicker Field="@Property.Label" Groups="@Groups" OnPick="Insert" />
+</div>
+
+@code {
+    private IReadOnlyList<string> Problems =>
+        [.. ExpressionCheck.Check(Text, Session.Names, Session.Model.Nodes.Select(node => node.Label ?? node.Id)), .. Required];
+
+    private IEnumerable<string> Required => Property.Required && Text.Length == 0 ? [$"{Property.Label} is required."] : [];
+
+    private IReadOnlyList<ReferenceGroup> Groups => ReferenceGroup.ForText(Session.Names, sendsToServer: false);
+
+    private void Insert(string reference) => SetText(ReferenceGroup.Append(Text, reference));
+}

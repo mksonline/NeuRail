@@ -1,0 +1,45 @@
+@inherits LayoutComponentBase
+
+<NeuRailProviders />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleNavigation"
+                       aria-label="@(NavigationOpen ? "Hide the navigation" : "Show the navigation")" aria-expanded="@(NavigationOpen ? "true" : "false")" id="menu" />
+        <MudIcon Icon="@Icons.Material.Filled.Science" Color="Color.Primary" Class="mx-2" />
+        <MudText Typo="Typo.h6">NeuRail</MudText>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <MudIconButton Icon="@(IsDark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" Color="Color.Inherit" OnClick="ToggleThemeAsync"
+                               aria-label="@(IsDark ? "Switch to the light theme" : "Switch to the dark theme")" id="theme" />
+                <MudMenu Icon="@Icons.Material.Filled.Settings" Color="Color.Inherit" AriaLabel="Settings"
+                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" id="settings">
+                    <MudText Typo="Typo.body2" Class="px-4 pt-2 pb-1" id="account">Signed in as @context.User.Identity?.Name</MudText>
+                    <MudDivider />
+                    <MudMenuItem Icon="@Icons.Material.Filled.Security" Href="settings/security" id="menu-security">Security</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Person" Href="settings/profile" id="menu-profile">Profile</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Tune" Href="settings" id="menu-settings">Settings</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Memory" Href="environment" id="menu-environment">Environment</MudMenuItem>
+                    <MudDivider />
+                    <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="SignOutAsync" id="sign-out">Sign out</MudMenuItem>
+                </MudMenu>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+    <MudDrawer @bind-Open="NavigationOpen" ClipMode="DrawerClipMode.Always" Elevation="0" Variant="DrawerVariant.Persistent" Width="248px">
+        <div class="navigation">
+            <MudNavMenu aria-label="Main">
+                @foreach (var section in Sections)
+                {
+                    <MudNavLink @key="section.Href" Href="@section.Href" Match="NavLinkMatch.Prefix" Icon="@section.Icon">@section.Title</MudNavLink>
+                }
+            </MudNavMenu>
+        </div>
+    </MudDrawer>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-8 px-4 px-sm-10">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>

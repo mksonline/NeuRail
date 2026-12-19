@@ -1,0 +1,17 @@
+// FCH2010: two Start widgets both ask for the run input "margin".
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Two Starts",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "start", "type": "flowchemy.start", "version": 1, "position": { "x": 0, "y": 0 }, "properties": { "inputs": { "margin": "number" } } },
+        { "id": "start-2", "type": "flowchemy.start", "version": 1, "position": { "x": 0, "y": 200 }, "properties": { "inputs": { "Margin": "number" } } }
+      ],
+      "links": []
+    }
+  ]
+}

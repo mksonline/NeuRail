@@ -1,0 +1,8 @@
+@inherits PropertyEditorBase
+
+<MudSwitch T="bool" Value="@IsOn" ValueChanged="@(on => Set(System.Text.Json.Nodes.JsonValue.Create(on)))" Color="Color.Primary"
+           id="@FieldId" aria-label="@Property.Label" />
+
+@code {
+    private bool IsOn => Value is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<bool>(out var on) && on;
+}

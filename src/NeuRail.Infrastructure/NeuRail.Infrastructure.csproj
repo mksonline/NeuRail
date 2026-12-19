@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>NeuRail infrastructure: database and migrations, credential vault, file store, credential kinds, document parsers, document stores, tools and the outbound request guard.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.Abstractions" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <!-- Design time only: dotnet-ef builds this project to create migrations; nothing flows to the app. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- QueryGuard's SQL Server dialect: a real T-SQL parse, server only (C1, DEC-075). -->
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
+    <!-- Pins the patched version of a SqlClient dependency (10.0.15 has GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="OllamaSharp" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NeuRail.Core\NeuRail.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NeuRail.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="NeuRail.Web.Tests" />
+  </ItemGroup>
+
+</Project>

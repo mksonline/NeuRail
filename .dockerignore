@@ -1,0 +1,24 @@
+# Only what the image build needs goes into the build context.
+**/bin/
+**/obj/
+**/App_Data/
+**/TestResults/
+**/*.user
+**/*.pfx
+**/*.p12
+**/*.key
+**/.env
+**/.env.*
+**/appsettings.*.local.json
+.git/
+.github/
+.vs/
+.idea/
+.claude/
+artifacts/
+publish/
+tests/
+docs/
+scripts/
+Dockerfile
+compose.yaml

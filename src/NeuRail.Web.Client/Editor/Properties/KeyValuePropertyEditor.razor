@@ -1,0 +1,21 @@
+@inherits PropertyEditorBase
+
+<div class="table" role="group" aria-label="@Property.Label">
+    @for (var i = 0; i < Rows.Count; i++)
+    {
+        var index = i;
+        <div class="row">
+            <MudTextField T="string" Value="@Rows[index].Key" ValueChanged="@(key => SetRow(index, key, Rows[index].Value))" Placeholder="Name"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"{Property.Label}: name {index + 1}")" />
+            <MudTextField T="string" Value="@Rows[index].Value" ValueChanged="@(value => SetRow(index, Rows[index].Key, value))" Placeholder="Value"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="@($"{Property.Label}: value {index + 1}")" />
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => RemoveRow(index))"
+                           aria-label="@($"Remove {Rows[index].Key}")" />
+        </div>
+    }
+    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">Add</MudButton>
+    @if (ErrorText is { } error)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error">@error</MudText>
+    }
+</div>

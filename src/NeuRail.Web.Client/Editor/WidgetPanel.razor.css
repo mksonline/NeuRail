@@ -1,0 +1,135 @@
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 300px;
+    padding: 10px 10px 0;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+.panel.floating {
+    position: absolute;
+    top: 24px;
+    left: 88px;
+    z-index: 4;
+    max-height: calc(100% - 48px);
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+
+.panel.docked {
+    flex-shrink: 0;
+    height: 100%;
+    border-right: 1px solid var(--mud-palette-lines-default);
+}
+
+.panel-header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.views {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--mud-palette-background-gray);
+}
+
+.view {
+    padding: 4px 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--mud-palette-text-secondary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.view.on {
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.panel ::deep .search {
+    flex-grow: 0;
+    margin: 0;
+}
+
+.categories {
+    overflow-y: auto;
+    padding-bottom: 10px;
+}
+
+.category-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 6px 2px;
+    border: 0;
+    border-bottom: 2px solid var(--accent);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.count {
+    margin-left: auto;
+    color: var(--mud-palette-text-secondary);
+    font-weight: 400;
+}
+
+/* MudBlazor's base styles centre every button's content (justify-content: center), which pushed rows with a short
+   description to the right; the rows start at the left like the category headers. */
+.widget {
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: grab;
+}
+
+.widget:hover,
+.widget:focus-visible {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.widget ::deep .widget-icon {
+    --glyph-size: 28px;
+}
+
+.widget-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.widget-name {
+    font-weight: 600;
+}
+
+.widget-description {
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+}

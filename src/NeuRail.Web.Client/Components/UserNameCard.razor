@@ -1,0 +1,36 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<section aria-labelledby="username-title">
+    <MudPaper Outlined="true" Class="pa-4">
+        <MudText Typo="Typo.h6" HtmlTag="h2" id="username-title">Username</MudText>
+        @if (Account.HasUserName)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary" id="username-now">You sign in with <strong>@Account.UserName</strong> or your email.</MudText>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary" id="no-username">You don't have a username yet. You sign in with your email.</MudText>
+        }
+
+        @if (Saved)
+        {
+            <MudAlert Severity="Severity.Success" Class="mt-2" id="username-saved">
+                Your username is now @Account.UserName. Sign in with it or your email. If your browser fills in the old name, update it in your password manager.
+            </MudAlert>
+        }
+
+        @if (Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-2" id="username-error">@Error</MudAlert>
+        }
+
+        <EditForm Model="this" OnSubmit="SaveAsync">
+            <MudTextField @bind-Value="UserName" Immediate="true" Label="@(Account.HasUserName ? "New username" : "Choose a username")" Variant="Variant.Outlined"
+                          MaxLength="64" HelperText="3 to 64 letters, digits, dots, hyphens or underscores. Your email always works too."
+                          Error="@HasProblem("userName")" ErrorText="@ProblemText("userName")" autocomplete="off" autocapitalize="none" spellcheck="false" id="username" />
+            <MudTextField @bind-Value="CurrentPassword" Immediate="true" Label="Current password" InputType="InputType.Password" Variant="Variant.Outlined"
+                          Error="@HasProblem("currentPassword")" ErrorText="@ProblemText("currentPassword")" autocomplete="current-password" id="username-password" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(Busy || !CanSave)" id="save-username">Save username</MudButton>
+        </EditForm>
+    </MudPaper>
+</section>

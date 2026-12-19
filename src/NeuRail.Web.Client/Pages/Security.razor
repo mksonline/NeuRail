@@ -1,0 +1,25 @@
+@page "/settings/security"
+@attribute [Authorize]
+@inherits ApiPageBase
+
+<PageTitle>Security · NeuRail</PageTitle>
+
+<SettingsPage Icon="@Icons.Material.Filled.Security" Title="Security" Description="Change how you sign in.">
+    @if (Error is not null)
+    {
+        <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+    }
+
+    @if (Account is null)
+    {
+        @if (Error is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+        }
+    }
+    else
+    {
+        <UserNameCard Account="Account" Saved="@(Changed == "username")" />
+        <PasswordCard Account="Account" />
+    }
+</SettingsPage>

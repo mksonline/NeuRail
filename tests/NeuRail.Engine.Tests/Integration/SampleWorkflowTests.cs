@@ -1,0 +1,83 @@
+using NeuRail.Core.Catalog;
+using NeuRail.Core.Runs;
+using NeuRail.Core.Serialization;
+using NeuRail.Core.Services;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+using NeuRail.TestKit;
+using NeuRail.Widgets.Inputs;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace NeuRail.Engine.Tests.Integration;
+
+/// <summary>
+/// Iteration 1 · M2's demo: the sample workflows run end to end, from their files through the engine and the built-in
+/// widgets, against the offline Echo model, wired the way a host wires them.
+/// </summary>
+public sealed class SampleWorkflowTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task HelloWorld_WithEcho_GreetsTheWorld()
+    {
+        var chatClients = new EchoChatClientProvider();
+
+        var events = await RunAsync(Fixtures.HelloWorld, services => services.AddSingleton<IChatClientProvider>(chatClients));
+
+        var result = Assert.Single(events.OfType<ResultPublished>());
+        Assert.Equal("ECHO: Write a cheerful one-line hello to World.", result.Value);
+        Assert.Equal("Greeting", result.Title);
+        Assert.Equal(new CredentialRef("Local Ollama"), Assert.Single(chatClients.Requests));
+        Assert.Equal(["name", "greeting", "llm", "result"], events.OfType<WidgetSucceeded>().Select(succeeded => succeeded.WidgetId));
+
+        // Echo repeats its prompt, which the step recommendations point out (FCH6003).
+        var advice = Assert.Single(events.OfType<IssueRaised>());
+        Assert.Equal(("llm", IssueCodes.OutputRepeatsInput), (advice.WidgetId, advice.Issue.Code));
+        var completed = Assert.IsType<RunCompleted>(events[^1]);
+        Assert.Equal(RunStatus.Succeeded, completed.Status);
+        Assert.Empty(completed.Issues);
+    }
+
+    [Fact]
+    public async Task DocumentSummary_WithEcho_SummarizesTheSampleDocument()
+    {
+        var sample = Fixtures.ReadFile(Fixtures.SampleDocument);
+        var files = new InMemoryFileStore();
+        files.Add(new FileRef("sample-md", Fixtures.SampleDocument), sample);
+
+        var events = await RunAsync(Fixtures.DocumentSummary, services => services.AddSingleton<IFileStore>(files));
+
+        var result = Assert.Single(events.OfType<ResultPublished>());
+        Assert.Equal("ECHO: Summarize in 3 bullets:\n" + sample.ReplaceLineEndings("\n"), result.Value);
+        Assert.Equal("Summary", result.Title);
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
+    }
+
+    private static async Task<List<RunEvent>> RunAsync(string fixture, Action<IServiceCollection> addServices)
+    {
+        var read = ProjectSerializer.Read(Fixtures.Read(fixture));
+        Assert.True(read.Succeeded, string.Join("; ", read.Issues.Select(issue => issue.Message)));
+
+        var services = new ServiceCollection()
+            .AddNeuRailWidgets(typeof(TextInputWidget).Assembly)
+            .AddNeuRailEngine()
+            .AddSingleton<IChatClientProvider>(new EchoChatClientProvider())
+            .AddSingleton<IFileStore>(new InMemoryFileStore())
+            .AddSingleton<IDocumentParser, PlainTextDocumentParser>()
+            .AddSingleton<DocumentParserRegistry>();
+        addServices(services);
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+        var runner = scope.ServiceProvider.GetRequiredService<WorkflowRunner>();
+
+        var events = new List<RunEvent>();
+        await foreach (var runEvent in runner.RunAsync(read.Project!.Workflows[0], "workspace-1", Token))
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(EngineHarness.Describe(runEvent));
+            events.Add(runEvent);
+        }
+
+        return events;
+    }
+}

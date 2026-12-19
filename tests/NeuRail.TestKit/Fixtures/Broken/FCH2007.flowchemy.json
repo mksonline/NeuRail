@@ -1,0 +1,7 @@
+// FCH2007: "workflows" must be an array, not a string.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Wrong type",
+  "workflows": "main"
+}

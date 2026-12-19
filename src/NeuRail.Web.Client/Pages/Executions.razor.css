@@ -1,0 +1,45 @@
+.executions-page .heading,
+.executions-page .filters {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.executions-page .heading {
+    justify-content: space-between;
+}
+
+.executions-page .filters ::deep .mud-select,
+.executions-page .filters ::deep .mud-picker {
+    max-width: 220px;
+}
+
+.executions-page .spacer {
+    flex: 1;
+}
+
+.executions-page .message {
+    font-size: 0.75rem;
+    max-width: 360px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.executions-page .actions {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.executions-page .pages {
+    align-self: center;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}

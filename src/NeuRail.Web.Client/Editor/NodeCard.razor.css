@@ -1,0 +1,447 @@
+/* A widget's card (R1.27): absolutely placed in the canvas world; the canvas module moves it while dragging. */
+.card {
+    position: absolute;
+    width: 300px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-top: 4px solid var(--accent);
+    border-radius: 8px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    font-size: 0.8125rem;
+    user-select: none;
+}
+
+.card.selected {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 1px;
+}
+
+/* The latest run's status (R1.29): the frame shows it at a glance, the header badge says it in words. */
+.card.run-running {
+    box-shadow: 0 0 0 2px var(--mud-palette-info);
+}
+
+.card.run-succeeded {
+    box-shadow: 0 0 0 2px var(--mud-palette-success);
+}
+
+.card.run-failed {
+    box-shadow: 0 0 0 2px var(--mud-palette-error);
+}
+
+.card.run-skipped {
+    opacity: 0.7;
+}
+
+/* A widget the run didn't go down (R2.16) is greyed out. */
+.card.run-not-taken {
+    opacity: 0.45;
+    filter: grayscale(1);
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 4px 6px 10px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+    cursor: grab;
+}
+
+.card-header ::deep .card-icon {
+    --glyph-size: 24px;
+}
+
+.label {
+    overflow: hidden;
+    max-width: 190px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: text;
+}
+
+.label-input {
+    width: 190px;
+    padding: 2px 4px;
+    border: 1px solid var(--mud-palette-primary);
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.section {
+    padding: 6px 10px 8px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.section:last-child {
+    border-bottom: 0;
+}
+
+.section-title {
+    margin: 0 0 4px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.port-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+}
+
+.port-row.out {
+    justify-content: flex-end;
+}
+
+/* Branch outputs, such as If / Else's Yes and No, are labelled as branches. */
+.port-row.out.branch .port-label {
+    font-weight: 600;
+}
+
+.port-row.out.branch .port-label::before {
+    content: "\2192\00a0";
+    opacity: 0.6;
+}
+
+/* Ports sit on the card's edge: inputs on the left, outputs on the right, coloured by data type. They answer the
+   pointer: an output grows under it, and while a link is dragged the canvas module marks the input the link will snap
+   to (.snap), shades that input's row (.snap-row) and dims the ports it can't take. */
+.port,
+::deep .port {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--mud-palette-surface);
+    border-radius: 50%;
+    background: var(--port);
+    box-shadow: 0 0 0 1px var(--port);
+    transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease-out, opacity 140ms ease-out;
+}
+
+.port.in {
+    margin-left: -17px;
+}
+
+/* A larger, invisible grip around the output, so a drag starts without hitting the dot exactly. */
+.port.out {
+    margin-right: -17px;
+    cursor: crosshair;
+}
+
+.port.out::after {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    content: "";
+}
+
+.port.out:hover,
+::deep .port.source {
+    transform: scale(1.45);
+    box-shadow: 0 0 0 1px var(--port), 0 0 0 5px color-mix(in srgb, var(--port) 30%, transparent);
+}
+
+/* The two ends of the link under the pointer. */
+::deep .port.link-end {
+    transform: scale(1.45);
+    box-shadow: 0 0 0 1px var(--port), 0 0 0 5px color-mix(in srgb, var(--port) 30%, transparent);
+}
+
+/* An input with no link yet is hollow; a linked one is filled. */
+::deep .port.in.open {
+    border-color: var(--port);
+    background: var(--mud-palette-surface);
+}
+
+/* Ports take the keyboard focus for linking: Enter on an output, then the arrow keys through the inputs. */
+::deep .port:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 3px;
+}
+
+::deep .port.compatible {
+    box-shadow: 0 0 0 1px var(--port), 0 0 0 4px color-mix(in srgb, var(--port) 35%, transparent);
+}
+
+::deep .port.incompatible {
+    opacity: 0.3;
+}
+
+::deep .port.snap {
+    transform: scale(1.7);
+    box-shadow: 0 0 0 1px var(--port), 0 0 0 5px color-mix(in srgb, var(--port) 45%, transparent),
+        0 0 14px 5px color-mix(in srgb, var(--port) 40%, transparent);
+}
+
+::deep .port.refused {
+    opacity: 1;
+    box-shadow: 0 0 0 1px var(--mud-palette-error), 0 0 0 4px color-mix(in srgb, var(--mud-palette-error) 35%, transparent);
+}
+
+/* The row of the input a link will snap to: a band of the port's colour, fading from the input edge into the card. */
+.port-row,
+::deep .multi .entry {
+    isolation: isolate;
+}
+
+.port-row.snap-row::before,
+::deep .multi .entry.snap-row::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 -10px;
+    border-left: 3px solid var(--port);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--port) 26%, transparent), color-mix(in srgb, var(--port) 4%, transparent) 75%);
+    content: "";
+    pointer-events: none;
+}
+
+::deep .multi .entry.snap-row::before {
+    inset: 0 -12px 0 -16px;
+}
+
+/* A link just made: the input settles back from its snapped size. */
+::deep .port.linked {
+    animation: port-settle 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes port-settle {
+    0% {
+        transform: scale(1.7);
+    }
+
+    55% {
+        transform: scale(0.85);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .port,
+    ::deep .port {
+        transition: none;
+    }
+
+    ::deep .port.linked {
+        animation: none;
+    }
+}
+
+::deep .info {
+    color: var(--mud-palette-text-secondary);
+}
+
+::deep .field {
+    margin-top: 6px;
+}
+
+::deep .field-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 2px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+}
+
+::deep .mud-input {
+    font-size: 0.8125rem;
+}
+
+.additional {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--mud-palette-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+::deep .autos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+::deep .auto .chip {
+    padding: 2px 8px;
+    border: 1px dashed var(--mud-palette-lines-inputs);
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+::deep .auto .auto-word {
+    margin-right: 4px;
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+::deep .auto .reveal {
+    max-width: 270px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--mud-palette-background-gray);
+    font-size: 0.75rem;
+}
+
+/* An input that takes several links: one row per named input or link, in order. */
+::deep .multi {
+    margin: 2px 0 4px 6px;
+}
+
+::deep .multi .entry {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 0 2px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: grab;
+}
+
+::deep .multi .entry.drop-target {
+    border-color: var(--mud-palette-primary);
+}
+
+::deep .multi .port.in.named {
+    margin-left: -25px;
+}
+
+::deep .multi .grip {
+    color: var(--mud-palette-text-secondary);
+}
+
+::deep .multi .entry-name {
+    font-weight: 600;
+}
+
+::deep .multi .entry-source {
+    overflow: hidden;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+::deep .multi .spacer {
+    flex: 1;
+}
+
+::deep .multi .entry-move {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--mud-palette-text-secondary);
+    cursor: pointer;
+}
+
+::deep .multi .entry-move:hover:not(:disabled) {
+    background: var(--mud-palette-action-default-hover);
+}
+
+::deep .multi .entry-move:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+::deep .multi .add-input {
+    padding: 2px 8px;
+    border: 1px dashed var(--mud-palette-primary);
+    border-radius: 12px;
+    background: none;
+    color: var(--mud-palette-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+::deep .multi .add-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+::deep .multi .name-input {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 6px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: inherit;
+    font: inherit;
+}
+
+::deep .multi .add-error {
+    color: var(--mud-palette-error);
+    font-size: 0.75rem;
+}
+
+::deep .multi .settings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+/* Ontology health (spec §5.3a): the tooltip and label carry the meaning; the ring tells the levels apart without colour. */
+.health-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-inline: 4px;
+    flex: none;
+}
+
+.health-dot.good {
+    background: var(--mud-palette-success);
+}
+
+.health-dot.attention {
+    background: transparent;
+    border: 3px solid var(--mud-palette-warning);
+}
+
+.health-dot.problem {
+    background: var(--mud-palette-error);
+    outline: 2px solid var(--mud-palette-error);
+    outline-offset: 1px;
+}

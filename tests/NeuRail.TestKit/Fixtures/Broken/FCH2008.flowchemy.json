@@ -1,0 +1,19 @@
+// FCH2008: the frame holds "ghost", a widget that isn't in the workflow.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Unknown frame widget",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "each", "type": "flowchemy.for-each", "version": 1, "position": { "x": 0, "y": 0 } }
+      ],
+      "links": [],
+      "frames": [
+        { "id": "frame-1", "owner": "each", "position": { "x": 200, "y": 0 }, "size": { "width": 300, "height": 200 }, "widgets": ["ghost"] }
+      ]
+    }
+  ]
+}

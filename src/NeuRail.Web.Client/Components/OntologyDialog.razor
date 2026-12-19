@@ -1,0 +1,23 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="ontology-error">@Error</MudAlert>
+            }
+            <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@ReferenceNames.MaxLength" Required="true" AutoFocus="true"
+                          HelperText="@NameHelp" Error="@(NameError is not null)" ErrorText="@NameError" id="ontology-name" />
+            <MudTextField @bind-Value="Description" Immediate="true" Label="Description (optional)" MaxLength="200"
+                          Error="@(ProblemText("description") is not null)" ErrorText="@ProblemText("description")" id="ontology-description" />
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                It starts empty. Refresh suggestions in the editor to draft things from a database or a file, then confirm what queries may read.
+            </MudText>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="ontology-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="@(!CanCreate)" id="ontology-create">Create</MudButton>
+    </DialogActions>
+</MudDialog>

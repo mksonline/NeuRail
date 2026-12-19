@@ -1,0 +1,85 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Hello World",
+  "description": "Greets a name with a model: Text Input, Prompt Template, LLM Chat and Text Output. Runs at once on the built-in Echo model; pick your own credential or assistant for a real answer.",
+  "category": "Starters",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "name",
+          "type": "flowchemy.text-input",
+          "version": 1,
+          "label": "Name",
+          "position": {
+            "x": 80,
+            "y": 120
+          },
+          "properties": {
+            "value": "World"
+          }
+        },
+        {
+          "id": "greeting",
+          "type": "flowchemy.prompt-template",
+          "version": 1,
+          "position": {
+            "x": 380,
+            "y": 120
+          },
+          "properties": {
+            "template": "Write a cheerful one-line hello to {input}."
+          }
+        },
+        {
+          "id": "llm",
+          "type": "flowchemy.llm-chat",
+          "version": 1,
+          "position": {
+            "x": 680,
+            "y": 120
+          },
+          "properties": {
+            "credential": "Echo",
+            "model": "echo"
+          }
+        },
+        {
+          "id": "result",
+          "type": "flowchemy.text-output",
+          "version": 1,
+          "position": {
+            "x": 980,
+            "y": 120
+          },
+          "properties": {
+            "title": "Greeting"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": "name.text",
+          "to": "greeting.input"
+        },
+        {
+          "from": "greeting.prompt",
+          "to": "llm.prompt"
+        },
+        {
+          "from": "llm.response",
+          "to": "result.text"
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+<div class="field">
+    <div class="field-label">
+        <label for="@($"{Node.Id}-{Property.Id}")">@Property.Label@(Property.Required ? " *" : string.Empty)</label>
+        @if (Property.Description is { } description)
+        {
+            <MudTooltip Text="@description"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Class="info" aria-label="@description" role="img" /></MudTooltip>
+        }
+    </div>
+    <DynamicComponent Type="@Registry.Find(Property.Editor)" Parameters="@Parameters" />
+</div>
+
+@code {
+    /// <summary>The widget.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorNode Node { get; set; } = default!;
+
+    /// <summary>The property.</summary>
+    [Parameter]
+    [EditorRequired]
+    public PropertyDescriptor Property { get; set; } = default!;
+
+    [Inject]
+    private PropertyEditorRegistry Registry { get; set; } = default!;
+
+    private Dictionary<string, object> Parameters => new()
+    {
+        [nameof(PropertyEditorBase.Node)] = Node,
+        [nameof(PropertyEditorBase.Property)] = Property,
+    };
+}

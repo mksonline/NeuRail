@@ -1,0 +1,233 @@
+using System.Text.Json;
+using NeuRail.Core.Data;
+using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Editor;
+
+namespace NeuRail.Web.Client.Tests.Editor;
+
+/// <summary>The Step Inspector's model: step states, the console, issues and results as run events arrive.</summary>
+public sealed class RunMonitorTests
+{
+    private readonly RunMonitor _monitor = new(id => id.ToUpperInvariant());
+
+    [Fact]
+    public void Start_AfterARun_ClearsItAndLogsTheRequest()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("a"));
+
+        _monitor.Start("b");
+
+        Assert.True(_monitor.IsRunning);
+        Assert.Equal("b", _monitor.TargetWidgetId);
+        Assert.Empty(_monitor.Steps);
+        Assert.Equal("Run this step requested for B.", Assert.Single(_monitor.Console).Text);
+    }
+
+    [Fact]
+    public void Apply_TraceRaised_IsAConsoleLineWithItsDetails()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.Info, "Context pack: 2 things, 1 links.", new Dictionary<string, string> { ["pack"] = "- Customer" })));
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.NeedsYou, "Waiting.")));
+
+        var pack = _monitor.Console[^2];
+        Assert.Equal(("chat", RunLevel.Info, "CHAT · Info: Context pack: 2 things, 1 links."), (pack.WidgetId, pack.Level, pack.Text));
+        Assert.Equal("- Customer", pack.Details!["pack"]);
+        Assert.Equal(RunLevel.Warning, _monitor.Console[^1].Level);
+        Assert.Null(_monitor.Console[0].Details);
+    }
+
+    [Fact]
+    public void Apply_SuccessfulRun_RecordsEveryStepResultAndTheConsole()
+    {
+        var changes = 0;
+        _monitor.Changed += () => changes++;
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunStarted("r", "main"));
+        _monitor.Apply(new WidgetStarted("a"));
+        _monitor.Apply(new WidgetSucceeded("a", [new OutputPreview("text", "text", "Hi")], 12) { Inputs = [new InputPreview("in", null, "x", "out", "text", 2, "Hi")] });
+        _monitor.Apply(new WidgetStarted("b"));
+        _monitor.Apply(new WidgetSucceeded("b", [], 0) { FromCache = true, Parameters = [new ParameterPreview("@p1", "{{item}}", "Acme")] });
+        _monitor.Apply(new ResultPublished("b", "Greeting", "text", JsonSerializer.SerializeToElement("Hello")));
+        _monitor.Apply(new ResultPublished("b", null, "documents", JsonSerializer.SerializeToElement(new[] { 1, 2 })));
+        _monitor.Apply(new RunCompleted(RunStatus.Succeeded, [], 40));
+
+        Assert.False(_monitor.IsRunning);
+        Assert.Equal((RunStatus.Succeeded, 40L), (_monitor.Status, _monitor.ElapsedMilliseconds));
+        var a = _monitor.StepOf("a")!;
+        Assert.Equal((StepStatus.Succeeded, 12L, false), (a.Status, a.ElapsedMilliseconds, a.FromCache));
+        Assert.Equal("Hi", Assert.Single(a.Inputs).Text);
+        Assert.True(_monitor.StepOf("b")!.FromCache);
+        Assert.Equal(new ParameterPreview("@p1", "{{item}}", "Acme"), Assert.Single(_monitor.StepOf("b")!.Parameters));
+        Assert.Null(_monitor.StepOf("c"));
+        Assert.Equal([("Greeting", "Hello"), (null, "[1,2]")], _monitor.Results.Select(result => (result.Title, result.Text)));
+        Assert.Equal(
+            [
+                "Run requested.", "Run started.", "A started.", "A finished in 12 ms.", "B started.", "B reused its cached result.",
+                "B published a result.", "B published a result.", "Run finished in 40 ms.",
+            ],
+            _monitor.Console.Select(entry => entry.Text));
+        Assert.Equal(Enumerable.Range(1, 9), _monitor.Console.Select(entry => entry.Number));
+        Assert.Equal(9, changes);
+    }
+
+    [Fact]
+    public void Apply_FailureSkipAndIssues_ListsThemWithTheirLevels()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetStarted("a"));
+        _monitor.Apply(new WidgetFailed("a", "Broke.", "Fix it."));
+        _monitor.Apply(new WidgetSkipped("b", "It needs A."));
+        _monitor.Apply(new IssueRaised("c", ValidationIssue.Warning(IssueCodes.SourceFailedContinued, "Ran without A.", null)));
+        _monitor.Apply(new IssueRaised("c", ValidationIssue.Info(IssueCodes.SlowStep, "Slow.", null)));
+        _monitor.Apply(new RunCompleted(RunStatus.Failed, [ValidationIssue.Error(IssueCodes.CredentialNotFound, "No credential.", null)], 5));
+
+        Assert.Equal((StepStatus.Failed, "Broke.", "Fix it."), (_monitor.StepOf("a")!.Status, _monitor.StepOf("a")!.Message, _monitor.StepOf("a")!.Recommendation));
+        Assert.Equal((StepStatus.Skipped, "It needs A."), (_monitor.StepOf("b")!.Status, _monitor.StepOf("b")!.Message));
+        Assert.Equal([null, "a", "c", "c"], _monitor.Issues.Select(issue => issue.WidgetId));
+        Assert.Equal(
+            [RunLevel.Info, RunLevel.Info, RunLevel.Error, RunLevel.Warning, RunLevel.Warning, RunLevel.Info, RunLevel.Error, RunLevel.Error],
+            _monitor.Console.Select(entry => entry.Level));
+        Assert.Equal("Run failed.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_CancelledRun_SaysSo()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunCompleted(RunStatus.Cancelled, [], 5));
+
+        Assert.Equal("Run cancelled.", _monitor.Console[^1].Text);
+    }
+
+    [Theory]
+    [InlineData(null, RunStatus.Cancelled, "Run cancelled.", RunLevel.Warning)]
+    [InlineData("The server is gone.", RunStatus.Failed, "The server is gone.", RunLevel.Error)]
+    public void Stop_WhileRunning_EndsTheRunningSteps(string? message, RunStatus status, string text, RunLevel level)
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("a"));
+
+        _monitor.Stop(message);
+
+        Assert.Equal(status, _monitor.Status);
+        Assert.Equal(StepStatus.Cancelled, _monitor.StepOf("a")!.Status);
+        Assert.Equal((text, level), (_monitor.Console[^1].Text, _monitor.Console[^1].Level));
+    }
+
+    [Fact]
+    public void Stop_NotRunning_ChangesNothing()
+    {
+        _monitor.Stop("Late.");
+
+        Assert.Null(_monitor.Status);
+        Assert.Empty(_monitor.Console);
+    }
+
+    [Fact]
+    public void Apply_Null_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => _monitor.Apply(null!));
+    }
+
+    [Fact]
+    public void Apply_AnswerPublished_KeepsItAndShowsItsSources()
+    {
+        _monitor.Start(null);
+        var answer = new Answer("Acme [1].", [new Citation(1, "Contracts", "acme.pdf", null, "Acme ends in 2027.")]);
+
+        _monitor.Apply(new ResultPublished("chat", "Answer", "answer", JsonSerializer.SerializeToElement(answer, JsonSerializerOptions.Web)));
+
+        var (widgetId, kept) = _monitor.LastAnswer!.Value;
+        Assert.Equal(("chat", "Acme [1].", "Contracts/acme.pdf"), (widgetId, kept.Text, Assert.Single(kept.Citations).Source));
+        Assert.Equal("Acme [1].\n\nSources:\n[1] Contracts/acme.pdf", Assert.Single(_monitor.Results).Text);
+        _monitor.Start(null);
+        Assert.Null(_monitor.LastAnswer);
+    }
+
+    [Fact]
+    public void Apply_ChartPublished_KeepsItsSvgAndItsTextForm()
+    {
+        _monitor.Start(null);
+        var chart = new Chart(new ChartSpec(ChartKind.Pie, "Shares", "name", "share", ["a"], [new ChartSeries("share", [1m])]), "<svg/>");
+
+        _monitor.Apply(new ResultPublished("c", "Shares", "chart", JsonSerializer.SerializeToElement(chart, JsonSerializerOptions.Web)));
+        _monitor.Apply(new ResultPublished("c", null, "chart", JsonSerializer.SerializeToElement("not a chart")));
+
+        var (drawn, plain) = (_monitor.Results[0], _monitor.Results[1]);
+        Assert.Equal(("image/svg+xml", "data:image/svg+xml;base64,PHN2Zy8+"), (drawn.Image?.MediaType, drawn.Image?.DataUri));
+        Assert.StartsWith("Chart · pie · Shares", drawn.Text, StringComparison.Ordinal);
+        Assert.Equal(("not a chart", null), (plain.Text, plain.Image));
+    }
+
+    [Fact]
+    public void Apply_AnswerThatIsNotAnObject_IsShownAsText()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new ResultPublished("chat", null, "answer", JsonSerializer.SerializeToElement("plain")));
+
+        Assert.Null(_monitor.LastAnswer);
+        Assert.Equal("plain", Assert.Single(_monitor.Results).Text);
+    }
+
+    [Fact]
+    public void ChatConversation_History_HasOnlyAnsweredTurnsAndTheLatestOnes()
+    {
+        var chat = new ChatConversation();
+        chat.Add(new ChatEntry("failed", null, null, "No index."));
+        for (var turn = 0; turn < ChatRequestDto.MaxTurns + 2; turn++)
+        {
+            chat.Add(new ChatEntry($"q{turn}", "chat", new Answer(turn == 0 ? new string('a', ChatRequestDto.MaxTurnLength + 5) : $"a{turn}", []), null));
+        }
+
+        var history = chat.History;
+
+        Assert.Equal(ChatRequestDto.MaxTurns, history.Count);
+        Assert.Equal("q2", history[0].Question);
+        Assert.All(history, turn => Assert.True(turn.Answer.Length <= ChatRequestDto.MaxTurnLength));
+        chat.Clear();
+        Assert.Empty(chat.Entries);
+    }
+    [Fact]
+    public void Apply_NotTakenSkip_IsItsOwnStatusAndAnInfoLine()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetSkipped("b", "The run went down another branch.") { Kind = SkipKind.NotTaken });
+
+        Assert.Equal(StepStatus.NotTaken, _monitor.StepOf("b")!.Status);
+        Assert.Equal(RunLevel.Info, _monitor.Console[^1].Level);
+        Assert.Empty(_monitor.Issues);
+    }
+
+    [Fact]
+    public void Apply_ForEachItems_KeepsEachItemsSteps()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("each"));
+
+        for (var i = 0; i < 2; i++)
+        {
+            _monitor.Apply(new IterationStarted("each", i));
+            _monitor.Apply(new WidgetStarted("line"));
+            _monitor.Apply(i == 0 ? new WidgetSucceeded("line", [], 3) : new WidgetFailed("line", "Bad item.", null));
+            _monitor.Apply(new IterationCompleted("each", i, i == 0 ? RunStatus.Succeeded : RunStatus.Failed));
+        }
+
+        _monitor.Apply(new WidgetSucceeded("each", [], 9));
+
+        Assert.Equal([RunStatus.Succeeded, RunStatus.Failed], _monitor.Iterations.Select(item => item.Status));
+        Assert.Equal([StepStatus.Succeeded, StepStatus.Failed], _monitor.Iterations.Select(item => item.Steps["line"].Status));
+        Assert.All(_monitor.Iterations, item => Assert.False(item.Steps.ContainsKey("each")));
+        Assert.Equal(StepStatus.Succeeded, _monitor.StepOf("each")!.Status);
+    }
+}

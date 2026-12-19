@@ -1,0 +1,90 @@
+using Microsoft.Extensions.Logging;
+
+namespace NeuRail.Core.Widgets;
+
+/// <summary>What a running widget can see and do: read inputs, write outputs, publish results and use services.</summary>
+public interface IWidgetContext
+{
+    /// <summary>Services for widgets, such as <c>IChatClientProvider</c> and <c>IFileStore</c>.</summary>
+    IServiceProvider Services { get; }
+
+    /// <summary>The logger for this widget run. Log ids and counts, never secrets, prompts or document contents.</summary>
+    ILogger Logger { get; }
+
+    /// <summary>Which run, workspace and widget instance this is.</summary>
+    RunInfo Run { get; }
+
+    /// <summary>Gets the first value of an input, after the input's Combine setting (R1.48) has combined its links.</summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <returns>The first linked value, or <see langword="default"/> when nothing is linked.</returns>
+    T? Get<T>(Input<T> port);
+
+    /// <summary>
+    /// Gets every value of an input that allows several links, combined as the input's Combine setting says: a list
+    /// in link order by default; one joined value for concatenate; one value per name for merge by name; and list
+    /// items paired up by position for zip.
+    /// </summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <returns>The values, in link order; empty when nothing is linked.</returns>
+    IReadOnlyList<T> GetAll<T>(Input<T> port);
+
+    /// <summary>
+    /// Gets the values linked to an input through named inputs ("+ input" on the card, R1.48), by name. Values that
+    /// share a name are joined into one; plain links without a name aren't included.
+    /// </summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <returns>The named values, in the order the names were first linked; empty when the context has no names.</returns>
+    IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port) => [];
+
+    /// <summary>
+    /// Sets a runtime variable for the rest of the run (R1.38): widgets that run later read it as <c>$var:Name</c>, and it
+    /// hides a static variable of the same name until the run ends. Contexts outside the engine don't support it.
+    /// </summary>
+    /// <param name="name">The variable's name (<see cref="References.ReferenceNames"/>).</param>
+    /// <param name="value">The value, as text.</param>
+    /// <exception cref="NotSupportedException">This context doesn't keep runtime variables.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> isn't a valid variable name.</exception>
+    void SetVariable(string name, string value) => throw new NotSupportedException("This context doesn't keep runtime variables.");
+
+    /// <summary>
+    /// Whether an output of this widget is linked to another widget in the run (R2.3), so a widget can skip work only
+    /// an unlinked output needs, as Data Source skips loading files when only its Knowledge is linked. A context that
+    /// can't tell, like one written before this member, says every output is linked, so the widget does all its work.
+    /// </summary>
+    /// <param name="port">One of this widget's outputs.</param>
+    /// <returns><see langword="true"/> when the output is linked, or when the context can't tell.</returns>
+    bool IsLinked(Port port) => true;
+
+    /// <summary>Sets the value of an output for the widgets downstream.</summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The output port.</param>
+    /// <param name="value">The value to send.</param>
+    void Set<T>(Output<T> port, T value);
+
+    /// <summary>Publishes a result to show in the run's output panel.</summary>
+    /// <typeparam name="T">The result's type; its data type picks the output viewer.</typeparam>
+    /// <param name="value">The result.</param>
+    /// <param name="title">An optional title for the result.</param>
+    void Publish<T>(T value, string? title = null);
+
+    /// <summary>
+    /// Sends a trace entry (DEC-070): the engine reports it as a <c>TraceRaised</c> run event, capped per run. The
+    /// default keeps nothing, so other contexts need no change. Widgets call <c>WidgetBase.Trace</c> instead.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    void RaiseTrace(TraceEntry entry)
+    {
+    }
+
+    /// <summary>
+    /// Waits at a breakpoint when one is set on this widget under <paramref name="name"/> (DEC-070): <c>before</c> or a
+    /// checkpoint's name. M11.2 saves breakpoints but never pauses, so the default completes at once; M12 pauses here.
+    /// </summary>
+    /// <param name="name">The breakpoint's name.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>A task that completes when the run may go on.</returns>
+    ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+}

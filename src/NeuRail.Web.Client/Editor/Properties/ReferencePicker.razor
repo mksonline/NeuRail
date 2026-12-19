@@ -1,0 +1,33 @@
+<MudMenu Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" Dense="true" AriaLabel="@($"Insert a reference into {Field}")"
+         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" MaxHeight="320">
+    @foreach (var group in Groups)
+    {
+        <MudText Typo="Typo.overline" Class="px-4 pt-2">@group.Title</MudText>
+        @if (group.Names.Count == 0)
+        {
+            <MudText Typo="Typo.caption" Class="px-4 pb-2 d-block mud-text-secondary">@group.Empty</MudText>
+        }
+
+        @foreach (var name in group.Names)
+        {
+            var reference = group.Syntax.Reference(name);
+            <MudMenuItem OnClick="@(() => OnPick.InvokeAsync(reference))">@reference</MudMenuItem>
+        }
+    }
+</MudMenu>
+
+@code {
+    /// <summary>The field's label, for the button's accessible name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Field { get; set; } = string.Empty;
+
+    /// <summary>The sections to offer.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<ReferenceGroup> Groups { get; set; } = [];
+
+    /// <summary>Receives the chosen reference, such as <c>$var:Audience</c>.</summary>
+    [Parameter]
+    public EventCallback<string> OnPick { get; set; }
+}

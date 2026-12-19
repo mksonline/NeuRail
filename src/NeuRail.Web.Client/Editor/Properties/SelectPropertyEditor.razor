@@ -1,0 +1,9 @@
+@inherits PropertyEditorBase
+
+<MudSelect T="string" Value="@Text" ValueChanged="SetText" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+           InputId="@FieldId" aria-label="@Property.Label" Error="@(ErrorText is not null)" ErrorText="@ErrorText">
+    @foreach (var option in Property.Options ?? [])
+    {
+        <MudSelectItem Value="@option">@Words.Humanize(option)</MudSelectItem>
+    }
+</MudSelect>

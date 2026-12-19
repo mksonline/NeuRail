@@ -1,0 +1,32 @@
+.settings-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 760px;
+}
+
+.heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.settings-page h1 {
+    margin: 0;
+}
+
+/* The cards' own headings and forms, which render inside this frame. */
+.settings-page ::deep h2 {
+    margin: 0 0 8px;
+}
+
+.settings-page ::deep form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.settings-page ::deep form > .mud-button-root {
+    align-self: flex-start;
+}

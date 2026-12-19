@@ -1,0 +1,148 @@
+using NeuRail.Core.Widgets;
+using Microsoft.Extensions.Logging;
+
+namespace NeuRail.TestKit;
+
+/// <summary>An <see cref="IWidgetContext"/> for tests: inputs are set directly, and outputs and published results are kept.</summary>
+/// <param name="services">The services widgets can use.</param>
+/// <param name="logger">The logger widgets write to.</param>
+/// <param name="run">The run identity widgets see.</param>
+public sealed class TestWidgetContext(IServiceProvider services, ILogger logger, RunInfo run) : IWidgetContext
+{
+    private readonly Dictionary<string, List<object?>> _inputs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<KeyValuePair<string, object?>>> _named = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, object?> _outputs = new(StringComparer.Ordinal);
+    private readonly List<PublishedResult> _published = [];
+
+    /// <inheritdoc />
+    public IServiceProvider Services { get; } = services;
+
+    /// <inheritdoc />
+    public ILogger Logger { get; } = logger;
+
+    /// <inheritdoc />
+    public RunInfo Run { get; } = run;
+
+    /// <summary>The results published so far, in order.</summary>
+    public IReadOnlyList<PublishedResult> Published => _published;
+
+    /// <summary>Adds a value to an input, as if an upstream widget were linked to it.</summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <param name="value">The value.</param>
+    public void AddInput<T>(Input<T> port, T value)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        if (!_inputs.TryGetValue(port.Id, out var values))
+        {
+            values = [];
+            _inputs.Add(port.Id, values);
+        }
+
+        values.Add(value);
+    }
+
+    /// <summary>
+    /// Adds a value to a named input ("+ input"), as if an upstream widget were linked to it under that name. The value
+    /// is also one of the input's values, as in a run.
+    /// </summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <param name="name">The named input.</param>
+    /// <param name="value">The value.</param>
+    public void AddInput<T>(Input<T> port, string name, T value)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        AddInput(port, value);
+        if (!_named.TryGetValue(port.Id, out var values))
+        {
+            values = [];
+            _named.Add(port.Id, values);
+        }
+
+        values.Add(KeyValuePair.Create(name, (object?)value));
+    }
+
+    /// <summary>Gets the value a widget set on an output.</summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The output port.</param>
+    /// <param name="value">The value, when one was set.</param>
+    /// <returns><see langword="true"/> when the widget set the output.</returns>
+    public bool TryGetOutput<T>(Output<T> port, out T? value)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        if (_outputs.TryGetValue(port.Id, out var stored))
+        {
+            value = (T?)stored;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <inheritdoc />
+    public T? Get<T>(Input<T> port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return _inputs.TryGetValue(port.Id, out var values) ? (T?)values[0] : default;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<T> GetAll<T>(Input<T> port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return _inputs.TryGetValue(port.Id, out var values) ? [.. values.Cast<T>()] : [];
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Values added under the same name come back as separate entries; a run joins them.</remarks>
+    public IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return _named.TryGetValue(port.Id, out var values) ? [.. values.Select(pair => KeyValuePair.Create(pair.Key, (T)pair.Value!))] : [];
+    }
+
+    /// <inheritdoc />
+    public void Set<T>(Output<T> port, T value)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        _outputs[port.Id] = value;
+    }
+
+    /// <inheritdoc />
+    public void Publish<T>(T value, string? title = null) => _published.Add(new PublishedResult(value, title));
+
+    /// <summary>The runtime variables the widget set, by name, as a run would hold them.</summary>
+    public Dictionary<string, string> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    public void SetVariable(string name, string value) => Variables[name] = value;
+
+    /// <summary>The trace entries the widget raised (DEC-070), in order.</summary>
+    public List<TraceEntry> Traces { get; } = [];
+
+    /// <summary>The breakpoints the widget passed, in order: <c>before</c> and its checkpoints.</summary>
+    public List<string> Checkpoints { get; } = [];
+
+    /// <inheritdoc />
+    public void RaiseTrace(TraceEntry entry) => Traces.Add(entry);
+
+    /// <inheritdoc />
+    public ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken)
+    {
+        Checkpoints.Add(name);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>The ids of the outputs that count as linked, or <see langword="null"/> (the default) for all of them.</summary>
+    public ISet<string>? LinkedOutputs { get; set; }
+
+    /// <inheritdoc />
+    public bool IsLinked(Port port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return LinkedOutputs?.Contains(port.Id) ?? true;
+    }
+}

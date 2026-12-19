@@ -11,7 +11,8 @@ The condensed memory of every iteration. Claude reads it at the start of each it
 
 | N | Date | Title | Status | Summary | Key decisions |
 |---|---|---|---|---|---|
-| 1 | 2026-11-15 | [Foundation: Flowise-style shell, security, workspace, canvas and Hello World](iteration_1_2026-11-15.md) | Planned | n/a | DEC-001 to DEC-016 |
+| 1 | 2026-11-15 | [Foundation: Flowise-style shell, security, workspace, canvas and Hello World](iteration_1_2026-11-15.md) | Done | Secure .NET 10 Flowise-style builder: canvas editor, sealed engine with Step Inspector, workspace resources (assistants, tools, variables, keys, stores, runs, templates), HTTPS, Docker, CI on 3 OSes. 2733 tests, 94.2% line coverage; renamed NeuRail. | DEC-002/003 Blazor+MudBlazor, 027 HTTPS, 041–043 references, 044/056 sealed run, 052 analyzer, 061–062 rename, 064 import limits |
+| 2 | 2026-12-14 | [Data: chat over your documents, tables, numbers and Extract](iteration_2_2026-12-14.md) | Done | Chat with cited answers over document stores; Data Table, Calculate, Extract, Chart and Spreadsheet Writer; If / Else and For Each; ontologies with the Data Map, confirmed-only queries and sensitivity masked at the source. M12 Live Terminal moved to Iteration 3. | DEC-065 search and Chat · DEC-071 Table and Data Table · DEC-073 SQL Server · DEC-074 flow shapes · DEC-069/070 ontology and trace contracts · DEC-079 redaction at the source |
 
 Status flow: Planned → In progress → Done (or Dropped).
 

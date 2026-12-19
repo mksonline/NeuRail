@@ -1,0 +1,12 @@
+.allow {
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 8px;
+    padding: 4px 12px 8px;
+    margin: 0;
+}
+
+.names {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+}

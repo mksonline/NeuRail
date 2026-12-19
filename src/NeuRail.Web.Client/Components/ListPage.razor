@@ -1,0 +1,74 @@
+<div class="list-page">
+    <MudStack Spacing="4">
+        <div class="header">
+            <div class="title">
+                <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@Subtitle</MudText>
+            </div>
+            <div class="tools">
+                <div class="search">
+                    <MudTextField T="string" Value="SearchText" ValueChanged="SearchTextChanged" Immediate="true" DebounceInterval="300"
+                                  Placeholder="@SearchPlaceholder" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                  aria-label="@SearchLabel" aria-keyshortcuts="Control+F" id="search" />
+                    <kbd class="shortcut" aria-hidden="true">Ctrl+F</kbd>
+                </div>
+                <FocusShortcut TargetId="search" />
+                <div class="view-toggle" role="group" aria-label="View">
+                    <MudIconButton Icon="@Icons.Material.Filled.GridView" Color="@(View == ListView.Tiles ? Color.Primary : Color.Default)"
+                                   Class="@(View == ListView.Tiles ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ListView.Tiles)"
+                                   aria-label="Show as tiles" aria-pressed="@(View == ListView.Tiles ? "true" : "false")" id="view-tiles" />
+                    <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="@(View == ListView.List ? Color.Primary : Color.Default)"
+                                   Class="@(View == ListView.List ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ListView.List)"
+                                   aria-label="Show as a list" aria-pressed="@(View == ListView.List ? "true" : "false")" id="view-list" />
+                </div>
+                @if (AddMenu is not null)
+                {
+                    @AddMenu
+                }
+                else if (ShowAdd)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OnAdd" Disabled="Busy" id="add">Add New</MudButton>
+                }
+            </div>
+        </div>
+
+        @Filters
+
+        @if (Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+        }
+
+        @if (Total is null)
+        {
+            @if (Error is null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+            }
+        }
+        else if (Total == 0)
+        {
+            <MudText id="empty">@(string.IsNullOrWhiteSpace(SearchText) ? EmptyText : NoMatchText)</MudText>
+        }
+        else
+        {
+            @if (View == ListView.Tiles)
+            {
+                <div class="tiles" id="tiles">@Tiles</div>
+            }
+            else
+            {
+                <MudSimpleTable Hover="true" Dense="true" Outlined="true" id="list">
+                    <thead>@ListHead</thead>
+                    <tbody>@ListRows</tbody>
+                </MudSimpleTable>
+            }
+
+            <div class="pager">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="range">@Range</MudText>
+                <MudPagination Count="PageCount" Selected="Page" SelectedChanged="PageChanged" Size="Size.Small" Color="Color.Primary" id="pages" />
+            </div>
+        }
+    </MudStack>
+</div>

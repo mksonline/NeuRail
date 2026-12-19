@@ -1,0 +1,30 @@
+<div class="auto">
+    <button type="button" class="chip" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
+        <span class="auto-word">Auto</span> @Label
+    </button>
+    @if (_open)
+    {
+        <div class="reveal" role="note"><strong>@Label: @Value.</strong> @Reason</div>
+    }
+</div>
+
+@code {
+    private bool _open;
+
+    /// <summary>The setting's name.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The value chosen, in words.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Why it has that value.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Reason { get; set; } = string.Empty;
+
+    private void Toggle() => _open = !_open;
+}

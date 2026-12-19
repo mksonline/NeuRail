@@ -1,0 +1,17 @@
+// FCH2002: two widgets share the id "name".
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Duplicate ids",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "name", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } },
+        { "id": "name", "type": "flowchemy.text-output", "version": 1, "position": { "x": 300, "y": 0 } }
+      ],
+      "links": []
+    }
+  ]
+}

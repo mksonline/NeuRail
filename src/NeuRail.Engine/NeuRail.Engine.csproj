@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>NeuRail engine: checks workflows, orders their widgets, runs them and streams run events.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Referenced directly for the [LoggerMessage] source generator, which doesn't flow through Core. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NeuRail.Core\NeuRail.Core.csproj" />
+  </ItemGroup>
+
+</Project>

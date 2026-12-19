@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Settings shared by every project under tests/, on top of the repo-wide settings in the root Directory.Build.props.
+    Test projects (*.Tests) run xUnit v3 under VSTest with coverlet (DEC-010); NeuRail.TestKit is a library.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Test projects and the test kit are never packed. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <!-- xUnit v3 test projects are executables. -->
+    <OutputType>Exe</OutputType>
+    <!-- XML docs are optional in test projects only; the TestKit's API is used by widget authors (WIDGET_GUIDE). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

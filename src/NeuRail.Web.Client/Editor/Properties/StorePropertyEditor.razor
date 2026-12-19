@@ -1,0 +1,10 @@
+@inherits PropertyEditorBase
+
+<MudSelect T="string" Value="@Text" ValueChanged="SetText" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+           InputId="@FieldId" aria-label="@Property.Label" Placeholder="Choose a document store" Clearable="true"
+           Error="@(ErrorText is not null)" ErrorText="@ErrorText" HelperText="@Helper">
+    @foreach (var reference in References)
+    {
+        <MudSelectItem Value="@reference">@reference</MudSelectItem>
+    }
+</MudSelect>

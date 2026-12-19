@@ -1,0 +1,84 @@
+namespace NeuRail.Core.Widgets;
+
+/// <summary>
+/// The built-in property editor keys. The editor is inferred from the property type; set
+/// <see cref="PropertyAttribute.Editor"/> only to override it, for example with <see cref="MultilineText"/>.
+/// </summary>
+public static class Editors
+{
+    /// <summary>A single-line text box; inferred for <see cref="string"/>.</summary>
+    public const string Text = "text";
+
+    /// <summary>A multi-line text box for templates and long text.</summary>
+    public const string MultilineText = "multiline-text";
+
+    /// <summary>A number field; inferred for <see cref="int"/>, <see cref="long"/> and <see cref="double"/>.</summary>
+    public const string Number = "number";
+
+    /// <summary>An on/off switch; inferred for <see cref="bool"/>.</summary>
+    public const string Toggle = "toggle";
+
+    /// <summary>A drop-down list; inferred for enums.</summary>
+    public const string Select = "select";
+
+    /// <summary>A credential picker; inferred for <see cref="CredentialRef"/>.</summary>
+    public const string Credential = "credential";
+
+    /// <summary>
+    /// A query box, inferred for <see cref="QueryText"/> (C4): multi-line text whose <c>{{item}}</c>, <c>{{index}}</c> and
+    /// <c>$var:</c> become bound parameters, never pasted text.
+    /// </summary>
+    public const string Query = "query";
+
+    /// <summary>A file picker; inferred for <see cref="FileRef"/>.</summary>
+    public const string File = "file";
+
+    /// <summary>A key/value table; inferred for dictionaries of strings.</summary>
+    public const string KeyValue = "key-value";
+
+    /// <summary>
+    /// An Expression field for math and conditions, kept apart from text (R1.49, DEC-046): set it on a
+    /// <see langword="string"/> property. It reads <c>$var:</c> names and step results, never <c>$api:</c> values.
+    /// </summary>
+    public const string Expression = "expression";
+
+    /// <summary>
+    /// A document store field that holds <c>$store:Name</c> (R1.40): set it on a <see langword="string"/> property, and
+    /// keep the path inside the store in a separate property.
+    /// </summary>
+    public const string Store = "store";
+
+    /// <summary>
+    /// An ontology picker that holds <c>$onto:Name</c> (R2.21, DEC-069): set it on a <see langword="string"/> property. It
+    /// offers the workspace's ontologies, creates one named after the project, and opens the Data Map.
+    /// </summary>
+    public const string Ontology = "ontology";
+
+    /// <summary>An assistant picker, inferred for <see cref="AssistantRef"/> properties (R1.36).</summary>
+    public const string Assistant = "assistant";
+
+    /// <summary>A tool picker, inferred for <see cref="ToolRef"/> properties (R1.37).</summary>
+    public const string Tool = "tool";
+
+    /// <summary>
+    /// A path inside the document store chosen in the widget's <see cref="Store"/> field (R1.40): set it on a
+    /// <see langword="string"/> property; the editor offers the store's files and folders.
+    /// </summary>
+    public const string Path = "path";
+
+    /// <summary>A role picker for a string property that holds a role id (R1.52, <see cref="Roles.RoleCatalog"/>).</summary>
+    public const string Role = "role";
+
+    /// <summary>
+    /// Sliders for the dials of the role chosen in the widget's <see cref="Role"/> property, for a key/value property
+    /// that holds levels by dial id (R1.52).
+    /// </summary>
+    public const string RoleDials = "role-dials";
+
+    /// <summary>
+    /// Earlier versions of the widget's text, for a key/value property whose keys are version numbers from 1 (R1.52,
+    /// Brief): at Save, the text of the widget's first <see cref="MultilineText"/> property becomes a new version when
+    /// it differs from the latest one; the editor shows the current version number and can restore an earlier one.
+    /// </summary>
+    public const string Versions = "versions";
+}

@@ -1,0 +1,15 @@
+.pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.reply {
+    margin-top: 4px;
+    font-style: italic;
+    white-space: pre-wrap;
+}
+
+::deep .test {
+    margin-right: auto;
+}
