@@ -3,12 +3,12 @@
 - **Status:** owner's spec, copied from the claude.ai doc "Presentation, doodle video and audio narration widgets — input and
   storyboard specification" (tab *Agent and developer spec*), 2026-12-19. Planned as M13.1–M13.3 of
   `docs/iteration/iteration_3_2026-12-19.md`. User-facing version: `docs/help/media-widgets.md`.
-- **Decisions:** DEC-081 (no Storyboard widget), DEC-082 (storyboards written outside NeuRail, one grammar), DEC-083 (deck
-  package and the `deck` data type), DEC-084 (no built-in review step), all Proposed.
+- **Decisions:** DEC-084 (no Storyboard widget), DEC-085 (storyboards written outside NeuRail, one grammar), DEC-086 (deck
+  package and the `deck` data type), DEC-087 (no built-in review step), all Proposed.
 - **Where NeuRail differs or fills gaps:** `docs/superpowers/plans/2026-12-19-m13.1-plan.md` §12 lists the gaps found in
   review and the proposed answers; once the owner approves them, they are applied here. Port type names below are the
   spec's placeholders; the plan §4 maps them to NeuRail's data types and properties.
-- **NeuRail additions:** draft and final runs with sampling (DEC-086, `docs/superpowers/specs/2026-12-19-draft-and-final-runs-design.md`):
+- **NeuRail additions:** draft and final runs with sampling (DEC-089, `docs/superpowers/specs/2026-12-19-draft-and-final-runs-design.md`):
   each widget below has a plan stage, shared by drafts and finals, and a render stage with a draft profile.
 
 This spec defines what the Presentation, Doodle Video and Audio Narration widgets accept, how their agents fill gaps, and what passes between them. It is written for skill authors, widget developers and the agents themselves; the user guide (`docs/help/media-widgets.md`) is the user-facing version of the same rules.

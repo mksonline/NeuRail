@@ -2,11 +2,11 @@
 
 - **Status:** proposed design, 2026-12-19 (owner's brief in chat: keep generated artifacts, cache, renders and
   inferences in the workspace; hash to detect changes between sessions; tidy folders and names; show artifacts in the UI
-  and per step in the Live Terminal; let users correct what agents got wrong). DEC-085, Proposed.
+  and per step in the Live Terminal; let users correct what agents got wrong). DEC-088, Proposed.
 - **Built as:** M12.1 of `docs/iteration/iteration_3_2026-12-19.md`, in two sessions (store and keys; see and correct).
 - **Serves:** M12's Live Terminal (artifact lines per step), M12.2 Documents, M13.1–M13.3 (media widgets), and any later
   widget that produces something worth keeping or reusing.
-- **Fits with:** DEC-079 (redaction at the source), DEC-083 (deck package), DEC-084 (no review step: corrections here are
+- **Fits with:** DEC-079 (redaction at the source), DEC-086 (deck package), DEC-087 (no review step: corrections here are
   input edits made after a run, never a pause inside one), the ontology helpers (*Why?*, health dots, Explain).
 
 ## 1. Principles
@@ -99,7 +99,7 @@ never overwrite; when a name is taken the family moves together to `steering-q3 
   model: { id, settings, promptHash }, overrides: [hashes of the corrections that apply, from every level, §13] })`.
   Editing an unrelated node in the same workflow changes nothing here; the caller is not part of the key, so two callers
   that pass the same inputs share one artifact. Render artifacts also carry the render quality (draft profile or final,
-  DEC-086) in their key and as their qualifier; plan artifacts don't, so a draft and its final share them. Change one
+  DEC-089) in their key and as their qualifier; plan artifacts don't, so a draft and its final share them. Change one
   input and only the keys built from it change, so only those artifacts are rebuilt.
 - **Granularity:** per slide, per beat, per sheet, per chapter. Editing slide 4's storyboard block rebuilds slide 4's
   facts, notes and preview, the deck file and the package, and nothing else.
@@ -142,7 +142,7 @@ Every inference is a small JSON artifact:
 Every query is scoped to the workspace. The `_index.json` files let a maintenance command rebuild the catalog from disk.
 
 ## 7. Correcting what an agent got wrong
-Corrections never pause a run (DEC-084). The user runs, looks, corrects, runs again.
+Corrections never pause a run (DEC-087). The user runs, looks, corrects, runs again.
 
 **Seven actions on any inference:**
 | Action | What it does | Saved as |
@@ -232,7 +232,7 @@ clicking opens the Artifacts view filtered to it.
 - Engine: reads recorded per step; the step cache honours them (§4); uses written to `ArtifactUses`.
 - Infrastructure: `FileArtifactStore` (layout §2, catalog §6, sweep §8); migration `AddArtifacts`.
 - Web: `/api/v1/projects/{id}/artifacts` (list, get, content, uses, pin, delete), `/decisions` (list, apply an action).
-- DEC-083 changes: the deck package lives in the artifact area (`packages/deck--package--<hash8>/`) and `DeckPackage`
+- DEC-086 changes: the deck package lives in the artifact area (`packages/deck--package--<hash8>/`) and `DeckPackage`
   holds its `ArtifactRef`; the user's store gets only the deliverables, plus an optional **Export package** as a zip.
 
 ## 13. Reusing projects as widgets (later milestones; what this design already allows for)

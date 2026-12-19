@@ -1,11 +1,11 @@
 # Draft and final runs: fast, cheap previews while building
 
 - **Status:** proposed design, 2026-12-19 (owner's brief in chat: while developing, render audio and video at low quality
-  and only a sample, 10–30 %, to save time and tokens; publishing switches to the quality the user chose). DEC-086,
-  Proposed. Part of the standing rule DEC-087 (development fast, helpful and cheap; audited in M14).
+  and only a sample, 10–30 %, to save time and tokens; publishing switches to the quality the user chose). DEC-089,
+  Proposed. Part of the standing rule DEC-090 (development fast, helpful and cheap; audited in M14).
 - **Built in:** M12.2 (run modes, sampling and estimates in the engine and the editor; Repeat Until and Document Writer
   as first users), then each media widget's draft profile in M13.1–M13.3.
-- **Fits with:** the artifact workspace (DEC-085): draft and final artifacts never mix, and everything that doesn't
+- **Fits with:** the artifact workspace (DEC-088): draft and final artifacts never mix, and everything that doesn't
   depend on quality is shared between them.
 
 ## 1. Principles
@@ -58,7 +58,7 @@ The sample is a share of the scenes (video), chapters (audio) or slides (decks),
 
 **Models in drafts.** Text that will be delivered (notes, shortened text, diagram readings) is written by the final model
 even in a draft, because changing the model would change what was approved, and these calls are cheap next to voice and
-video; they are frozen artifacts (DEC-085), so a draft run pays for them once. A *cheap draft model* can be chosen
+video; they are frozen artifacts (DEC-088), so a draft run pays for them once. A *cheap draft model* can be chosen
 per project, with a warning that the final may read differently; then the final run regenerates those texts.
 **Zero-token draft:** with no model allowed, model steps use frozen answers where they exist and placeholders where they
 don't, which still checks structure, data and timing.
