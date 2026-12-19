@@ -24,13 +24,14 @@ internal static class ChartData
         if (xIndex < 0)
         {
             // A text or date column for the labels; for a scatter, or when there is none, a number column.
-            xIndex = kind == ChartKind.Scatter ? -1 : FirstIndex(table, column => column.Type is ColumnType.Text or ColumnType.Date, series);
-            xIndex = xIndex >= 0 ? xIndex : FirstIndex(table, column => column.Type == ColumnType.Number && (kind == ChartKind.Scatter || values.Count > 0 || NumberCount(table) > 1), series);
+            // Confidential columns are never picked: their values can't be drawn (DEC-079).
+            xIndex = kind == ChartKind.Scatter ? -1 : FirstIndex(table, column => column.Type is ColumnType.Text or ColumnType.Date && !IsConfidential(column), series);
+            xIndex = xIndex >= 0 ? xIndex : FirstIndex(table, column => column.Type == ColumnType.Number && !IsConfidential(column) && (kind == ChartKind.Scatter || values.Count > 0 || NumberCount(table) > 1), series);
         }
 
         if (series.Count == 0)
         {
-            series = [.. table.Columns.Select((column, i) => (column, i)).Where(pair => pair.column.Type == ColumnType.Number && pair.i != xIndex).Select(pair => pair.i)];
+            series = [.. table.Columns.Select((column, i) => (column, i)).Where(pair => pair.column.Type == ColumnType.Number && pair.i != xIndex && !IsConfidential(pair.column)).Select(pair => pair.i)];
         }
 
         if (series.Count == 0)
@@ -41,6 +42,13 @@ internal static class ChartData
         foreach (var index in series.Where(index => table.Columns[index].Type != ColumnType.Number))
         {
             throw new WidgetException($"\"{table.Columns[index].Name}\" isn't a number column, so it can't be drawn as values.", "Pick number columns in Value columns.");
+        }
+
+        // A chart shows its values in the picture, its text, prompts and stored runs, so a Confidential column's values
+        // can't be drawn; its labels are masked instead (redaction at the source, DEC-079).
+        foreach (var index in series.Where(index => IsConfidential(table.Columns[index])))
+        {
+            throw new WidgetException($"\"{table.Columns[index].Name}\" is confidential, so its values can't be drawn.", "Draw a total or a count made with Calculate instead, or pick another column.");
         }
 
         if (series.Count > ChartSpec.MaxSeries)
@@ -56,6 +64,11 @@ internal static class ChartData
         if (kind == ChartKind.Scatter && xType != ColumnType.Number)
         {
             throw new WidgetException("A scatter needs a number column along the x axis.", "Set X column to a number column, or pick another kind.");
+        }
+
+        if (kind == ChartKind.Scatter && IsConfidential(table.Columns[xIndex]))
+        {
+            throw new WidgetException($"\"{table.Columns[xIndex].Name}\" is confidential, so a scatter can't place points by it.", "Pick another X column, or another kind of chart.");
         }
 
         var rows = table.Rows.Select((row, i) => (row, i)).ToList();
@@ -118,6 +131,8 @@ internal static class ChartData
             : throw new WidgetException(
                 $"\"{table.Name}\" has no column \"{name}\".",
                 "Pick one of: " + string.Join(", ", table.Columns.Select(column => column.Name)) + ".");
+
+    private static bool IsConfidential(TableColumn column) => column.Sensitivity == Sensitivity.Confidential;
 
     private static int FirstIndex(Table table, Func<TableColumn, bool> fits, IReadOnlyList<int> taken)
     {

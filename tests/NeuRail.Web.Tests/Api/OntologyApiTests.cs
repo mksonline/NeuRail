@@ -209,6 +209,19 @@ public sealed class OntologyApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Update_RenamingADetailToDropItsLabel_IsStillALowering()
+    {
+        var labelled = Sales.Replace("  name: {}", "  name:\n    annotations: { neurail.sensitivity: confidential }", StringComparison.Ordinal);
+        var created = await CreateAsync("Sales", labelled);
+        var renamed = Sales.Replace("[id, name]", "[id, label]", StringComparison.Ordinal).Replace("  name: {}", "  label:\n    annotations: { neurail.column: name }", StringComparison.Ordinal);
+
+        var response = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}", new OntologyInputDto("Sales", null, OntologyFormat.Yaml, renamed, created.Version), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Customer.label confidential → internal", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Update_Reset_IsAuditedAsAReset()
     {
         var created = await CreateAsync("Sales", Sales);

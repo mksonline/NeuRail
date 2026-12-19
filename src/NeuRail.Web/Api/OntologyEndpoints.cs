@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
@@ -525,36 +526,64 @@ internal static class OntologyEndpoints
         };
     }
 
-    // Every detail whose effective sensitivity went down (its label, else what its name suggests), as
-    // "Thing.detail confidential → internal", with the override's reason when the document gives one.
+    // Every column whose effective sensitivity went down (its detail's label, else what its name suggests), as
+    // "Thing.detail confidential → internal", with the override's reason when the document gives one. Columns are matched
+    // by source, table and column, so renaming a detail or its thing doesn't hide a lowering.
     private static List<(string Change, string? Why)> Lowered(OntologyDocument before, OntologyDocument after)
     {
+        // A detail is compared with what read the same column before, and with the detail of the same name, whichever was
+        // stricter: changing the table, the column or the name in the same save can't hide a lowering.
+        var old = EffectiveLabels(before);
+        var byName = old.Values.GroupBy(each => each.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Max(each => each.Label), StringComparer.Ordinal);
         var lowered = new List<(string Change, string? Why)>();
-        foreach (var (thing, _) in before.Classes)
+        foreach (var (key, now) in EffectiveLabels(after))
         {
-            if (after.Classes.Find(thing) is null)
+            Sensitivity? was = old.TryGetValue(key, out var same) ? same.Label : null;
+            if (byName.TryGetValue(now.Name, out var named) && (was is null || named > was))
             {
-                continue;
+                was = named;
             }
 
-            foreach (var detail in before.SlotNamesOf(thing).Where(detail => after.SlotNamesOf(thing).Contains(detail, StringComparer.Ordinal)))
+            if (was is { } earlier && now.Label < earlier)
             {
-                if (before.SlotOf(thing, detail) is not { } old || after.SlotOf(thing, detail) is not { } now || after.IsLink(now))
-                {
-                    continue;
-                }
-
-                var (from, to) = (OntologySensitivity.Of(detail, old), OntologySensitivity.Of(detail, now));
-                if (to < from)
-                {
-                    var why = now.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim();
-                    lowered.Add(($"{thing}.{detail} {from.ToString().ToLowerInvariant()} → {to.ToString().ToLowerInvariant()}", string.IsNullOrEmpty(why) ? null : why));
-                }
+                lowered.Add(($"{now.Name} {Lower(earlier)} → {Lower(now.Label)}", now.Why));
             }
         }
 
         return lowered;
     }
+
+    // Each detail's effective label by (source, table, column); a thing without a source or table is keyed by its name.
+    private static Dictionary<(string Source, string Table, string Column), (Sensitivity Label, string Name, string? Why)> EffectiveLabels(OntologyDocument document)
+    {
+        var labels = new Dictionary<(string Source, string Table, string Column), (Sensitivity Label, string Name, string? Why)>();
+        foreach (var (thing, definition) in document.Classes)
+        {
+            var source = (definition.Annotation(OntologyAnnotations.Source) ?? string.Empty).ToUpperInvariant();
+            // The table's own name, without a schema or quotes, as reads match it.
+            var table = (definition.Annotation(OntologyAnnotations.Table) is { Length: > 0 } named ? named.Split('.')[^1].Trim().Trim('[', ']', '"', '`') : thing).ToUpperInvariant();
+            foreach (var detail in document.SlotNamesOf(thing))
+            {
+                if (document.SlotOf(thing, detail) is not { } slot || document.IsLink(slot))
+                {
+                    continue;
+                }
+
+                var key = (source, table, (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant());
+                var label = OntologySensitivity.Of(detail, slot);
+                var why = slot.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim();
+                // Two details reading one column: the stricter one counts, so neither can lower it alone.
+                if (!labels.TryGetValue(key, out var known) || label > known.Label)
+                {
+                    labels[key] = (label, $"{thing}.{detail}", string.IsNullOrEmpty(why) ? null : why);
+                }
+            }
+        }
+
+        return labels;
+    }
+
+    private static string Lower(Sensitivity label) => label.ToString().ToLowerInvariant();
 
     private static async Task<ValidationProblem?> ValidateAsync(OntologyInputDto input, Guid? id, NeuRailDbContext db, CancellationToken cancellationToken)
     {

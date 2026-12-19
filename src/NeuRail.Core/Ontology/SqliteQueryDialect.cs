@@ -159,7 +159,10 @@ public sealed class SqliteQueryDialect : IQueryDialect
 
                 i++;
                 var inner = query[(start + 1)..(i - 1)];
-                tokens.Add(c == '\''
+                // SQLite reads a quoted text next to a dot as a name ('customers'.'email'), so it is one here too: the
+                // ontology check and the result labels then see the column it reads.
+                var dotted = (tokens.Count > 0 && tokens[^1].Text == ".") || NextIsDot(query, i);
+                tokens.Add(c == '\'' && !dotted
                     ? new QueryToken(QueryTokenKind.Text, query[start..i], start, inner.Replace("''", "'", StringComparison.Ordinal))
                     : new QueryToken(QueryTokenKind.QuotedName, query[start..i], start, close == ']' ? inner : inner.Replace(new string(close, 2), close.ToString(), StringComparison.Ordinal)));
             }
@@ -320,6 +323,17 @@ public sealed class SqliteQueryDialect : IQueryDialect
     }
 
     private static bool At(string text, int index, char c) => index < text.Length && text[index] == c;
+
+    // Whether the next character that isn't white space is a dot.
+    private static bool NextIsDot(string text, int index)
+    {
+        while (index < text.Length && char.IsWhiteSpace(text[index]))
+        {
+            index++;
+        }
+
+        return At(text, index, '.');
+    }
 
     private static ValidationIssue Unreadable(string message) =>
         ValidationIssue.Error(IssueCodes.QueryUnreadable, message, "Close it, then run again.");

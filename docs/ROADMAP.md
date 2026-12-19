@@ -68,6 +68,8 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - Tabular data loader (CSV, Excel) and filter, aggregate and join widgets.
 - Read-only SQL query widget with parameterized queries. *(Data Table, It 2 · M11; `{{item}}` and `$var:` bound as parameters in M11.2a.)*
 - Cypher dialect for QueryGuard, with the first graph source (C2 of the M11.2 plan): `IQueryDialect` takes it without a Core change.
+- SQL Server redirects blocked before the login (iteration 2 audit): a local forwarder that dials only the pinned address, so a TDS routing reply never reaches another host. Today the redirect is refused after SqlClient has logged in there (SECURITY.md residual risk).
+- Spreadsheet Writer keeps Confidential values when its store is labelled Confidential (iteration 2 audit): needs `IDocumentStores` to tell a widget a store's label; today it always masks them.
 - QueryGuard in the editor as you type: the SQLite dialect already runs in the browser; SQL Server's diagnostics come from the server's Check.
 - Query parameters from other properties than `{{…}}` and `$var:` fills, such as a typed parameter list on Data Table.
 - Structured extraction: LLM → JSON schema → table.

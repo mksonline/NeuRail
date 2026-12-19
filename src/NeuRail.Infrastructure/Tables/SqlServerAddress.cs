@@ -201,7 +201,8 @@ internal sealed record SqlServerAddress(SqlConnectionStringBuilder Builder, stri
             if (RoutedTo(connection) is not null)
             {
                 // The server sent the client on to another address (TDS routing, Azure SQL's Redirect policy), which
-                // the guard never checked: refused, so every connection reaches only the address the guard allowed.
+                // the guard never checked: refused before any query. SqlClient has already logged in there by now, a
+                // residual risk recorded in SECURITY.md.
                 throw new WidgetException(RedirectRefused, RedirectHint);
             }
 

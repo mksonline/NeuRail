@@ -43,6 +43,25 @@ public sealed class SpreadsheetWriterWidgetTests
     }
 
     [Fact]
+    public async Task Execute_ConfidentialColumns_AreMasked()
+    {
+        var people = new Table(
+            "People",
+            [new("name", ColumnType.Text), new("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }, new("salary", ColumnType.Number) { Sensitivity = Sensitivity.Confidential }],
+            [["Ana", "ana@x.io", 90000m], ["Bo", null, null]]);
+        var harness = Harness(w =>
+        {
+            w.Format = SpreadsheetFormat.Csv;
+            w.Path = "people";
+        }).WithInput(w => w.Tables, people);
+
+        await harness.RunAsync(Token);
+
+        var (_, _, text) = Assert.Single(_stores.Added);
+        Assert.Equal($"\"name\",\"email\",\"salary\"\r\n\"Ana\",\"{SensitivityHints.Mask}\",\"{SensitivityHints.Mask}\"\r\n\"Bo\",\"\",\"\"\r\n", text);
+    }
+
+    [Fact]
     public async Task Execute_CsvCellWithASemicolon_IsQuotedSoAnotherListSeparatorCantSplitOffAFormula()
     {
         var table = new Table("T", [new("name", ColumnType.Text)], [["ACME;=cmd|' /C calc'!A0"]]);

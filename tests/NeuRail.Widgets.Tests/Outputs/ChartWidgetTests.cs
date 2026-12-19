@@ -236,11 +236,30 @@ public sealed class ChartWidgetTests
     public async Task Execute_ConfidentialLabels_AreMasked()
     {
         var people = new Table("People", [new("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }, new("Billed", ColumnType.Number)], [["ana@x.io", 2m], [null, 1m]]);
-        var harness = Harness(people, w => w.Values = "Billed");
+        var harness = Harness(people, w => { w.X = "email"; w.Values = "Billed"; });
 
         await harness.RunAsync(Token);
 
         Assert.Equal([SensitivityHints.Mask, "(empty)"], harness.Output(w => w.Chart)!.Spec.Labels);
+    }
+
+    [Fact]
+    public async Task Execute_ConfidentialValues_AreRefusedOrLeftOut()
+    {
+        var pay = new Table(
+            "Pay",
+            [new("client", ColumnType.Text), new("salary", ColumnType.Number) { Sensitivity = Sensitivity.Confidential }, new("Billed", ColumnType.Number)],
+            [["Acme", 90000m, 2m], ["Globex", 80000m, 1m]]);
+
+        var named = await Assert.ThrowsAsync<WidgetException>(() => Harness(pay, w => w.Values = "salary").RunAsync(Token));
+        var scatter = await Assert.ThrowsAsync<WidgetException>(() => Harness(pay, w => { w.Kind = ChartKind.Scatter; w.X = "salary"; w.Values = "Billed"; }).RunAsync(Token));
+        var auto = Harness(pay);
+        await auto.RunAsync(Token);
+
+        Assert.Contains("salary", named.Message, StringComparison.Ordinal);
+        Assert.Contains("confidential", scatter.Message, StringComparison.Ordinal);
+        Assert.Equal(["Billed"], auto.Output(w => w.Chart)!.Spec.Series.Select(series => series.Name));
+        Assert.DoesNotContain("90000", auto.Output(w => w.Chart)!.Spec.Series.SelectMany(series => series.Values).Select(value => $"{value}"));
     }
 
     private static WidgetTestHarness<ChartWidget> Harness(Table table, Action<ChartWidget>? configure = null) =>

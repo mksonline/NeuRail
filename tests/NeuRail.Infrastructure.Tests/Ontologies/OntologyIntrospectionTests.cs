@@ -177,6 +177,22 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
         Assert.DoesNotContain("@acme.test", (string)BuiltInDataTypes.TableToText.Convert(table), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("SELECT email AS name FROM customers", new[] { true })]
+    [InlineData("SELECT email name, id FROM customers", new[] { true, false })]
+    [InlineData("SELECT name, id FROM customers", new[] { false, false })]
+    [InlineData("SELECT n.name FROM (SELECT email AS name FROM customers) AS n", new[] { true })]
+    [InlineData("SELECT 'customers'.'email' AS name FROM customers", new[] { true })]
+    public async Task ReadAsync_WrittenQuery_LabelsByWhereTheValuesComeFrom(string sql, bool[] confidential)
+    {
+        await AddOntologyAsync("Billing", confirmedCustomer: true, confirmedEmail: true);
+
+        var table = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Sql = sql, Ontology = "Billing" });
+
+        Assert.Equal(confidential, table.Columns.Select(column => column.Sensitivity == Sensitivity.Confidential));
+        Assert.DoesNotContain("@acme.test", (string)BuiltInDataTypes.TableToText.Convert(table), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task ReadAsync_Floor_LabelsEveryColumnWithOrWithoutAnOntology()
     {

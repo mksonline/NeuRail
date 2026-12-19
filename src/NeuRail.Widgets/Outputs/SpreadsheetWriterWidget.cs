@@ -151,10 +151,14 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
                 name = Fit(Escape(column.Name), TableLimits.MaxNameLength - suffix.Length) + suffix;
             }
 
-            columns.Add(column with { Name = name });
+            // A Confidential column's values are masked, as wherever a table leaves the run (DEC-079), so they become text.
+            columns.Add(column with { Name = name, Type = column.Sensitivity == Sensitivity.Confidential ? ColumnType.Text : column.Type });
         }
 
-        var rows = table.Rows.Select(row => (IReadOnlyList<object?>)[.. row.Select(cell => cell is string text ? Fit(Escape(text), TableLimits.MaxCellLength) : cell)]).ToList();
+        var rows = table.Rows.Select(row => (IReadOnlyList<object?>)[.. row.Select((cell, i) =>
+                table.Columns[i].Sensitivity == Sensitivity.Confidential ? (SensitivityHints.CellText(table.Columns[i], cell) is { Length: > 0 } masked ? masked : null)
+                : cell is string text ? Fit(Escape(text), TableLimits.MaxCellLength) : cell)])
+            .ToList();
         return new Table(table.Name, columns, rows) { Truncated = table.Truncated };
     }
 

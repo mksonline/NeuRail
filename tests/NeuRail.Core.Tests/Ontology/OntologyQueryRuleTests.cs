@@ -82,6 +82,9 @@ public sealed class OntologyQueryRuleTests
     [InlineData("SELECT k FROM (SELECT 1 AS k)")]
     [InlineData("SELECT main.customers.phone FROM main.customers")]
     [InlineData("SELECT name AS total FROM customers ORDER BY lower(total)")]
+    [InlineData("SELECT 'customers'.'phone' AS name FROM customers")]
+    [InlineData("SELECT c.'phone' FROM customers c")]
+    [InlineData("SELECT 'customers' . phone FROM customers")]
     public void Check_BypassAttempt_FCH7407(string query) =>
         Assert.Contains(Check(query), issue => issue.Code == IssueCodes.QueryOutsideOntology && issue.Severity == IssueSeverity.Error);
 

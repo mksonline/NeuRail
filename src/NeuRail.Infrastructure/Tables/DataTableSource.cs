@@ -65,11 +65,11 @@ internal sealed partial class DataTableSource(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
-            var table = query.Connection.IsEmpty
-                ? await ReadCsvAsync(query, maxRows, linked.Token).ConfigureAwait(false)
+            var (table, tokens) = query.Connection.IsEmpty
+                ? (await ReadCsvAsync(query, maxRows, linked.Token).ConfigureAwait(false), null)
                 : await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
             Log.Read(logger, table.Rows.Count, table.Columns.Count, table.Truncated);
-            return await LabelAsync(query, table, linked.Token).ConfigureAwait(false);
+            return await LabelAsync(query, table, tokens, linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -118,7 +118,9 @@ internal sealed partial class DataTableSource(
         };
     }
 
-    private async Task<Table> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
+    // The table, and the tokens of a query the user wrote under an ontology, so its result is labelled by where its values
+    // come from (ResultLabels).
+    private async Task<(Table Table, IReadOnlyList<QueryToken>? Tokens)> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var name = query.Connection.Name ?? string.Empty;
         var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(credential => credential.Name == name, cancellationToken).ConfigureAwait(false)
@@ -142,17 +144,18 @@ internal sealed partial class DataTableSource(
         }
 
         var tableName = query.Name ?? query.Table ?? "Query";
-        return engine switch
+        var tokens = rule is not null && !string.IsNullOrWhiteSpace(query.Sql) ? dialect.Analyze(sql).Tokens : null;
+        return (engine switch
         {
             DatabaseCredentialKind.Sqlite => await ReadSqliteAsync(values, sql, query.Parameters, tableName, maxRows, timeout, cancellationToken).ConfigureAwait(false),
             DatabaseCredentialKind.SqlServer => await ReadSqlServerAsync(values, sql, query.Parameters, tableName, maxRows, timeout, cancellationToken).ConfigureAwait(false),
             _ => throw new WidgetException($"The credential \"{name}\" has no engine NeuRail knows.", "Set its engine to sqlite or sqlserver on the Credentials page."),
-        };
+        }, tokens);
     }
 
     // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
     // for its detail (or a name that looks personal) and the source's floor, so every text made from the table masks it.
-    private async Task<Table> LabelAsync(DataTableQuery query, Table table, CancellationToken cancellationToken)
+    private async Task<Table> LabelAsync(DataTableQuery query, Table table, IReadOnlyList<QueryToken>? tokens, CancellationToken cancellationToken)
     {
         Dictionary<string, Sensitivity>? labels = null;
         if (!string.IsNullOrWhiteSpace(query.Ontology) && await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false) is { } document)
@@ -174,6 +177,12 @@ internal sealed partial class DataTableSource(
                 {
                     labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
                 }
+            }
+
+            if (tokens is not null)
+            {
+                var confidential = labels.Where(pair => pair.Value == Sensitivity.Confidential).Select(pair => pair.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                table = ResultLabels.MarkConfidential(table, tokens, confidential);
             }
         }
 
