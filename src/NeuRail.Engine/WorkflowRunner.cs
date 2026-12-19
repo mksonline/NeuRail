@@ -792,14 +792,23 @@ public sealed class WorkflowRunner
             Parameters = [.. step.Fill.Parameters.Select(parameter => new ParameterPreview(
                 "@" + parameter.Name, parameter.Filled, Preview(SecretText.Redact(parameter.Value, secrets))))],
         };
-        var advice = StepAdvisor.Advise(widget, inputTexts, [.. outputTexts.Select(output => (output.Id, output.Text))], fromCache ? 0 : elapsed, _options).ToList();
-        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. widget.Descriptor.Outputs
+        // Only outputs with a text form can be empty text: a table source has none, so its "" isn't "sent nothing".
+        var advice = StepAdvisor.Advise(
+            widget,
+            inputTexts,
+            [.. outputTexts.Where(output => HasText(outputs[(widget.Id, output.Id)], output.DataType)).Select(output => (output.Id, output.Text))],
+            fromCache ? 0 : elapsed,
+            _options).ToList();
+        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Descriptor.Outputs
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
             .Select(port => outputs[(widget.Id, port.Id)])]));
         return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, invoked.Published, advice);
     }
 
     private string Text(object value, string dataType) => StepReport.Text(_catalog.DataTypes, value, dataType);
+
+    private bool HasText(object value, string dataType) =>
+        value is string || _catalog.DataTypes.FindConverter(dataType, BuiltInDataTypes.Text.Id) is not null;
 
     private string Preview(string text) => StepReport.Preview(text, _options.MaxPreviewLength);
 

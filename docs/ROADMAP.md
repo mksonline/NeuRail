@@ -96,6 +96,8 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
 - Executions: compare runs of different workflows, export a run, and a retention age besides the per-workspace cap (DEC-032).
 - Marketplace: share templates between installs (import and export of template files, a catalogue).
 - From the M8 security review (Could): let a template's Use through only the widget errors a template is expected to have (missing file or setting) rather than every validator error; shorten published results as a run streams rather than when it is stored; audit run and template deletions with a count.
+- From the M12d security review (Could, logged in M12.1): a server-wide cap on paused runs (today a per-user cap and the pause limit bound them), and rate limits on the run-control endpoints (`POST …/runs/{runId}/step|step-into|continue|stop`; only the run's starter reaches them).
+- `PromptQuoting` as a public Core helper for community widgets (needs the owner's OK, Core API): Widgets and the document introspector share it today by a linked source file (M12.1).
 - Cost estimate in money: prices per model and provider (M8 counts calls and tokens only).
 - Re-runs (run history itself → Iteration 1, Executions); parallel branches; scheduling; running a workflow through the API with an API key.
 - Teams: multi-user workspaces, roles and invitations; passkeys and two-factor sign-in; OIDC.

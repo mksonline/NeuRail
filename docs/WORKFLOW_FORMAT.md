@@ -170,6 +170,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
 | FCH6004 | warning | A table whose cells cite their sources, such as Extract's, has empty values: the documents didn't state them; the message counts them (runs only, R2.11) | Check that the fields' descriptions match the documents' words, or fill the gaps by hand. Empty values are never guessed. |
+| FCH6005 | warning | A table built from input tables, such as Calculate's, has empty values in the columns it added (its formulas'), because a cell they use is empty; the message counts them (runs only, DEC-075, M12.1) | Fill the gaps in the source. An empty cell gives an empty result, never 0; rows kept without a match have empty cells too. |
 | FCH7001 | error | An ontology can't be read as YAML or JSON; the message gives the line and column (M11.2b, DEC-069) | Fix the syntax at that place. |
 | FCH7002 | warning | An ontology key NeuRail doesn't use; it is kept and written back unchanged | Check the spelling, or leave it for other LinkML tools. |
 | FCH7003 | error | An ontology uses a YAML anchor, alias, merge key or tag, which JSON can't hold | Write the value out in full. |

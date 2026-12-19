@@ -517,4 +517,22 @@ public sealed class ApiSecurityTests : IAsyncLifetime
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
     }
+
+    [Fact]
+    public async Task OntologyCheck_TooManyRequests_Is429()
+    {
+        // The ontology check shares the runs' budget (M12.1).
+        await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3 };
+        var client = await factory.SignedInClientAsync("ada@neurail.test");
+        var ct = TestContext.Current.CancellationToken;
+        var check = new NeuRail.Web.Client.Api.OntologyCheckDto("name: Sales", NeuRail.Core.Ontology.OntologyFormat.Yaml);
+
+        var statuses = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            statuses.Add((await client.PostAsJsonAsync("api/v1/ontologies/check", check, ct)).StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+    }
 }

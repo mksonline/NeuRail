@@ -262,6 +262,26 @@ public sealed class ChartWidgetTests
         Assert.DoesNotContain("90000", auto.Output(w => w.Chart)!.Spec.Series.SelectMany(series => series.Values).Select(value => $"{value}"));
     }
 
+    [Theory]
+    [InlineData(ChartKind.Line)]
+    [InlineData(ChartKind.Auto)]
+    public async Task Execute_ConfidentialDateX_DoesNotOrderThePoints(ChartKind kind)
+    {
+        // Masked labels in date order would still tell the dates' order (M12.1): rows keep the table's order.
+        var visits = new Table(
+            "Visits",
+            [new("born", ColumnType.Date) { Sensitivity = Sensitivity.Confidential }, new("Billed", ColumnType.Number)],
+            [[new DateTimeOffset(1990, 5, 1, 0, 0, 0, TimeSpan.Zero), 1m], [new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero), 2m], [new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero), 3m]]);
+        var harness = Harness(visits, w => { w.Kind = kind; w.X = "born"; w.Values = "Billed"; });
+
+        await harness.RunAsync(Token);
+
+        var spec = harness.Output(w => w.Chart)!.Spec;
+        Assert.Equal([1m, 2m, 3m], spec.Series[0].Values);
+        Assert.All(spec.Labels, label => Assert.Equal(SensitivityHints.Mask, label));
+        Assert.Equal(kind == ChartKind.Auto ? ChartKind.Bar : ChartKind.Line, spec.Kind);
+    }
+
     private static WidgetTestHarness<ChartWidget> Harness(Table table, Action<ChartWidget>? configure = null) =>
         new WidgetTestHarness<ChartWidget>(configure).WithInput(w => w.Table, table);
 }

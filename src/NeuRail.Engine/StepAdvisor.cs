@@ -54,12 +54,37 @@ internal static class StepAdvisor
 
     /// <summary>
     /// FCH6004: a table output whose cells cite their sources (Extract's) with empty values, which the sources didn't
-    /// give (R2.11). Tables without sources, such as a database's, may be empty anywhere and aren't counted.
+    /// give (R2.11). Tables without sources, such as a database's, may be empty anywhere and aren't counted. FCH6005: a
+    /// table output built from input tables, such as Calculate's, with empty values in the columns no input table has (its
+    /// formulas'), because a cell they use is empty (DEC-075).
     /// </summary>
     /// <param name="widget">The step's widget.</param>
+    /// <param name="inputs">The values it received.</param>
     /// <param name="outputs">The values of the outputs it set.</param>
     /// <returns>A warning per such table, possibly none.</returns>
-    public static IEnumerable<ValidationIssue> AdviseTables(AnalyzedWidget widget, IReadOnlyList<object> outputs)
+    public static IEnumerable<ValidationIssue> AdviseTables(AnalyzedWidget widget, IReadOnlyList<object?> inputs, IReadOnlyList<object> outputs)
+    {
+        var known = inputs.OfType<Table>().SelectMany(table => table.Columns.Select(column => column.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in known.Count == 0 ? [] : outputs.OfType<Table>().Where(table => table.Sources is null))
+        {
+            var added = table.Columns.Select((column, c) => (column, c)).Where(pair => !known.Contains(pair.column.Name)).Select(pair => pair.c).ToList();
+            var empty = table.Rows.Sum(row => added.Count(c => row[c] is null));
+            if (empty > 0)
+            {
+                yield return ValidationIssue.Warning(
+                    IssueCodes.EmptyResults,
+                    $"{widget.Label}: {empty} of {added.Count * table.Rows.Count} results in \"{table.Name}\" are empty, because a cell they use is empty.",
+                    "An empty cell gives an empty result, never 0. Fill the gaps in the source; rows kept without a match have empty cells too.");
+            }
+        }
+
+        foreach (var issue in CitedTables(widget, outputs))
+        {
+            yield return issue;
+        }
+    }
+
+    private static IEnumerable<ValidationIssue> CitedTables(AnalyzedWidget widget, IReadOnlyList<object> outputs)
     {
         foreach (var table in outputs.OfType<Table>().Where(table => table.Sources is not null))
         {

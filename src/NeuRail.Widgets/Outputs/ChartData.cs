@@ -57,8 +57,10 @@ internal static class ChartData
         }
 
         var xType = xIndex < 0 ? (ColumnType?)null : table.Columns[xIndex].Type;
+        // A Confidential x's values never order the points: its labels are masked, and their order would tell (M12.1).
+        var hiddenX = xIndex >= 0 && IsConfidential(table.Columns[xIndex]);
         kind = kind != ChartKind.Auto ? kind
-            : xType == ColumnType.Date ? ChartKind.Line
+            : xType == ColumnType.Date && !hiddenX ? ChartKind.Line
             : xType == ColumnType.Number ? ChartKind.Scatter
             : ChartKind.Bar;
         if (kind == ChartKind.Scatter && xType != ColumnType.Number)
@@ -66,13 +68,13 @@ internal static class ChartData
             throw new WidgetException("A scatter needs a number column along the x axis.", "Set X column to a number column, or pick another kind.");
         }
 
-        if (kind == ChartKind.Scatter && IsConfidential(table.Columns[xIndex]))
+        if (kind == ChartKind.Scatter && hiddenX)
         {
             throw new WidgetException($"\"{table.Columns[xIndex].Name}\" is confidential, so a scatter can't place points by it.", "Pick another X column, or another kind of chart.");
         }
 
         var rows = table.Rows.Select((row, i) => (row, i)).ToList();
-        if (kind == ChartKind.Line && xType == ColumnType.Date)
+        if (kind == ChartKind.Line && xType == ColumnType.Date && !hiddenX)
         {
             rows = [.. rows.OrderBy(pair => pair.row[xIndex] is DateTimeOffset date ? date : DateTimeOffset.MaxValue)];
         }

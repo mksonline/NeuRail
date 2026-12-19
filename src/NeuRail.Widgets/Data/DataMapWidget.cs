@@ -54,6 +54,8 @@ public sealed class DataMapWidget : WidgetBase
         var document = await context.Services.GetRequiredService<IOntologies>().FindAsync(name, cancellationToken)
             ?? throw new WidgetException($"This workspace has no ontology named \"{name}\".", "Pick another in the Ontology field, or create it there.");
 
-        context.Set(Ontology, document);
+        // The output carries the workspace name the ontology is saved under, not the document's own name, so Chat checks
+        // its reads against this ontology when no linked Data Table names one (M12.1).
+        context.Set(Ontology, document with { Name = name });
     }
 }
