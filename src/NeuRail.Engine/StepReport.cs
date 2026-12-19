@@ -1,13 +1,12 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Security;
-using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine;
 
 /// <summary>
 /// How a step's outcome becomes what the browser sees: the run events for it, values as text, previews cut and
-/// redacted, a key's value removed from outputs, and trace entries capped per run.
+/// redacted, and a key's value removed from outputs. Trace entries go live through <see cref="RunState.Trace"/>.
 /// </summary>
 internal static class StepReport
 {
@@ -23,11 +22,6 @@ internal static class StepReport
         {
             state.End = RunStatus.Cancelled;
             yield break;
-        }
-
-        foreach (var trace in Traces(state, widget, outcome))
-        {
-            yield return trace;
         }
 
         if (outcome.Status == RunStatus.Failed)
@@ -56,29 +50,6 @@ internal static class StepReport
         foreach (var issue in outcome.Advice)
         {
             yield return new IssueRaised(widget.Id, issue);
-        }
-    }
-
-    /// <summary>A step's trace entries as run events, until the run has <see cref="TraceEntry.MaxPerRun"/>; then one warning, then none.</summary>
-    /// <param name="state">The run, which counts the entries.</param>
-    /// <param name="widget">The widget.</param>
-    /// <param name="outcome">The step's outcome.</param>
-    /// <returns>The events.</returns>
-    public static IEnumerable<RunEvent> Traces(RunState state, AnalyzedWidget widget, WidgetOutcome outcome)
-    {
-        foreach (var entry in outcome.Traces)
-        {
-            if (state.Traces < TraceEntry.MaxPerRun)
-            {
-                state.Traces++;
-                yield return new TraceRaised(widget.Id, entry);
-            }
-            else if (state.Traces == TraceEntry.MaxPerRun)
-            {
-                state.Traces++;
-                yield return new TraceRaised(widget.Id, TraceEntry.Create(
-                    TraceKind.Warning, $"The trace stopped at {TraceEntry.MaxPerRun:N0} entries; the run goes on without it."));
-            }
         }
     }
 

@@ -1,4 +1,6 @@
+using System.Threading.Channels;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine;
 
@@ -55,7 +57,37 @@ internal sealed class RunState(
     public long WidgetRuns { get; set; }
 
     /// <summary>How many trace entries the run has reported (DEC-070), up to one past the cap.</summary>
-    public int Traces { get; set; }
+    public int Traces { get; private set; }
+
+    /// <summary>The current frame item's position, for <see cref="RunPaused.Item"/>; <see langword="null"/> outside a frame.</summary>
+    public int? ItemIndex { get; set; }
+
+    /// <summary>The run's control (DEC-081), or <see langword="null"/> when it never pauses.</summary>
+    public RunControl? Control => Options.Control;
+
+    /// <summary>
+    /// Where the running step sends events as they happen (DEC-081): its trace entries and its pauses inside the widget.
+    /// The runner reads them while the step runs; <see langword="null"/> between steps, when such events are dropped.
+    /// </summary>
+    public ChannelWriter<RunEvent>? Live { get; set; }
+
+    /// <summary>
+    /// Reports a trace entry live, until the run has <see cref="TraceEntry.MaxPerRun"/>; then one warning, then none.
+    /// </summary>
+    /// <param name="widgetId">The widget that raised it.</param>
+    /// <param name="entry">The entry, limited and redacted.</param>
+    public void Trace(string widgetId, TraceEntry entry)
+    {
+        if (Live is not { } live || Traces > TraceEntry.MaxPerRun)
+        {
+            return;
+        }
+
+        Traces++;
+        live.TryWrite(Traces <= TraceEntry.MaxPerRun
+            ? new TraceRaised(widgetId, entry)
+            : new TraceRaised(widgetId, TraceEntry.Create(TraceKind.Warning, $"The trace stopped at {TraceEntry.MaxPerRun:N0} entries; the run goes on without it.")));
+    }
 
     /// <summary>A widget was blocked: the run fails at the end, or, inside a frame, the item fails.</summary>
     /// <param name="frame">The frame the widget is in, or <see langword="null"/>.</param>

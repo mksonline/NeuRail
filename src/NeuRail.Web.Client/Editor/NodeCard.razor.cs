@@ -43,6 +43,7 @@ public sealed partial class NodeCard
         StepStatus.Failed => " run-failed",
         StepStatus.Skipped or StepStatus.Cancelled => " run-skipped",
         StepStatus.NotTaken => " run-not-taken",
+        StepStatus.Paused => " run-paused",
         _ => string.Empty,
     };
 
@@ -57,6 +58,9 @@ public sealed partial class NodeCard
         { Status: StepStatus.Skipped } => "Skipped: " + Step.Message,
         { Status: StepStatus.NotTaken } => "Not taken: " + Step.Message,
         { Status: StepStatus.Cancelled } => "Cancelled",
+        { Status: StepStatus.Paused } => Session.Run.Paused is { Breakpoint: var name } && name != NeuRail.Core.Widgets.WidgetBase.BreakpointBefore
+            ? $"Paused at \"{name}\""
+            : "Paused before this widget",
         _ => string.Empty,
     };
 
@@ -66,6 +70,7 @@ public sealed partial class NodeCard
         { Status: StepStatus.Succeeded } => MudBlazor.Icons.Material.Filled.CheckCircle,
         { Status: StepStatus.Failed } => MudBlazor.Icons.Material.Filled.Error,
         { Status: StepStatus.NotTaken } => MudBlazor.Icons.Material.Filled.AltRoute,
+        { Status: StepStatus.Paused } => MudBlazor.Icons.Material.Filled.PauseCircle,
         _ => MudBlazor.Icons.Material.Filled.DoNotDisturbOn,
     };
 
@@ -73,6 +78,7 @@ public sealed partial class NodeCard
     {
         StepStatus.Succeeded => MudBlazor.Color.Success,
         StepStatus.Failed => MudBlazor.Color.Error,
+        StepStatus.Paused => MudBlazor.Color.Warning,
         _ => MudBlazor.Color.Default,
     };
 
@@ -118,6 +124,8 @@ public sealed partial class NodeCard
     private void Select() => Session.Selected = Node.Id;
 
     private void Remove() => Session.Model.RemoveNode(Node.Id);
+
+    private void ToggleBreakpoint() => Session.Model.SetBreakpointBefore(Node.Id, !Node.BreaksBefore);
 
     private void ToggleAdvanced()
     {

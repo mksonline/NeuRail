@@ -48,6 +48,18 @@ public sealed partial class StepInspector : IDisposable
     [Parameter]
     public EventCallback<bool> UseCacheChanged { get; set; }
 
+    /// <summary>Gets or sets whether runs started here pause at breakpoints (DEC-081, owner decision Q4).</summary>
+    [Parameter]
+    public bool StopAtBreakpoints { get; set; } = true;
+
+    /// <summary>Gets or sets the callback when Stop at breakpoints changes.</summary>
+    [Parameter]
+    public EventCallback<bool> StopAtBreakpointsChanged { get; set; }
+
+    /// <summary>Raised to step, continue or stop the run that waits at a breakpoint.</summary>
+    [Parameter]
+    public EventCallback<RunCommand> OnControl { get; set; }
+
     /// <summary>Gets or sets the callback that starts a run: the widget id for Run this step, or <see langword="null"/>.</summary>
     [Parameter]
     public EventCallback<string?> OnRun { get; set; }
@@ -111,8 +123,18 @@ public sealed partial class StepInspector : IDisposable
 
     private string? SelectedLabel => Session.Selected is { } id ? LabelOf(id) : null;
 
+    // Where a paused run waits, in words: before a widget or at one of its checkpoints, and in which item.
+    private string PausedText(RunPaused paused)
+    {
+        var where = paused.Breakpoint == NeuRail.Core.Widgets.WidgetBase.BreakpointBefore
+            ? $"Paused before {LabelOf(paused.WidgetId)}"
+            : $"Paused in {LabelOf(paused.WidgetId)} at \"{paused.Breakpoint}\"";
+        return paused.Item is { } item ? $"{where}, item {item + 1}." : where + ".";
+    }
+
     private string StatusText => Run switch
     {
+        { Paused: not null } => "Paused at a breakpoint.",
         { IsRunning: true } => "Running…",
         { Status: RunStatus.Succeeded } => $"Finished in {Seconds(Run.ElapsedMilliseconds)}.",
         { Status: RunStatus.Failed } => "The run failed. See Issues.",

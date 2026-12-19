@@ -449,6 +449,58 @@ public sealed class ProjectRunTests : ClientTestContext
 
     private static void OpenMenu(IRenderedComponent<ProjectPage> cut) => cut.Find("button[aria-label='Project settings']").Click();
 
+    [Fact]
+    public void BreakpointToggle_OnACard_SetsItAndOffersStopAtBreakpoints()
+    {
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        Assert.Empty(cut.FindAll("#stop-at-breakpoints"));
+
+        cut.Find("[data-node=llm] .breakpoint").Click();
+
+        Assert.Equal("true", cut.Find("[data-node=llm] .breakpoint").GetAttribute("aria-pressed"));
+        Assert.NotNull(cut.Find("#stop-at-breakpoints"));
+    }
+
+    [Fact]
+    public void Run_PausedAtABreakpoint_ShowsThePauseBarAndSendsItsCommands()
+    {
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.Clear();
+        Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new RunPaused("llm", "before")]);
+        var cut = RenderPage();
+        cut.Find("[data-node=llm] .breakpoint").Click();
+        cut.Find("#run").Click();
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-bar .pause-where").TextContent));
+        Assert.True(Assert.Single(Api.RunRequests).StopAtBreakpoints);
+        Assert.Contains("run-paused", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+        cut.Find("#pause-step").Click();
+        cut.Find("#pause-step-into").Click();
+        cut.Find("#pause-continue").Click();
+        cut.Find("#pause-stop").Click();
+        Assert.Equal(
+            [("run-9", RunCommand.Step), ("run-9", RunCommand.StepInto), ("run-9", RunCommand.Continue), ("run-9", RunCommand.Stop)],
+            Api.RunCommands);
+        hold.SetResult();
+    }
+
+    [Fact]
+    public void Run_StopAtBreakpointsSwitchedOff_DoesNotAskToPause()
+    {
+        var cut = RenderPage();
+        cut.Find("[data-node=llm] .breakpoint").Click();
+        cut.Find("#run").Click();
+        cut.Find("input#stop-at-breakpoints").Change(false);
+
+        cut.Find("#run-start").Click();
+
+        cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).StopAtBreakpoints));
+    }
+
     private IRenderedComponent<ProjectPage> RenderPage() =>
         Render<ProjectPage>(parameters => parameters.Add(page => page.Id, _project.Id));
 }

@@ -33,8 +33,8 @@ public sealed record WidgetNode
     public IReadOnlyDictionary<string, InputSettings>? Inputs { get; init; }
 
     /// <summary>
-    /// Gets the breakpoints set on the widget (DEC-070): <c>before</c> and checkpoint names. Saved and round-tripped
-    /// from M11.2; M12 pauses at them. <see langword="null"/> when none is set.
+    /// Gets the breakpoints set on the widget (DEC-070): <c>before</c> and checkpoint names. An editor run that
+    /// stops at breakpoints pauses at them (DEC-081). <see langword="null"/> when none is set.
     /// </summary>
     public IReadOnlyList<string>? Breakpoints { get; init; }
 }

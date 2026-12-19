@@ -15,6 +15,11 @@
     <div class="inspector-options">
         <MudSwitch T="bool" Value="UseCache" ValueChanged="UseCacheChanged" Color="Color.Primary" id="use-cache"
                    Label="Reuse cached steps" title="Steps whose inputs and properties haven't changed reuse their last result." />
+        @if (Session.Model.HasBreakpoints)
+        {
+            <MudSwitch T="bool" Value="StopAtBreakpoints" ValueChanged="StopAtBreakpointsChanged" Color="Color.Primary" id="stop-at-breakpoints"
+                       Label="Stop at breakpoints" title="The run pauses at widgets with a breakpoint, so you can step through it." />
+        }
     </div>
     @if (Run.Stored is { } stored)
     {
@@ -36,6 +41,21 @@
         </div>
     }
     <MudText Typo="Typo.body2" Class="run-status" role="status" id="run-status">@StatusText</MudText>
+    @if (Run.Paused is { } paused)
+    {
+        @* A minimal pause bar (M12a); M12b's Live Terminal toolbar replaces it. *@
+        <div class="pause-bar" role="toolbar" aria-label="Paused run" id="pause-bar">
+            <MudText Typo="Typo.body2" Class="pause-where">@PausedText(paused)</MudText>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Redo" OnClick="@(() => OnControl.InvokeAsync(RunCommand.Step))" id="pause-step"
+                       title="Run this widget and pause before the next one.">Step over</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.SubdirectoryArrowRight" OnClick="@(() => OnControl.InvokeAsync(RunCommand.StepInto))" id="pause-step-into"
+                       title="Pause at this widget's next checkpoint, or before the next widget.">Step into</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => OnControl.InvokeAsync(RunCommand.Continue))" id="pause-continue"
+                       title="Run on to the next breakpoint.">Continue</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => OnControl.InvokeAsync(RunCommand.Stop))" id="pause-stop"
+                       title="Stop the run.">Stop</MudButton>
+        </div>
+    }
     @if (Run.IsRunning)
     {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" />

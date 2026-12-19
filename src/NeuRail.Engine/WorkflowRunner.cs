@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
@@ -106,6 +107,9 @@ public sealed class WorkflowRunner
     private async IAsyncEnumerable<RunEvent> RunCoreAsync(
         WorkflowDocument workflow, string workspaceId, RunOptions options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // Stopping a paused run, or its pause limit, cancels it like closing the page (DEC-081).
+        using var stopping = options.Control is { } control ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, control.Stopping) : null;
+        cancellationToken = stopping?.Token ?? cancellationToken;
         var runId = Guid.NewGuid().ToString("N");
         var started = _time.GetTimestamp();
         EngineLog.RunStarted(_logger, runId, workflow.Id, workflow.Widgets.Count);
@@ -189,15 +193,107 @@ public sealed class WorkflowRunner
                 $"Fix {source.Label}, or set the input to \"wait\" so a failed source stops this widget."));
         }
 
+        await foreach (var step in GateBeforeAsync(state, widget, cancellationToken).ConfigureAwait(false))
+        {
+            yield return step;
+        }
+
+        if (state.End is not null)
+        {
+            yield break;
+        }
+
         yield return new WidgetStarted(widget.Id);
         state.WidgetRuns++;
         var run = new RunInfo(state.RunId, state.WorkspaceId, widget.Id);
         var useCache = state.Options.UseCache && widget.Id != state.Options.TargetWidgetId;
-        var outcome = await ExecuteAsync(widget, run, state, useCache, state.LoopKey, cancellationToken).ConfigureAwait(false);
-        foreach (var step in StepReport.Events(state, widget, frame, outcome))
+        var outcome = new StrongBox<WidgetOutcome>();
+        await foreach (var step in LiveAsync(state, () => ExecuteAsync(widget, run, state, useCache, state.LoopKey, cancellationToken), outcome).ConfigureAwait(false))
         {
             yield return step;
         }
+
+        foreach (var step in StepReport.Events(state, widget, frame, outcome.Value!))
+        {
+            yield return step;
+        }
+    }
+
+    /// <summary>
+    /// Waits before a widget when the run has a control and pauses there (DEC-081): a breakpoint set before it, or a
+    /// step. The runner waits here rather than in the widget's lifecycle, so cached steps and frame owners (which ask
+    /// for their items first) pause too, and the widget's time quota hasn't started. When the run is stopped, closed or
+    /// waits too long, it sets <see cref="RunState.End"/>.
+    /// </summary>
+    private static async IAsyncEnumerable<RunEvent> GateBeforeAsync(RunState state, AnalyzedWidget widget, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        const string before = WidgetBase.BreakpointBefore;
+        if (state.Control is not { } control || !control.ShouldPause(before, widget.Node.Breakpoints?.Contains(before, StringComparer.Ordinal) == true))
+        {
+            yield break;
+        }
+
+        // The wait starts before the event goes out, so a step sent the moment the browser sees it finds the run waiting.
+        var pause = new RunPaused(widget.Id, before) { Item = state.ItemIndex };
+        var waiting = control.WaitAsync(pause, cancellationToken);
+        yield return pause;
+        ResumeKind? how = null;
+        try
+        {
+            how = await waiting.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The page was closed while the run waited.
+        }
+
+        if (how is { } resumed)
+        {
+            yield return new RunResumed(widget.Id, resumed);
+            if (resumed == ResumeKind.TimedOut)
+            {
+                yield return control.TimedOutFailure(widget.Id);
+            }
+        }
+
+        if (how is null or ResumeKind.Stop or ResumeKind.TimedOut)
+        {
+            state.End = RunStatus.Cancelled;
+        }
+    }
+
+    /// <summary>
+    /// Runs a step as a task and reports what it sends live while it runs (DEC-081): its trace entries, and its pauses at
+    /// checkpoints, which must reach the browser while the widget waits. Then sets <paramref name="outcome"/>.
+    /// </summary>
+    private static async IAsyncEnumerable<RunEvent> LiveAsync(RunState state, Func<Task<WidgetOutcome>> execute, StrongBox<WidgetOutcome> outcome)
+    {
+        var channel = Channel.CreateUnbounded<RunEvent>(new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
+        state.Live = channel.Writer;
+        Task<WidgetOutcome> task;
+        try
+        {
+            task = execute();
+        }
+        catch
+        {
+            state.Live = null;
+            throw;
+        }
+
+        _ = task.ContinueWith(
+            static (_, writer) => ((ChannelWriter<RunEvent>)writer!).TryComplete(),
+            channel.Writer,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        await foreach (var live in channel.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            yield return live;
+        }
+
+        state.Live = null;
+        outcome.Value = await task.ConfigureAwait(false);
     }
 
     /// <summary>
@@ -251,6 +347,16 @@ public sealed class WorkflowRunner
                 yield return step;
             }
 
+            yield break;
+        }
+
+        await foreach (var step in GateBeforeAsync(state, owner, cancellationToken).ConfigureAwait(false))
+        {
+            yield return step;
+        }
+
+        if (state.End is not null)
+        {
             yield break;
         }
 
@@ -330,8 +436,13 @@ public sealed class WorkflowRunner
 
         EndItems(state, frame);
         frame.Contract.Collect(results);
-        var outcome = await ExecuteAsync(owner, run, state, useCache: false, loopKey: null, cancellationToken).ConfigureAwait(false);
-        foreach (var step in StepReport.Events(state, owner, frame: null, outcome))
+        var outcome = new StrongBox<WidgetOutcome>();
+        await foreach (var step in LiveAsync(state, () => ExecuteAsync(owner, run, state, useCache: false, loopKey: null, cancellationToken), outcome).ConfigureAwait(false))
+        {
+            yield return step;
+        }
+
+        foreach (var step in StepReport.Events(state, owner, frame: null, outcome.Value!))
         {
             yield return step;
         }
@@ -367,6 +478,7 @@ public sealed class WorkflowRunner
         state.Outputs[(owner.Id, frame.Contract.ItemOutput.Id)] = item;
         state.References.EnterItem(Text(item, itemType), index);
         state.LoopKey = $"{frame.Id}#{index}";
+        state.ItemIndex = index;
         state.ItemFailed = false;
         foreach (var member in frame.Order)
         {
@@ -450,6 +562,7 @@ public sealed class WorkflowRunner
         state.Outputs.Remove((frame.Owner.Id, frame.Contract.ItemOutput.Id));
         state.References.LeaveItem();
         state.LoopKey = null;
+        state.ItemIndex = null;
     }
 
     /// <summary>Checks the run size and the workflow, returning the run order and the issues as a run sees them.</summary>
@@ -498,8 +611,8 @@ public sealed class WorkflowRunner
     }
 
     /// <summary>The context one widget runs with.</summary>
-    private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run) =>
-        new(widget, state.Outputs, _catalog.DataTypes, state.Services, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters, state.References);
+    private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run, StepTimeout? timeout = null) =>
+        new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters) { Timeout = timeout };
 
     /// <summary>Prepares a widget's step, takes it from the cache or runs the widget, then builds its outcome.</summary>
     private async Task<WidgetOutcome> ExecuteAsync(
@@ -516,14 +629,18 @@ public sealed class WorkflowRunner
             return refused;
         }
 
+        // While a control is attached, a widget with a breakpoint, or one being stepped into, runs even when its step is
+        // cached, so its checkpoints are reached (DEC-081).
+        var bypass = state.Control is { } control && (widget.Node.Breakpoints is { Count: > 0 } || control.SteppingInto);
         var started = _time.GetTimestamp();
-        var (fromCache, invoked) = await InvokeAsync(widget, run, state, step!, useCache && step!.Cacheable, cancellationToken).ConfigureAwait(false);
+        var (fromCache, invoked, paused) = await InvokeAsync(widget, run, state, step!, useCache && step!.Cacheable && !bypass, cancellationToken).ConfigureAwait(false);
         if (invoked.Status != RunStatus.Succeeded)
         {
             return invoked;
         }
 
-        return Succeeded(widget, state, step!, fromCache, (long)_time.GetElapsedTime(started).TotalMilliseconds, invoked);
+        // A step's time leaves out its pauses, so a breakpoint doesn't make it look slow.
+        return Succeeded(widget, state, step!, fromCache, (long)(_time.GetElapsedTime(started) - paused).TotalMilliseconds, invoked);
     }
 
     /// <summary>
@@ -585,7 +702,7 @@ public sealed class WorkflowRunner
     /// Takes the step's outputs from the cache, or runs the widget's lifecycle within its time quota and caches what it
     /// gave. A succeeded outcome carries only the published results and trace entries; <see cref="Succeeded"/> adds the rest.
     /// </summary>
-    private async Task<(bool FromCache, WidgetOutcome Outcome)> InvokeAsync(
+    private async Task<(bool FromCache, WidgetOutcome Outcome, TimeSpan Paused)> InvokeAsync(
         AnalyzedWidget widget, RunInfo run, RunState state, PreparedStep step, bool useCache, CancellationToken cancellationToken)
     {
         var outputs = state.Outputs;
@@ -597,12 +714,12 @@ public sealed class WorkflowRunner
                 outputs[(widget.Id, port)] = value;
             }
 
-            return (true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published));
+            return (true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero);
         }
 
         var timeoutSeconds = state.TimeoutSeconds;
-        var context = CreateContext(widget, state, run);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), _time);
+        using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), _time);
+        var context = CreateContext(widget, state, run, timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
@@ -613,12 +730,11 @@ public sealed class WorkflowRunner
             return (false, WidgetOutcome.Failed(
                 widget,
                 SecretText.Redact(exception.Message, references.Secrets),
-                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets),
-                context.Traces));
+                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets)), timeout.Paused);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return (false, WidgetOutcome.Cancelled);
+            return (false, WidgetOutcome.Cancelled, timeout.Paused);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
@@ -628,8 +744,7 @@ public sealed class WorkflowRunner
                 $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
                 timeoutSeconds < _options.WidgetTimeoutSeconds
                     ? "Try again, or allow more time per widget in the project's Configuration."
-                    : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds.",
-                context.Traces));
+                    : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds."), timeout.Paused);
         }
         finally
         {
@@ -647,7 +762,7 @@ public sealed class WorkflowRunner
                 context.Published));
         }
 
-        return (false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published) { Traces = context.Traces });
+        return (false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused);
     }
 
     /// <summary>A succeeded step's outcome: previews of its inputs, outputs and query parameters, and the step recommendations.</summary>
@@ -681,7 +796,7 @@ public sealed class WorkflowRunner
         advice.AddRange(StepAdvisor.AdviseTables(widget, [.. widget.Descriptor.Outputs
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
             .Select(port => outputs[(widget.Id, port.Id)])]));
-        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, invoked.Published, advice) { Traces = invoked.Traces };
+        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, invoked.Published, advice);
     }
 
     private string Text(object value, string dataType) => StepReport.Text(_catalog.DataTypes, value, dataType);

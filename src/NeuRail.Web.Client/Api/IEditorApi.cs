@@ -38,6 +38,13 @@ public interface IEditorApi
     /// <returns>The run's events: <see cref="RunStarted"/> first and <see cref="RunCompleted"/> last.</returns>
     IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken);
 
+    /// <summary>Steps, continues or stops a live run that stops at breakpoints (DEC-081); its stream reports what follows.</summary>
+    /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
+    /// <param name="command">What to do.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns><see langword="true"/> when the run took it; <see langword="false"/> when it had moved on or ended.</returns>
+    Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken);
+
     /// <summary>Imports a project file as a new project, or reports why it can't (R1.32).</summary>
     /// <param name="import">The file's text, and whether to import despite warnings.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

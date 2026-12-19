@@ -112,6 +112,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
                 WidgetSkipped skipped => skipped.WidgetId,
                 IssueRaised raised => raised.WidgetId,
                 ResultPublished published => published.WidgetId,
+                RunPaused paused => paused.WidgetId,
                 _ => null,
             })
             .OfType<string>()

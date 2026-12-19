@@ -76,6 +76,7 @@ internal static class NeuRailHost
             MaxWidgetsPerRun = limits.MaxWidgetsPerRun,
             MaxItemsPerFrame = limits.MaxItemsPerFrame,
             MaxWidgetRunsPerRun = limits.MaxWidgetRunsPerRun,
+            PauseLimitMinutes = limits.PauseLimitMinutes,
             WidgetTimeoutSeconds = limits.WidgetTimeoutSeconds,
             MaxPreviewLength = limits.MaxPreviewLength,
             MaxOutputCharacters = limits.MaxOutputCharacters,
@@ -168,6 +169,7 @@ internal static class NeuRailHost
         services.AddScoped<NeuRail.Engine.IRequirementChecker, Runs.RequirementChecker>();
         services.AddScoped<Runs.RunChecks>();
         services.AddScoped<Runs.RunHistory>();
+        services.AddSingleton<Runs.RunRegistry>();
         services.AddScoped<Runs.RunChatSession>();
         services.AddScoped<Runs.ChatMemory>();
         services.AddScoped<NeuRail.Core.Services.IChatSession>(provider => provider.GetRequiredService<Runs.RunChatSession>());

@@ -65,6 +65,9 @@ internal sealed class EngineHarness
         IssueRaised raised => $"{raised.WidgetId} {raised.Issue.Code}",
         ResultPublished published => $"{published.WidgetId} published {published.DataType} \"{published.Title}\": {published.Value}",
         TraceRaised trace => $"{trace.WidgetId} trace {trace.Entry.Kind}: {trace.Entry.Message}",
+        RunPaused { Item: { } item } paused => $"paused at {paused.WidgetId} {paused.Breakpoint} item {item}",
+        RunPaused paused => $"paused at {paused.WidgetId} {paused.Breakpoint}",
+        RunResumed resumed => $"{resumed.WidgetId} resumed: {resumed.How}",
         RunCompleted completed => $"run {completed.Status}",
         _ => throw new ArgumentOutOfRangeException(nameof(runEvent)),
     };

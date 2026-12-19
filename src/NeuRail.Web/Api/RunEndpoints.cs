@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Security.Claims;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
@@ -53,6 +54,9 @@ internal static class RunEndpoints
         RunChatSession chat,
         ChatMemory memory,
         IWidgetCatalog catalog,
+        RunRegistry runs,
+        EngineOptions engineOptions,
+        TimeProvider time,
         CancellationToken cancellationToken)
     {
         var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
@@ -66,23 +70,56 @@ internal static class RunEndpoints
             return Problem(problem.Field, problem.Message);
         }
 
+        // A run started in the editor with "Stop at breakpoints" pauses at its breakpoints (DEC-081, Q4); others never do.
+        var workspace = db.CurrentWorkspaceId!.Value;
+        RunRegistry.Lease? lease = null;
+        if (input.StopAtBreakpoints && workflow!.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 }))
+        {
+            lease = runs.Reserve(workspace, context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            if (lease is null)
+            {
+                return Problem("stopAtBreakpoints", $"You already have {limits.MaxControlledRunsPerUser} runs open that stop at breakpoints. Stop one of them, or run without stopping at breakpoints.");
+            }
+        }
+
         if (input.Chat is { } message)
         {
             chat.Start(message.Message.Trim(), message.History ?? []);
         }
 
-        var issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
-        var workspaceId = db.CurrentWorkspaceId!.Value.ToString();
+        IReadOnlyList<ValidationIssue> issues;
+        try
+        {
+            issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
+        }
+        catch
+        {
+            lease?.Dispose();
+            throw;
+        }
+
+        var control = lease is not null && issues.Count == 0 ? new RunControl(time, TimeSpan.FromMinutes(engineOptions.PauseLimitMinutes)) : null;
+        if (control is null)
+        {
+            lease?.Dispose();
+        }
+
         var options = new RunOptions
         {
             UseCache = input.UseCache,
             TargetWidgetId = input.TargetWidgetId,
             WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
             Inputs = input.Inputs ?? new Dictionary<string, string>(),
+            Control = control,
         };
         var events = issues.Count > 0
             ? Refuse(workflow!, issues)
-            : runner.RunAsync(workflow!, workspaceId, options, context.RequestAborted);
+            : runner.RunAsync(workflow!, workspace.ToString(), options, context.RequestAborted);
+        if (control is not null)
+        {
+            // Held for the run control endpoints while the stream is open; the run still belongs to this request.
+            events = runs.TrackAsync(lease!, control, events, context.RequestAborted);
+        }
         if (input.Chat is { ConversationId: { } conversationId })
         {
             // Memory (R2.7): the answered turn is remembered only if the user has Memory on when it arrives.

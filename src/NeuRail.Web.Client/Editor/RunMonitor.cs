@@ -21,6 +21,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     private readonly List<RunResult> _results = [];
     private readonly List<IterationState> _iterations = [];
     private IterationState? _current;
+    private string? _pausedBefore;
     private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
 
     /// <summary>Raised after every change.</summary>
@@ -52,6 +53,12 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     /// <summary>The items a For Each ran in the last run, in order, each with its steps (R2.17).</summary>
     public IReadOnlyList<IterationState> Iterations => _iterations;
+
+    /// <summary>The run's id from <see cref="RunStarted"/>, for the run control endpoints; <see langword="null"/> before it.</summary>
+    public string? RunId { get; private set; }
+
+    /// <summary>Where the run waits at a breakpoint now (DEC-081), or <see langword="null"/> while it runs or after it ended.</summary>
+    public RunPaused? Paused { get; private set; }
 
     /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
     public Api.RunSummaryDto? Stored { get; private set; }
@@ -120,7 +127,10 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         _results.Clear();
         _iterations.Clear();
         _current = null;
+        _pausedBefore = null;
         IsRunning = false;
+        RunId = null;
+        Paused = null;
         Status = null;
         ElapsedMilliseconds = null;
         TargetWidgetId = null;
@@ -136,8 +146,15 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         ArgumentNullException.ThrowIfNull(runEvent);
         switch (runEvent)
         {
-            case RunStarted:
+            case RunStarted started:
+                RunId = started.RunId;
                 Log(null, RunLevel.Info, "Run started.");
+                break;
+            case RunPaused paused:
+                Pause(paused);
+                break;
+            case RunResumed resumed:
+                Resume(resumed);
                 break;
             case WidgetStarted started:
                 _steps[started.WidgetId] = new StepState(started.WidgetId, StepStatus.Running);
@@ -235,8 +252,9 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         }
 
         IsRunning = false;
+        Paused = null;
         Status = message is null ? RunStatus.Cancelled : RunStatus.Failed;
-        foreach (var running in _steps.Values.Where(step => step.Status == StepStatus.Running).ToList())
+        foreach (var running in _steps.Values.Where(step => step.Status is StepStatus.Running or StepStatus.Paused).ToList())
         {
             _steps[running.WidgetId] = running with { Status = StepStatus.Cancelled };
         }
@@ -250,9 +268,48 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     /// <returns>The step.</returns>
     public StepState? StepOf(string widgetId) => _steps.GetValueOrDefault(widgetId);
 
+    // A pause before a widget marks a step that hasn't started; one at a checkpoint marks the running step.
+    private void Pause(RunPaused paused)
+    {
+        Paused = paused;
+        _pausedBefore = paused.Breakpoint == WidgetBase.BreakpointBefore && !_steps.ContainsKey(paused.WidgetId) ? paused.WidgetId : null;
+        _steps[paused.WidgetId] = (_steps.GetValueOrDefault(paused.WidgetId) ?? new StepState(paused.WidgetId, StepStatus.Paused)) with { Status = StepStatus.Paused };
+        var where = paused.Breakpoint == WidgetBase.BreakpointBefore ? $"before {LabelOf(paused.WidgetId)}" : $"at {LabelOf(paused.WidgetId)}'s checkpoint \"{paused.Breakpoint}\"";
+        var item = paused.Item is { } index ? $" (item {index + 1})" : string.Empty;
+        Log(paused.WidgetId, RunLevel.Warning, $"Paused {where}{item}.");
+    }
+
+    private void Resume(RunResumed resumed)
+    {
+        Paused = null;
+        if (_steps.TryGetValue(resumed.WidgetId, out var step) && step.Status == StepStatus.Paused)
+        {
+            if (_pausedBefore == resumed.WidgetId)
+            {
+                _steps.Remove(resumed.WidgetId);
+            }
+            else
+            {
+                _steps[resumed.WidgetId] = step with { Status = StepStatus.Running };
+            }
+        }
+
+        _pausedBefore = null;
+        var how = resumed.How switch
+        {
+            ResumeKind.StepOver => "Stepping over",
+            ResumeKind.StepInto => "Stepping into",
+            ResumeKind.Continue => "Continuing from",
+            ResumeKind.Stop => "Stopped at",
+            _ => "Nobody answered in time at",
+        };
+        Log(resumed.WidgetId, resumed.How is ResumeKind.Stop or ResumeKind.TimedOut ? RunLevel.Warning : RunLevel.Info, $"{how} {LabelOf(resumed.WidgetId)}.");
+    }
+
     private void Complete(RunCompleted completed)
     {
         IsRunning = false;
+        Paused = null;
         Status = completed.Status;
         ElapsedMilliseconds = completed.ElapsedMilliseconds;
         _issues.InsertRange(0, completed.Issues.Select(issue => new RunIssue(null, issue)));
@@ -345,6 +402,9 @@ public enum StepStatus
 
     /// <summary>The run was cancelled while the widget ran.</summary>
     Cancelled,
+
+    /// <summary>The run waits at a breakpoint before or inside the widget (DEC-081).</summary>
+    Paused,
 }
 
 /// <summary>How a Console line reads.</summary>

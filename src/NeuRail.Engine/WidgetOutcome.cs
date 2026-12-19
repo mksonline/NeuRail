@@ -1,6 +1,5 @@
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
-using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine;
 
@@ -24,17 +23,13 @@ internal sealed record WidgetOutcome(
 
     public IReadOnlyList<ValidationIssue> Advice { get; } = Advice ?? [];
 
-    /// <summary>The trace entries the widget raised, secrets redacted.</summary>
-    public IReadOnlyList<TraceEntry> Traces { get; init; } = [];
-
     /// <summary>A failure with a message and a recommendation.</summary>
     /// <param name="widget">The widget that failed.</param>
     /// <param name="message">What went wrong.</param>
     /// <param name="recommendation">What to do, or <see langword="null"/>.</param>
-    /// <param name="traces">The entries it raised before it failed.</param>
     /// <returns>The outcome.</returns>
-    public static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation, IReadOnlyList<TraceEntry>? traces = null) =>
-        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation)) { Traces = traces ?? [] };
+    public static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation) =>
+        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation));
 
     /// <summary>A failure that also raises an error issue with its code, such as a refused reference.</summary>
     /// <param name="widget">The widget that failed.</param>

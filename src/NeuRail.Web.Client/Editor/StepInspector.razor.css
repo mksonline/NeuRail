@@ -29,6 +29,23 @@
     margin: 0 0 4px;
 }
 
+/* The paused run's commands (DEC-081): a warning-tinted strip, wrapping on a narrow panel. */
+.pause-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    padding: 6px 8px;
+    border-left: 3px solid var(--mud-palette-warning);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-background-gray);
+}
+
+.pause-where {
+    flex: 1 1 100%;
+}
+
 .results {
     display: flex;
     flex-direction: column;

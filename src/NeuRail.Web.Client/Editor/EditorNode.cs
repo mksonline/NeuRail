@@ -12,6 +12,7 @@ namespace NeuRail.Web.Client.Editor;
 public sealed class EditorNode
 {
     private readonly Dictionary<string, InputSettings> _inputs;
+    private readonly List<string> _breakpoints = [];
 
     internal EditorNode(string id, string type, int version, WidgetDescriptor? descriptor, Position position, JsonObject? properties, IReadOnlyDictionary<string, InputSettings>? inputs)
     {
@@ -58,6 +59,12 @@ public sealed class EditorNode
     /// <summary>Gets the settings of the inputs that take several links, by input port id.</summary>
     public IReadOnlyDictionary<string, InputSettings> Inputs => _inputs;
 
+    /// <summary>Gets the breakpoints set on the widget (DEC-070): <c>before</c> and checkpoint names, in the order set.</summary>
+    public IReadOnlyList<string> Breakpoints => _breakpoints;
+
+    /// <summary>Gets whether the run pauses before this widget when it stops at breakpoints (DEC-081).</summary>
+    public bool BreaksBefore => _breakpoints.Contains(NeuRail.Core.Widgets.WidgetBase.BreakpointBefore, StringComparer.Ordinal);
+
     /// <summary>Gets the value of a property: the one set, else the widget's default.</summary>
     /// <param name="property">The property.</param>
     /// <returns>The value, or <see langword="null"/> when there is none.</returns>
@@ -89,6 +96,14 @@ public sealed class EditorNode
         }
     }
 
+    internal void SetBreakpoints(IEnumerable<string>? breakpoints)
+    {
+        // Materialize first: the caller may pass a query over this same list.
+        var names = (breakpoints ?? []).Distinct(StringComparer.Ordinal).ToList();
+        _breakpoints.Clear();
+        _breakpoints.AddRange(names);
+    }
+
     internal InputSettings InputOf(string port) => _inputs.TryGetValue(port, out var settings) ? settings : new InputSettings();
 
     internal WidgetNode ToWidgetNode() => new()
@@ -100,5 +115,6 @@ public sealed class EditorNode
         Position = new Position(X, Y),
         Properties = Properties.Count == 0 ? null : (JsonObject)Properties.DeepClone(),
         Inputs = _inputs.Count == 0 ? null : new Dictionary<string, InputSettings>(_inputs, StringComparer.Ordinal),
+        Breakpoints = _breakpoints.Count == 0 ? null : [.. _breakpoints],
     };
 }

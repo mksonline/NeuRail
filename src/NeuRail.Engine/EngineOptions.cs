@@ -35,4 +35,10 @@ public sealed record EngineOptions
     /// 10,000 by default.
     /// </summary>
     public int MaxWidgetRunsPerRun { get; init; } = 10_000;
+
+    /// <summary>
+    /// How long a run may wait at one breakpoint before it is stopped (DEC-081, owner decision Q2); 15 minutes by
+    /// default. A paused run holds a request and maybe a connection or a model call open.
+    /// </summary>
+    public int PauseLimitMinutes { get; init; } = 15;
 }
