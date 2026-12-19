@@ -1,0 +1,54 @@
+/* The timeline (R3.5): label, bar and time per step, in the theme's colours. */
+.run-timeline {
+    font-size: 0.8125rem;
+}
+
+.run-timeline summary {
+    cursor: pointer;
+}
+
+.run-timeline summary:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.timeline-rows {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+}
+
+.timeline-row {
+    display: grid;
+    grid-template-columns: minmax(6rem, 30%) 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 1px 0;
+}
+
+.timeline-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timeline-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--mud-palette-background-gray);
+}
+
+.timeline-bar {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--mud-palette-primary);
+}
+
+.timeline-row.failed .timeline-time {
+    color: var(--mud-palette-error);
+}
+
+.timeline-time {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}

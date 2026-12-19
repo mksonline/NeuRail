@@ -33,7 +33,7 @@ public sealed class ExecutionsTests : ClientTestContext
         var rows = cut.FindAll("#runs tbody tr");
         Assert.Equal([$"run-{newer.Run.Id}", $"run-{older.Run.Id}"], rows.Select(row => row.Id));
         Assert.Contains("It failed.", rows[1].TextContent, StringComparison.Ordinal);
-        Assert.Equal($"projects/{_project.Id}?run={newer.Run.Id}", rows[0].QuerySelector("a[aria-label='Open in the Step Inspector']")!.GetAttribute("href"));
+        Assert.Equal($"projects/{_project.Id}?run={newer.Run.Id}", rows[0].QuerySelector("a[aria-label='Replay in the terminal']")!.GetAttribute("href"));
         Assert.Contains("GetRuns ||", string.Join(' ', Api.Calls), StringComparison.Ordinal);
     }
 

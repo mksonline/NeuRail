@@ -15,7 +15,7 @@ namespace NeuRail.Web.Runs;
 /// Keeps every run for Executions (R1.41, DEC-032): passes a run's events on as they come and stores them when the run
 /// ends, however it ends (a refusal, a failure, a cancellation or a closed connection). The events are the ones the
 /// browser receives, which the engine has already redacted. A run larger than <see cref="NeuRailLimits.MaxRunBytes"/>
-/// is stored with shorter previews, and above <see cref="NeuRailLimits.MaxRunsPerWorkspace"/> the oldest runs go.
+/// is stored with shorter previews and trace details, and above <see cref="NeuRailLimits.MaxRunsPerWorkspace"/> the oldest runs go.
 /// </summary>
 /// <param name="db">The workspace-scoped database.</param>
 /// <param name="catalog">The widget catalog, for the widgets' names.</param>
@@ -167,6 +167,15 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         ResultPublished published => published with
         {
             Value = Shorten(published.Value as string ?? JsonSerializer.Serialize(published.Value, JsonSerializerOptions.Web), keep),
+        },
+        // Trace details (DEC-070) can each hold thousands of characters, such as a context pack: shortened alike, and
+        // gone once previews are, so the run's trace lines survive (R3.4).
+        TraceRaised trace when trace.Entry.Details is { Count: > 0 } details => trace with
+        {
+            Entry = trace.Entry with
+            {
+                Details = keep == 0 ? null : details.ToDictionary(pair => pair.Key, pair => Shorten(pair.Value, keep)!, StringComparer.Ordinal),
+            },
         },
         _ => runEvent,
     };

@@ -28,6 +28,14 @@ public sealed partial class LiveTerminal
     [Parameter]
     public bool IsRunning { get; set; }
 
+    /// <summary>Gets or sets the run's steps in order, for the timeline (R3.5).</summary>
+    [Parameter]
+    public IReadOnlyList<TimelineEntry> Timeline { get; set; } = [];
+
+    /// <summary>Gets or sets whether the run reached the trace cap (R3.4).</summary>
+    [Parameter]
+    public bool TraceCapped { get; set; }
+
     /// <summary>Gets or sets a widget's label by id.</summary>
     [Parameter]
     public Func<string, string> LabelOf { get; set; } = id => id;
@@ -47,6 +55,10 @@ public sealed partial class LiveTerminal
     /// <summary>Raised with a widget's id to show its step.</summary>
     [Parameter]
     public EventCallback<string> OnShowStep { get; set; }
+
+    /// <summary>What the terminal says about a run that reached the trace cap (R3.4).</summary>
+    public static string CappedText { get; } =
+        $"This run reached the trace limit of {TraceEntry.MaxPerRun.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} entries; later entries weren't kept.";
 
     private bool IsPaused => Paused is not null;
 

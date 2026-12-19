@@ -20,6 +20,8 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     private readonly List<RunIssue> _issues = [];
     private readonly List<RunResult> _results = [];
     private readonly List<IterationState> _iterations = [];
+    private readonly List<TimelineEntry> _timeline = [];
+    private int _traces;
     private IterationState? _current;
     private string? _pausedBefore;
     private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
@@ -53,6 +55,12 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     /// <summary>The items a For Each ran in the last run, in order, each with its steps (R2.17).</summary>
     public IReadOnlyList<IterationState> Iterations => _iterations;
+
+    /// <summary>Each finished or failed step in run order, with its time, for the terminal's timeline (R3.5).</summary>
+    public IReadOnlyList<TimelineEntry> Timeline => _timeline;
+
+    /// <summary>Whether the run reached <see cref="TraceEntry.MaxPerRun"/> trace entries, so later ones weren't kept (R3.4).</summary>
+    public bool TraceCapped => _traces > TraceEntry.MaxPerRun;
 
     /// <summary>The run's id from <see cref="RunStarted"/>, for the run control endpoints; <see langword="null"/> before it.</summary>
     public string? RunId { get; private set; }
@@ -126,6 +134,8 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         _issues.Clear();
         _results.Clear();
         _iterations.Clear();
+        _timeline.Clear();
+        _traces = 0;
         _current = null;
         _pausedBefore = null;
         IsRunning = false;
@@ -169,6 +179,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                     ElapsedMilliseconds = succeeded.ElapsedMilliseconds,
                     FromCache = succeeded.FromCache,
                 };
+                _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, succeeded.ElapsedMilliseconds) { FromCache = succeeded.FromCache });
                 Log(succeeded.WidgetId, RunLevel.Info, succeeded.FromCache
                     ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
                     : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.", LineKind.Finish);
@@ -176,6 +187,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             case WidgetFailed failed:
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation };
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
+                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, null));
                 Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}", LineKind.Fail);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
@@ -219,6 +231,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                 Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.", LineKind.Result);
                 break;
             case TraceRaised trace:
+                _traces++;
                 _console.Add(new ConsoleEntry(
                     _console.Count + 1,
                     trace.WidgetId,
@@ -344,6 +357,9 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     // The terminal's indent: the run at 0, a widget at 1, a widget inside a For Each's item one deeper (R3.3).
     private int IndentOf(string? widgetId) => widgetId is null ? 0 : _current is { } item && item.FrameId != widgetId ? 2 : 1;
+
+    // The For Each item a step belongs to, or null for a step outside one (and for the For Each itself).
+    private int? ItemOf(string widgetId) => _current is { } item && item.FrameId != widgetId ? item.Index : null;
 
     private static LineKind KindOf(TraceKind kind) => kind switch
     {
@@ -564,6 +580,17 @@ public enum LineKind
 
     /// <summary>Anything else a trace tells.</summary>
     Info,
+}
+
+/// <summary>One step on the terminal's timeline (R3.5).</summary>
+/// <param name="WidgetId">The widget.</param>
+/// <param name="Item">The For Each item it ran in, from 0, or <see langword="null"/>.</param>
+/// <param name="Status">How it ended: succeeded or failed.</param>
+/// <param name="ElapsedMilliseconds">How long it ran; <see langword="null"/> for a failed step, whose time isn't reported.</param>
+public sealed record TimelineEntry(string WidgetId, int? Item, StepStatus Status, long? ElapsedMilliseconds)
+{
+    /// <summary>Whether its result came from the step cache.</summary>
+    public bool FromCache { get; init; }
 }
 
 /// <summary>An entry of the Issues tab.</summary>

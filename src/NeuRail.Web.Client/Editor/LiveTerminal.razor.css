@@ -102,3 +102,12 @@
         scroll-behavior: smooth;
     }
 }
+
+/* A run that reached the trace cap says so above its lines (R3.4). */
+.trace-capped {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8125rem;
+    color: var(--mud-palette-warning-text, var(--mud-palette-warning));
+}

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Widgets;
 using NeuRail.Core.Serialization;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
@@ -236,6 +237,27 @@ public sealed class ExecutionApiTests : IAsyncLifetime
         var stored = JsonSerializer.Deserialize<RunEvent[]>(json, JsonSerializerOptions.Web)!;
         Assert.EndsWith("…", Assert.IsType<WidgetSucceeded>(stored[0]).Inputs[0].Text, StringComparison.Ordinal);
         Assert.EndsWith("…", ((JsonElement)Assert.IsType<ResultPublished>(stored[1]).Value!).GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Serialize_TraceDetails_AreShortenedAndDroppedLast()
+    {
+        var context = new string('z', 8_000);
+        RunEvent[] events =
+        [
+            .. Enumerable.Range(0, 5).Select(i => (RunEvent)new TraceRaised("chat", TraceEntry.Create(TraceKind.Info, $"Context pack {i}.", new Dictionary<string, string> { ["context"] = context }))),
+            new RunCompleted(RunStatus.Succeeded, [], 5),
+        ];
+
+        var shortened = JsonSerializer.Deserialize<RunEvent[]>(RunHistory.Serialize(events, 30_000), JsonSerializerOptions.Web)!;
+        var dropped = JsonSerializer.Deserialize<RunEvent[]>(RunHistory.Serialize(events, 2_000), JsonSerializerOptions.Web)!;
+
+        // The trace lines survive; only their details get shorter, then go.
+        Assert.Equal(6, shortened.Length);
+        Assert.All(shortened.OfType<TraceRaised>(), trace => Assert.Equal(4_001, trace.Entry.Details!["context"].Length));
+        Assert.Equal(6, dropped.Length);
+        Assert.All(dropped.OfType<TraceRaised>(), trace => Assert.Null(trace.Entry.Details));
+        Assert.Equal("Context pack 4.", dropped.OfType<TraceRaised>().Last().Entry.Message);
     }
 
     private async Task<List<AuditEvent>> AuditsAsync(string type)

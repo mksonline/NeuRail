@@ -26,6 +26,17 @@
                     @onclick="@(() => DeveloperChanged.InvokeAsync(true))" id="detail-developer" title="Adds the details: queries, links used, sources chosen, context sent.">Developer</button>
         </div>
     </div>
+    @if (TraceCapped)
+    {
+        <div class="trace-capped" role="note" id="trace-capped">
+            <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" aria-hidden="true" />
+            @CappedText
+        </div>
+    }
+    @if (Timeline.Count > 0)
+    {
+        <RunTimeline Entries="Timeline" LabelOf="LabelOf" />
+    }
     @* column-reverse keeps the view at the newest line while it is scrolled to the bottom, without script. *@
     <div class="terminal-scroll">
         <ol class="console" aria-label="Console" aria-live="polite" aria-relevant="additions" id="console">

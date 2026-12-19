@@ -12,7 +12,7 @@
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync" Disabled="Busy" id="refresh">Refresh</MudButton>
     </div>
     <MudText Typo="Typo.body2">
-        Every run of every project, newest first. Open one to see each widget's status, results and issues in the Step Inspector, or pick two runs
+        Every run of every project, newest first. Open one to replay it in the terminal, with its timeline, and to see each widget's status, results and issues in the Step Inspector, or pick two runs
         of the same workflow to compare them step by step. The oldest runs go once the workspace has more than the server keeps (1000 by default).
     </MudText>
 
@@ -88,7 +88,7 @@
                         <td>@RunMonitor.When(run.StartedAt)</td>
                         <td>@StepInspector.Seconds(run.ElapsedMilliseconds)</td>
                         <td class="actions">
-                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Href="@OpenHref(run)" aria-label="Open in the Step Inspector" Size="Size.Small" />
+                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Href="@OpenHref(run)" aria-label="Replay in the terminal" Size="Size.Small" />
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteAsync(run))" Disabled="Busy" aria-label="Delete this run" Size="Size.Small" />
                         </td>
                     </tr>
