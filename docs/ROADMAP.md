@@ -21,8 +21,8 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
   - One parser for Expression checks instead of the editor's `ExpressionCheck` tokenizer (Core API, the owner's call); whether `IWidgetCatalog` stays.
   - Split `DocumentStoreEndpoints`, `ToolEndpoints` and `AccountService`; OAuth `RedirectUri` required outside Development; the upload limit from options; byte caps per stream for zip and PDF; a SHA-256 pin for the health check; clean-up of old reset-code mail; certificate renewal while running; a descriptor snapshot test for widget versions; `--blame-hang-timeout` in CI; a read-only root file system; lockout counted only when a code was issued; redaction of non-text outputs; cloud drives registered instead of hard-coded in `CloudDriveConnector`.
 
-## Iterations 2 and 3 from the widget catalog (owner, 2026-12-09)
-The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the milestone numbering of Iteration 1. On 2026-12-17 the owner added M11.2 (Ontology) and M12 (Live Terminal) to Iteration 2, so Storyboard and Media became M13 and M14. On 2026-12-19 the owner redesigned M13 (DEC-080): no Review step, and Slide Builder is folded into Document Writer. Each milestone is one session and ends in a demo.
+## Iterations 2 and 3 from the widget catalog (owner, 2026-12-09) → Iteration 3 for M12–M13.3
+The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the milestone numbering of Iteration 1. On 2026-12-17 the owner added M11.2 (Ontology) and M12 (Live Terminal) to Iteration 2, so Storyboard and Media became M13 and M14. On 2026-12-19 the owner dropped the Storyboard widget (DEC-081, superseding DEC-080) and replaced M13 and M14 with three media widgets, M13.1–M13.3, from the media widgets spec; the catalog's "Review and documents" became M12.1 without Review (DEC-084). Iteration 3 is planned in `docs/iteration/iteration_3_2026-12-19.md`. Each milestone is one session and ends in a demo.
 
 | M | Iteration | Goal | Adds | Demo |
 |---|---|---|---|---|
@@ -30,19 +30,22 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 | M11 | 2 (Data) → Iteration 2 (M11 and M11.1) | Data, numbers and Extract | Data Table (SQLite, SQL Server, CSV); Calculate; Extract; Chart; Spreadsheet Writer; the Start, End, If / Else and For Each shapes | Contracts turned into a table with Extract, totals joined with invoices, a chart and an .xlsx; If / Else flags a low margin |
 | M11.2 | 2 (Data) → Iteration 2 | Ontology | Ontology in Core (LinkML subset, YAML and JSON, `$onto:`); the Ontologies page; the Data Map widget and editor; discovery and sample checks; QueryGuard; sensitivity per detail with SARIF export; trace and breakpoint plumbing in the base widget | Data Table and Data Source drafted into a Data Map; Chat joins both on confirmed links only |
 | M12 | 2 (Data) → Iteration 3 (moved at the Iteration 2 close, owner 2026-12-18) | Live Terminal | coloured trace, Simple and Developer detail; pause, step over and into; replay with redaction; absorbs the Timeline tab | a run paused at a breakpoint, stepped and replayed masked |
-| M13 | 3 (Creative) | Storyboard and documents | Storyboard with Source, Guide and Prompt inputs and five core skills (Documentation, Narration, Simple Video, Doodle, Cinematic) as skill packs in Core; "Add storyboard for another output"; Repeat Until; Document Writer (.docx, .pdf, .md, and .pptx on a user template, absorbing Slide Builder; native charts from chart specs); Deliver to a read-and-add store | A slide-outline Guide and a Source folder become a 10-slide deck on a template, saved to the store |
-| M14 | 3 (Creative) | Media and the doodle video | Speech; Audio Mixer; a Doodle Renderer that traces PPTX shapes; Video Composer with a user-installed FFmpeg (DEC-053) and the readiness message; Simple Video and Doodle storyboards to .mp4; Cinematic as an animatic (a still per shot, dialogue audio, timing) | Use case 1: the same inputs, via "Add storyboard for another output", become a narrated doodle video |
+| M12.1 | 3 (Creative) → Iteration 3 | Documents | Repeat Until; Document Writer (.docx, .pdf, .md); Deliver is Save to Store; no Review (DEC-084) | a report written behind a Proof Reader gate in Repeat Until, saved to the store |
+| M13.1 | 3 (Creative) → Iteration 3 | Storyboard parser and Presentation widget | shared storyboard parser; Presentation: workbook reading (multi-row headers, cached formulas, joins on MATCH ON), native charts and pivot tables, template layouts, Keep and Redraw images, simplified diagrams, speaker notes with beats as click animations; deck package hand-off (DEC-083); validation codes in the Step Inspector | two workbooks and a storyboard become a 10-slide steering committee deck with notes and a deck package; a wrong column name stops the run with the real headers listed |
+| M13.2 | 3 (Creative) → Iteration 3 | Doodle Video widget | reads the deck package; optional video storyboard; scene and beat planning; audio-first timing with word timings; SVG line-art drawing of text, charts, diagrams and Keep images; voice, music ducking and captions; render plan; user-installed FFmpeg (DEC-053) with the readiness message | the M13.1 deck becomes a 4-minute 16:9 doodle video with captions; the video storyboard skips one slide and adds an intro |
+| M13.3 | 3 (Creative) → Iteration 3 | Audio Narration widget | deck package or any document (PDF, DOCX, PPTX, TXT, MD, HTML); As written, Narrated and Summary; clean-up and spoken tables, charts and code; chapters and ID3 tags; optional narration notes and transcript | the same deck becomes an MP3 with a chapter per slide; a PDF report becomes a 6-minute spoken summary |
 
 **Already decided:**
 - Chunking is automatic inside Data Source. Document Loader keeps an optional Splitter port in Expert view.
 - FFmpeg is never bundled (DEC-053).
 - The Ontology (owner, 2026-12-17; `docs/superpowers/specs/2026-12-17-ontology-design.md`, DEC-069): a LinkML-subset document in `NeuRail.Core`, shared per workspace and referenced as `$onto:`; the Data Map widget is a view onto it; only confirmed links reach Chat or Assistant; generated queries pass QueryGuard. Versioned ontologies and OWL, SHACL and JSON-LD exports stay later.
-- The Storyboard (owner, 2026-12-19; `docs/superpowers/specs/2026-12-19-storyboard-design.md`, DEC-080): one storyboard per output type; Source, Guide and Prompt inputs; five core skills in `NeuRail.Core`; no Review step or partial re-run (users change inputs and re-run, caching redoes only what changed); Slide Builder folded into Document Writer. User help: `docs/help/storyboard.md`.
+- The media widgets (owner, 2026-12-19; `docs/superpowers/specs/2026-12-19-media-widgets-design.md`, DEC-081–DEC-084, Proposed): no Storyboard widget; users write storyboards outside NeuRail with an AI assistant, in one grammar read by one parser; Presentation hands a deck package (`deck` data type) to Doodle Video and Audio Narration; no built-in review step. Slide Builder is replaced by Presentation; Document Writer keeps to .docx, .pdf and .md. User guide: `docs/help/media-widgets.md`. DEC-080's Storyboard design is superseded.
 - The Live Terminal (owner, 2026-12-17; DEC-070): trace entries and breakpoints live in `WidgetBase`, so every widget gets them; the plumbing lands in M11.2 and the terminal in M12.
 
 **Open, for those iterations:**
 - Which local voice and image models are licensed for the sovereign-AI default (P11)?
-- A story-type setting on Storyboard (explain, teach, persuade, report, tell a story); the Prompt covers it for now.
+- The media spec's open questions (edited decks, DATA lines naming Data Tables or ontologies, local voice and vision models for Confidential runs, template as Word only or also an assistant skill, storyboard and video in different languages): defaults in `docs/superpowers/plans/2026-12-19-m13.1-plan.md` §12.
+- Expert-view engine widgets for media (Speech, Audio Mixer, Doodle Renderer, Video Composer), SVG images in decks, cinematic video and Image Generator.
 
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
@@ -54,7 +57,7 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - SharePoint, Azure Blob and S3 store kinds.
 - An out-of-process sandbox and signed packages for community widgets.
 - A community marketplace.
-- Review and approval by several users.
+- Review and approval by several users (no built-in review step for now, DEC-084).
 - Teams and roles.
 
 ## Outputs (the "desired outputs" goal)

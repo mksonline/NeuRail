@@ -1,7 +1,13 @@
-# Storyboard widget: design
+# Storyboard widget: design (superseded)
+
+> **Superseded on 2026-12-19 by DEC-081 and DEC-082 (owner).** NeuRail has no Storyboard widget: users write storyboards
+> outside NeuRail with an AI assistant, in one grammar read by one parser, and the Presentation, Doodle Video and Audio
+> Narration widgets build from them. See `docs/superpowers/specs/2026-12-19-media-widgets-design.md` and
+> `docs/iteration/iteration_3_2026-12-19.md`. Kept as history; its user help page was removed. What carries over: no
+> Review step (now DEC-084), output widgets own presentation (templates, voices, music).
 
 Owner-approved on 2026-12-19 (DEC-080). Supersedes the Storyboard, Review and partial re-run rows of M13 in `docs/ROADMAP.md`
-and `docs/WIDGET_CATALOG.md`. User help: `docs/help/storyboard.md`.
+and `docs/WIDGET_CATALOG.md`.
 
 ## Intent
 One general-purpose Storyboard widget turns content into an ordered list of scenes for one kind of output. NeuRail's
