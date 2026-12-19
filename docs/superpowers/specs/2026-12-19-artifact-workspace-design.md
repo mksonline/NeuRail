@@ -3,7 +3,8 @@
 - **Status:** proposed design, 2026-12-19 (owner's brief in chat: keep generated artifacts, cache, renders and
   inferences in the workspace; hash to detect changes between sessions; tidy folders and names; show artifacts in the UI
   and per step in the Live Terminal; let users correct what agents got wrong). DEC-085, Proposed.
-- **Serves:** M12 (Live Terminal shows artifacts per step), M12.1 Documents, M13.1–M13.3 (media widgets), and any later
+- **Built as:** M12.1 of `docs/iteration/iteration_3_2026-12-19.md`, in two sessions (store and keys; see and correct).
+- **Serves:** M12's Live Terminal (artifact lines per step), M12.2 Documents, M13.1–M13.3 (media widgets), and any later
   widget that produces something worth keeping or reusing.
 - **Fits with:** DEC-079 (redaction at the source), DEC-083 (deck package), DEC-084 (no review step: corrections here are
   input edits made after a run, never a pause inside one), the ontology helpers (*Why?*, health dots, Explain).
@@ -265,9 +266,11 @@ reuse aren't planned yet; this section only makes sure today's layout won't have
 - **Limits for the engine later:** a call depth cap (5) and cycle detection (a project can't call itself through others).
 
 ## 14. Delivery
-Proposed as a milestone between the Live Terminal and the media widgets, so M12.1 Documents and M13.1 use it from their
-first line (owner to confirm the numbering, iteration doc Q11):
-1. Artifact store, catalog, fingerprints, operation keys, sweep and quota; the engine's read-aware step cache.
-2. Artifacts view, Settings → Storage, terminal artifact lines.
-3. Inference and override records, the Decisions view with Confirm, Choose, Edit, Reject and Regenerate, staleness.
-   Promote and Teach land with M13.1, where the first storyboard and ontology alias exist.
+M12.1, between the Live Terminal and Documents (owner, 2026-12-19), so M12.2 and M13.1 use it from their first line:
+- **M12.1a Store and keys:** Core contracts; the file artifact store (layout, names, catalog, `_index.json`);
+  fingerprints through a step-scoped store decorator; operation keys; the read-aware step cache; `ReportIssue`; sweep,
+  quota and Settings → Storage. First adopters: Data Source, Data Table, Extract (one frozen extraction per document),
+  Chart (its SVG).
+- **M12.1b See and correct:** the Artifacts view; artifact lines in the Live Terminal; inference records (Extract's values
+  first); the Decisions view with Confirm, Choose, Edit, Regenerate and Reject; `overrides` with staleness; canvas badges.
+- Promote and Teach land with M13.1, where the first storyboard and ontology alias exist.
