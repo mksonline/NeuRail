@@ -2,7 +2,7 @@
 
 - **Status:** proposed design, 2026-12-19 (owner's brief in chat: while developing, render audio and video at low quality
   and only a sample, 10–30 %, to save time and tokens; publishing switches to the quality the user chose). DEC-086,
-  Proposed. Part of the standing rule DEC-087 (development fast, helpful and cheap; audited in M15).
+  Proposed. Part of the standing rule DEC-087 (development fast, helpful and cheap; audited in M14).
 - **Built in:** M12.2 (run modes, sampling and estimates in the engine and the editor; Repeat Until and Document Writer
   as first users), then each media widget's draft profile in M13.1–M13.3.
 - **Fits with:** the artifact workspace (DEC-085): draft and final artifacts never mix, and everything that doesn't
