@@ -11,23 +11,8 @@ using NeuRail.Infrastructure.Tables;
 
 namespace NeuRail.Infrastructure.Ontologies;
 
-/// <summary>What an introspector found in one source, before it becomes a draft.</summary>
-internal interface ISchemaReader
-{
-    /// <summary>Whether this reader handles the source.</summary>
-    /// <param name="source">The source.</param>
-    /// <returns><see langword="true"/> when it can read it.</returns>
-    bool CanRead(OntologySource source);
-
-    /// <summary>Reads the source's tables, columns and foreign keys.</summary>
-    /// <param name="source">The source.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The tables and links.</returns>
-    Task<(IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links)> ReadAsync(OntologySource source, CancellationToken cancellationToken);
-}
-
-/// <summary>An introspector that drafts one source's ontology from what its <see cref="ISchemaReader"/> found.</summary>
-internal abstract class SchemaIntrospector : IOntologyIntrospector, ISchemaReader
+/// <summary>An introspector that drafts one source's ontology from the tables, columns and links it reads.</summary>
+internal abstract class SchemaIntrospector : IOntologyIntrospector
 {
     /// <inheritdoc />
     public bool CanDraft(OntologySource source) => CanRead(source);
@@ -42,10 +27,15 @@ internal abstract class SchemaIntrospector : IOntologyIntrospector, ISchemaReade
         return builder.Build(source.Name.TrimStart('$').Replace(':', '-'));
     }
 
-    /// <inheritdoc />
+    /// <summary>Whether this introspector reads the source.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns><see langword="true"/> when it can read it.</returns>
     public abstract bool CanRead(OntologySource source);
 
-    /// <inheritdoc />
+    /// <summary>Reads the source's tables, columns and foreign keys.</summary>
+    /// <param name="source">The source.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The tables and links.</returns>
     public abstract Task<(IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links)> ReadAsync(OntologySource source, CancellationToken cancellationToken);
 }
 

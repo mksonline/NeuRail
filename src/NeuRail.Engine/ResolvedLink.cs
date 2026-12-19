@@ -1,5 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
+using NeuRail.Core.Model;
 
 namespace NeuRail.Engine;
 
@@ -34,4 +35,7 @@ internal sealed class ResolvedLink(
 
     /// <summary>Converts the value when the ports' data types differ.</summary>
     public IDataConverter? Converter { get; } = converter;
+
+    /// <summary>Whether the input the link feeds is set to "If a source fails: continue" (R1.48).</summary>
+    public bool Continues => To.InputSettings(ToPort.Id).IfSourceFails == SourceFailure.Continue;
 }

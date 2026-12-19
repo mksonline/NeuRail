@@ -1,6 +1,7 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Security;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Logging;
 
@@ -57,7 +58,7 @@ internal sealed class RunWidgetContext(
         }
 
         // Created again, so the limits hold whoever built the entry, then the run's secrets are redacted.
-        string Mask(string text) => SecretRedactor.Redact(text, references.Secrets);
+        string Mask(string text) => SecretText.Redact(text, references.Secrets);
         var limited = TraceEntry.Create(entry.Kind, entry.Message, entry.Details);
         _traces.Add(limited with
         {
@@ -165,7 +166,7 @@ internal sealed class RunWidgetContext(
             ?? throw new InvalidOperationException($"A {typeof(T).Name} can't be published: it has no registered data type.");
         object? shown = value switch
         {
-            string text => SecretRedactor.Redact(text, references.Secrets),
+            string text => SecretText.Redact(text, references.Secrets),
             Chart chart => Redacted(chart),
             _ => value,
         };
@@ -175,7 +176,7 @@ internal sealed class RunWidgetContext(
     // A chart's labels and title come from data and the run's text, so a secret in them is masked like any published text.
     private Chart Redacted(Chart chart)
     {
-        string Mask(string text) => SecretRedactor.Redact(text, references.Secrets);
+        string Mask(string text) => SecretText.Redact(text, references.Secrets);
         var spec = chart.Spec with
         {
             Title = Mask(chart.Spec.Title),

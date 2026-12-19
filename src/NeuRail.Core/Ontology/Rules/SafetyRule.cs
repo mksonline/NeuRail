@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using NeuRail.Core.Ontology.Serialization;
+using NeuRail.Core.Security;
 using NeuRail.Core.Validation;
 
 namespace NeuRail.Core.Ontology.Rules;

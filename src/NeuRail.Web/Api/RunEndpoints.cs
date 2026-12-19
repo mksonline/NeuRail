@@ -1,10 +1,8 @@
 using System.Runtime.CompilerServices;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
-using NeuRail.Core.References;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
-using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Data;
@@ -63,32 +61,14 @@ internal static class RunEndpoints
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
         }
 
+        if (RunRequestGuard.Problem(input, workflow!, catalog) is { } problem)
+        {
+            return Problem(problem.Field, problem.Message);
+        }
+
         if (input.Chat is { } message)
         {
-            if (string.IsNullOrWhiteSpace(message.Message) || message.Message.Length > ChatRequestDto.MaxMessageLength)
-            {
-                return Problem("chat.message", $"Write a message of at most {ChatRequestDto.MaxMessageLength:N0} characters.");
-            }
-
-            var turns = message.History ?? [];
-            if (turns.Count > ChatRequestDto.MaxTurns
-                || turns.Any(turn => turn is null || turn.Question is null || turn.Answer is null
-                    || turn.Question.Length > ChatRequestDto.MaxTurnLength || turn.Answer.Length > ChatRequestDto.MaxTurnLength))
-            {
-                return Problem("chat.history", $"Send at most {ChatRequestDto.MaxTurns} earlier turns of at most {ChatRequestDto.MaxTurnLength:N0} characters each.");
-            }
-
-            chat.Start(message.Message.Trim(), turns);
-        }
-
-        if (input.TargetWidgetId is { } target && !workflow!.Widgets.Any(widget => widget.Id == target))
-        {
-            return Problem("targetWidgetId", $"The workflow has no widget \"{target}\".");
-        }
-
-        if (RunInputProblem(input.Inputs, workflow!, catalog) is { } inputProblem)
-        {
-            return Problem("inputs", inputProblem);
+            chat.Start(message.Message.Trim(), message.History ?? []);
         }
 
         var issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
@@ -183,47 +163,6 @@ internal static class RunEndpoints
         cancellationToken.ThrowIfCancellationRequested();
         yield return new RunStarted(Guid.NewGuid().ToString("N"), workflow.Id);
         yield return new RunCompleted(RunStatus.Failed, issues, 0);
-    }
-
-    // Run inputs (R2.15, DEC-074): few, short, free of references, and each one a Start widget of the workflow asks
-    // for. The types are Start's to check, where the run shows the failure on the widget.
-    private static string? RunInputProblem(IReadOnlyDictionary<string, string>? inputs, WorkflowDocument workflow, IWidgetCatalog catalog)
-    {
-        if (inputs is null || inputs.Count == 0)
-        {
-            return null;
-        }
-
-        if (inputs.Count > RunInput.MaxInputs)
-        {
-            return $"Send at most {RunInput.MaxInputs} run inputs.";
-        }
-
-        var declared = workflow.Widgets
-            .SelectMany(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.IsStarter
-                ? descriptor.VariableNames(node.Properties)
-                : [])
-            .ToHashSet(ReferenceNames.Comparer);
-        var seen = new HashSet<string>(ReferenceNames.Comparer);
-        foreach (var (name, value) in inputs)
-        {
-            if (!ReferenceNames.IsValid(name) || !seen.Add(name))
-            {
-                return "Each run input needs a valid name, given once.";
-            }
-
-            if (!declared.Contains(name))
-            {
-                return $"No Start widget asks for the run input \"{name}\".";
-            }
-
-            if (value is null || value.Length > RunInput.MaxValueLength || ReferenceSyntax.FindAny(value) is not null)
-            {
-                return $"The run input \"{name}\" needs a value of at most {RunInput.MaxValueLength:N0} characters, without references.";
-            }
-        }
-
-        return null;
     }
 
     private static ValidationProblem Problem(string field, string message) =>
