@@ -1,0 +1,104 @@
+/* The Live Terminal (R3.3): a toolbar over a monospace log in the theme's colours, so dark and light both read. */
+.live-terminal {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.terminal-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-background-gray);
+}
+
+.pause-state {
+    font-size: 0.8125rem;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.tool, .level {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.tool:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.tool.primary:not(:disabled) {
+    background: var(--mud-palette-primary);
+    border-color: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+}
+
+.tool.danger:not(:disabled) {
+    color: var(--mud-palette-error);
+}
+
+/* A visible focus ring for every control, so the keyboard path is plain to see. */
+.tool:focus-visible, .level:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.detail-level {
+    display: inline-flex;
+}
+
+.level {
+    border-radius: 0;
+}
+
+.level:first-child {
+    border-radius: var(--mud-default-borderradius) 0 0 var(--mud-default-borderradius);
+}
+
+.level:last-child {
+    border-radius: 0 var(--mud-default-borderradius) var(--mud-default-borderradius) 0;
+    border-left: 0;
+}
+
+.level.on {
+    background: var(--mud-palette-action-default-hover);
+    font-weight: 600;
+}
+
+/* column-reverse anchors the scroll at the newest line, so a long run follows itself without script. */
+.terminal-scroll {
+    display: flex;
+    flex-direction: column-reverse;
+    max-height: 28rem;
+    overflow: auto;
+}
+
+.console {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 0.8125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .terminal-scroll {
+        scroll-behavior: smooth;
+    }
+}

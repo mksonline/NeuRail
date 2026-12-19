@@ -33,6 +33,7 @@ public sealed partial class StepInspector : IDisposable
     private string? _widgetFilter;
     private RunLevel? _levelFilter;
     private string _search = string.Empty;
+    private bool _developer;
     private string _chatMessage = string.Empty;
     private readonly HashSet<(int Entry, int Number)> _openCitations = [];
 
@@ -122,15 +123,6 @@ public sealed partial class StepInspector : IDisposable
         : [];
 
     private string? SelectedLabel => Session.Selected is { } id ? LabelOf(id) : null;
-
-    // Where a paused run waits, in words: before a widget or at one of its checkpoints, and in which item.
-    private string PausedText(RunPaused paused)
-    {
-        var where = paused.Breakpoint == NeuRail.Core.Widgets.WidgetBase.BreakpointBefore
-            ? $"Paused before {LabelOf(paused.WidgetId)}"
-            : $"Paused in {LabelOf(paused.WidgetId)} at \"{paused.Breakpoint}\"";
-        return paused.Item is { } item ? $"{where}, item {item + 1}." : where + ".";
-    }
 
     private string StatusText => Run switch
     {
@@ -344,12 +336,5 @@ public sealed partial class StepInspector : IDisposable
         IssueSeverity.Error => Color.Error,
         IssueSeverity.Warning => Color.Warning,
         _ => Color.Info,
-    };
-
-    private static string LevelClass(RunLevel level) => level switch
-    {
-        RunLevel.Error => "line error",
-        RunLevel.Warning => "line warning",
-        _ => "line",
     };
 }

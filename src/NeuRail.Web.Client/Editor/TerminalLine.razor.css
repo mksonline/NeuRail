@@ -1,0 +1,59 @@
+/* A Live Terminal line: indented per widget, coloured per kind from the theme's palette. */
+.line {
+    padding: 2px 0 2px calc(var(--indent, 0) * 1rem);
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.line ::deep .kind-icon {
+    vertical-align: text-bottom;
+    margin-right: 4px;
+    font-size: 1rem;
+}
+
+.kind-start ::deep .kind-icon, .kind-resume ::deep .kind-icon, .kind-step ::deep .kind-icon { color: var(--mud-palette-info); }
+.kind-finish ::deep .kind-icon, .kind-result ::deep .kind-icon, .kind-output ::deep .kind-icon { color: var(--mud-palette-success); }
+.kind-input ::deep .kind-icon, .kind-query ::deep .kind-icon { color: var(--mud-palette-secondary); }
+.kind-decision ::deep .kind-icon, .kind-item ::deep .kind-icon { color: var(--mud-palette-tertiary); }
+.kind-pause ::deep .kind-icon, .kind-warning ::deep .kind-icon, .kind-needsyou ::deep .kind-icon, .kind-skip ::deep .kind-icon { color: var(--mud-palette-warning); }
+.kind-fail ::deep .kind-icon, .kind-issue ::deep .kind-icon { color: var(--mud-palette-error); }
+.kind-info ::deep .kind-icon, .kind-run ::deep .kind-icon { color: var(--mud-palette-text-secondary); }
+
+.line.warning {
+    color: var(--mud-palette-warning-darken);
+}
+
+.line.error {
+    color: var(--mud-palette-error);
+}
+
+.link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.link:hover, .link:focus-visible {
+    text-decoration: underline;
+}
+
+.trace-details {
+    margin: 2px 0 0 1.25rem;
+}
+
+.trace-details summary {
+    cursor: pointer;
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.trace-detail pre {
+    margin: 2px 0 6px;
+    max-height: 16rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: 0.75rem;
+}

@@ -102,6 +102,30 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Apply_Events_TagsEachLineWithItsKindAndIndent()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunStarted("run-1", "main"));
+        _monitor.Apply(new WidgetStarted("each"));
+        _monitor.Apply(new IterationStarted("each", 0));
+        _monitor.Apply(new WidgetStarted("chat"));
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.Query, "Ran a query.")));
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.Info, "Context pack.")));
+        _monitor.Apply(new IterationCompleted("each", 0, RunStatus.Succeeded));
+        _monitor.Apply(new TraceRaised("each", TraceEntry.Create(TraceKind.Decision, "Took 1 item.")));
+
+        var lines = _monitor.Console.Skip(1).Select(line => (line.Kind, line.Indent, line.DeveloperOnly)).ToList();
+        Assert.Equal(
+            [
+                (LineKind.Run, 0, false), (LineKind.Start, 1, false), (LineKind.Item, 1, false), (LineKind.Start, 2, false),
+                (LineKind.Query, 3, false), (LineKind.Info, 3, true), (LineKind.Item, 1, false), (LineKind.Decision, 2, false),
+            ],
+            lines);
+        Assert.Equal("Ran a query.", _monitor.Console[5].Message);
+    }
+
+    [Fact]
     public void Apply_SuccessfulRun_RecordsEveryStepResultAndTheConsole()
     {
         var changes = 0;

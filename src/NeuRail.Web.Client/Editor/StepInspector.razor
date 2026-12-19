@@ -41,21 +41,6 @@
         </div>
     }
     <MudText Typo="Typo.body2" Class="run-status" role="status" id="run-status">@StatusText</MudText>
-    @if (Run.Paused is { } paused)
-    {
-        @* A minimal pause bar (M12a); M12b's Live Terminal toolbar replaces it. *@
-        <div class="pause-bar" role="toolbar" aria-label="Paused run" id="pause-bar">
-            <MudText Typo="Typo.body2" Class="pause-where">@PausedText(paused)</MudText>
-            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Redo" OnClick="@(() => OnControl.InvokeAsync(RunCommand.Step))" id="pause-step"
-                       title="Run this widget and pause before the next one.">Step over</MudButton>
-            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.SubdirectoryArrowRight" OnClick="@(() => OnControl.InvokeAsync(RunCommand.StepInto))" id="pause-step-into"
-                       title="Pause at this widget's next checkpoint, or before the next widget.">Step into</MudButton>
-            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => OnControl.InvokeAsync(RunCommand.Continue))" id="pause-continue"
-                       title="Run on to the next breakpoint.">Continue</MudButton>
-            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => OnControl.InvokeAsync(RunCommand.Stop))" id="pause-stop"
-                       title="Stop the run.">Stop</MudButton>
-        </div>
-    }
     @if (Run.IsRunning)
     {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
@@ -102,31 +87,8 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <ol class="console" aria-label="Console" id="console">
-                @foreach (var entry in FilteredConsole)
-                {
-                    <li class="@LevelClass(entry.Level)" @key="entry.Number">
-                        @if (entry.WidgetId is { } widgetId)
-                        {
-                            <button type="button" class="link" @onclick="@(() => ShowStepAsync(widgetId))" title="Show this step">@entry.Text</button>
-                        }
-                        else
-                        {
-                            <span>@entry.Text</span>
-                        }
-                        @if (entry.Details is { Count: > 0 } details)
-                        {
-                            <details class="trace-details">
-                                <summary>Details</summary>
-                                @foreach (var (name, value) in details)
-                                {
-                                    <div class="trace-detail"><span class="mud-text-secondary">@name</span><pre>@value</pre></div>
-                                }
-                            </details>
-                        }
-                    </li>
-                }
-            </ol>
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" IsRunning="Run.IsRunning" LabelOf="LabelOf" @bind-Developer="_developer"
+                          OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">
             @if (SelectedLabel is null)

@@ -463,7 +463,7 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
-    public void Run_PausedAtABreakpoint_ShowsThePauseBarAndSendsItsCommands()
+    public void Run_PausedAtABreakpoint_ShowsTheTerminalToolbarAndSendsItsCommands()
     {
         var hold = new TaskCompletionSource();
         Api.RunHold = hold.Task;
@@ -475,7 +475,7 @@ public sealed class ProjectRunTests : ClientTestContext
 
         cut.Find("#run-start").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-bar .pause-where").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-state").TextContent));
         Assert.True(Assert.Single(Api.RunRequests).StopAtBreakpoints);
         Assert.Contains("run-paused", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
         cut.Find("#pause-step").Click();
