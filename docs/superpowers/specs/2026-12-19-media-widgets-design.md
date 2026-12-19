@@ -8,6 +8,8 @@
 - **Where NeuRail differs or fills gaps:** `docs/superpowers/plans/2026-12-19-m13.1-plan.md` §12 lists the gaps found in
   review and the proposed answers; once the owner approves them, they are applied here. Port type names below are the
   spec's placeholders; the plan §4 maps them to NeuRail's data types and properties.
+- **NeuRail additions:** draft and final runs with sampling (DEC-086, `docs/superpowers/specs/2026-12-19-draft-and-final-runs-design.md`):
+  each widget below has a plan stage, shared by drafts and finals, and a render stage with a draft profile.
 
 This spec defines what the Presentation, Doodle Video and Audio Narration widgets accept, how their agents fill gaps, and what passes between them. It is written for skill authors, widget developers and the agents themselves; the user guide (`docs/help/media-widgets.md`) is the user-facing version of the same rules.
 

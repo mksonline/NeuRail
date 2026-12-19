@@ -98,7 +98,8 @@ never overwrite; when a name is taken the family moves together to `steering-q3 
   definition hash (its type, version and properties, not the whole workflow's version), inputs: [input hashes], params,
   model: { id, settings, promptHash }, overrides: [hashes of the corrections that apply, from every level, §13] })`.
   Editing an unrelated node in the same workflow changes nothing here; the caller is not part of the key, so two callers
-  that pass the same inputs share one artifact. Change one
+  that pass the same inputs share one artifact. Render artifacts also carry the render quality (draft profile or final,
+  DEC-086) in their key and as their qualifier; plan artifacts don't, so a draft and its final share them. Change one
   input and only the keys built from it change, so only those artifacts are rebuilt.
 - **Granularity:** per slide, per beat, per sheet, per chapter. Editing slide 4's storyboard block rebuilds slide 4's
   facts, notes and preview, the deck file and the package, and nothing else.
