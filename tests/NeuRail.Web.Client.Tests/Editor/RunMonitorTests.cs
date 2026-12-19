@@ -28,6 +28,65 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Apply_PausedBeforeAWidget_MarksItPausedUntilResumed()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new RunStarted("run-7", "main"));
+
+        _monitor.Apply(new RunPaused("chat", WidgetBase.BreakpointBefore));
+        var paused = (_monitor.Paused, _monitor.StepOf("chat")?.Status, _monitor.Console[^1].Text);
+        _monitor.Apply(new RunResumed("chat", ResumeKind.StepOver));
+
+        Assert.Equal("run-7", _monitor.RunId);
+        Assert.Equal((new RunPaused("chat", WidgetBase.BreakpointBefore), StepStatus.Paused, "Paused before CHAT."), paused);
+        Assert.Null(_monitor.Paused);
+        Assert.Null(_monitor.StepOf("chat"));
+        Assert.Equal("Stepping over CHAT.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_PausedAtACheckpointInAnItem_SaysWhereAndRunsOnAfter()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("chat"));
+
+        _monitor.Apply(new RunPaused("chat", "before-query") { Item = 1 });
+        var text = _monitor.Console[^1].Text;
+        _monitor.Apply(new RunResumed("chat", ResumeKind.Continue));
+
+        Assert.Equal("Paused at CHAT's checkpoint \"before-query\" (item 2).", text);
+        Assert.Equal(StepStatus.Running, _monitor.StepOf("chat")!.Status);
+    }
+
+    [Fact]
+    public void Apply_RunCompletedWhilePaused_ClearsThePause()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new RunPaused("chat", WidgetBase.BreakpointBefore));
+
+        _monitor.Apply(new RunResumed("chat", ResumeKind.TimedOut));
+        _monitor.Apply(new WidgetFailed("chat", "The run waited at a breakpoint for 15 minutes and was stopped.", null));
+        _monitor.Apply(new RunCompleted(RunStatus.Cancelled, [], 900_000));
+
+        Assert.Null(_monitor.Paused);
+        Assert.Equal(StepStatus.Failed, _monitor.StepOf("chat")!.Status);
+        Assert.Contains(_monitor.Console, entry => entry.Text == "Nobody answered in time at CHAT.");
+    }
+
+    [Fact]
+    public void Stop_WhilePaused_CancelsThePausedStep()
+    {
+        _monitor.Start(null);
+        _monitor.Apply(new WidgetStarted("chat"));
+        _monitor.Apply(new RunPaused("chat", "before-query"));
+
+        _monitor.Stop(null);
+
+        Assert.Null(_monitor.Paused);
+        Assert.Equal(StepStatus.Cancelled, _monitor.StepOf("chat")!.Status);
+    }
+
+    [Fact]
     public void Apply_TraceRaised_IsAConsoleLineWithItsDetails()
     {
         _monitor.Start(null);
@@ -40,6 +99,30 @@ public sealed class RunMonitorTests
         Assert.Equal("- Customer", pack.Details!["pack"]);
         Assert.Equal(RunLevel.Warning, _monitor.Console[^1].Level);
         Assert.Null(_monitor.Console[0].Details);
+    }
+
+    [Fact]
+    public void Apply_Events_TagsEachLineWithItsKindAndIndent()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunStarted("run-1", "main"));
+        _monitor.Apply(new WidgetStarted("each"));
+        _monitor.Apply(new IterationStarted("each", 0));
+        _monitor.Apply(new WidgetStarted("chat"));
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.Query, "Ran a query.")));
+        _monitor.Apply(new TraceRaised("chat", TraceEntry.Create(TraceKind.Info, "Context pack.")));
+        _monitor.Apply(new IterationCompleted("each", 0, RunStatus.Succeeded));
+        _monitor.Apply(new TraceRaised("each", TraceEntry.Create(TraceKind.Decision, "Took 1 item.")));
+
+        var lines = _monitor.Console.Skip(1).Select(line => (line.Kind, line.Indent, line.DeveloperOnly)).ToList();
+        Assert.Equal(
+            [
+                (LineKind.Run, 0, false), (LineKind.Start, 1, false), (LineKind.Item, 1, false), (LineKind.Start, 2, false),
+                (LineKind.Query, 3, false), (LineKind.Info, 3, true), (LineKind.Item, 1, false), (LineKind.Decision, 2, false),
+            ],
+            lines);
+        Assert.Equal("Ran a query.", _monitor.Console[5].Message);
     }
 
     [Fact]

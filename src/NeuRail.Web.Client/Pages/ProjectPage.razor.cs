@@ -33,6 +33,7 @@ public sealed partial class ProjectPage : IDisposable
     private bool _leaving;
     private bool _inspectorOpen;
     private bool _useCache = true;
+    private bool _stopAtBreakpoints = true;
     private int _inspectorTab;
     private CancellationTokenSource? _run;
     private bool _checking;
@@ -569,7 +570,11 @@ public sealed partial class ProjectPage : IDisposable
         var confirmTools = false;
         try
         {
-            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target, chat, inputs);
+            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target, chat, inputs)
+            {
+                // Runs started here pause at breakpoints while the switch is on (DEC-081, Q4).
+                StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
+            };
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
                 session.Run.Apply(runEvent);
@@ -600,6 +605,24 @@ public sealed partial class ProjectPage : IDisposable
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
         {
             await RunWorkflowAsync(target, chat, inputs);
+        }
+    }
+
+    // Steps, continues or stops the paused run; the run's stream reports the pause ending, so nothing changes here.
+    private async Task ControlRunAsync(RunCommand command)
+    {
+        if (Session?.Run.RunId is not { } runId)
+        {
+            return;
+        }
+
+        try
+        {
+            await Editor.ControlRunAsync(runId, command, PageToken);
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            Snackbar.Add(exception.Message, Severity.Warning);
         }
     }
 

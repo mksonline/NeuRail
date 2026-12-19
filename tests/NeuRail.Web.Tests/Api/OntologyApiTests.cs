@@ -222,6 +222,54 @@ public sealed class OntologyApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Update_LoweringALinksColumn_IsALowering()
+    {
+        // A link's key column can hold something sensitive too; lowering it needs a reason like any detail (M12.1).
+        const string Linked = """
+            id: https://neurail.local/onto/sales
+            name: Sales
+            classes:
+              Customer:
+                slots: [id]
+                annotations: { neurail.source: Invoices, neurail.table: customers, neurail.status: confirmed }
+              Invoice:
+                slots: [id, customer]
+                annotations: { neurail.source: Invoices, neurail.table: invoices, neurail.status: confirmed }
+            slots:
+              id: { identifier: true, range: integer }
+              customer:
+                range: Customer
+                annotations: { neurail.column: customer_id, neurail.sensitivity: confidential }
+            """;
+        var created = await CreateAsync("Sales", Linked);
+        var lowered = Linked.Replace("neurail.sensitivity: confidential", "neurail.sensitivity: internal", StringComparison.Ordinal);
+
+        var response = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}", new OntologyInputDto("Sales", null, OntologyFormat.Yaml, lowered, created.Version), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Invoice.customer confidential → internal", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateOrImport_ALabelBelowWhatItsNameSuggests_IsAuditedAsALowering(bool import)
+    {
+        // An override that arrives with a new document is audited like one made in a save (M12.1).
+        var overridden = Sales.Replace("[id, name]", "[id, name, email]", StringComparison.Ordinal)
+            .Replace("  name: {}", "  name: {}\n  email:\n    annotations:\n      neurail.sensitivity: public\n      neurail.sensitivity_override: { from: confidential, reason: shared inbox }", StringComparison.Ordinal);
+
+        var response = import
+            ? await _client.PostAsJsonAsync("api/v1/ontologies/import", new OntologyImportDto("Sales.yaml", overridden), Ct)
+            : await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Sales", null, OntologyFormat.Yaml, overridden), Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.True(await AuditedAsync(AuditEventTypes.OntologySensitivityLowered, "Sales: Customer.email confidential → public (shared inbox)"));
+        await using var scope = _factory.Services.CreateAsyncScope();
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.CountAsync(row => row.Type == AuditEventTypes.OntologySensitivityLowered, Ct));
+    }
+
+    [Fact]
     public async Task Update_Reset_IsAuditedAsAReset()
     {
         var created = await CreateAsync("Sales", Sales);

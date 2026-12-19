@@ -20,7 +20,10 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     private readonly List<RunIssue> _issues = [];
     private readonly List<RunResult> _results = [];
     private readonly List<IterationState> _iterations = [];
+    private readonly List<TimelineEntry> _timeline = [];
+    private int _traces;
     private IterationState? _current;
+    private string? _pausedBefore;
     private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
 
     /// <summary>Raised after every change.</summary>
@@ -52,6 +55,18 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
     /// <summary>The items a For Each ran in the last run, in order, each with its steps (R2.17).</summary>
     public IReadOnlyList<IterationState> Iterations => _iterations;
+
+    /// <summary>Each finished or failed step in run order, with its time, for the terminal's timeline (R3.5).</summary>
+    public IReadOnlyList<TimelineEntry> Timeline => _timeline;
+
+    /// <summary>Whether the run reached <see cref="TraceEntry.MaxPerRun"/> trace entries, so later ones weren't kept (R3.4).</summary>
+    public bool TraceCapped => _traces > TraceEntry.MaxPerRun;
+
+    /// <summary>The run's id from <see cref="RunStarted"/>, for the run control endpoints; <see langword="null"/> before it.</summary>
+    public string? RunId { get; private set; }
+
+    /// <summary>Where the run waits at a breakpoint now (DEC-081), or <see langword="null"/> while it runs or after it ended.</summary>
+    public RunPaused? Paused { get; private set; }
 
     /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
     public Api.RunSummaryDto? Stored { get; private set; }
@@ -119,8 +134,13 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         _issues.Clear();
         _results.Clear();
         _iterations.Clear();
+        _timeline.Clear();
+        _traces = 0;
         _current = null;
+        _pausedBefore = null;
         IsRunning = false;
+        RunId = null;
+        Paused = null;
         Status = null;
         ElapsedMilliseconds = null;
         TargetWidgetId = null;
@@ -136,12 +156,19 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         ArgumentNullException.ThrowIfNull(runEvent);
         switch (runEvent)
         {
-            case RunStarted:
-                Log(null, RunLevel.Info, "Run started.");
+            case RunStarted started:
+                RunId = started.RunId;
+                Log(null, RunLevel.Info, "Run started.", LineKind.Run);
+                break;
+            case RunPaused paused:
+                Pause(paused);
+                break;
+            case RunResumed resumed:
+                Resume(resumed);
                 break;
             case WidgetStarted started:
                 _steps[started.WidgetId] = new StepState(started.WidgetId, StepStatus.Running);
-                Log(started.WidgetId, RunLevel.Info, $"{LabelOf(started.WidgetId)} started.");
+                Log(started.WidgetId, RunLevel.Info, $"{LabelOf(started.WidgetId)} started.", LineKind.Start);
                 break;
             case WidgetSucceeded succeeded:
                 _steps[succeeded.WidgetId] = new StepState(succeeded.WidgetId, StepStatus.Succeeded)
@@ -152,27 +179,29 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                     ElapsedMilliseconds = succeeded.ElapsedMilliseconds,
                     FromCache = succeeded.FromCache,
                 };
+                _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, succeeded.ElapsedMilliseconds) { FromCache = succeeded.FromCache });
                 Log(succeeded.WidgetId, RunLevel.Info, succeeded.FromCache
                     ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
-                    : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.");
+                    : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.", LineKind.Finish);
                 break;
             case WidgetFailed failed:
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation };
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
-                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}");
+                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, null));
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}", LineKind.Fail);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
                 _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.NotTaken) { Message = skipped.Reason };
-                Log(skipped.WidgetId, RunLevel.Info, $"{LabelOf(skipped.WidgetId)} was not taken: {skipped.Reason}");
+                Log(skipped.WidgetId, RunLevel.Info, $"{LabelOf(skipped.WidgetId)} was not taken: {skipped.Reason}", LineKind.Skip);
                 break;
             case WidgetSkipped skipped:
                 _steps[skipped.WidgetId] = new StepState(skipped.WidgetId, StepStatus.Skipped) { Message = skipped.Reason };
-                Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}");
+                Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}", LineKind.Skip);
                 break;
             case IterationStarted iteration:
                 _current = new IterationState(iteration.FrameId, iteration.Index);
                 _iterations.Add(_current);
-                Log(iteration.FrameId, RunLevel.Info, $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} started.");
+                Log(iteration.FrameId, RunLevel.Info, $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} started.", LineKind.Item);
                 break;
             case IterationCompleted iteration:
                 if (_current is { } item && item.FrameId == iteration.FrameId && item.Index == iteration.Index)
@@ -182,26 +211,27 @@ public sealed class RunMonitor(Func<string, string> labelOf)
 
                 _current = null;
                 Log(iteration.FrameId, iteration.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Warning,
-                    $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.");
+                    $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.", LineKind.Item);
                 break;
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
-                Log(raised.WidgetId, raised.Issue.Severity == IssueSeverity.Warning ? RunLevel.Warning : RunLevel.Info, $"{raised.Issue.Code}: {raised.Issue.Message}");
+                Log(raised.WidgetId, raised.Issue.Severity == IssueSeverity.Warning ? RunLevel.Warning : RunLevel.Info, $"{raised.Issue.Code}: {raised.Issue.Message}", LineKind.Issue);
                 break;
             case ResultPublished { DataType: "answer" } published when AnswerOf(published.Value) is { } answer:
                 LastAnswer = (published.WidgetId, answer);
                 _results.Add(new RunResult(published.WidgetId, published.Title, answer.ToString()));
-                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} answered.");
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} answered.", LineKind.Result);
                 break;
             case ResultPublished { DataType: "chart" } published when ChartOf(published.Value) is { } chart:
                 _results.Add(new RunResult(published.WidgetId, published.Title, (string)BuiltInDataTypes.ChartToText.Convert(chart)) { Image = RunImage.Svg(chart.Svg) });
-                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} drew a chart.");
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} drew a chart.", LineKind.Result);
                 break;
             case ResultPublished published:
                 _results.Add(new RunResult(published.WidgetId, published.Title, TextOf(published.Value)));
-                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.");
+                Log(published.WidgetId, RunLevel.Info, $"{LabelOf(published.WidgetId)} published a result.", LineKind.Result);
                 break;
             case TraceRaised trace:
+                _traces++;
                 _console.Add(new ConsoleEntry(
                     _console.Count + 1,
                     trace.WidgetId,
@@ -209,6 +239,10 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                     $"{LabelOf(trace.WidgetId)} · {trace.Entry.Kind}: {trace.Entry.Message}")
                 {
                     Details = trace.Entry.Details,
+                    Kind = KindOf(trace.Entry.Kind),
+                    Indent = IndentOf(trace.WidgetId) + 1,
+                    Message = trace.Entry.Message,
+                    DeveloperOnly = trace.Entry.Kind == TraceKind.Info,
                 });
                 break;
             case RunCompleted completed:
@@ -235,13 +269,14 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         }
 
         IsRunning = false;
+        Paused = null;
         Status = message is null ? RunStatus.Cancelled : RunStatus.Failed;
-        foreach (var running in _steps.Values.Where(step => step.Status == StepStatus.Running).ToList())
+        foreach (var running in _steps.Values.Where(step => step.Status is StepStatus.Running or StepStatus.Paused).ToList())
         {
             _steps[running.WidgetId] = running with { Status = StepStatus.Cancelled };
         }
 
-        Log(null, message is null ? RunLevel.Warning : RunLevel.Error, message ?? "Run cancelled.");
+        Log(null, message is null ? RunLevel.Warning : RunLevel.Error, message ?? "Run cancelled.", message is null ? LineKind.Run : LineKind.Fail);
         Changed?.Invoke();
     }
 
@@ -250,15 +285,54 @@ public sealed class RunMonitor(Func<string, string> labelOf)
     /// <returns>The step.</returns>
     public StepState? StepOf(string widgetId) => _steps.GetValueOrDefault(widgetId);
 
+    // A pause before a widget marks a step that hasn't started; one at a checkpoint marks the running step.
+    private void Pause(RunPaused paused)
+    {
+        Paused = paused;
+        _pausedBefore = paused.Breakpoint == WidgetBase.BreakpointBefore && !_steps.ContainsKey(paused.WidgetId) ? paused.WidgetId : null;
+        _steps[paused.WidgetId] = (_steps.GetValueOrDefault(paused.WidgetId) ?? new StepState(paused.WidgetId, StepStatus.Paused)) with { Status = StepStatus.Paused };
+        var where = paused.Breakpoint == WidgetBase.BreakpointBefore ? $"before {LabelOf(paused.WidgetId)}" : $"at {LabelOf(paused.WidgetId)}'s checkpoint \"{paused.Breakpoint}\"";
+        var item = paused.Item is { } index ? $" (item {index + 1})" : string.Empty;
+        Log(paused.WidgetId, RunLevel.Warning, $"Paused {where}{item}.", LineKind.Pause);
+    }
+
+    private void Resume(RunResumed resumed)
+    {
+        Paused = null;
+        if (_steps.TryGetValue(resumed.WidgetId, out var step) && step.Status == StepStatus.Paused)
+        {
+            if (_pausedBefore == resumed.WidgetId)
+            {
+                _steps.Remove(resumed.WidgetId);
+            }
+            else
+            {
+                _steps[resumed.WidgetId] = step with { Status = StepStatus.Running };
+            }
+        }
+
+        _pausedBefore = null;
+        var how = resumed.How switch
+        {
+            ResumeKind.StepOver => "Stepping over",
+            ResumeKind.StepInto => "Stepping into",
+            ResumeKind.Continue => "Continuing from",
+            ResumeKind.Stop => "Stopped at",
+            _ => "Nobody answered in time at",
+        };
+        Log(resumed.WidgetId, resumed.How is ResumeKind.Stop or ResumeKind.TimedOut ? RunLevel.Warning : RunLevel.Info, $"{how} {LabelOf(resumed.WidgetId)}.", LineKind.Resume);
+    }
+
     private void Complete(RunCompleted completed)
     {
         IsRunning = false;
+        Paused = null;
         Status = completed.Status;
         ElapsedMilliseconds = completed.ElapsedMilliseconds;
         _issues.InsertRange(0, completed.Issues.Select(issue => new RunIssue(null, issue)));
         foreach (var issue in completed.Issues.Where(issue => issue.Severity == IssueSeverity.Error))
         {
-            Log(null, RunLevel.Error, $"{issue.Code}: {issue.Message}");
+            Log(null, RunLevel.Error, $"{issue.Code}: {issue.Message}", LineKind.Issue);
         }
 
         Log(null, completed.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Error, completed.Status switch
@@ -266,7 +340,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             RunStatus.Succeeded => $"Run finished in {completed.ElapsedMilliseconds} ms.",
             RunStatus.Cancelled => "Run cancelled.",
             _ => "Run failed.",
-        });
+        }, completed.Status == RunStatus.Succeeded ? LineKind.Run : LineKind.Fail);
     }
 
     private static string? StepIdOf(RunEvent runEvent) => runEvent switch
@@ -278,7 +352,26 @@ public sealed class RunMonitor(Func<string, string> labelOf)
         _ => null,
     };
 
-    private void Log(string? widgetId, RunLevel level, string text) => _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text));
+    private void Log(string? widgetId, RunLevel level, string text, LineKind kind = LineKind.Run) =>
+        _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text) { Kind = kind, Indent = IndentOf(widgetId) });
+
+    // The terminal's indent: the run at 0, a widget at 1, a widget inside a For Each's item one deeper (R3.3).
+    private int IndentOf(string? widgetId) => widgetId is null ? 0 : _current is { } item && item.FrameId != widgetId ? 2 : 1;
+
+    // The For Each item a step belongs to, or null for a step outside one (and for the For Each itself).
+    private int? ItemOf(string widgetId) => _current is { } item && item.FrameId != widgetId ? item.Index : null;
+
+    private static LineKind KindOf(TraceKind kind) => kind switch
+    {
+        TraceKind.Step => LineKind.Step,
+        TraceKind.Input => LineKind.Input,
+        TraceKind.Output => LineKind.Output,
+        TraceKind.Decision => LineKind.Decision,
+        TraceKind.Query => LineKind.Query,
+        TraceKind.Warning => LineKind.Warning,
+        TraceKind.NeedsYou => LineKind.NeedsYou,
+        _ => LineKind.Info,
+    };
 
     // Results arrive as JSON; text is shown as it is, anything else as its JSON.
     private static Answer? AnswerOf(object? value)
@@ -345,6 +438,9 @@ public enum StepStatus
 
     /// <summary>The run was cancelled while the widget ran.</summary>
     Cancelled,
+
+    /// <summary>The run waits at a breakpoint before or inside the widget (DEC-081).</summary>
+    Paused,
 }
 
 /// <summary>How a Console line reads.</summary>
@@ -412,8 +508,89 @@ public sealed class IterationState(string FrameId, int Index)
 /// <param name="Text">The line.</param>
 public sealed record ConsoleEntry(int Number, string? WidgetId, RunLevel Level, string Text)
 {
+    /// <summary>What the line tells, for the Live Terminal's icon and colour (R3.3).</summary>
+    public LineKind Kind { get; init; } = LineKind.Run;
+
+    /// <summary>How deep the Live Terminal indents the line: 0 for the run, 1 for a widget, more inside a widget or a For Each item.</summary>
+    public int Indent { get; init; }
+
+    /// <summary>A trace entry's own words, without the widget's label; <see langword="null"/> for other lines.</summary>
+    public string? Message { get; init; }
+
+    /// <summary>Whether only the Developer view shows the line, such as the context pack sent to a model.</summary>
+    public bool DeveloperOnly { get; init; }
+
     /// <summary>A trace entry's details (DEC-070), such as the context pack or the query; <see langword="null"/> for other lines.</summary>
     public IReadOnlyDictionary<string, string>? Details { get; init; }
+}
+
+/// <summary>What a Console line tells: a run event or a trace entry's <see cref="TraceKind"/> (R3.3).</summary>
+public enum LineKind
+{
+    /// <summary>The run started, finished or was cancelled.</summary>
+    Run,
+
+    /// <summary>A widget started.</summary>
+    Start,
+
+    /// <summary>A widget finished.</summary>
+    Finish,
+
+    /// <summary>A widget or the run failed.</summary>
+    Fail,
+
+    /// <summary>A widget was skipped or not taken.</summary>
+    Skip,
+
+    /// <summary>A For Each item started or ended.</summary>
+    Item,
+
+    /// <summary>The run paused at a breakpoint.</summary>
+    Pause,
+
+    /// <summary>The run resumed.</summary>
+    Resume,
+
+    /// <summary>An issue was raised.</summary>
+    Issue,
+
+    /// <summary>A result was published.</summary>
+    Result,
+
+    /// <summary>A trace step.</summary>
+    Step,
+
+    /// <summary>A trace input.</summary>
+    Input,
+
+    /// <summary>A trace output.</summary>
+    Output,
+
+    /// <summary>A trace decision.</summary>
+    Decision,
+
+    /// <summary>A trace query.</summary>
+    Query,
+
+    /// <summary>A trace warning.</summary>
+    Warning,
+
+    /// <summary>The widget waits for the user.</summary>
+    NeedsYou,
+
+    /// <summary>Anything else a trace tells.</summary>
+    Info,
+}
+
+/// <summary>One step on the terminal's timeline (R3.5).</summary>
+/// <param name="WidgetId">The widget.</param>
+/// <param name="Item">The For Each item it ran in, from 0, or <see langword="null"/>.</param>
+/// <param name="Status">How it ended: succeeded or failed.</param>
+/// <param name="ElapsedMilliseconds">How long it ran; <see langword="null"/> for a failed step, whose time isn't reported.</param>
+public sealed record TimelineEntry(string WidgetId, int? Item, StepStatus Status, long? ElapsedMilliseconds)
+{
+    /// <summary>Whether its result came from the step cache.</summary>
+    public bool FromCache { get; init; }
 }
 
 /// <summary>An entry of the Issues tab.</summary>

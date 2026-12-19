@@ -29,7 +29,7 @@ public sealed class OntologySuggestions(IEnumerable<IOntologyIntrospector> intro
         var builder = new OntologyDraftBuilder(baseline, sources.Select(source => source.Name));
         foreach (var source in sources.Take(MaxSources))
         {
-            var reader = introspectors.OfType<ISchemaReader>().FirstOrDefault(each => each.CanRead(source))
+            var reader = introspectors.OfType<SchemaIntrospector>().FirstOrDefault(each => each.CanRead(source))
                 ?? throw new WidgetException($"NeuRail can't draft suggestions from \"{source.Name}\".", "Pick a database credential, a CSV or Excel file in a store, or a store's documents.");
             var (tables, links) = reader is DocumentOntologyIntrospector documents
                 ? await documents.ReadAsync(source, helper, cancellationToken).ConfigureAwait(false)

@@ -17,6 +17,9 @@ public sealed partial class FakeNeuRailApi
     /// <summary>The run requests sent, in order.</summary>
     public List<RunRequestDto> RunRequests { get; } = [];
 
+    /// <summary>The run commands sent (DEC-081), in order, with the run id.</summary>
+    public List<(string RunId, RunCommand Command)> RunCommands { get; } = [];
+
     /// <summary>The import requests sent, in order.</summary>
     public List<ImportDto> Imports { get; } = [];
 
@@ -34,6 +37,14 @@ public sealed partial class FakeNeuRailApi
         }
 
         await RunHold.WaitAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken)
+    {
+        Record($"ControlRun {runId}|{command}", cancellationToken);
+        RunCommands.Add((runId, command));
+        return Task.FromResult(true);
     }
 
     /// <inheritdoc />

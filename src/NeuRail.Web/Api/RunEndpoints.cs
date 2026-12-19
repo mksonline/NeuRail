@@ -1,10 +1,9 @@
 using System.Runtime.CompilerServices;
+using System.Security.Claims;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
-using NeuRail.Core.References;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
-using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Data;
@@ -55,6 +54,9 @@ internal static class RunEndpoints
         RunChatSession chat,
         ChatMemory memory,
         IWidgetCatalog catalog,
+        RunRegistry runs,
+        EngineOptions engineOptions,
+        TimeProvider time,
         CancellationToken cancellationToken)
     {
         var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
@@ -63,46 +65,65 @@ internal static class RunEndpoints
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
         }
 
+        if (RunRequestGuard.Problem(input, workflow!, catalog) is { } problem)
+        {
+            return Problem(problem.Field, problem.Message);
+        }
+
+        // A run started in the editor with "Stop at breakpoints" pauses at its breakpoints (DEC-081, Q4); others never do.
+        var workspace = db.CurrentWorkspaceId!.Value;
+        RunRegistry.Lease? lease = null;
+        if (input.StopAtBreakpoints && workflow!.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 }))
+        {
+            lease = runs.Reserve(workspace, context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            if (lease is null)
+            {
+                return Problem("stopAtBreakpoints", $"You already have {limits.MaxControlledRunsPerUser} runs open that stop at breakpoints. Stop one of them, or run without stopping at breakpoints.");
+            }
+        }
+
         if (input.Chat is { } message)
         {
-            if (string.IsNullOrWhiteSpace(message.Message) || message.Message.Length > ChatRequestDto.MaxMessageLength)
-            {
-                return Problem("chat.message", $"Write a message of at most {ChatRequestDto.MaxMessageLength:N0} characters.");
-            }
-
-            var turns = message.History ?? [];
-            if (turns.Count > ChatRequestDto.MaxTurns
-                || turns.Any(turn => turn is null || turn.Question is null || turn.Answer is null
-                    || turn.Question.Length > ChatRequestDto.MaxTurnLength || turn.Answer.Length > ChatRequestDto.MaxTurnLength))
-            {
-                return Problem("chat.history", $"Send at most {ChatRequestDto.MaxTurns} earlier turns of at most {ChatRequestDto.MaxTurnLength:N0} characters each.");
-            }
-
-            chat.Start(message.Message.Trim(), turns);
+            chat.Start(message.Message.Trim(), message.History ?? []);
         }
 
-        if (input.TargetWidgetId is { } target && !workflow!.Widgets.Any(widget => widget.Id == target))
+        IReadOnlyList<ValidationIssue> issues;
+        RunControl? control;
+        try
         {
-            return Problem("targetWidgetId", $"The workflow has no widget \"{target}\".");
-        }
+            issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
 
-        if (RunInputProblem(input.Inputs, workflow!, catalog) is { } inputProblem)
+            // Clamped so a misconfigured limit can't throw here or at the first pause (security review M12d).
+            var pauseLimit = TimeSpan.FromMinutes(Math.Clamp(engineOptions.PauseLimitMinutes, 1, 1440));
+            control = lease is not null && issues.Count == 0 ? new RunControl(time, pauseLimit) : null;
+        }
+        catch
         {
-            return Problem("inputs", inputProblem);
+            lease?.Dispose();
+            throw;
         }
 
-        var issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
-        var workspaceId = db.CurrentWorkspaceId!.Value.ToString();
+        if (control is null)
+        {
+            lease?.Dispose();
+        }
+
         var options = new RunOptions
         {
             UseCache = input.UseCache,
             TargetWidgetId = input.TargetWidgetId,
             WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
             Inputs = input.Inputs ?? new Dictionary<string, string>(),
+            Control = control,
         };
         var events = issues.Count > 0
             ? Refuse(workflow!, issues)
-            : runner.RunAsync(workflow!, workspaceId, options, context.RequestAborted);
+            : runner.RunAsync(workflow!, workspace.ToString(), options, context.RequestAborted);
+        if (control is not null)
+        {
+            // Held for the run control endpoints while the stream is open; the run still belongs to this request.
+            events = runs.TrackAsync(lease!, control, events, context.RequestAborted);
+        }
         if (input.Chat is { ConversationId: { } conversationId })
         {
             // Memory (R2.7): the answered turn is remembered only if the user has Memory on when it arrives.
@@ -183,47 +204,6 @@ internal static class RunEndpoints
         cancellationToken.ThrowIfCancellationRequested();
         yield return new RunStarted(Guid.NewGuid().ToString("N"), workflow.Id);
         yield return new RunCompleted(RunStatus.Failed, issues, 0);
-    }
-
-    // Run inputs (R2.15, DEC-074): few, short, free of references, and each one a Start widget of the workflow asks
-    // for. The types are Start's to check, where the run shows the failure on the widget.
-    private static string? RunInputProblem(IReadOnlyDictionary<string, string>? inputs, WorkflowDocument workflow, IWidgetCatalog catalog)
-    {
-        if (inputs is null || inputs.Count == 0)
-        {
-            return null;
-        }
-
-        if (inputs.Count > RunInput.MaxInputs)
-        {
-            return $"Send at most {RunInput.MaxInputs} run inputs.";
-        }
-
-        var declared = workflow.Widgets
-            .SelectMany(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.IsStarter
-                ? descriptor.VariableNames(node.Properties)
-                : [])
-            .ToHashSet(ReferenceNames.Comparer);
-        var seen = new HashSet<string>(ReferenceNames.Comparer);
-        foreach (var (name, value) in inputs)
-        {
-            if (!ReferenceNames.IsValid(name) || !seen.Add(name))
-            {
-                return "Each run input needs a valid name, given once.";
-            }
-
-            if (!declared.Contains(name))
-            {
-                return $"No Start widget asks for the run input \"{name}\".";
-            }
-
-            if (value is null || value.Length > RunInput.MaxValueLength || ReferenceSyntax.FindAny(value) is not null)
-            {
-                return $"The run input \"{name}\" needs a value of at most {RunInput.MaxValueLength:N0} characters, without references.";
-            }
-        }
-
-        return null;
     }
 
     private static ValidationProblem Problem(string field, string message) =>

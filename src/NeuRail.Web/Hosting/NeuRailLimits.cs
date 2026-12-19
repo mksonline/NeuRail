@@ -24,6 +24,15 @@ public sealed class NeuRailLimits
     /// <summary>The most widget runs one run may have, counting each item's (R2.17); 10,000 by default.</summary>
     public int MaxWidgetRunsPerRun { get; set; } = 10_000;
 
+    /// <summary>How long a run may wait at one breakpoint before it is stopped, in minutes (DEC-081, Q2); 15 by default.</summary>
+    public int PauseLimitMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// How many runs that stop at breakpoints one user may have open at once (DEC-081): each can hold a request, a
+    /// connection or a model call while it waits; 3 by default.
+    /// </summary>
+    public int MaxControlledRunsPerUser { get; set; } = 3;
+
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; set; } = 1000;
 

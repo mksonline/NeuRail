@@ -35,6 +35,9 @@
                          aria-label="@($"Problems: {string.Join(" ", Problems)}")" role="img" />
             </MudTooltip>
         }
+        <button type="button" class="@(Node.BreaksBefore ? "breakpoint on nodrag" : "breakpoint nodrag")" @onclick="ToggleBreakpoint" @onclick:stopPropagation="true"
+                aria-pressed="@(Node.BreaksBefore ? "true" : "false")" aria-label="@($"Pause before {Node.DisplayName}")"
+                title="@(Node.BreaksBefore ? "Breakpoint: the run pauses here when it stops at breakpoints. Click to remove." : "Add a breakpoint: the run pauses before this widget.")"></button>
         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="Remove" aria-label="@($"Remove {Node.DisplayName}")" Class="remove" />
     </header>
 

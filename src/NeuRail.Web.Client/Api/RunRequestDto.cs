@@ -13,8 +13,17 @@ namespace NeuRail.Web.Client.Api;
 /// there are none. Each name must be one a Start declares; at most <see cref="RunInput.MaxInputs"/>, each value at most
 /// <see cref="RunInput.MaxValueLength"/> characters, with no references.
 /// </param>
+/// <param name="StopAtBreakpoints">
+/// Whether the run pauses at its widgets' breakpoints so the editor can step it (DEC-081, owner decision Q4); runs
+/// started elsewhere leave it off and never pause. A workflow without breakpoints never pauses either.
+/// </param>
 public sealed record RunRequestDto(
-    WorkflowDocument Document, bool UseCache = true, string? TargetWidgetId = null, ChatRequestDto? Chat = null, IReadOnlyDictionary<string, string>? Inputs = null);
+    WorkflowDocument Document,
+    bool UseCache = true,
+    string? TargetWidgetId = null,
+    ChatRequestDto? Chat = null,
+    IReadOnlyDictionary<string, string>? Inputs = null,
+    bool StopAtBreakpoints = false);
 
 /// <summary>A message from the run panel's Chat tab (R2.6): the run answers it, and Chat reads it through <c>IChatSession</c>.</summary>
 /// <param name="Message">The message.</param>

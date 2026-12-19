@@ -29,4 +29,11 @@ public sealed record RunOptions
     /// <see cref="Core.Services.IRunInputs"/>. The caller checks them first (names, lengths, no references). Empty by default.
     /// </summary>
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Pauses the run at its widgets' breakpoints and lets one controller step it (DEC-081). <see langword="null"/>, the
+    /// default, never pauses: runs nobody watches go straight through. A widget with a breakpoint skips the step cache
+    /// while a control is attached, so its checkpoints are reached.
+    /// </summary>
+    public RunControl? Control { get; init; }
 }

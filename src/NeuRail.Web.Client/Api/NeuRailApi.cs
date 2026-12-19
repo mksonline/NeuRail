@@ -378,6 +378,29 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
             HttpMethod.Put, $"projects/{projectId}/workflows/{Uri.EscapeDataString(save.Document.Id)}", Json(save), cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(runId);
+        var path = command switch
+        {
+            RunCommand.Step => "step",
+            RunCommand.StepInto => "step-into",
+            RunCommand.Continue => "continue",
+            _ => "stop",
+        };
+        try
+        {
+            await SendAsync(HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/{path}", cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (ApiException exception) when (exception.Status is 404 or 409)
+        {
+            // The run moved on, finished or was stopped meanwhile; its stream says where it is.
+            return false;
+        }
+    }
+
     private static JsonContent Json<T>(T value) => JsonContent.Create(value, options: JsonSerializerOptions.Web);
 
     /// <inheritdoc />

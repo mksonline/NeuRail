@@ -70,6 +70,32 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Peek_AThingNotSavedYet_IsMaskedByTheSavedLabelOfItsColumn()
+    {
+        // A new thing reading customers.email as a Public "contact" shows nothing more until it is saved (M12.1).
+        var (id, document) = await DraftAsync();
+        var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
+        var customer = read.Classes.Find("Customer")!;
+        var email = read.Slots.Find("email") ?? new OntologySlot();
+        var contact = email.WithAnnotation(OntologyAnnotations.Column, "email").WithAnnotation(OntologyAnnotations.Sensitivity, "public");
+        var sent = OntologySerializer.Write(
+            read with
+            {
+                Classes = read.Classes.SetItem("Buyer", customer with { Slots = [.. customer.Slots.Select(slot => slot == "email" ? "contact" : slot)] }),
+                Slots = read.Slots.SetItem("contact", contact),
+            },
+            OntologyFormat.Yaml);
+
+        var response = await _client.PostAsJsonAsync($"api/v1/ontologies/{id}/peek", new OntologySampleDto(sent, OntologyFormat.Yaml, "Buyer"), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var peek = (await response.Content.ReadFromJsonAsync<OntologyPeek>(JsonSerializerOptions.Web, Ct))!;
+        Assert.Equal(3, peek.Rows.Count);
+        Assert.All(peek.Rows, row => Assert.Contains(row, cell => cell.Detail == "contact" && cell.Value == OntologyPeekCell.Mask));
+        Assert.DoesNotContain("@acme.test", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Peek_BadInput_Is400()
     {
         var (id, document) = await DraftAsync();

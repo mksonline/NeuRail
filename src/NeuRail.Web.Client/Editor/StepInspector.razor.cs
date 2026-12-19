@@ -33,6 +33,7 @@ public sealed partial class StepInspector : IDisposable
     private string? _widgetFilter;
     private RunLevel? _levelFilter;
     private string _search = string.Empty;
+    private bool _developer;
     private string _chatMessage = string.Empty;
     private readonly HashSet<(int Entry, int Number)> _openCitations = [];
 
@@ -47,6 +48,18 @@ public sealed partial class StepInspector : IDisposable
     /// <summary>Gets or sets the callback when Reuse cached steps changes.</summary>
     [Parameter]
     public EventCallback<bool> UseCacheChanged { get; set; }
+
+    /// <summary>Gets or sets whether runs started here pause at breakpoints (DEC-081, owner decision Q4).</summary>
+    [Parameter]
+    public bool StopAtBreakpoints { get; set; } = true;
+
+    /// <summary>Gets or sets the callback when Stop at breakpoints changes.</summary>
+    [Parameter]
+    public EventCallback<bool> StopAtBreakpointsChanged { get; set; }
+
+    /// <summary>Raised to step, continue or stop the run that waits at a breakpoint.</summary>
+    [Parameter]
+    public EventCallback<RunCommand> OnControl { get; set; }
 
     /// <summary>Gets or sets the callback that starts a run: the widget id for Run this step, or <see langword="null"/>.</summary>
     [Parameter]
@@ -113,6 +126,7 @@ public sealed partial class StepInspector : IDisposable
 
     private string StatusText => Run switch
     {
+        { Paused: not null } => "Paused at a breakpoint.",
         { IsRunning: true } => "Running…",
         { Status: RunStatus.Succeeded } => $"Finished in {Seconds(Run.ElapsedMilliseconds)}.",
         { Status: RunStatus.Failed } => "The run failed. See Issues.",
@@ -322,12 +336,5 @@ public sealed partial class StepInspector : IDisposable
         IssueSeverity.Error => Color.Error,
         IssueSeverity.Warning => Color.Warning,
         _ => Color.Info,
-    };
-
-    private static string LevelClass(RunLevel level) => level switch
-    {
-        RunLevel.Error => "line error",
-        RunLevel.Warning => "line warning",
-        _ => "line",
     };
 }

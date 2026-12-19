@@ -188,24 +188,10 @@ public sealed partial class ChatWidget : ModelWidgetBase
         IWidgetContext context, string question, CancellationToken cancellationToken)
     {
         var tables = context.GetAll(Tables);
-        var ontology = context.Get(Ontology);
         var name = tables.Select(table => table.Ontology).FirstOrDefault(each => !string.IsNullOrWhiteSpace(each));
-        if (ontology is null)
+        if (await OntologyOfAsync(context, tables, name, cancellationToken) is not { } ontology)
         {
-            if (tables.Count == 0)
-            {
-                return (null, []);
-            }
-
-            if (name is null)
-            {
-                throw new WidgetException(
-                    "Chat can't tell what the linked tables mean: none of them names an ontology.",
-                    "Set the Data Tables' ontology, or link a Data Map to Chat's Ontology input.");
-            }
-
-            ontology = await context.Services.GetRequiredService<IOntologies>().FindAsync(name, cancellationToken)
-                ?? throw new WidgetException($"This workspace has no ontology named \"{name}\".", "Add it on the Ontologies page, or fix the Data Tables' ontology.");
+            return (null, []);
         }
 
         var pack = ContextPacks.Build(context, ontology, question);
@@ -213,11 +199,37 @@ public sealed partial class ChatWidget : ModelWidgetBase
             context,
             TraceKind.Decision,
             $"The question touches {string.Join(", ", pack.Things)}; joins only on {(pack.Links.Count == 0 ? "no links" : string.Join(", ", pack.Links.Select(link => $"{link.From}.{link.Name} → {link.To}")))}.");
-        if (tables.Count == 0)
+        return (pack, tables.Count == 0 ? [] : await ReadTablesAsync(context, ontology, pack, tables, name, cancellationToken));
+    }
+
+    // The linked Data Map's ontology, else the one the linked tables name; null with neither input linked.
+    private async Task<OntologyDocument?> OntologyOfAsync(IWidgetContext context, IReadOnlyList<TableSource> tables, string? name, CancellationToken cancellationToken)
+    {
+        if (context.Get(Ontology) is { } linked)
         {
-            return (pack, []);
+            return linked;
         }
 
+        if (tables.Count == 0)
+        {
+            return null;
+        }
+
+        if (name is null)
+        {
+            throw new WidgetException(
+                "Chat can't tell what the linked tables mean: none of them names an ontology.",
+                "Set the Data Tables' ontology, or link a Data Map to Chat's Ontology input.");
+        }
+
+        return await context.Services.GetRequiredService<IOntologies>().FindAsync(name, cancellationToken)
+            ?? throw new WidgetException($"This workspace has no ontology named \"{name}\".", "Add it on the Ontologies page, or fix the Data Tables' ontology.");
+    }
+
+    // The planned reads of the things the pack names, each traced, paused at before-query, and read as masked text.
+    private async Task<List<(string Thing, string Text)>> ReadTablesAsync(
+        IWidgetContext context, OntologyDocument ontology, OntologyContextPack pack, IReadOnlyList<TableSource> tables, string? name, CancellationToken cancellationToken)
+    {
         var (reads, skipped) = OntologyContextPackBuilder.Reads(ontology, pack.Things, tables, name ?? ontology.Name, MaxDataRows);
         foreach (var reason in skipped)
         {
@@ -236,7 +248,7 @@ public sealed partial class ChatWidget : ModelWidgetBase
             data.Add((read.Thing, text));
         }
 
-        return (pack, data);
+        return data;
     }
 
     private string Instructions(string? systemPrompt, string? brief, OntologyContextPack? pack)

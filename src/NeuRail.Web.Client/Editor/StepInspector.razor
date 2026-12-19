@@ -15,6 +15,11 @@
     <div class="inspector-options">
         <MudSwitch T="bool" Value="UseCache" ValueChanged="UseCacheChanged" Color="Color.Primary" id="use-cache"
                    Label="Reuse cached steps" title="Steps whose inputs and properties haven't changed reuse their last result." />
+        @if (Session.Model.HasBreakpoints)
+        {
+            <MudSwitch T="bool" Value="StopAtBreakpoints" ValueChanged="StopAtBreakpointsChanged" Color="Color.Primary" id="stop-at-breakpoints"
+                       Label="Stop at breakpoints" title="The run pauses at widgets with a breakpoint, so you can step through it." />
+        }
     </div>
     @if (Run.Stored is { } stored)
     {
@@ -82,31 +87,8 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <ol class="console" aria-label="Console" id="console">
-                @foreach (var entry in FilteredConsole)
-                {
-                    <li class="@LevelClass(entry.Level)" @key="entry.Number">
-                        @if (entry.WidgetId is { } widgetId)
-                        {
-                            <button type="button" class="link" @onclick="@(() => ShowStepAsync(widgetId))" title="Show this step">@entry.Text</button>
-                        }
-                        else
-                        {
-                            <span>@entry.Text</span>
-                        }
-                        @if (entry.Details is { Count: > 0 } details)
-                        {
-                            <details class="trace-details">
-                                <summary>Details</summary>
-                                @foreach (var (name, value) in details)
-                                {
-                                    <div class="trace-detail"><span class="mud-text-secondary">@name</span><pre>@value</pre></div>
-                                }
-                            </details>
-                        }
-                    </li>
-                }
-            </ol>
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" @bind-Developer="_developer"
+                          OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">
             @if (SelectedLabel is null)

@@ -34,6 +34,51 @@
     opacity: 0.7;
 }
 
+/* Where a paused run waits (DEC-081): a thicker warning frame. */
+.card.run-paused {
+    box-shadow: 0 0 0 3px var(--mud-palette-warning);
+}
+
+/* The breakpoint toggle: a hollow dot, filled red when set, like a debugger's gutter. The button is a 24 px target
+   (WCAG 2.5.8) around the 12 px dot, so the hand cursor and the click don't need the pointer exactly on the dot. */
+.breakpoint {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: -6px -2px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.breakpoint::before {
+    content: "";
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--mud-palette-lines-inputs);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.breakpoint:hover::before {
+    border-color: var(--mud-palette-error);
+}
+
+.breakpoint.on::before {
+    border-color: var(--mud-palette-error);
+    background: var(--mud-palette-error);
+}
+
+.breakpoint:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
 /* A widget the run didn't go down (R2.16) is greyed out. */
 .card.run-not-taken {
     opacity: 0.45;

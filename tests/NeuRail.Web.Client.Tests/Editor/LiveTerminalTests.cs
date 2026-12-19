@@ -1,0 +1,64 @@
+using Bunit;
+using NeuRail.Core.Runs;
+using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Editor;
+using NeuRail.Web.Client.Tests.TestDoubles;
+
+namespace NeuRail.Web.Client.Tests.Editor;
+
+/// <summary>The Live Terminal (R3.3): kinds and indents, Simple and Developer, and the toolbar's keyboard path.</summary>
+public sealed class LiveTerminalTests : ClientTestContext
+{
+    private static readonly ConsoleEntry[] Lines =
+    [
+        new(1, null, RunLevel.Info, "Run started.") { Kind = LineKind.Run },
+        new(2, "chat", RunLevel.Info, "Chat started.") { Kind = LineKind.Start, Indent = 1 },
+        new(3, "chat", RunLevel.Info, "Chat · Query: Ran a query.") { Kind = LineKind.Query, Indent = 2, Details = new Dictionary<string, string> { ["sql"] = "SELECT @p1" } },
+        new(4, "chat", RunLevel.Info, "Chat · Info: Context pack.") { Kind = LineKind.Info, Indent = 2, DeveloperOnly = true },
+        new(5, "chat", RunLevel.Error, "Chat failed: boom") { Kind = LineKind.Fail, Indent = 1 },
+    ];
+
+    [Fact]
+    public void Simple_ShowsEachKindIndentedWithoutDetails()
+    {
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines));
+
+        var items = cut.FindAll("#console li");
+        Assert.Equal(["run", "start", "query", "fail"], items.Select(item => item.GetAttribute("data-kind")));
+        Assert.Contains("--indent: 2", items[2].GetAttribute("style"), StringComparison.Ordinal);
+        Assert.Contains("error", items[3].ClassName, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll(".trace-details"));
+        Assert.Equal("Not running.", cut.Find("#pause-state").TextContent);
+        Assert.All(cut.FindAll("button.tool"), button => Assert.True(button.HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public void Developer_AddsDetailsAndDeveloperLines()
+    {
+        var developer = false;
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.DeveloperChanged, value => developer = value));
+        cut.Find("#detail-developer").Click();
+        Assert.True(developer);
+
+        cut.Render(p => p.Add(t => t.Developer, true));
+
+        Assert.Equal(5, cut.FindAll("#console li").Count);
+        Assert.Equal("SELECT @p1", cut.Find(".trace-detail pre").TextContent);
+        Assert.Equal("true", cut.Find("#detail-developer").GetAttribute("aria-checked"));
+    }
+
+    [Fact]
+    public void Paused_EnablesTheToolbarAndFocusesContinue()
+    {
+        var commands = new List<RunCommand>();
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.IsRunning, true)
+            .Add(t => t.Paused, new RunPaused("chat", "before") { Item = 1 }).Add(t => t.LabelOf, id => "Chat")
+            .Add(t => t.OnControl, command => commands.Add(command)));
+
+        Assert.Equal("Paused before Chat, item 2.", cut.Find("#pause-state").TextContent);
+        JSInterop.VerifyFocusAsyncInvoke();
+        cut.Find("#pause-step").Click();
+        cut.Find("#pause-continue").Click();
+        Assert.Equal([RunCommand.Step, RunCommand.Continue], commands);
+    }
+}

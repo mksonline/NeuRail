@@ -1,0 +1,23 @@
+@* One Live Terminal line (R3.3). It renders once and again only when the detail level changes, so a long run adds
+   new lines without re-rendering the old ones. *@
+<li class="@CssClass" style="@IndentStyle" data-kind="@KindName" @key="Entry.Number">
+    <MudIcon Icon="@IconOf(Entry.Kind)" Size="Size.Small" Class="kind-icon" aria-hidden="true" />
+    @if (Entry.WidgetId is { } widgetId)
+    {
+        <button type="button" class="link" @onclick="@(() => OnShowStep.InvokeAsync(widgetId))" title="Show this step">@Entry.Text</button>
+    }
+    else
+    {
+        <span>@Entry.Text</span>
+    }
+    @if (Developer && Entry.Details is { Count: > 0 } details)
+    {
+        <details class="trace-details">
+            <summary>Details</summary>
+            @foreach (var (name, value) in details)
+            {
+                <div class="trace-detail"><span class="mud-text-secondary">@name</span><pre>@value</pre></div>
+            }
+        </details>
+    }
+</li>

@@ -29,6 +29,10 @@ public sealed class RunEventTests
             new ResultPublished("result", "Greeting", "text", "ECHO: Hi"),
             """{"type":"resultPublished","widgetId":"result","title":"Greeting","dataType":"text","value":"ECHO: Hi"}"""
         },
+        { new RunPaused("chat", "before"), """{"type":"runPaused","widgetId":"chat","breakpoint":"before"}""" },
+        { new RunPaused("m", "before-query") { Item = 2 }, """{"type":"runPaused","widgetId":"m","breakpoint":"before-query","item":2}""" },
+        { new RunResumed("chat", ResumeKind.StepInto), """{"type":"runResumed","widgetId":"chat","how":"stepInto"}""" },
+        { new RunResumed("chat", ResumeKind.TimedOut), """{"type":"runResumed","widgetId":"chat","how":"timedOut"}""" },
         {
             new RunCompleted(RunStatus.Cancelled, [ValidationIssue.Warning("FCH3006", "No value.").AtPath("widgets[1].properties.template")], 40),
             """{"type":"runCompleted","status":"cancelled","issues":[{"code":"FCH3006","severity":"warning","message":"No value.","recommendation":null,"path":"widgets[1].properties.template","line":null,"column":null}],"elapsedMilliseconds":40}"""

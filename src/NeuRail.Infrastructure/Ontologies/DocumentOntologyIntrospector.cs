@@ -5,6 +5,7 @@ using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Widgets.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 
@@ -127,7 +128,8 @@ internal sealed partial class DocumentOntologyIntrospector(IDocumentStores store
             await using var content = await stores.OpenReadAsync(store, file.Path, cancellationToken).ConfigureAwait(false);
             var document = await parsers.Find(file.Path)!.ParseAsync(content, file.Path, cancellationToken).ConfigureAwait(false);
             var text = document.Content.Length > SampleCharacters ? document.Content[..SampleCharacters] : document.Content;
-            parts.Add($"<document name=\"{Path.GetFileName(file.Path)}\">\n{Redact(text)}\n</document>");
+            // Quoted so a document can't close its own tag and pass what follows as instructions (as Chat and Extract do).
+            parts.Add($"<document name=\"{PromptQuoting.Attribute(Path.GetFileName(file.Path))}\">\n{PromptQuoting.Quote(Redact(text), "document")}\n</document>");
         }
 
         return string.Join("\n\n", parts);

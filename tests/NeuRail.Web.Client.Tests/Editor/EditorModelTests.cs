@@ -29,6 +29,49 @@ public sealed class EditorModelTests
     }
 
     [Fact]
+    public void Load_WidgetWithBreakpoints_KeepsThemOnSave()
+    {
+        // DEC-070/DEC-081: breakpoints set in the file, checkpoints included, survive an edit in the editor.
+        var workflow = HelloWorld() with
+        {
+            Widgets = [.. HelloWorld().Widgets.Select(widget => widget.Id == "llm" ? widget with { Breakpoints = ["before", "before-query"] } : widget)],
+        };
+
+        _model.Load(workflow);
+
+        Assert.Equal(WorkflowSerializer.Write(workflow), WorkflowSerializer.Write(_model.ToDocument()));
+        Assert.True(_model.HasBreakpoints);
+    }
+
+    [Fact]
+    public void SetBreakpointBefore_OnAndOff_KeepsCheckpointsAndMarksTheWorkflowChanged()
+    {
+        var workflow = HelloWorld() with
+        {
+            Widgets = [.. HelloWorld().Widgets.Select(widget => widget.Id == "llm" ? widget with { Breakpoints = ["before-query"] } : widget)],
+        };
+        _model.Load(workflow);
+
+        _model.SetBreakpointBefore("llm", on: true);
+        var on = _model.ToDocument().Widgets.Single(widget => widget.Id == "llm").Breakpoints;
+        _model.SetBreakpointBefore("llm", on: false);
+
+        Assert.Equal(["before", "before-query"], on);
+        Assert.Equal(["before-query"], _model.ToDocument().Widgets.Single(widget => widget.Id == "llm").Breakpoints);
+        Assert.True(_model.IsDirty);
+        Assert.False(_model.Find("llm")!.BreaksBefore);
+    }
+
+    [Fact]
+    public void Load_ThenToDocument_GivesTheSameWorkflow_WithoutBreakpoints_HasNone()
+    {
+        _model.Load(HelloWorld());
+
+        Assert.False(_model.HasBreakpoints);
+        Assert.All(_model.ToDocument().Widgets, widget => Assert.Null(widget.Breakpoints));
+    }
+
+    [Fact]
     public void Load_LinksInAnotherOrderThanTheNames_FollowTheNames()
     {
         var workflow = HelloWorld() with

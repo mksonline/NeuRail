@@ -65,13 +65,19 @@ internal static class OntologyHelperEndpoints
 
         try
         {
-            // Masked by the stricter of the sent and the saved label: a label lowered but not yet saved (so without its
-            // reason and audit) shows nothing more.
+            // Masked by the stricter of the sent and the saved label of the column each detail reads: a label lowered but
+            // not yet saved (so without its reason and audit) shows nothing more, also through a thing not saved yet.
             var peek = await checker.PeekAsync(document, input.Thing, cancellationToken);
             var before = OntologySerializer.Read(saved.Document, saved.Format).Document;
-            return TypedResults.Ok(before is null ? peek : peek with
+            if (before is null)
             {
-                Rows = [.. peek.Rows.Select(row => (IReadOnlyList<OntologyPeekCell>)[.. row.Select(cell => Stricter(before, input.Thing, cell))])],
+                return TypedResults.Ok(peek);
+            }
+
+            var labels = OntologyLabels.SavedLabels(before, document, input.Thing);
+            return TypedResults.Ok(peek with
+            {
+                Rows = [.. peek.Rows.Select(row => (IReadOnlyList<OntologyPeekCell>)[.. row.Select(cell => Stricter(labels, cell))])],
             });
         }
         catch (WidgetException exception)
@@ -115,18 +121,17 @@ internal static class OntologyHelperEndpoints
         }
     }
 
-    // The editor's document, read as the editor reads it; null when it doesn't read or has errors.
-    private static OntologyPeekCell Stricter(OntologyDocument saved, string thing, OntologyPeekCell cell)
+    private static OntologyPeekCell Stricter(Dictionary<string, Sensitivity> saved, OntologyPeekCell cell)
     {
-        if (saved.SlotOf(thing, cell.Detail) is not { } slot || OntologySensitivity.Of(cell.Detail, slot) <= cell.Sensitivity)
+        if (!saved.TryGetValue(cell.Detail, out var label) || label <= cell.Sensitivity)
         {
             return cell;
         }
 
-        var label = OntologySensitivity.Of(cell.Detail, slot);
         return cell with { Sensitivity = label, Value = label == Sensitivity.Confidential && !string.IsNullOrEmpty(cell.Value) ? OntologyPeekCell.Mask : cell.Value };
     }
 
+    // The editor's document, read as the editor reads it; null when it doesn't read or has errors.
     private static OntologyDocument? Read(OntologySampleDto input)
     {
         if (string.IsNullOrEmpty(input.Document) || input.Document.Length > OntologyLimits.MaxBytes || !Enum.IsDefined(input.Format))

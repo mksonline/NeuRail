@@ -27,6 +27,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One prompt-quoting rule for widgets and the document introspector, without a Core API (M12.1). -->
+    <Compile Include="..\NeuRail.Widgets\Shared\PromptQuoting.cs" Link="Ontologies\PromptQuoting.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="NeuRail.Infrastructure.Tests" />
     <InternalsVisibleTo Include="NeuRail.Web.Tests" />
   </ItemGroup>

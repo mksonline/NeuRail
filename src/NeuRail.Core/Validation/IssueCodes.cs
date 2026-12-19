@@ -175,6 +175,12 @@ public static class IssueCodes
     /// </summary>
     public const string EmptyCitedValues = "FCH6004";
 
+    /// <summary>
+    /// FCH6005: a recommendation after a step: a table built from input tables, such as Calculate's, has empty values
+    /// in the columns it added, because a cell they use is empty (DEC-075). The message counts them.
+    /// </summary>
+    public const string EmptyResults = "FCH6005";
+
     /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
     public const string OntologyUnreadable = "FCH7001";
 

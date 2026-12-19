@@ -81,7 +81,8 @@ public interface IWidgetContext
 
     /// <summary>
     /// Waits at a breakpoint when one is set on this widget under <paramref name="name"/> (DEC-070): <c>before</c> or a
-    /// checkpoint's name. M11.2 saves breakpoints but never pauses, so the default completes at once; M12 pauses here.
+    /// checkpoint's name. The default completes at once; the engine's context pauses here when the run has a control
+    /// (DEC-081) and throws <see cref="OperationCanceledException"/> when the run is stopped while waiting.
     /// </summary>
     /// <param name="name">The breakpoint's name.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>

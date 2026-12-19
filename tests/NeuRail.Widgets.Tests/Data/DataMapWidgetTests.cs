@@ -15,14 +15,17 @@ public sealed class DataMapWidgetTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Execute_KnownOntology_OutputsIt()
+    public async Task Execute_KnownOntology_OutputsItUnderItsSavedName()
     {
-        var document = new OntologyDocument { Name = "Sales" };
-        var harness = new WidgetTestHarness<DataMapWidget>(w => w.OntologyName = " $onto:Sales ", services => services.AddSingleton<IOntologies>(new Ontologies(document)));
+        // The document calls itself "sales_model"; Chat checks reads against the name it is saved under (M12.1).
+        var document = new OntologyDocument { Name = "sales_model", Id = "https://neurail.local/onto/sales" };
+        var harness = new WidgetTestHarness<DataMapWidget>(w => w.OntologyName = " $onto:Sales ", services => services.AddSingleton<IOntologies>(new Ontologies(("Sales", document))));
 
         await harness.RunAsync(Token);
 
-        Assert.Same(document, harness.Output(w => w.Ontology));
+        var output = harness.Output(w => w.Ontology)!;
+        Assert.Equal(("Sales", document.Id), (output.Name, output.Id));
+        Assert.Same(document.Classes, output.Classes);
     }
 
     [Fact]
@@ -61,9 +64,9 @@ public sealed class DataMapWidgetTests
     public void Widget_RoundTripsThroughJson() =>
         WidgetAssert.RoundTrips<DataMapWidget>(w => w.OntologyName = "$onto:Sales");
 
-    private sealed class Ontologies(params OntologyDocument[] documents) : IOntologies
+    private sealed class Ontologies(params (string Saved, OntologyDocument Document)[] documents) : IOntologies
     {
         public Task<OntologyDocument?> FindAsync(string name, CancellationToken cancellationToken) =>
-            Task.FromResult(documents.FirstOrDefault(d => d.Name == name));
+            Task.FromResult<OntologyDocument?>(documents.FirstOrDefault(d => d.Saved == name).Document);
     }
 }

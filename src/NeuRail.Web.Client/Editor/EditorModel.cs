@@ -87,6 +87,7 @@ public sealed partial class EditorModel
             {
                 Label = widget.Label,
             });
+            _nodes[^1].SetBreakpoints(widget.Breakpoints);
         }
 
         foreach (var link in workflow.Links)
@@ -239,6 +240,24 @@ public sealed partial class EditorModel
         node.Label = value;
         Touch(node);
     }
+
+    /// <summary>Sets or clears the breakpoint before a widget (DEC-081), keeping its checkpoint breakpoints.</summary>
+    /// <param name="id">The widget id.</param>
+    /// <param name="on">Whether the run should pause before the widget.</param>
+    public void SetBreakpointBefore(string id, bool on)
+    {
+        if (Find(id) is not { } node || node.BreaksBefore == on)
+        {
+            return;
+        }
+
+        const string before = NeuRail.Core.Widgets.WidgetBase.BreakpointBefore;
+        node.SetBreakpoints(on ? node.Breakpoints.Prepend(before) : node.Breakpoints.Where(name => name != before));
+        Touch(node);
+    }
+
+    /// <summary>Whether any widget has a breakpoint, so the editor can offer "Stop at breakpoints".</summary>
+    public bool HasBreakpoints => _nodes.Any(node => node.Breakpoints.Count > 0);
 
     /// <summary>Sets a property's value, or removes it so the default applies.</summary>
     /// <param name="id">The widget id.</param>

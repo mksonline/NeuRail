@@ -18,13 +18,26 @@ public sealed class TracingWidget : WidgetBase
     [Property("Token", SendsToServer = true)]
     public string Token { get; set; } = string.Empty;
 
+    /// <summary>Whether the entries come before the checkpoint, so they must be out while the run waits there.</summary>
+    [Property("Trace first")]
+    public bool TraceFirst { get; set; }
+
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        await CheckpointAsync(context, "before-call", cancellationToken);
+        if (!TraceFirst)
+        {
+            await CheckpointAsync(context, "before-call", cancellationToken);
+        }
+
         for (var i = 0; i < Count; i++)
         {
             Trace(context, TraceKind.Step, $"Step {i} with {Token}.");
+        }
+
+        if (TraceFirst)
+        {
+            await CheckpointAsync(context, "before-call", cancellationToken);
         }
 
         context.Set(Text, "done");

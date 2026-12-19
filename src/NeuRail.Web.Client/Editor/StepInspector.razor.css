@@ -68,26 +68,6 @@ pre {
     grid-column: 1 / -1;
 }
 
-.console {
-    list-style: none;
-    margin: 8px 0 0;
-    padding: 0;
-    font-size: 0.8125rem;
-}
-
-.console .line {
-    padding: 2px 0;
-    border-bottom: 1px solid var(--mud-palette-lines-default);
-}
-
-.console .line.warning {
-    color: var(--mud-palette-warning-darken);
-}
-
-.console .line.error {
-    color: var(--mud-palette-error);
-}
-
 .link {
     background: none;
     border: 0;
@@ -288,19 +268,4 @@ pre {
 
 .items .item.failed {
     color: var(--mud-palette-error);
-}
-
-/* A trace entry's details (DEC-070): the context pack, the query, the rows read (Confidential values masked). */
-.trace-details summary {
-    cursor: pointer;
-    font-size: 0.75rem;
-    color: var(--mud-palette-text-secondary);
-}
-
-.trace-detail pre {
-    margin: 2px 0 6px;
-    max-height: 16rem;
-    overflow: auto;
-    white-space: pre-wrap;
-    font-size: 0.75rem;
 }

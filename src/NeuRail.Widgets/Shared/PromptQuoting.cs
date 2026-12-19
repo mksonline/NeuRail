@@ -5,7 +5,7 @@ namespace NeuRail.Widgets.Shared;
 
 /// <summary>
 /// Quotes untrusted text, such as passages and documents, inside a tag of a prompt, so the model reads it as data:
-/// shared by Chat (<c>&lt;source&gt;</c>) and Extract (<c>&lt;document&gt;</c>).
+/// shared by Chat (<c>&lt;source&gt;</c>), Extract and the document introspector (<c>&lt;document&gt;</c>), which links this file.
 /// </summary>
 internal static partial class PromptQuoting
 {

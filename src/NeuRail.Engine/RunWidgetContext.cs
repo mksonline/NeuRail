@@ -1,6 +1,7 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Security;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Logging;
 
@@ -13,28 +14,25 @@ namespace NeuRail.Engine;
 /// downstream (fan-out), and each must fit the output-size quota.
 /// </summary>
 /// <param name="widget">The widget being run.</param>
-/// <param name="outputs">The output values of the run so far, by widget id and port id; the widget's outputs are added.</param>
+/// <param name="state">The run: its outputs so far (the widget's are added), services, references, live events and control.</param>
 /// <param name="dataTypes">The data types, to label published results and measure outputs.</param>
-/// <param name="services">The services the widget can use.</param>
 /// <param name="logger">The widget's logger.</param>
 /// <param name="run">The run, workspace and widget ids.</param>
 /// <param name="maxOutputCharacters">The output-size quota.</param>
-/// <param name="references">The run's variables and the key values to redact from published results.</param>
 internal sealed class RunWidgetContext(
     AnalyzedWidget widget,
-    Dictionary<(string WidgetId, string PortId), object> outputs,
+    RunState state,
     DataTypeRegistry dataTypes,
-    IServiceProvider services,
     ILogger logger,
     RunInfo run,
-    int maxOutputCharacters,
-    RunReferences references) : IWidgetContext
+    int maxOutputCharacters) : IWidgetContext
 {
     private readonly List<ResultPublished> _published = [];
-    private readonly List<TraceEntry> _traces = [];
+    private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = state.Outputs;
+    private readonly RunReferences _references = state.References;
 
     /// <inheritdoc />
-    public IServiceProvider Services { get; } = services;
+    public IServiceProvider Services { get; } = state.Services;
 
     /// <inheritdoc />
     public ILogger Logger { get; } = logger;
@@ -45,25 +43,66 @@ internal sealed class RunWidgetContext(
     /// <summary>The results the widget published, in order, with text redacted.</summary>
     public IReadOnlyList<ResultPublished> Published => _published;
 
-    // The step's trace entries (DEC-070), with the run's secrets redacted; the runner caps them per run.
-    public IReadOnlyList<TraceEntry> Traces => _traces;
+    /// <summary>The widget's time quota, which stops while the run waits at a checkpoint; <see langword="null"/> outside a step.</summary>
+    public StepTimeout? Timeout { get; init; }
 
+    /// <inheritdoc />
     public void RaiseTrace(TraceEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (_traces.Count >= TraceEntry.MaxPerRun)
-        {
-            return;
-        }
 
-        // Created again, so the limits hold whoever built the entry, then the run's secrets are redacted.
-        string Mask(string text) => SecretRedactor.Redact(text, references.Secrets);
+        // Created again, so the limits hold whoever built the entry, then the run's secrets are redacted; the run
+        // reports it live and caps the entries per run (DEC-070, DEC-081).
+        string Mask(string text) => SecretText.Redact(text, _references.Secrets);
         var limited = TraceEntry.Create(entry.Kind, entry.Message, entry.Details);
-        _traces.Add(limited with
+        state.Trace(widget.Id, limited with
         {
             Message = Mask(limited.Message),
             Details = limited.Details?.ToDictionary(pair => pair.Key, pair => Mask(pair.Value), StringComparer.Ordinal),
         });
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The runner itself waits at <see cref="WidgetBase.BreakpointBefore"/> before each widget (also for cached steps and
+    /// frame owners), so here only checkpoints count. While the run waits, the widget's time quota stops (DEC-081).
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">The run was stopped while it waited, or <paramref name="cancellationToken"/> was cancelled.</exception>
+    public async ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (state.Control is not { } control
+            || name == WidgetBase.BreakpointBefore
+            || !control.ShouldPause(name, widget.Node.Breakpoints?.Contains(name, StringComparer.Ordinal) == true))
+        {
+            return;
+        }
+
+        var pause = new RunPaused(widget.Id, name) { Item = state.ItemIndex };
+        Timeout?.Pause();
+        ResumeKind how;
+        try
+        {
+            // The wait starts before the event goes out, so a step sent the moment the browser sees it finds the run waiting.
+            var waiting = control.WaitAsync(pause, cancellationToken);
+            state.Live?.TryWrite(pause);
+            how = await waiting.ConfigureAwait(false);
+        }
+        finally
+        {
+            Timeout?.Resume();
+        }
+
+        state.Live?.TryWrite(new RunResumed(widget.Id, how));
+        if (how is ResumeKind.Stop or ResumeKind.TimedOut)
+        {
+            if (how == ResumeKind.TimedOut)
+            {
+                state.Live?.TryWrite(control.TimedOutFailure(widget.Id));
+            }
+
+            throw new OperationCanceledException(control.Stopping);
+        }
     }
 
     /// <summary>The values the widget receives, in link order, each with the link it came through, before Combine.</summary>
@@ -140,7 +179,7 @@ internal sealed class RunWidgetContext(
         ArgumentNullException.ThrowIfNull(port);
         if (value is null)
         {
-            outputs.Remove((widget.Id, port.Id));
+            _outputs.Remove((widget.Id, port.Id));
             return;
         }
 
@@ -151,11 +190,11 @@ internal sealed class RunWidgetContext(
                 "Give it a smaller input, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxOutputCharacters.");
         }
 
-        outputs[(widget.Id, port.Id)] = value;
+        _outputs[(widget.Id, port.Id)] = value;
     }
 
     /// <inheritdoc/>
-    public void SetVariable(string name, string value) => references.SetVariable(name, value);
+    public void SetVariable(string name, string value) => _references.SetVariable(name, value);
 
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException"><typeparamref name="T"/> has no registered data type.</exception>
@@ -165,7 +204,7 @@ internal sealed class RunWidgetContext(
             ?? throw new InvalidOperationException($"A {typeof(T).Name} can't be published: it has no registered data type.");
         object? shown = value switch
         {
-            string text => SecretRedactor.Redact(text, references.Secrets),
+            string text => SecretText.Redact(text, _references.Secrets),
             Chart chart => Redacted(chart),
             _ => value,
         };
@@ -175,7 +214,7 @@ internal sealed class RunWidgetContext(
     // A chart's labels and title come from data and the run's text, so a secret in them is masked like any published text.
     private Chart Redacted(Chart chart)
     {
-        string Mask(string text) => SecretRedactor.Redact(text, references.Secrets);
+        string Mask(string text) => SecretText.Redact(text, _references.Secrets);
         var spec = chart.Spec with
         {
             Title = Mask(chart.Spec.Title),
@@ -188,7 +227,7 @@ internal sealed class RunWidgetContext(
     }
 
     private List<(string? Name, object Value)> Linked(string portId) =>
-        [.. Inputs(widget, outputs).Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
+        [.. Inputs(widget, _outputs).Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
 
     // The length of the value as text: a table's cells as their text, a chart's drawing; other values aren't measured yet.
     private static long Size(object value) => value switch

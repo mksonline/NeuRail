@@ -1,0 +1,52 @@
+@* The Live Terminal (R3.3): a toolbar to step through a paused run, Simple or Developer detail, and the run's lines. *@
+<div class="live-terminal" id="live-terminal">
+    <div class="terminal-toolbar" role="toolbar" aria-label="Run control" id="terminal-toolbar">
+        <span class="pause-state" role="status" id="pause-state">@StateText</span>
+        <span class="spacer"></span>
+        <button type="button" class="tool" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Step))"
+                id="pause-step" title="Run this widget and pause before the next one.">
+            <MudIcon Icon="@Icons.Material.Filled.Redo" Size="Size.Small" aria-hidden="true" />Step over
+        </button>
+        <button type="button" class="tool" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.StepInto))"
+                id="pause-step-into" title="Pause at this widget's next checkpoint, or before the next widget.">
+            <MudIcon Icon="@Icons.Material.Filled.SubdirectoryArrowRight" Size="Size.Small" aria-hidden="true" />Step into
+        </button>
+        <button type="button" class="tool primary" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Continue))" @ref="_continueButton"
+                id="pause-continue" title="Run on to the next breakpoint.">
+            <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" aria-hidden="true" />Continue
+        </button>
+        <button type="button" class="tool danger" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Stop))"
+                id="pause-stop" title="Stop the run.">
+            <MudIcon Icon="@Icons.Material.Filled.Stop" Size="Size.Small" aria-hidden="true" />Stop
+        </button>
+        <div class="detail-level" role="radiogroup" aria-label="Detail">
+            <button type="button" role="radio" aria-checked="@(!Developer ? "true" : "false")" class="@(Developer ? "level" : "level on")"
+                    @onclick="@(() => DeveloperChanged.InvokeAsync(false))" id="detail-simple" title="What happened, in plain words.">Simple</button>
+            <button type="button" role="radio" aria-checked="@(Developer ? "true" : "false")" class="@(Developer ? "level on" : "level")"
+                    @onclick="@(() => DeveloperChanged.InvokeAsync(true))" id="detail-developer" title="Adds the details: queries, links used, sources chosen, context sent.">Developer</button>
+        </div>
+    </div>
+    @if (TraceCapped)
+    {
+        <div class="trace-capped" role="note" id="trace-capped">
+            <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" aria-hidden="true" />
+            @CappedText
+        </div>
+    }
+    @if (Timeline.Count > 0)
+    {
+        <RunTimeline Entries="Timeline" LabelOf="LabelOf" />
+    }
+    @* column-reverse keeps the view at the newest line while it is scrolled to the bottom, without script. *@
+    <div class="terminal-scroll">
+        <ol class="console" aria-label="Console" aria-live="polite" aria-relevant="additions" id="console">
+            @foreach (var entry in Lines)
+            {
+                if (Developer || !entry.DeveloperOnly)
+                {
+                    <TerminalLine @key="entry.Number" Entry="entry" Developer="Developer" OnShowStep="OnShowStep" />
+                }
+            }
+        </ol>
+    </div>
+</div>
