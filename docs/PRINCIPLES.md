@@ -21,6 +21,7 @@ NeuRail is a Flowise-style application on a pure .NET stack: .NET 10 on the back
 | P11 | Sovereign AI: can run local LLMs when required. | Ollama and OpenAI-compatible local servers are first-class; works offline; no telemetry. |
 | P12 | Like Claude Desktop, the app can remember chats, but only if the user opts in in settings. | Off by default; users can view and delete what is remembered (roadmap). |
 | P13 | Optimize token usage to save cost during planning and development. | Lean `CLAUDE.md`, docs read on demand, iteration index, subagents, one milestone per session. |
+| P14 | Building a workflow is ultra fast, helpful and cheap for the person developing it. | The shortest edit-run-check loop: reuse what didn't change, draft renders and samples while building, estimates before costly runs, *Why did this run?*; a speed and cost section in every milestone plan and an audit in M14 (DEC-086, DEC-087). |
 
 ## Development objectives (DV)
 | ID | Objective |
@@ -61,4 +62,4 @@ Default order (the owner may reorder):
 3. Extensibility and stable contracts (P1, P3, P4)
 4. Minimalism and reuse (P10)
 5. Performance and user experience
-6. Token and compute cost (P13), never at the expense of 1–3
+6. Token and compute cost (P13) and developer speed (P14), never at the expense of 1–3
