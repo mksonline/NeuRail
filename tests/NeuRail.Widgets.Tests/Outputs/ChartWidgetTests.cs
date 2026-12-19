@@ -267,7 +267,7 @@ public sealed class ChartWidgetTests
     [InlineData(ChartKind.Auto)]
     public async Task Execute_ConfidentialDateX_DoesNotOrderThePoints(ChartKind kind)
     {
-        // Masked labels in date order would still tell the dates' order (M12.1): rows keep the table's order.
+        // Masked labels in date order would still tell the dates' order (M12e): rows keep the table's order.
         var visits = new Table(
             "Visits",
             [new("born", ColumnType.Date) { Sensitivity = Sensitivity.Confidential }, new("Billed", ColumnType.Number)],

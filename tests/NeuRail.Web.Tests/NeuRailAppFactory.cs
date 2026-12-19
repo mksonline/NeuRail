@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Mail;
 using NeuRail.Infrastructure.Workspaces;
+using NeuRail.TestKit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -253,10 +254,7 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     {
         await base.DisposeAsync();
         SqliteConnection.ClearAllPools();
-        if (Directory.Exists(_dataDirectory))
-        {
-            Directory.Delete(_dataDirectory, recursive: true);
-        }
+        TempFolder.DeleteQuietly(_dataDirectory);
     }
 
     private static Infrastructure.Readiness.EnvironmentDetector PinnedEnvironment(bool isolation)

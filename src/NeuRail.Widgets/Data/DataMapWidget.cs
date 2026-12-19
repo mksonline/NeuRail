@@ -55,7 +55,7 @@ public sealed class DataMapWidget : WidgetBase
             ?? throw new WidgetException($"This workspace has no ontology named \"{name}\".", "Pick another in the Ontology field, or create it there.");
 
         // The output carries the workspace name the ontology is saved under, not the document's own name, so Chat checks
-        // its reads against this ontology when no linked Data Table names one (M12.1).
+        // its reads against this ontology when no linked Data Table names one (M12e).
         context.Set(Ontology, document with { Name = name });
     }
 }

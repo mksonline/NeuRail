@@ -224,7 +224,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
     [Fact]
     public async Task Update_LoweringALinksColumn_IsALowering()
     {
-        // A link's key column can hold something sensitive too; lowering it needs a reason like any detail (M12.1).
+        // A link's key column can hold something sensitive too; lowering it needs a reason like any detail (M12e).
         const string Linked = """
             id: https://neurail.local/onto/sales
             name: Sales
@@ -255,7 +255,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
     [InlineData(true)]
     public async Task CreateOrImport_ALabelBelowWhatItsNameSuggests_IsAuditedAsALowering(bool import)
     {
-        // An override that arrives with a new document is audited like one made in a save (M12.1).
+        // An override that arrives with a new document is audited like one made in a save (M12e).
         var overridden = Sales.Replace("[id, name]", "[id, name, email]", StringComparison.Ordinal)
             .Replace("  name: {}", "  name: {}\n  email:\n    annotations:\n      neurail.sensitivity: public\n      neurail.sensitivity_override: { from: confidential, reason: shared inbox }", StringComparison.Ordinal);
 

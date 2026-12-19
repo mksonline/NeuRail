@@ -57,7 +57,7 @@ internal static class ChartData
         }
 
         var xType = xIndex < 0 ? (ColumnType?)null : table.Columns[xIndex].Type;
-        // A Confidential x's values never order the points: its labels are masked, and their order would tell (M12.1).
+        // A Confidential x's values never order the points: its labels are masked, and their order would tell (M12e).
         var hiddenX = xIndex >= 0 && IsConfidential(table.Columns[xIndex]);
         kind = kind != ChartKind.Auto ? kind
             : xType == ColumnType.Date && !hiddenX ? ChartKind.Line

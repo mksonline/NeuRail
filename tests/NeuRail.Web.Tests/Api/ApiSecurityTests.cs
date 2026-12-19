@@ -521,7 +521,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
     [Fact]
     public async Task OntologyCheck_TooManyRequests_Is429()
     {
-        // The ontology check shares the runs' budget (M12.1).
+        // The ontology check shares the runs' budget (M12e).
         await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3 };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
         var ct = TestContext.Current.CancellationToken;

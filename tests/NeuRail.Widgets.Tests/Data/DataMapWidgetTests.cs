@@ -17,7 +17,7 @@ public sealed class DataMapWidgetTests
     [Fact]
     public async Task Execute_KnownOntology_OutputsItUnderItsSavedName()
     {
-        // The document calls itself "sales_model"; Chat checks reads against the name it is saved under (M12.1).
+        // The document calls itself "sales_model"; Chat checks reads against the name it is saved under (M12e).
         var document = new OntologyDocument { Name = "sales_model", Id = "https://neurail.local/onto/sales" };
         var harness = new WidgetTestHarness<DataMapWidget>(w => w.OntologyName = " $onto:Sales ", services => services.AddSingleton<IOntologies>(new Ontologies(("Sales", document))));
 

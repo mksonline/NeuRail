@@ -206,9 +206,8 @@ public sealed class WorkflowRunner
         yield return new WidgetStarted(widget.Id);
         state.WidgetRuns++;
         var run = new RunInfo(state.RunId, state.WorkspaceId, widget.Id);
-        var useCache = state.Options.UseCache && widget.Id != state.Options.TargetWidgetId;
         var outcome = new StrongBox<WidgetOutcome>();
-        await foreach (var step in LiveAsync(state, () => ExecuteAsync(widget, run, state, useCache, state.LoopKey, cancellationToken), outcome).ConfigureAwait(false))
+        await foreach (var step in LiveAsync(state, () => ExecuteAsync(widget, run, state, state.LoopKey, cancellationToken), outcome).ConfigureAwait(false))
         {
             yield return step;
         }
@@ -437,7 +436,7 @@ public sealed class WorkflowRunner
         EndItems(state, frame);
         frame.Contract.Collect(results);
         var outcome = new StrongBox<WidgetOutcome>();
-        await foreach (var step in LiveAsync(state, () => ExecuteAsync(owner, run, state, useCache: false, loopKey: null, cancellationToken), outcome).ConfigureAwait(false))
+        await foreach (var step in LiveAsync(state, () => ExecuteAsync(owner, run, state, loopKey: null, cancellationToken), outcome).ConfigureAwait(false))
         {
             yield return step;
         }
@@ -619,7 +618,6 @@ public sealed class WorkflowRunner
         AnalyzedWidget widget,
         RunInfo run,
         RunState state,
-        bool useCache,
         string? loopKey,
         CancellationToken cancellationToken)
     {
@@ -629,18 +627,41 @@ public sealed class WorkflowRunner
             return refused;
         }
 
-        // While a control is attached, a widget with a breakpoint, or one being stepped into, runs even when its step is
-        // cached, so its checkpoints are reached (DEC-081).
-        var bypass = state.Control is { } control && (widget.Node.Breakpoints is { Count: > 0 } || control.SteppingInto);
         var started = _time.GetTimestamp();
-        var (fromCache, invoked, paused) = await InvokeAsync(widget, run, state, step!, useCache && step!.Cacheable && !bypass, cancellationToken).ConfigureAwait(false);
-        if (invoked.Status != RunStatus.Succeeded)
+        var result = await InvokeAsync(widget, run, state, step!, CacheBypassFor(state, widget, step!) == CacheBypass.None, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome.Status != RunStatus.Succeeded)
         {
-            return invoked;
+            return result.Outcome;
         }
 
         // A step's time leaves out its pauses, so a breakpoint doesn't make it look slow.
-        return Succeeded(widget, state, step!, fromCache, (long)(_time.GetElapsedTime(started) - paused).TotalMilliseconds, invoked);
+        return Succeeded(widget, state, step!, result, (long)(_time.GetElapsedTime(started) - result.Paused).TotalMilliseconds);
+    }
+
+    /// <summary>Why a step can't come from the cache this time, or <see cref="CacheBypass.None"/> when it can.</summary>
+    private static CacheBypass CacheBypassFor(RunState state, AnalyzedWidget widget, PreparedStep step)
+    {
+        if (!state.Options.UseCache)
+        {
+            return CacheBypass.CacheOff;
+        }
+
+        // "Run this step" always runs its target.
+        if (widget.Id == state.Options.TargetWidgetId)
+        {
+            return CacheBypass.Target;
+        }
+
+        if (!step.Cacheable)
+        {
+            return CacheBypass.NotCacheable;
+        }
+
+        // While a control is attached, a widget with a breakpoint, or one being stepped into, runs even when its step is
+        // cached, so its checkpoints are reached (DEC-081).
+        return state.Control is { } control && (widget.Node.Breakpoints is { Count: > 0 } || control.SteppingInto)
+            ? CacheBypass.Breakpoint
+            : CacheBypass.None;
     }
 
     /// <summary>
@@ -702,19 +723,19 @@ public sealed class WorkflowRunner
     /// Takes the step's outputs from the cache, or runs the widget's lifecycle within its time quota and caches what it
     /// gave. A succeeded outcome carries only the published results and trace entries; <see cref="Succeeded"/> adds the rest.
     /// </summary>
-    private async Task<(bool FromCache, WidgetOutcome Outcome, TimeSpan Paused)> InvokeAsync(
+    private async Task<StepResult> InvokeAsync(
         AnalyzedWidget widget, RunInfo run, RunState state, PreparedStep step, bool useCache, CancellationToken cancellationToken)
     {
         var outputs = state.Outputs;
         var references = state.References;
-        if (useCache && _cache.TryGet(step.Key, out var cached))
+        if (useCache && _cache.TryGet(step.Key.Key, out var cached))
         {
             foreach (var (port, value) in cached.Outputs)
             {
                 outputs[(widget.Id, port)] = value;
             }
 
-            return (true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero);
+            return new StepResult(true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero);
         }
 
         var timeoutSeconds = state.TimeoutSeconds;
@@ -727,19 +748,19 @@ public sealed class WorkflowRunner
         }
         catch (WidgetException exception)
         {
-            return (false, WidgetOutcome.Failed(
+            return new StepResult(false, WidgetOutcome.Failed(
                 widget,
                 SecretText.Redact(exception.Message, references.Secrets),
                 exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets)), timeout.Paused);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return (false, WidgetOutcome.Cancelled, timeout.Paused);
+            return new StepResult(false, WidgetOutcome.Cancelled, timeout.Paused);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             EngineLog.WidgetTimedOut(_logger, run.RunId, widget.Descriptor.TypeId, widget.Id, timeoutSeconds);
-            return (false, WidgetOutcome.Failed(
+            return new StepResult(false, WidgetOutcome.Failed(
                 widget,
                 $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
                 timeoutSeconds < _options.WidgetTimeoutSeconds
@@ -755,19 +776,20 @@ public sealed class WorkflowRunner
 
         if (step.Cacheable)
         {
-            _cache.Set(step.Key, new CachedStep(
+            _cache.Set(step.Key.Key, new CachedStep(
                 widget.Descriptor.Outputs
                     .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
                     .ToDictionary(port => port.Id, port => outputs[(widget.Id, port.Id)], StringComparer.Ordinal),
                 context.Published));
         }
 
-        return (false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused);
+        return new StepResult(false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused);
     }
 
     /// <summary>A succeeded step's outcome: previews of its inputs, outputs and query parameters, and the step recommendations.</summary>
-    private WidgetOutcome Succeeded(AnalyzedWidget widget, RunState state, PreparedStep step, bool fromCache, long elapsed, WidgetOutcome invoked)
+    private WidgetOutcome Succeeded(AnalyzedWidget widget, RunState state, PreparedStep step, StepResult result, long elapsed)
     {
+        var fromCache = result.FromCache;
         var outputs = state.Outputs;
         var secrets = state.References.Secrets;
         var inputTexts = step.Inputs.Select(input => Text(input.Value, input.Link.ToPort.DataType)).ToList();
@@ -802,7 +824,7 @@ public sealed class WorkflowRunner
         advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Descriptor.Outputs
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
             .Select(port => outputs[(widget.Id, port.Id)])]));
-        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, invoked.Published, advice);
+        return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, result.Outcome.Published, advice);
     }
 
     private string Text(object value, string dataType) => StepReport.Text(_catalog.DataTypes, value, dataType);
@@ -840,7 +862,32 @@ public sealed class WorkflowRunner
     /// <summary>A step ready to run: its references filled, its inputs and its cache key.</summary>
     /// <param name="Fill">The filled references.</param>
     /// <param name="Inputs">The linked values, before Combine.</param>
-    /// <param name="Key">The step cache key.</param>
+    /// <param name="Key">The step cache key and the labelled parts it was hashed from.</param>
     /// <param name="Cacheable">Whether the step's result may be cached and reused.</param>
-    private sealed record PreparedStep(RunReferences.FillResult Fill, List<(ResolvedLink Link, object Value)> Inputs, string Key, bool Cacheable);
+    private sealed record PreparedStep(RunReferences.FillResult Fill, List<(ResolvedLink Link, object Value)> Inputs, StepKeyParts Key, bool Cacheable);
+
+    /// <summary>What taking a step from the cache or running it gave: the one place a step's facts travel to its outcome.</summary>
+    /// <param name="FromCache">Whether the outputs came from the cache.</param>
+    /// <param name="Outcome">The outcome: succeeded with its published results, or failed or cancelled.</param>
+    /// <param name="Paused">How long the step waited at its checkpoints, left out of its time.</param>
+    private sealed record StepResult(bool FromCache, WidgetOutcome Outcome, TimeSpan Paused);
+
+    /// <summary>Why a step can't come from the cache this time.</summary>
+    private enum CacheBypass
+    {
+        /// <summary>It can.</summary>
+        None,
+
+        /// <summary>The run was started with the cache off.</summary>
+        CacheOff,
+
+        /// <summary>It is the target of "Run this step", which always runs.</summary>
+        Target,
+
+        /// <summary>Its result is never cached: it uses a key, a tool or a store, searches Knowledge, owns a frame or sets variables.</summary>
+        NotCacheable,
+
+        /// <summary>It has a breakpoint, or is being stepped into, while the run can pause.</summary>
+        Breakpoint,
+    }
 }

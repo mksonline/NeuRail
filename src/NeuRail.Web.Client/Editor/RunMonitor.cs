@@ -176,10 +176,9 @@ public sealed class RunMonitor(Func<string, string> labelOf)
                     Inputs = succeeded.Inputs,
                     Parameters = succeeded.Parameters,
                     Outputs = succeeded.Outputs,
-                    ElapsedMilliseconds = succeeded.ElapsedMilliseconds,
-                    FromCache = succeeded.FromCache,
+                    Metrics = StepMetrics.From(succeeded),
                 };
-                _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, succeeded.ElapsedMilliseconds) { FromCache = succeeded.FromCache });
+                _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, StepMetrics.From(succeeded)));
                 Log(succeeded.WidgetId, RunLevel.Info, succeeded.FromCache
                     ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
                     : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.", LineKind.Finish);
@@ -187,7 +186,7 @@ public sealed class RunMonitor(Func<string, string> labelOf)
             case WidgetFailed failed:
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation };
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
-                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, null));
+                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.None));
                 Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}", LineKind.Fail);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
@@ -470,11 +469,14 @@ public sealed record StepState(string WidgetId, StepStatus Status)
     /// <summary>The values it sent.</summary>
     public IReadOnlyList<OutputPreview> Outputs { get; init; } = [];
 
+    /// <summary>Its time and whether it came from the cache, shared with its <see cref="TimelineEntry"/>.</summary>
+    public StepMetrics Metrics { get; init; } = StepMetrics.None;
+
     /// <summary>How long it ran.</summary>
-    public long? ElapsedMilliseconds { get; init; }
+    public long? ElapsedMilliseconds => Metrics.ElapsedMilliseconds;
 
     /// <summary>Whether its result came from the step cache.</summary>
-    public bool FromCache { get; init; }
+    public bool FromCache => Metrics.FromCache;
 
     /// <summary>Why it failed or was skipped.</summary>
     public string? Message { get; init; }
@@ -586,11 +588,31 @@ public enum LineKind
 /// <param name="WidgetId">The widget.</param>
 /// <param name="Item">The For Each item it ran in, from 0, or <see langword="null"/>.</param>
 /// <param name="Status">How it ended: succeeded or failed.</param>
-/// <param name="ElapsedMilliseconds">How long it ran; <see langword="null"/> for a failed step, whose time isn't reported.</param>
-public sealed record TimelineEntry(string WidgetId, int? Item, StepStatus Status, long? ElapsedMilliseconds)
+/// <param name="Metrics">Its time and whether it came from the cache; a failed step's time isn't reported.</param>
+public sealed record TimelineEntry(string WidgetId, int? Item, StepStatus Status, StepMetrics Metrics)
 {
+    /// <summary>How long it ran; <see langword="null"/> for a failed step.</summary>
+    public long? ElapsedMilliseconds => Metrics.ElapsedMilliseconds;
+
     /// <summary>Whether its result came from the step cache.</summary>
-    public bool FromCache { get; init; }
+    public bool FromCache => Metrics.FromCache;
+}
+
+/// <summary>
+/// What a finished step measured, kept once for the step, its timeline entry and its card: the one place a new figure
+/// (tokens, why it ran) is added.
+/// </summary>
+/// <param name="ElapsedMilliseconds">How long it ran, without pauses; <see langword="null"/> when not reported.</param>
+/// <param name="FromCache">Whether its result came from the step cache.</param>
+public sealed record StepMetrics(long? ElapsedMilliseconds, bool FromCache)
+{
+    /// <summary>Nothing measured: a step still running, or one that failed.</summary>
+    public static StepMetrics None { get; } = new(null, false);
+
+    /// <summary>The figures a succeeded step reported.</summary>
+    /// <param name="succeeded">The step's event.</param>
+    /// <returns>Its metrics.</returns>
+    public static StepMetrics From(WidgetSucceeded succeeded) => new(succeeded.ElapsedMilliseconds, succeeded.FromCache);
 }
 
 /// <summary>An entry of the Issues tab.</summary>

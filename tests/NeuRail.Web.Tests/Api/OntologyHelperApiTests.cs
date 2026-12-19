@@ -72,7 +72,7 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
     [Fact]
     public async Task Peek_AThingNotSavedYet_IsMaskedByTheSavedLabelOfItsColumn()
     {
-        // A new thing reading customers.email as a Public "contact" shows nothing more until it is saved (M12.1).
+        // A new thing reading customers.email as a Public "contact" shows nothing more until it is saved (M12e).
         var (id, document) = await DraftAsync();
         var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
         var customer = read.Classes.Find("Customer")!;

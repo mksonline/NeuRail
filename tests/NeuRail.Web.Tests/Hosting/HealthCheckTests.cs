@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NeuRail.TestKit;
 using NeuRail.Web.Hosting;
 
 namespace NeuRail.Web.Tests.Hosting;
@@ -21,10 +22,7 @@ public sealed class HealthCheckTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+        TempFolder.DeleteQuietly(folder);
     }
 
     [Fact]

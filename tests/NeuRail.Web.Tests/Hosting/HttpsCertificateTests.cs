@@ -1,6 +1,7 @@
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Configuration;
+using NeuRail.TestKit;
 using NeuRail.Web.Hosting;
 
 namespace NeuRail.Web.Tests.Hosting;
@@ -19,10 +20,7 @@ public sealed class HttpsCertificateTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+        TempFolder.DeleteQuietly(folder);
     }
 
     [Fact]

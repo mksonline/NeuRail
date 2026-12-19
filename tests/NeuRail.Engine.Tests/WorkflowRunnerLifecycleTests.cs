@@ -367,7 +367,7 @@ public sealed class WorkflowRunnerLifecycleTests
     [Fact]
     public async Task RunAsync_OutputWithNoTextForm_IsNotEmpty()
     {
-        // A Data Table's Source has no text form; its empty text isn't an empty output (M12.1).
+        // A Data Table's Source has no text form; its empty text isn't an empty output (M12e).
         var events = await new EngineHarness().RunAsync(Workflow([Node("d", "test.table-source")]), Token);
 
         Assert.Contains(events, runEvent => runEvent is WidgetSucceeded { WidgetId: "d" });
@@ -387,7 +387,7 @@ public sealed class WorkflowRunnerLifecycleTests
     [Fact]
     public async Task RunAsync_AddedColumnWithEmptyResults_CountsThemInAWarning()
     {
-        // Calculate's empty-results warning (Q6, M12.1): only the column the step added counts, not the input's empty cells.
+        // Calculate's empty-results warning (M12-Q6, M12e): only the column the step added counts, not the input's empty cells.
         var events = await new EngineHarness().RunAsync(Workflow([Node("t", "test.table"), Node("d", "test.double")], ("t.table", "d.table")), Token);
 
         var issue = Assert.Single(events.OfType<IssueRaised>()).Issue;

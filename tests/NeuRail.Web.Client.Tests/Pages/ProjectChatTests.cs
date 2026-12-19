@@ -206,7 +206,10 @@ public sealed class ProjectChatTests : ClientTestContext
         var cut = Render<ProjectPage>(parameters => parameters.Add(page => page.Id, _project.Id));
         cut.WaitForAssertion(() => cut.Find("#run"));
         cut.Find("#run").Click();
-        cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat").Click();
+        // The tabs render after the run panel opens: wait for the Chat tab, then click it once.
+        AngleSharp.Dom.IElement? chat = null;
+        cut.WaitForAssertion(() => chat = cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat"));
+        chat!.Click();
         return cut;
     }
 

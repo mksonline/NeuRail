@@ -10,17 +10,7 @@ internal sealed class TempDirectory : IDisposable
 
     public TempDirectory() => Directory.CreateDirectory(Path);
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(Path, recursive: true);
-        }
-        catch (IOException)
-        {
-            // A file still open on Windows; the temp folder is cleaned up eventually.
-        }
-    }
+    public void Dispose() => TestKit.TempFolder.DeleteQuietly(Path);
 }
 
 /// <summary>A clock stopped at one moment.</summary>
