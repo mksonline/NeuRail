@@ -50,6 +50,7 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
 - Recipes.
+- Projects as widgets: a project's Start inputs and End results become ports, reusable in other projects. The artifact workspace already stores by definition and traces by call path, with corrections per use (`docs/superpowers/specs/2026-12-19-artifact-workspace-design.md` §13).
 - Agent and Tool widgets.
 - The Switch, Parallel, On Error and Wait shapes.
 - Image Generator.
