@@ -14,7 +14,8 @@ namespace NeuRail.Web.Tests.Api;
 /// <summary>
 /// The redaction scan (plan M11.2d, demo step 15): a Confidential email and card number planted in a database never
 /// leave it through any event, trace, preview, prompt, Peek, export, SARIF report or stored run. Chat answers across
-/// two tables, joining only on the confirmed link.
+/// two tables, joining only on the confirmed link. M12d (R3.6) adds a run that pauses at breakpoints and is stepped
+/// over, into and on: its pause and resume events, previews, trace and replay stay masked too.
 /// </summary>
 public sealed class RedactionScanTests : IAsyncLifetime
 {
@@ -122,6 +123,64 @@ public sealed class RedactionScanTests : IAsyncLifetime
 
         Assert.Contains("Ana", surfaces[0].Text, StringComparison.Ordinal);
         Assert.Contains("••••", surfaces[3].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PausedAndSteppedRun_NoConfidentialValueInAnyEventPreviewOrReplay()
+    {
+        await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Sales", null, OntologyFormat.Yaml, Ontology.ReplaceLineEndings("\n")), Ct);
+        var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Stepped");
+        var workflow = Workflow with
+        {
+            Widgets = [.. Workflow.Widgets.Select(widget => widget.Id is "shown" or "chat" ? widget with { Breakpoints = ["before"] } : widget)],
+        };
+        string[] commands = ["step-into", "step", "continue", "continue"];
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/projects/{projectId}/workflows/main/runs")
+        {
+            Content = JsonContent.Create(new RunRequestDto(workflow, UseCache: false, StopAtBreakpoints: true)),
+        };
+        using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(Ct));
+        var lines = new List<string>();
+        var events = new List<RunEvent>();
+        string? runId = null;
+        var next = 0;
+        await foreach (var data in ServerSentEvents.ReadAsync(reader, Ct))
+        {
+            lines.Add(data);
+            var runEvent = JsonSerializer.Deserialize<RunEvent>(data, JsonSerializerOptions.Web)!;
+            events.Add(runEvent);
+            runId ??= (runEvent as RunStarted)?.RunId;
+            if (runEvent is RunPaused)
+            {
+                var command = commands[Math.Min(next++, commands.Length - 1)];
+                Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"api/v1/runs/{runId}/{command}", null, Ct)).StatusCode);
+            }
+        }
+
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.True(events.OfType<RunPaused>().Count() >= 2, "The run paused at both breakpoints.");
+        Assert.Contains(events.OfType<RunResumed>(), resumed => resumed.How == ResumeKind.StepInto);
+        Assert.NotEmpty(events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "customers").Outputs);
+
+        var run = (await _client.GetFromJsonAsync<RunPageDto>("api/v1/runs", Ct))!.Items[0];
+        var surfaces = new List<(string Where, string Text)>
+        {
+            ("stream", string.Join("\n", lines)),
+            ("prompt", string.Join("\n", _model.Sent.SelectMany(messages => messages).Select(message => message.Text))),
+            ("replay", await _client.GetStringAsync($"api/v1/runs/{run.Id}", Ct)),
+        };
+        surfaces.AddRange(events.Select(each => (each.GetType().Name, JsonSerializer.Serialize(each, JsonSerializerOptions.Web))));
+        foreach (var (where, text) in surfaces)
+        {
+            Assert.False(text.Contains(Email, StringComparison.OrdinalIgnoreCase), $"The email leaked through the {where}.");
+            Assert.False(text.Contains(Card, StringComparison.Ordinal), $"The card number leaked through the {where}.");
+        }
+
+        Assert.Contains("••••", surfaces[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Ana", surfaces[0].Text, StringComparison.Ordinal);
     }
 
     private static WorkflowDocument Workflow { get; } = ProjectSerializer.Read("""

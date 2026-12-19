@@ -88,9 +88,14 @@ internal static class RunEndpoints
         }
 
         IReadOnlyList<ValidationIssue> issues;
+        RunControl? control;
         try
         {
             issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
+
+            // Clamped so a misconfigured limit can't throw here or at the first pause (security review M12d).
+            var pauseLimit = TimeSpan.FromMinutes(Math.Clamp(engineOptions.PauseLimitMinutes, 1, 1440));
+            control = lease is not null && issues.Count == 0 ? new RunControl(time, pauseLimit) : null;
         }
         catch
         {
@@ -98,7 +103,6 @@ internal static class RunEndpoints
             throw;
         }
 
-        var control = lease is not null && issues.Count == 0 ? new RunControl(time, TimeSpan.FromMinutes(engineOptions.PauseLimitMinutes)) : null;
         if (control is null)
         {
             lease?.Dispose();
