@@ -36,7 +36,8 @@ internal sealed record SqlServerAddress(SqlConnectionStringBuilder Builder, stri
         SqlConnectionStringBuilder builder;
         try
         {
-            builder = new SqlConnectionStringBuilder(text ?? string.Empty);
+            // Only read here, never connected with: OpenAsync builds the connection from chosen keywords.
+            builder = new SqlConnectionStringBuilder { ConnectionString = text ?? string.Empty };
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or KeyNotFoundException or InvalidOperationException)
         {
@@ -171,6 +172,15 @@ internal sealed record SqlServerAddress(SqlConnectionStringBuilder Builder, stri
         }
 
         var target = allowed.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork) ?? allowed[0];
+        // Checked again here, at the address actually used: the credential page allows these only for a private server,
+        // and a name can resolve elsewhere by now.
+        if ((!address.Encrypted || address.Builder.TrustServerCertificate) && !OutboundRequestGuard.IsLocalAddress(target))
+        {
+            throw new WidgetException(
+                $"{address.Host} is at a public address, so NeuRail won't connect without encryption and a certificate check.",
+                "Remove Encrypt=False and TrustServerCertificate from the connection string on the Credentials page.");
+        }
+
         // Built from nothing: only these keywords are copied. Read-only intent is left out on purpose, as it would invite
         // the server to route the client to another address.
         var builder = new SqlConnectionStringBuilder

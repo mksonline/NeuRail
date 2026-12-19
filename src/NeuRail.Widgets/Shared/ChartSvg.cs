@@ -101,7 +101,7 @@ internal static class ChartSvg
             var name = Cut(names[i], 18);
             svg.Append(CultureInfo.InvariantCulture, $"<rect x=\"{x}\" y=\"{y - 9}\" width=\"10\" height=\"10\" rx=\"2\" fill=\"{Palette[i]}\"/>");
             svg.Append(CultureInfo.InvariantCulture, $"<text x=\"{x + 14}\" y=\"{y}\" fill=\"{SecondaryInk}\">").Append(Escape(name)).Append("</text>");
-            x += 24 + (name.Length * 7);
+            x += 24 + (name.Length * 7.0);
         }
     }
 

@@ -1,6 +1,10 @@
+using System.Net;
 using System.Reflection;
 using NeuRail.Infrastructure.Tables;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Options;
+using NeuRail.Core.Widgets;
+using NeuRail.Infrastructure.Network;
 
 namespace NeuRail.Infrastructure.Tests.Tables;
 
@@ -24,7 +28,7 @@ public sealed class SqlServerRedirectTests
     [Fact]
     public void RoutedTo_ConnectionThatNeverOpened_IsNull()
     {
-        using var connection = new SqlConnection("Server=tcp:127.0.0.1,1433");
+        using var connection = new SqlConnection("Server=tcp:127.0.0.1,1433;Encrypt=True");
 
         Assert.Null(SqlServerAddress.RoutedTo(connection));
     }
@@ -33,5 +37,19 @@ public sealed class SqlServerRedirectTests
     public void RedirectRefused_SaysToUseTheProxyPolicy()
     {
         Assert.Equal("This server redirected the connection. Use the Proxy connection policy (Azure SQL: Connection policy → Proxy).", SqlServerAddress.RedirectRefused);
+    }
+
+    // A name the credential page saw as private can resolve to a public address later: weak settings are refused there,
+    // before any connection.
+    [Theory]
+    [InlineData("Server=db.example,1433;Database=x;User ID=u;Password=p;Encrypt=False")]
+    [InlineData("Server=db.example,1433;Database=x;User ID=u;Password=p;TrustServerCertificate=True")]
+    public async Task OpenAsync_WeakEncryptionToAPublicAddress_IsRefusedBeforeConnecting(string connectionString)
+    {
+        var guard = new OutboundRequestGuard(Options.Create(new NetworkOptions()), new FakeHostResolver(new() { ["db.example"] = [IPAddress.Parse("203.0.113.7")] }));
+
+        var refused = await Assert.ThrowsAsync<WidgetException>(() => SqlServerAddress.OpenAsync(connectionString, guard, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
+
+        Assert.Contains("public address", refused.Message, StringComparison.Ordinal);
     }
 }
