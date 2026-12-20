@@ -27,6 +27,9 @@ public static class AuditEventTypes
     /// <summary>A project was deleted.</summary>
     public const string ProjectDeleted = "project.deleted";
 
+    /// <summary>A project's artifact cache was cleared (Settings → Storage, DEC-092).</summary>
+    public const string ArtifactsCleared = "artifacts.cleared";
+
     /// <summary>A project was imported from a project file (R1.11, R1.32).</summary>
     public const string ProjectImported = "project.imported";
 

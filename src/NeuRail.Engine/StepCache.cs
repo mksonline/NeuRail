@@ -155,4 +155,14 @@ public sealed class StepCache
 /// <summary>What a step produced: its outputs by port id (immutable values, shared read-only) and its published results.</summary>
 /// <param name="Outputs">The output values by port id.</param>
 /// <param name="Published">The results it published, already redacted.</param>
-internal sealed record CachedStep(IReadOnlyDictionary<string, object> Outputs, IReadOnlyList<ResultPublished> Published);
+internal sealed record CachedStep(IReadOnlyDictionary<string, object> Outputs, IReadOnlyList<ResultPublished> Published)
+{
+    /// <summary>What it read from stores (DEC-092): it is reused only while each read is as it was.</summary>
+    public IReadOnlyList<SourceRead> Reads { get; init; } = [];
+
+    /// <summary>The artifacts it used, recorded as reused when the step is (DEC-092).</summary>
+    public IReadOnlyList<Core.Artifacts.ArtifactRef> Artifacts { get; init; } = [];
+
+    /// <summary>The issues it reported (Q7), raised again when the step is reused.</summary>
+    public IReadOnlyList<Core.Validation.ValidationIssue> Reported { get; init; } = [];
+}

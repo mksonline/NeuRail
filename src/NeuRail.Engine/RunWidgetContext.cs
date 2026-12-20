@@ -1,7 +1,9 @@
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Security;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Logging;
 
@@ -28,14 +30,38 @@ internal sealed class RunWidgetContext(
     int maxOutputCharacters) : IWidgetContext
 {
     private readonly List<ResultPublished> _published = [];
+    private readonly List<ValidationIssue> _reported = [];
     private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = state.Outputs;
     private readonly RunReferences _references = state.References;
 
     /// <summary>The tokens this step's model calls report (DEC-091).</summary>
     public UsageCounter Usage { get; } = new();
 
+    /// <summary>What the step read and wrote outside the run (DEC-092), for the read-aware step cache.</summary>
+    public StepReads Reads { get; } = new();
+
+    /// <summary>The artifacts the step used (DEC-092).</summary>
+    public StepArtifacts ArtifactUses { get; } = new();
+
+    /// <summary>The node whose artifacts the step keeps, or <see langword="null"/> when the run keeps none.</summary>
+    public ArtifactScope? Scope { get; init; }
+
+    /// <summary>The host's artifact workspace, or <see langword="null"/> when it has none.</summary>
+    public IArtifactWorkspace? ArtifactWorkspace { get; init; }
+
+    /// <summary>The host's source fingerprints, or <see langword="null"/> when it keeps none.</summary>
+    public ISourceFingerprints? Fingerprints { get; init; }
+
+    /// <summary>The issues the widget reported (Q7), in order.</summary>
+    public IReadOnlyList<ValidationIssue> Reported => _reported;
+
     /// <inheritdoc />
-    public IServiceProvider Services => field ??= new StepServices(state.Services, Usage);
+    public IServiceProvider Services => field ??= new StepServices(state.Services, Usage, Reads, Fingerprints, state.WorkspaceId);
+
+    /// <inheritdoc />
+    public IArtifactStore Artifacts => field ??= Scope is { } scope && ArtifactWorkspace is { } workspace
+        ? new ScopedArtifactStore(workspace, scope, ArtifactUses, state.ArtifactBudget)
+        : ArtifactStore.None;
 
     /// <inheritdoc />
     public ILogger Logger { get; } = logger;
@@ -64,6 +90,27 @@ internal sealed class RunWidgetContext(
             Details = limited.Details?.ToDictionary(pair => pair.Key, pair => Mask(pair.Value), StringComparer.Ordinal),
         });
     }
+
+    /// <inheritdoc />
+    /// <remarks>Named after the widget, with the run's secrets redacted, at most <see cref="MaxReportedIssues"/> per step; the runner raises them after the step (DEC-092).</remarks>
+    public void ReportIssue(ValidationIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        string Mask(string text) => SecretText.Redact(text, _references.Secrets);
+        // Named after the widget, like the engine's own advice, so the Issues tab reads the same for both.
+        var message = issue.Message.StartsWith(widget.Label + ":", StringComparison.Ordinal) ? issue.Message : $"{widget.Label}: {issue.Message}";
+        var masked = issue with { Message = Mask(message), Recommendation = issue.Recommendation is null ? null : Mask(issue.Recommendation) };
+        lock (_reported)
+        {
+            if (_reported.Count < MaxReportedIssues)
+            {
+                _reported.Add(masked);
+            }
+        }
+    }
+
+    /// <summary>The most issues one step may report.</summary>
+    public const int MaxReportedIssues = 20;
 
     /// <inheritdoc />
     /// <remarks>

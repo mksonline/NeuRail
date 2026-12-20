@@ -49,6 +49,7 @@ internal static class NeuRailHost
         services.Configure<NetworkOptions>(configuration.GetSection("Flowchemy:Network"));
         services.Configure<DocumentStoreOptions>(configuration.GetSection("Flowchemy:DocumentStores"));
         services.Configure<NeuRail.Infrastructure.Tools.ToolOptions>(configuration.GetSection("Flowchemy:Tools"));
+        services.Configure<NeuRail.Infrastructure.Artifacts.ArtifactOptions>(configuration.GetSection(NeuRail.Infrastructure.Artifacts.ArtifactOptions.Section));
 
         // Mail (Q17, DEC-036): an SMTP server from configuration; in Development without one, the mail folder in the
         // data directory. A relative pickup folder is resolved against the data directory, like every other data path.
@@ -84,6 +85,11 @@ internal static class NeuRailHost
             StepCacheMinutes = limits.StepCacheMinutes,
             SlowStepSeconds = limits.SlowStepSeconds,
         });
+        // The artifact workspace behind each step's artifact store and the read-aware step cache (DEC-092).
+        services.AddSingleton<Artifacts.ArtifactWorkspaceAdapter>();
+        services.AddSingleton<Artifacts.ArtifactSweeper>();
+        services.AddSingleton<IArtifactWorkspace>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
+        services.AddSingleton<ISourceFingerprints>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
         services.AddSingleton<IDocumentParser, PlainTextDocumentParser>();
         services.AddSingleton<DocumentParserRegistry>();
 

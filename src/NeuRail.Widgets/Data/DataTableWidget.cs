@@ -1,3 +1,4 @@
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
@@ -173,6 +174,10 @@ public sealed class DataTableWidget : WidgetBase
             },
             cancellationToken);
         context.Set(Table, table);
+
+        // The rows read are kept as a record of the run (DEC-092); reuse comes from the step cache, which checks the file.
+        var rows = ArtifactDraft.Json(ArtifactFolder.Sources, ArtifactNames.Subject(table.Name, "table"), "table", ArtifactJson.Table(table));
+        await context.Artifacts.PutAsync(rows with { Sensitivity = ArtifactJson.Highest(table) ?? floor }, cancellationToken);
     }
 
     private static ValidationIssue Error(string message, string recommendation, string path) =>

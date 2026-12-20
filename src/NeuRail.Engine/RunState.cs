@@ -35,6 +35,9 @@ internal sealed class RunState(
 
     public int TimeoutSeconds { get; } = timeoutSeconds;
 
+    /// <summary>The bytes of artifacts the run may still keep (DEC-092).</summary>
+    public RunArtifactBudget ArtifactBudget { get; init; } = new(0);
+
     /// <summary>The widgets the run's pins stand in for, with their pinned outputs by port (DEC-091).</summary>
     public IReadOnlyDictionary<string, Dictionary<string, object>> Pinned { get; init; } = new Dictionary<string, Dictionary<string, object>>();
 

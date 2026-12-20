@@ -376,6 +376,18 @@ public interface INeuRailApi
     /// <returns>The preferences as stored after the change.</returns>
     Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken);
 
+    /// <summary>Gets the workspace's artifact storage by project, widget and kind (Settings → Storage, DEC-092).</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The usage.</returns>
+    Task<StorageUsageDto> GetStorageAsync(CancellationToken cancellationToken);
+
+    /// <summary><i>Clear cache</i> for a project (DEC-092): its renders, or all its artifacts, go to the trash.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="rendersOnly">Only renders, or everything.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What was cleared.</returns>
+    Task<ArtifactsClearedDto> ClearArtifactsAsync(Guid projectId, bool rendersOnly, CancellationToken cancellationToken);
+
     /// <summary>Lists the signed-in user's remembered chats (R2.7), the most recent first.</summary>
     /// <param name="projectId">Only this project's chats; <see langword="null"/> for all.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

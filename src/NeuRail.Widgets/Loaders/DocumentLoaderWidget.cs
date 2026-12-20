@@ -69,7 +69,7 @@ public sealed class DocumentLoaderWidget : WidgetBase
         if (StoreField.NameOf(Store) is { } store)
         {
             context.Set(Documents, await StoreDocuments.LoadAsync(
-                context.Services.GetRequiredService<IDocumentStores>(), parsers, store, StoreField.Normalize(Path), _ => true, cancellationToken));
+                context.Services.GetRequiredService<IDocumentStores>(), parsers, context.Artifacts, store, StoreField.Normalize(Path), _ => true, cancellationToken));
             return;
         }
 

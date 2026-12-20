@@ -87,6 +87,7 @@ public sealed class DataSourceWidget : WidgetBase
         context.Set(Documents, await StoreDocuments.LoadAsync(
             context.Services.GetRequiredService<IDocumentStores>(),
             context.Services.GetRequiredService<DocumentParserRegistry>(),
+            context.Artifacts,
             store,
             path,
             file => knowledge.FileTypes.Count == 0 || knowledge.Covers(file),

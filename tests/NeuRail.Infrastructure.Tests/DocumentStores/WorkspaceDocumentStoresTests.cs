@@ -51,7 +51,8 @@ public sealed class WorkspaceDocumentStoresTests : IDisposable
         await using var read = await stores.OpenReadAsync("notes", "summary.md", Ct);
 
         var item = Assert.Single(items);
-        Assert.Equal(new StoreItem("summary.md", false, 5), item);
+        Assert.Equal(new StoreItem("summary.md", false, 5), item with { Modified = null });
+        Assert.NotNull(item.Modified); // the file's last-write time, so the step cache can check it (DEC-092)
         Assert.Equal("Hello", await new StreamReader(read).ReadToEndAsync(Ct));
     }
 

@@ -55,6 +55,7 @@ internal static class RunEndpoints
         ChatMemory memory,
         IWidgetCatalog catalog,
         RunRegistry runs,
+        Artifacts.ArtifactSweeper sweeper,
         EngineOptions engineOptions,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -110,6 +111,7 @@ internal static class RunEndpoints
 
         // Pinned sample data only for the editor's runs with Use pins on (DEC-091); published and API runs never ask.
         var pins = input.UsePins && issues.Count == 0 ? await PinEndpoints.ForRunAsync(db, id, workflowId, cancellationToken) : [];
+        var projectName = await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Name).FirstAsync(cancellationToken);
         var options = new RunOptions
         {
             UseCache = input.UseCache,
@@ -120,6 +122,7 @@ internal static class RunEndpoints
             WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
             Inputs = input.Inputs ?? new Dictionary<string, string>(),
             Control = control,
+            Project = new RunProject(id.ToString(), projectName, workflowId),
         };
         var events = issues.Count > 0
             ? Refuse(workflow!, issues)
@@ -135,6 +138,8 @@ internal static class RunEndpoints
             events = memory.RememberAsync(context.User, id, conversationId, chat.Message, events, context.RequestAborted);
         }
 
+        // Once the run's events are out, its workspace's artifacts are cleaned up when due (DEC-092).
+        events = sweeper.AfterRunAsync(workspace, events, context.RequestAborted);
         return TypedResults.ServerSentEvents(history.RecordAsync(id, workflow!, input.TargetWidgetId, events, context.RequestAborted));
     }
 

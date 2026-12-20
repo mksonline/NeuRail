@@ -1,6 +1,7 @@
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
+using NeuRail.Infrastructure.Artifacts;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Storage;
@@ -157,7 +158,7 @@ internal static class ProjectEndpoints
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(
-        Guid id, HttpContext context, NeuRailDbContext db, WorkspaceFileStore files, AuditLog audit, CancellationToken cancellationToken)
+        Guid id, HttpContext context, NeuRailDbContext db, WorkspaceFileStore files, FileArtifactStore artifacts, AuditLog audit, CancellationToken cancellationToken)
     {
         var project = await db.Projects.Include(row => row.Files).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (project is null)
@@ -170,6 +171,9 @@ internal static class ProjectEndpoints
         var actor = ApiEndpoints.Actor(context);
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectDeleted, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress), cancellationToken);
         files.DeleteContent(stored);
+
+        // Its artifact catalog rows went with it; its artifact folders go too (DEC-092).
+        artifacts.DeleteProjectFolders(db.CurrentWorkspaceId!.Value, id);
         return TypedResults.NoContent();
     }
 

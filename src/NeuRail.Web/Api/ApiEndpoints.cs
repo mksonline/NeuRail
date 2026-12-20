@@ -44,6 +44,7 @@ internal static class ApiEndpoints
         api.MapPreferencesEndpoints();
         api.MapConversationEndpoints();
         api.MapPinEndpoints();
+        api.MapArtifactEndpoints();
         api.MapAccountApiEndpoints();
         app.MapDriveCallbacks();
     }

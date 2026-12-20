@@ -7,21 +7,44 @@ using Microsoft.Extensions.AI;
 namespace NeuRail.Engine;
 
 /// <summary>
-/// The services one step's widget sees (DEC-091): the run's, with chat and embedding providers whose clients add each
-/// call's usage to the step's <see cref="UsageCounter"/>. Every model call goes through these providers (widgets can't do
-/// their own I/O, NR1001–NR1005), so tokens are counted for every widget without widget code.
+/// The services one step's widget sees (DEC-091, DEC-092): the run's, with chat and embedding providers whose clients
+/// add each call's usage to the step's <see cref="UsageCounter"/>, and document stores and the table source that record
+/// what the step read and wrote in its <see cref="StepReads"/>. Every model call and store read goes through these
+/// services (widgets can't do their own I/O, NR1001–NR1005), so tokens and reads are counted for every widget without
+/// widget code. The host's artifact workspace and fingerprints are never handed to a widget: it gets its own scoped
+/// store from <c>IWidgetContext.Artifacts</c>.
 /// </summary>
-internal sealed class StepServices(IServiceProvider inner, UsageCounter usage) : IServiceProvider
+internal sealed class StepServices(IServiceProvider inner, UsageCounter usage, StepReads reads, ISourceFingerprints? fingerprints, string workspaceId) : IServiceProvider
 {
+    private SourceChecker? _checker;
+
     public object? GetService(Type serviceType)
     {
+        if (serviceType == typeof(IArtifactWorkspace) || serviceType == typeof(ISourceFingerprints))
+        {
+            return null;
+        }
+
         var service = inner.GetService(serviceType);
         return service switch
         {
             IChatClientProvider chat when serviceType == typeof(IChatClientProvider) => new CountingChatClientProvider(chat, usage),
             IEmbeddingProvider embedding when serviceType == typeof(IEmbeddingProvider) => new CountingEmbeddingProvider(embedding, usage),
+            IDocumentStores stores when serviceType == typeof(IDocumentStores) => new RecordingDocumentStores(stores, reads, Checker(stores)),
+            IDataTableSource tables when serviceType == typeof(IDataTableSource) => inner.GetService(typeof(IDocumentStores)) is IDocumentStores stores
+                ? new RecordingDataTableSource(tables, reads, Checker(stores))
+                : Unverifiable(tables),
             _ => service,
         };
+    }
+
+    private SourceChecker Checker(IDocumentStores stores) => _checker ??= new SourceChecker(stores, fingerprints, workspaceId);
+
+    // Without document stores a CSV read can't be fingerprinted either.
+    private IDataTableSource Unverifiable(IDataTableSource tables)
+    {
+        reads.Unverifiable();
+        return tables;
     }
 
     private sealed class CountingChatClientProvider(IChatClientProvider inner, UsageCounter usage) : IChatClientProvider

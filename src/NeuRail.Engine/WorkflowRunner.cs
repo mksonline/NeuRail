@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Security;
+using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Logging;
@@ -29,6 +31,8 @@ public sealed class WorkflowRunner
     private readonly StepCache _cache;
     private readonly ILoggerFactory _loggers;
     private readonly ILogger _logger;
+    private readonly IArtifactWorkspace? _artifacts;
+    private readonly ISourceFingerprints? _fingerprints;
 
     /// <summary>Creates a runner.</summary>
     /// <param name="catalog">The widget types workflows may use.</param>
@@ -62,6 +66,8 @@ public sealed class WorkflowRunner
         _options = options;
         _time = timeProvider;
         _cache = stepCache ?? new StepCache(timeProvider, options);
+        _artifacts = services.GetService(typeof(IArtifactWorkspace)) as IArtifactWorkspace;
+        _fingerprints = services.GetService(typeof(ISourceFingerprints)) as ISourceFingerprints;
         _loggers = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggers.CreateLogger<WorkflowRunner>();
     }
@@ -137,6 +143,7 @@ public sealed class WorkflowRunner
             Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds))
         {
             Pinned = pinned,
+            ArtifactBudget = new RunArtifactBudget(_options.MaxArtifactBytesPerRun),
         };
         foreach (var widget in order)
         {
@@ -629,8 +636,24 @@ public sealed class WorkflowRunner
     }
 
     /// <summary>The context one widget runs with.</summary>
-    private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run, StepTimeout? timeout = null) =>
-        new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters) { Timeout = timeout };
+    private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run, StepTimeout? timeout = null, PreparedStep? step = null) =>
+        new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters)
+        {
+            Timeout = timeout,
+            Scope = step is not null && state.Options.Project is { } project ? Scope(widget, state, project, step) : null,
+            ArtifactWorkspace = _artifacts,
+            Fingerprints = _fingerprints,
+        };
+
+    /// <summary>The node a step keeps its artifacts under (DEC-092): defined by its type, version and filled properties.</summary>
+    private static ArtifactScope Scope(AnalyzedWidget widget, RunState state, RunProject project, PreparedStep step) => new(
+        state.WorkspaceId,
+        project,
+        widget.Id,
+        widget.Label,
+        widget.Descriptor.TypeId,
+        widget.Descriptor.Version,
+        ScopedArtifactStore.DefinitionHash(widget.Descriptor.TypeId, widget.Descriptor.Version, step.Fill.Filled));
 
     /// <summary>Prepares a widget's step, takes it from the cache or runs the widget, then builds its outcome.</summary>
     private async Task<WidgetOutcome> ExecuteAsync(
@@ -654,7 +677,7 @@ public sealed class WorkflowRunner
         var started = _time.GetTimestamp();
         var bypass = CacheBypassFor(state, widget, step!);
         var result = await InvokeAsync(widget, run, state, step!, bypass == CacheBypass.None, cancellationToken).ConfigureAwait(false);
-        var why = Why(state, widget, step!, bypass, result.FromCache, loopKey);
+        var why = Why(state, widget, step!, bypass, result, loopKey);
         if (result.Outcome.Status != RunStatus.Succeeded)
         {
             return result.Outcome.Failure is { } failure
@@ -672,8 +695,9 @@ public sealed class WorkflowRunner
     /// Why the step ran or was reused (DEC-091), and keeps its key parts for the next step's answer: a bypass says why
     /// it couldn't be reused, a miss what changed since the widget's last step.
     /// </summary>
-    private StepWhy Why(RunState state, AnalyzedWidget widget, PreparedStep step, CacheBypass bypass, bool fromCache, string? loopKey)
+    private StepWhy Why(RunState state, AnalyzedWidget widget, PreparedStep step, CacheBypass bypass, StepResult result, string? loopKey)
     {
+        var fromCache = result.FromCache;
         var widgetKey = string.Join('\u001f', state.WorkspaceId, state.Options.Scope, widget.Id, loopKey ?? string.Empty);
         var why = bypass switch
         {
@@ -682,6 +706,8 @@ public sealed class WorkflowRunner
             CacheBypass.NotCacheable => new StepWhy(StepWhyKind.NotCacheable),
             CacheBypass.Breakpoint => new StepWhy(StepWhyKind.Breakpoint),
             _ when fromCache => new StepWhy(StepWhyKind.CacheHit),
+            _ when result.ChangedRead is { } read => new StepWhy(StepWhyKind.Changed) { Changed = [read] },
+            _ when result.NotKept => new StepWhy(StepWhyKind.NotCacheable),
             _ => _cache.WhyMissed(widgetKey, step.Key.Parts),
         };
         _cache.RememberParts(widgetKey, step.Key.Parts);
@@ -746,15 +772,16 @@ public sealed class WorkflowRunner
             WidgetPropertyBinder.SetQueryParameters(widget.Widget, query.Key, query.ToDictionary(parameter => parameter.Name, parameter => (object?)parameter.Value, StringComparer.Ordinal));
         }
 
-        // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool or reads
-        // or writes a document store acts on the world outside the run, whose state the key can't see. A step that
-        // searches Knowledge reads a store's index too, and Chat also answers the Chat tab's message, which isn't an input.
+        // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool acts on
+        // the world outside the run, whose state the key can't see. A step with a store property may be kept only when
+        // its reads were recorded and it wrote nothing (DEC-092, checked after it runs). A step that searches Knowledge
+        // reads a store's index, which isn't fingerprinted, and Chat also answers the Chat tab's message, which isn't an input.
         // A frame's owner gets its results outside its inputs, so its key can't see them. A widget that sets run
         // variables (Set Variable, Start) must run to set them, and Start reads the run's inputs, which no key holds.
         var cacheable = !fill.UsesKeys
             && widget.OwnedFrame is null
             && widget.Descriptor.VariablesProperty is null
-            && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool or Editors.Store)
+            && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool)
             && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
         var inputs = RunWidgetContext.Inputs(widget, state.Outputs);
         var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
@@ -778,19 +805,26 @@ public sealed class WorkflowRunner
     {
         var outputs = state.Outputs;
         var references = state.References;
+        string? changedRead = null;
         if (useCache && _cache.TryGet(step.Key.Key, out var cached))
         {
-            foreach (var (port, value) in cached.Outputs)
+            // A step that read stores is reused only while each read is as it was (DEC-092).
+            changedRead = await ChangedReadAsync(state, cached.Reads, cancellationToken).ConfigureAwait(false);
+            if (changedRead is null)
             {
-                outputs[(widget.Id, port)] = value;
-            }
+                foreach (var (port, value) in cached.Outputs)
+                {
+                    outputs[(widget.Id, port)] = value;
+                }
 
-            return new StepResult(true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero, Usage: null);
+                await RecordUsesAsync(state, run, widget, [.. cached.Artifacts.Select(artifact => (artifact, ArtifactRole.Reused))]).ConfigureAwait(false);
+                return new StepResult(true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero, Usage: null) { Reported = cached.Reported };
+            }
         }
 
         var timeoutSeconds = state.TimeoutSeconds;
         using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), _time);
-        var context = CreateContext(widget, state, run, timeout);
+        var context = CreateContext(widget, state, run, timeout, step);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
@@ -824,16 +858,81 @@ public sealed class WorkflowRunner
             StepReport.RedactOutputs(widget, outputs, references.Secrets);
         }
 
-        if (step.Cacheable)
+        var uses = context.ArtifactUses.Uses;
+        await RecordUsesAsync(state, run, widget, uses).ConfigureAwait(false);
+
+        // A store widget is kept only when its reads were recorded and it wrote nothing (DEC-092).
+        var reads = context.Reads.Reads;
+        var kept = step.Cacheable && context.Reads.Cacheable
+            && (reads.Count > 0 || !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Store));
+        if (kept)
         {
             _cache.Set(step.Key.Key, new CachedStep(
                 widget.Descriptor.Outputs
                     .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
                     .ToDictionary(port => port.Id, port => outputs[(widget.Id, port.Id)], StringComparer.Ordinal),
-                context.Published));
+                context.Published)
+            {
+                Reads = reads,
+                Artifacts = [.. uses.Select(use => use.Artifact)],
+                Reported = context.Reported,
+            });
         }
 
-        return new StepResult(false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused, context.Usage.Total);
+        return new StepResult(false, new WidgetOutcome(RunStatus.Succeeded, Published: context.Published), timeout.Paused, context.Usage.Total)
+        {
+            Reported = context.Reported,
+            ChangedRead = changedRead,
+            NotKept = step.Cacheable && !kept,
+        };
+    }
+
+    /// <summary>
+    /// The first of a cached step's reads that changed (DEC-092): files first, so a changed file is named rather than its
+    /// folder; <see langword="null"/> when every read is as it was.
+    /// </summary>
+    private async Task<string?> ChangedReadAsync(RunState state, IReadOnlyList<SourceRead> reads, CancellationToken cancellationToken)
+    {
+        if (reads.Count == 0)
+        {
+            return null;
+        }
+
+        if (state.Services.GetService(typeof(IDocumentStores)) is not IDocumentStores stores)
+        {
+            return reads[0].Label;
+        }
+
+        var checker = new SourceChecker(stores, _fingerprints, state.WorkspaceId);
+        foreach (var read in reads.OrderBy(read => read.Kind))
+        {
+            if (!await checker.UnchangedAsync(read, cancellationToken).ConfigureAwait(false))
+            {
+                return read.Label;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Records what a step used (DEC-092); a failure to record is logged, never the step's failure.</summary>
+    private async Task RecordUsesAsync(RunState state, RunInfo run, AnalyzedWidget widget, IReadOnlyList<(ArtifactRef Artifact, ArtifactRole Role)> uses)
+    {
+        if (uses.Count == 0 || _artifacts is null)
+        {
+            return;
+        }
+
+        var at = _time.GetUtcNow();
+        var stepId = state.LoopKey is { } item ? $"{widget.Id}#{item}" : widget.Id;
+        try
+        {
+            await _artifacts.RecordUsesAsync(state.WorkspaceId, [.. uses.Select(use => new ArtifactUse(run.RunId, stepId, use.Artifact.Id, use.Role, at))], CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            EngineLog.ArtifactUsesNotRecorded(_logger, run.RunId, widget.Id, exception);
+        }
     }
 
     /// <summary>A succeeded step's outcome: previews of its inputs, outputs and query parameters, and the step recommendations.</summary>
@@ -876,6 +975,11 @@ public sealed class WorkflowRunner
         advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Descriptor.Outputs
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
             .Select(port => outputs[(widget.Id, port.Id)])]));
+
+        // What the widget reported itself (Q7) wins over the engine's advice with the same code.
+        var reported = result.Reported;
+        advice.RemoveAll(issue => reported.Any(own => own.Code == issue.Code));
+        advice.AddRange(reported);
         return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, result.Outcome.Published, advice);
     }
 
@@ -947,6 +1051,15 @@ public sealed class WorkflowRunner
     {
         /// <summary>Why it ran or was reused (DEC-091), added once the outcome is known.</summary>
         public StepWhy? Why { get; init; }
+
+        /// <summary>The issues the widget reported (Q7), or those of the cached step it was reused from.</summary>
+        public IReadOnlyList<ValidationIssue> Reported { get; init; } = [];
+
+        /// <summary>The read that changed since its cached step (DEC-092), when that is why it ran.</summary>
+        public string? ChangedRead { get; init; }
+
+        /// <summary>Whether a step that could be cached wasn't kept: it wrote to a store or read what can't be fingerprinted.</summary>
+        public bool NotKept { get; init; }
     }
 
     /// <summary>Why a step can't come from the cache this time.</summary>

@@ -141,8 +141,34 @@ public sealed class HttpRequestWidget : WidgetBase
 - Pass `cancellationToken` to every async call.
 - Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
-- The engine owns the rest of a run (DEC-044): caching a step by its inputs and properties, the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
+- The engine owns the rest of a run (DEC-044): caching a step by its inputs, properties and store reads (DEC-092), the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
 - A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
+
+### Keeping artifacts and reporting issues (DEC-092)
+Work that is slow or costs tokens can be kept and reused across runs through `context.Artifacts` (`IArtifactStore`). Build an `ArtifactKey` from an operation name, a version, the parameters and the hashes of the input content, look it up, and keep what you made under it. The Chart (`src/NeuRail.Widgets/Outputs/ChartWidget.cs`) keeps its SVG:
+```csharp
+        var key = ArtifactKey.Create("chart-svg", DrawingVersion, inputs: [CanonicalJson.Hash(ArtifactJson.Chart(spec))]);
+        var svg = await context.Artifacts.TryGetTextAsync(key, cancellationToken);
+        if (svg is null)
+        {
+            svg = ChartSvg.Draw(spec);
+            var drawing = ArtifactDraft.Text(ArtifactFolder.Renders, ArtifactNames.Subject(spec.Title, "chart"), "preview", svg, "image/svg+xml");
+            await context.Artifacts.PutAsync(drawing with { Key = key, Sensitivity = ArtifactJson.Highest(table) }, cancellationToken);
+        }
+```
+- Pick the folder by what the artifact is: `Sources` (what was read, such as a parsed file), `Inferences` (a model's answer, never evicted by the quota), `Renders` (a drawing or preview) or `Packages`. Subjects and kinds are lowercase slugs; `ArtifactNames.Subject` makes one from any text.
+- Raise the version when the same inputs would now give a different artifact. Put everything the result depends on in the key, never a secret. The engine adds the widget's type, version and filled properties, so a changed property never reuses.
+- `PutAsync` returns `null` when the artifact isn't kept (too large, the run's budget is spent, text that looks like a secret, or a context without a project, such as a test); carry on with what you made. A bad subject or kind throws.
+- A widget that reads through `IDocumentStores` needs no key for the step itself: the engine records its reads and reuses the step while they are unchanged (`read:<store>/<path>` in *Why did this run?*). A step that adds files or reads a database runs every time.
+
+`context.ReportIssue(issue)` adds the widget's own advice to the Issues tab. The engine names it after the widget, masks secrets, keeps at most 20 per step and replays them with a cached step; it replaces the engine's advice with the same code. The Extract widget (`src/NeuRail.Widgets/Data/ExtractWidget.cs`) counts empty values per field:
+```csharp
+        var total = empty.Sum(field => field.Count);
+        context.ReportIssue(ValidationIssue.Warning(
+            IssueCodes.EmptyCitedValues,
+            $"{total} of {fields.Count * table.Rows.Count} values in \"{table.Name}\" came back empty, because the documents didn't state them ({string.Join(", ", empty.Select(field => $"{field.Name}: {field.Count}"))}).",
+            "Empty values are never guessed. Check that the fields' descriptions match the documents' words, or fill the gaps by hand."));
+```
 
 ### What a widget may not do
 A widget runs inside the server, with the server's rights, and .NET has no in-process sandbox. So the SDK rules are checked when the widget is built (R1.57, DEC-052): the analyzer in `src/NeuRail.Analyzers` turns each of these into a build error.

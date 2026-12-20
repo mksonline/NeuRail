@@ -41,4 +41,10 @@ public sealed record EngineOptions
     /// default. A paused run holds a request and maybe a connection or a model call open.
     /// </summary>
     public int PauseLimitMinutes { get; init; } = 15;
+
+    /// <summary>
+    /// The most bytes of artifacts one run may keep (DEC-092, spec §11); 1 GB by default. Past it, a widget's
+    /// <c>PutAsync</c> keeps nothing and the widget goes on with what it made.
+    /// </summary>
+    public long MaxArtifactBytesPerRun { get; init; } = 1L << 30;
 }

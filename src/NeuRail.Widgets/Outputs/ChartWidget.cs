@@ -1,3 +1,4 @@
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -60,16 +61,28 @@ public sealed class ChartWidget : WidgetBase
         }
     }
 
+    /// <summary>The version of the drawing: raise it when <c>ChartSvg</c> draws the same spec differently.</summary>
+    public const int DrawingVersion = 1;
+
     /// <inheritdoc />
-    protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    /// <remarks>The SVG is kept as a <c>renders/&lt;title&gt;--preview</c> artifact under the spec's hash (DEC-092) and reused.</remarks>
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var table = context.Get(Table) ?? throw new WidgetException("Chart got no table.", "Link a table, such as Calculate's result.");
         var title = (!string.IsNullOrWhiteSpace(Title) ? Title : context.Get(Question))?.Trim() ?? string.Empty;
         var spec = ChartData.Build(table, Kind, X, Columns(Values), title.Length > 200 ? title[..200] : title);
-        var chart = new Chart(spec, ChartSvg.Draw(spec));
+        var key = ArtifactKey.Create("chart-svg", DrawingVersion, inputs: [CanonicalJson.Hash(ArtifactJson.Chart(spec))]);
+        var svg = await context.Artifacts.TryGetTextAsync(key, cancellationToken);
+        if (svg is null)
+        {
+            svg = ChartSvg.Draw(spec);
+            var drawing = ArtifactDraft.Text(ArtifactFolder.Renders, ArtifactNames.Subject(spec.Title, "chart"), "preview", svg, "image/svg+xml");
+            await context.Artifacts.PutAsync(drawing with { Key = key, Sensitivity = ArtifactJson.Highest(table) }, cancellationToken);
+        }
+
+        var chart = new Chart(spec, svg);
         context.Set(Chart, chart);
         context.Publish(chart, spec.Title.Length > 0 ? spec.Title : null);
-        return Task.CompletedTask;
     }
 
     private static List<string> Columns(string? list) =>

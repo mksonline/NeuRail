@@ -76,6 +76,32 @@ public sealed class AnalysisDemoApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_AgainWithANewContract_AsksTheModelOnlyAboutTheNewOne()
+    {
+        _model.ReplyWith(
+            """{"rows":[{"client":{"value":"Acme","line":2},"valueCad":{"value":500,"line":3},"endDate":{"value":"2027-03-31","line":4}}]}""",
+            """{"rows":[{"client":{"value":"Globex","line":2},"valueCad":null,"endDate":null}]}""",
+            """{"rows":[{"client":{"value":"Initech","line":2},"valueCad":{"value":75,"line":3},"endDate":null}]}""");
+        var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Contracts and invoices");
+        await RunAsync(projectId, AnalysisWorkflow);
+        await File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Contracts", "initech.md"), "# Initech\nClient: Initech\nValue: CAD 75", Ct);
+
+        var events = await RunAsync(projectId, AnalysisWorkflow);
+
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.Equal(3, _model.Sent.Count); // Acme and Globex come from their frozen extractions (DEC-092)
+        var extracted = Assert.Single(events.OfType<WidgetSucceeded>(), succeeded => succeeded.WidgetId == "extract");
+        var rows = Assert.Single(extracted.Outputs).Text;
+        Assert.Contains("Acme", rows, StringComparison.Ordinal);
+        Assert.Contains("Globex", rows, StringComparison.Ordinal);
+        Assert.Contains("Initech", rows, StringComparison.Ordinal);
+        var storage = (await _client.GetFromJsonAsync<StorageUsageDto>("api/v1/storage", Ct))!;
+        Assert.Contains(storage.Items, item => item.WidgetId == "extract" && item.Folder == "inferences" && item.Kind == "facts" && item.Count == 3);
+        Assert.Contains(storage.Items, item => item.WidgetId == "chart" && item.Folder == "renders" && item.Kind == "preview");
+        Assert.Contains(storage.Items, item => item.WidgetId == "source" && item.Folder == "sources" && item.Kind == "parsed");
+    }
+
+    [Fact]
     public async Task Run_CalculateOverTwoDataTables_JoinsSalesToInvoicesByClient()
     {
         var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Sales and invoices");

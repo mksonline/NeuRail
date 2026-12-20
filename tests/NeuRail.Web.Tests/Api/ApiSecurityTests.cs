@@ -100,6 +100,8 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "GET", $"/api/v1/assistants/{Missing}/usage" },
         { "POST", $"/api/v1/assistants/{Missing}/test" },
         { "GET", "/api/v1/limits" },
+        { "GET", "/api/v1/storage" },
+        { "POST", $"/api/v1/projects/{Missing}/artifacts/clear" },
         { "GET", "/api/v1/preferences" },
         { "PUT", "/api/v1/preferences" },
         { "GET", "/api/v1/conversations" },

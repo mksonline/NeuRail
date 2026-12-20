@@ -1,0 +1,110 @@
+using Microsoft.Extensions.DependencyInjection;
+using NeuRail.Core.Artifacts;
+using NeuRail.Core.Services;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+
+namespace NeuRail.Engine.Tests.SampleWidgets;
+
+/// <summary>Reads one file of a store, so the read-aware step cache (DEC-092) can reuse it while the file is unchanged.</summary>
+[Widget("test.file-reader", "File Reader", "Testing")]
+public sealed class FileReaderWidget : WidgetBase
+{
+    [Output("Text")]
+    public Output<string> Text { get; } = new();
+
+    [Property("Store", Editor = Editors.Store)]
+    public string Store { get; set; } = "Docs";
+
+    [Property("Path")]
+    public string Path { get; set; } = "a.txt";
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        await using var content = await context.Services.GetRequiredService<IDocumentStores>().OpenReadAsync(Store, Path, cancellationToken);
+        using var reader = new StreamReader(content);
+        context.Set(Text, await reader.ReadToEndAsync(cancellationToken));
+    }
+}
+
+/// <summary>Lists a store's folder, so a file added to it is a changed read.</summary>
+[Widget("test.folder-lister", "Folder Lister", "Testing")]
+public sealed class FolderListerWidget : WidgetBase
+{
+    [Output("Text")]
+    public Output<string> Text { get; } = new();
+
+    [Property("Store", Editor = Editors.Store)]
+    public string Store { get; set; } = "Docs";
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        var items = await context.Services.GetRequiredService<IDocumentStores>().ListAsync(Store, string.Empty, cancellationToken);
+        context.Set(Text, string.Join(",", items.Select(item => item.Path)));
+    }
+}
+
+/// <summary>Writes a file to a store, so its step is never kept.</summary>
+[Widget("test.file-writer", "File Writer", "Testing")]
+public sealed class FileWriterWidget : WidgetBase
+{
+    [Output("Text")]
+    public Output<string> Text { get; } = new();
+
+    [Property("Store", Editor = Editors.Store)]
+    public string Store { get; set; } = "Docs";
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        await context.Services.GetRequiredService<IDocumentStores>().AddAsync(Store, "out.txt", new MemoryStream("written"u8.ToArray()), cancellationToken);
+        context.Set(Text, "written");
+    }
+}
+
+/// <summary>Reports issues of its own through <see cref="IWidgetContext.ReportIssue"/>.</summary>
+[Widget("test.reporter", "Reporter", "Testing")]
+public sealed class ReporterWidget : WidgetBase
+{
+    [Output("Text")]
+    public Output<string> Text { get; } = new();
+
+    [Property("Count")]
+    public int Count { get; set; } = 1;
+
+    protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < Count; i++)
+        {
+            context.ReportIssue(ValidationIssue.Warning("FCH6004", $"Value {i} came back empty, key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789."));
+        }
+
+        context.Set(Text, "reported");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Makes a drawing once per text and reuses it after, through <see cref="IWidgetContext.Artifacts"/>.</summary>
+[Widget("test.drawer", "Drawer", "Testing")]
+public sealed class DrawerWidget : WidgetBase
+{
+    [Input("Text")]
+    public Input<string> Source { get; } = new();
+
+    [Output("Text")]
+    public Output<string> Text { get; } = new();
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        var text = context.Get(Source) ?? string.Empty;
+        var key = ArtifactKey.Create("draw", 1, inputs: [ArtifactHash.OfText(text)]);
+        if (await context.Artifacts.TryGetTextAsync(key, cancellationToken) is { } kept)
+        {
+            context.Set(Text, "reused " + kept);
+            return;
+        }
+
+        var drawing = ArtifactDraft.Text(ArtifactFolder.Renders, "drawing", "preview", $"<svg>{text}</svg>", "image/svg+xml") with { Key = key };
+        await context.Artifacts.PutAsync(drawing, cancellationToken);
+        context.Set(Text, "drew " + text);
+    }
+}

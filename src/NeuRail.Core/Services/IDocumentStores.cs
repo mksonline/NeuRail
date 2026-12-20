@@ -38,4 +38,11 @@ public interface IDocumentStores
 /// <param name="Path">Its path inside the store, <c>/</c>-separated.</param>
 /// <param name="IsFolder">Whether it is a folder.</param>
 /// <param name="Size">Its size in bytes; <see langword="null"/> for a folder.</param>
-public sealed record StoreItem(string Path, bool IsFolder, long? Size);
+public sealed record StoreItem(string Path, bool IsFolder, long? Size)
+{
+    /// <summary>When the file last changed, when the store knows (DEC-092): with the size it lets a fingerprint skip re-hashing.</summary>
+    public DateTimeOffset? Modified { get; init; }
+
+    /// <summary>The store's version tag of the file (OneDrive, Google Drive), when it has one.</summary>
+    public string? ETag { get; init; }
+}

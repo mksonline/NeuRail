@@ -71,6 +71,15 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The current workspace's pinned sample data (R3.24, DEC-091), never exported.</summary>
     public DbSet<PinRecord> Pins => Set<PinRecord>();
 
+    /// <summary>The artifact catalog (DEC-092).</summary>
+    public DbSet<ArtifactRecord> Artifacts => Set<ArtifactRecord>();
+
+    /// <summary>Which steps used which artifacts (DEC-092).</summary>
+    public DbSet<ArtifactUseRecord> ArtifactUses => Set<ArtifactUseRecord>();
+
+    /// <summary>Source file fingerprints (DEC-092).</summary>
+    public DbSet<FingerprintRecord> Fingerprints => Set<FingerprintRecord>();
+
     /// <summary>The workspace's own templates (R1.42).</summary>
     public DbSet<Template> Templates => Set<Template>();
 
@@ -276,6 +285,55 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             pin.Property(row => row.DataType).HasMaxLength(PinRecord.MaxIdLength);
             pin.HasIndex(row => new { row.ProjectId, row.WorkflowId, row.WidgetId, row.PortId }).IsUnique();
             pin.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ArtifactRecord>(artifact =>
+        {
+            artifact.ToTable("Artifacts");
+            artifact.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            artifact.Property(row => row.WorkflowId).HasMaxLength(ArtifactRecord.MaxIdLength);
+            artifact.Property(row => row.NodeId).HasMaxLength(ArtifactRecord.MaxIdLength);
+            artifact.Property(row => row.DefinitionHash).HasMaxLength(64);
+            artifact.Property(row => row.Folder).HasConversion<string>().HasMaxLength(16);
+            artifact.Property(row => row.Kind).HasMaxLength(Core.Artifacts.ArtifactNames.MaxKindLength);
+            artifact.Property(row => row.Subject).HasMaxLength(Core.Artifacts.ArtifactNames.MaxSubjectLength);
+            artifact.Property(row => row.Qualifier).HasMaxLength(Core.Artifacts.ArtifactNames.MaxKindLength);
+            artifact.Property(row => row.Hash).HasMaxLength(64);
+            artifact.Property(row => row.OpKey).HasMaxLength(64);
+            artifact.Property(row => row.RelativePath).HasMaxLength(ArtifactRecord.MaxPathLength);
+            artifact.Property(row => row.MediaType).HasMaxLength(100);
+            artifact.Property(row => row.Sensitivity).HasConversion<string>().HasMaxLength(16);
+            artifact.Property(row => row.Status).HasConversion<string>().HasMaxLength(16);
+            artifact.Property(row => row.ProducerVersion).HasMaxLength(140);
+            artifact.HasIndex(row => new { row.WorkspaceId, row.ProjectId, row.WorkflowId, row.NodeId, row.OpKey });
+            artifact.HasIndex(row => new { row.WorkspaceId, row.Status, row.LastUsedAt });
+            artifact.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ArtifactUseRecord>(use =>
+        {
+            use.ToTable("ArtifactUses");
+            use.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            use.Property(row => row.RootRunId).HasMaxLength(64);
+            use.Property(row => row.RunId).HasMaxLength(64);
+            use.Property(row => row.CallPath).HasMaxLength(ArtifactRecord.MaxPathLength);
+            use.Property(row => row.StepId).HasMaxLength(140);
+            use.Property(row => row.Role).HasMaxLength(16);
+            use.HasIndex(row => row.ArtifactId);
+            use.HasIndex(row => new { row.WorkspaceId, row.RunId });
+            use.HasOne<ArtifactRecord>().WithMany().HasForeignKey(row => row.ArtifactId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<FingerprintRecord>(fingerprint =>
+        {
+            fingerprint.ToTable("Fingerprints");
+            fingerprint.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            fingerprint.Property(row => row.Store).HasMaxLength(DocumentStore.MaxNameLength);
+            fingerprint.Property(row => row.Path).HasMaxLength(FingerprintRecord.MaxPathLength);
+            fingerprint.Property(row => row.ETag).HasMaxLength(200);
+            fingerprint.Property(row => row.Sha256).HasMaxLength(64);
+            fingerprint.HasIndex(row => new { row.WorkspaceId, row.Store, row.Path }).IsUnique();
+            fingerprint.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Template>(template =>

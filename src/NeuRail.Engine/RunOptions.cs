@@ -52,6 +52,12 @@ public sealed record RunOptions
     /// while a control is attached, so its checkpoints are reached.
     /// </summary>
     public RunControl? Control { get; init; }
+
+    /// <summary>
+    /// The project and workflow the run's widgets keep their artifacts under (DEC-092). <see langword="null"/>, the
+    /// default, keeps none: widgets find nothing and do all their work, as in a test.
+    /// </summary>
+    public RunProject? Project { get; init; }
 }
 
 /// <summary>How a run with a target widget treats the target (DEC-091).</summary>

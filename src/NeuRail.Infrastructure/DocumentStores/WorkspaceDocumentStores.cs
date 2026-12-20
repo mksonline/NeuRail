@@ -20,7 +20,10 @@ public sealed class WorkspaceDocumentStores(NeuRailDbContext db, DocumentStorePr
     {
         var row = await FindAsync(store, cancellationToken).ConfigureAwait(false);
         var entries = await Guard(store, () => providers.For(row.Kind).BrowseAsync(row, folder, cancellationToken)).ConfigureAwait(false);
-        return [.. entries.Select(entry => new StoreItem(entry.Path, entry.IsFolder, entry.Size))];
+        return [.. entries.Select(entry => new StoreItem(entry.Path, entry.IsFolder, entry.Size)
+        {
+            Modified = entry.ModifiedAt is { } modified ? new DateTimeOffset(DateTime.SpecifyKind(modified, DateTimeKind.Utc)) : null,
+        })];
     }
 
     /// <inheritdoc />

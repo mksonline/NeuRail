@@ -1,3 +1,5 @@
+using NeuRail.Core.Artifacts;
+using NeuRail.Core.Validation;
 using Microsoft.Extensions.Logging;
 
 namespace NeuRail.Core.Widgets;
@@ -88,4 +90,22 @@ public interface IWidgetContext
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>A task that completes when the run may go on.</returns>
     ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+    /// <summary>
+    /// The widget's artifact store (DEC-092): scoped to the project, workflow and widget that define the work and to the
+    /// run. Look an artifact up by its key before doing the work, and keep what you made, so a later run (or session)
+    /// reuses it. The default keeps nothing, so other contexts need no change.
+    /// </summary>
+    IArtifactStore Artifacts => ArtifactStore.None;
+
+    /// <summary>
+    /// Reports a run-time issue about this step (Q7, DEC-092), such as values a model couldn't find: the engine raises
+    /// it as an <c>IssueRaised</c> run event, shown in the Issues tab and the terminal, and replays it when the step is
+    /// reused from the cache. Use a warning or information; throw a <see cref="WidgetException"/> to fail the step. The
+    /// default keeps nothing.
+    /// </summary>
+    /// <param name="issue">The issue. Its message names what it is about, never a secret or a document's text.</param>
+    void ReportIssue(ValidationIssue issue)
+    {
+    }
 }

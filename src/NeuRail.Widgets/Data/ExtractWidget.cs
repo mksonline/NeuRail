@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
@@ -129,15 +131,48 @@ public sealed class ExtractWidget : ModelWidgetBase
                 ExtractLog.DocumentCut(context.Logger, MaxDocumentCharacters);
             }
 
-            var (result, retried) = await AskAsync(model, options, document.Name, lines, fields, maxRows, cancellationToken);
-            retries += retried ? 1 : 0;
-            AddRows(rows, sources, document.Name, lines, result.Rows.Count > 0 || maxRows > 1 ? result.Rows : [new ExtractReply.Row(new object?[fields.Count], new int?[fields.Count])]);
+            // One frozen extraction per document (DEC-092): asked once, then reused until its key changes.
+            var key = ExtractFacts.Key(this, fields, options, Instructions(model.SystemPrompt), document.Name, lines);
+            var found = await context.Artifacts.TryGetJsonAsync(key, cancellationToken) is { Content: JsonObject kept }
+                ? ExtractFacts.Read(kept, fields, lines.Length)
+                : null;
+            if (found is null)
+            {
+                var (result, retried) = await AskAsync(model, options, document.Name, lines, fields, maxRows, cancellationToken);
+                retries += retried ? 1 : 0;
+                found = result.Rows;
+                if (result.Readable)
+                {
+                    var facts = ArtifactDraft.Json(ArtifactFolder.Inferences, ArtifactNames.Subject(document.Name, "document"), "facts", ExtractFacts.Write(document.Name, found));
+                    await context.Artifacts.PutAsync(facts with { Key = key }, cancellationToken);
+                }
+            }
+
+            AddRows(rows, sources, document.Name, lines, found.Count > 0 || maxRows > 1 ? found : [new ExtractReply.Row(new object?[fields.Count], new int?[fields.Count])]);
         }
 
         ExtractLog.Extracted(context.Logger, documents.Count, rows.Count, retries);
         var columns = new List<TableColumn> { new(DocumentColumn, ColumnType.Text) };
         columns.AddRange(fields.Select(field => new TableColumn(field.Name, field.Type)));
-        context.Set(Table, new Table(string.IsNullOrWhiteSpace(Name) ? "Extracted" : Name.Trim(), columns, rows, sources));
+        var table = new Table(string.IsNullOrWhiteSpace(Name) ? "Extracted" : Name.Trim(), columns, rows, sources);
+        context.Set(Table, table);
+        ReportEmpty(context, table, fields);
+    }
+
+    // FCH6004 (Q7): values the documents didn't state, counted per field so the user knows where to look.
+    private static void ReportEmpty(IWidgetContext context, Table table, IReadOnlyList<ExtractField> fields)
+    {
+        var empty = fields.Select((field, i) => (field.Name, Count: table.Rows.Count(row => row[i + 1] is null))).Where(field => field.Count > 0).ToList();
+        if (empty.Count == 0)
+        {
+            return;
+        }
+
+        var total = empty.Sum(field => field.Count);
+        context.ReportIssue(ValidationIssue.Warning(
+            IssueCodes.EmptyCitedValues,
+            $"{total} of {fields.Count * table.Rows.Count} values in \"{table.Name}\" came back empty, because the documents didn't state them ({string.Join(", ", empty.Select(field => $"{field.Name}: {field.Count}"))}).",
+            "Empty values are never guessed. Check that the fields' descriptions match the documents' words, or fill the gaps by hand."));
     }
 
     // The documents to read: at least one, at most MaxDocuments.

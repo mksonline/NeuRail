@@ -49,4 +49,12 @@ internal static partial class EngineLog
     /// <param name="reference">The reference shown to the user.</param>
     [LoggerMessage(EventId = 2005, Level = LogLevel.Error, Message = "Run {RunId}: widget {WidgetType} ({WidgetId}) failed to give its items (reference {Reference})")]
     public static partial void ItemsFailed(ILogger logger, Exception exception, string runId, string widgetType, string widgetId, string reference);
+
+    /// <summary>A step's artifact uses couldn't be recorded (DEC-092); the step's result stands.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="runId">The run's id.</param>
+    /// <param name="widgetId">The widget's id.</param>
+    /// <param name="exception">What went wrong.</param>
+    [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Run {RunId}: the artifacts widget {WidgetId} used couldn't be recorded")]
+    public static partial void ArtifactUsesNotRecorded(ILogger logger, string runId, string widgetId, Exception exception);
 }

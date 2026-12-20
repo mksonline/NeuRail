@@ -307,6 +307,14 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         SendAsync<PreferencesDto>(HttpMethod.Put, "preferences", JsonContent.Create(change, options: JsonSerializerOptions.Web), cancellationToken);
 
     /// <inheritdoc />
+    public Task<StorageUsageDto> GetStorageAsync(CancellationToken cancellationToken) =>
+        SendAsync<StorageUsageDto>(HttpMethod.Get, "storage", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ArtifactsClearedDto> ClearArtifactsAsync(Guid projectId, bool rendersOnly, CancellationToken cancellationToken) =>
+        SendAsync<ArtifactsClearedDto>(HttpMethod.Post, $"projects/{projectId}/artifacts/clear", JsonContent.Create(new ArtifactClearDto(rendersOnly), options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<ConversationSummaryDto>> GetConversationsAsync(Guid? projectId, CancellationToken cancellationToken) =>
         await SendAsync<List<ConversationSummaryDto>>(HttpMethod.Get, projectId is { } id ? $"conversations?projectId={id}" : "conversations", null, cancellationToken);
 
