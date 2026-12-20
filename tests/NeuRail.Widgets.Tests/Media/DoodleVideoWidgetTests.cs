@@ -38,6 +38,8 @@ public sealed class DoodleVideoWidgetTests
     private readonly FakeDocumentStores _stores = new();
     private readonly MemoryArtifactStore _artifacts = new();
     private readonly FakeSpeechEngines _engines = new();
+    private readonly FakeVideoEncoder _encoder = new();
+    private readonly FakeFrameRenderer _renderer = new();
 
     public DoodleVideoWidgetTests() => _stores.Files["Decks/steering-q3.pptx"] = "pptx";
 
@@ -54,13 +56,20 @@ public sealed class DoodleVideoWidgetTests
 
         Assert.Equal(8, Local.Requests.Count);
         Assert.All(Local.Requests, request => Assert.Equal(("f-en", "en-CA", 1.0), (request.VoiceId, request.Language, request.Rate)));
-        Assert.Equal(("", "Decks/steering-q3.doodle.srt", "Decks/steering-q3.doodle.plan.json"), (harness.Output(w => w.SavedPath), harness.Output(w => w.CaptionsPath), harness.Output(w => w.RenderPlanPath)));
+        Assert.Equal(("Decks/steering-q3.doodle.mp4", "Decks/steering-q3.doodle.srt", "Decks/steering-q3.doodle.plan.json"), (harness.Output(w => w.SavedPath), harness.Output(w => w.CaptionsPath), harness.Output(w => w.RenderPlanPath)));
+        Assert.Equal("segment:1|segment:2|segment:3|segment:4|segment:5", _stores.Added[0].Text);
+        Assert.All(_encoder.Segments, segment => Assert.Equal((VideoFormat.Final, false), (segment.Request.Format, segment.Request.Draft)));
+        Assert.Equal(_encoder.Segments.Select(segment => (int)Math.Round(segment.Request.Duration.TotalSeconds * 30)), _encoder.Segments.Select(segment => segment.Frames));
+        Assert.StartsWith("1\n", Assert.Single(_encoder.Joins).CaptionsSrt, StringComparison.Ordinal);
+        Assert.All(_renderer.Scenes, scene => Assert.Equal((true, (string?)null, "Calibri"), (scene.Style.Hand, scene.Style.Badge, scene.Style.Font)));
+        Assert.Equal(["title", "point1"], _renderer.Scenes[1].Scene.Reveals.Select(reveal => reveal.Element).Take(2));
         var srt = _stores.Added.Single(file => file.Path.EndsWith(".srt", StringComparison.Ordinal)).Text;
         Assert.StartsWith("1\n00:00:00,000 --> ", srt, StringComparison.Ordinal);
         Assert.Contains("twelve percent", srt, StringComparison.Ordinal);
         var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
         Assert.Equal(("final", 5, "fake", "estimated", "female"), (plan.Quality, plan.Scenes.Count, plan.Voice!.Engine, plan.Voice.Timings, plan.Voice.Gender));
         Assert.Equal(["audio/s01-b1.wav"], plan.Scenes[0].Beats.Select(beat => beat.Audio));
+        Assert.Equal("segments/scene-01.mp4", plan.Scenes[0].Segment);
         Assert.Equal(["twelve percent"], plan.Scenes[2].Beats[1].Emphasis);
         Assert.Equal((1920, 30, true), (plan.Output!.Width, plan.Output.Fps, plan.Output.Captions));
         var clips = _artifacts.Puts.Where(draft => draft.Kind == VoiceStage.Kind).ToList();
@@ -81,6 +90,8 @@ public sealed class DoodleVideoWidgetTests
         await (await HarnessAsync()).RunAsync(Token);
 
         Assert.Equal(8, Local.Requests.Count);
+        Assert.Equal(5, _encoder.Segments.Count);
+        Assert.Equal(2, _encoder.Joins.Count);
         Assert.Contains(_stores.Added, file => file.Path == "Decks/steering-q3.doodle (2).srt");
     }
 
@@ -118,6 +129,13 @@ public sealed class DoodleVideoWidgetTests
         Assert.InRange(plan.Scenes.Count, 1, 4);
         Assert.Equal((960, 15), (plan.Output!.Width, plan.Output.Fps));
         Assert.All(_stores.Added, file => Assert.Contains(".doodle.draft.", file.Path, StringComparison.Ordinal));
+        Assert.Equal(5, _encoder.Segments.Count);
+        Assert.All(_encoder.Segments, segment => Assert.True(segment.Request.Draft));
+        var cards = _renderer.Scenes.Where(scene => scene.Scene.Card is not null).ToList();
+        Assert.Equal(5 - plan.Scenes.Count, cards.Count);
+        Assert.All(cards, card => Assert.EndsWith("not in this draft", card.Scene.Card, StringComparison.Ordinal));
+        Assert.All(_renderer.Scenes, scene => Assert.Equal(("DRAFT", true, false), (scene.Style.Badge, scene.Style.Simplified, scene.Style.Hand)));
+        Assert.Equal(plan.DurationSec ?? 0, plan.Scenes.Sum(scene => scene.DurationSec ?? 0) + (cards.Count * RenderStage.CardSec), 3);
     }
 
     [Fact]
@@ -294,9 +312,10 @@ public sealed class DoodleVideoWidgetTests
         await harness.RunAsync(Token);
 
         Assert.Equal(string.Empty, harness.Output(w => w.CaptionsPath));
-        Assert.Equal("Decks/video.plan.json", Assert.Single(_stores.Added).Path);
+        Assert.Equal(["Decks/video.mp4", "Decks/video.plan.json"], _stores.Added.Select(file => file.Path));
+        Assert.Null(Assert.Single(_encoder.Joins).CaptionsSrt);
         Assert.DoesNotContain(harness.Context.Reported, issue => issue.Code == IssueCodes.TimingsEstimated);
-        Assert.Equal("engine", RenderPlan.Read(_stores.Added[0].Text).Voice!.Timings);
+        Assert.Equal("engine", RenderPlan.Read(_stores.Added[1].Text).Voice!.Timings);
     }
 
     [Theory]
@@ -329,6 +348,63 @@ public sealed class DoodleVideoWidgetTests
         var harness = await HarnessAsync(manifest: manifest);
 
         Assert.Contains("longer than 4000", (await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, "libx264", true, IssueCodes.FfmpegMissing)]
+    [InlineData(true, null, true, IssueCodes.EncoderMissing)]
+    [InlineData(true, "libx264", false, IssueCodes.EncoderMissing)]
+    public async Task Execute_FfmpegMissingOrIncomplete_StopsBeforeAnyVoice(bool found, string? video, bool aac, string code)
+    {
+        _encoder.Status = new VideoEncoderStatus(found, video, aac);
+        var harness = await HarnessAsync();
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal(code, Assert.Single(harness.Context.Reported, issue => issue.Severity == IssueSeverity.Error).Code);
+        Assert.Empty(Local.Requests);
+        Assert.Empty(_stores.Added);
+    }
+
+    [Fact]
+    public async Task Execute_FfmpegMissing_StillPreviewsThePlan()
+    {
+        _encoder.Status = new VideoEncoderStatus(false, null, false);
+        var harness = await HarnessAsync();
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
+
+        await harness.RunAsync(Token);
+
+        Assert.DoesNotContain(harness.Context.Reported, issue => issue.Code == IssueCodes.FfmpegMissing);
+    }
+
+    [Fact]
+    public async Task Execute_NoFontOrAnotherFont_IsAnErrorOrATrace()
+    {
+        _renderer.Font = null;
+        var missing = await HarnessAsync();
+        await Assert.ThrowsAsync<WidgetException>(() => missing.RunAsync(Token));
+        _renderer.Font = "Arial";
+
+        var other = await HarnessAsync();
+        await other.RunAsync(Token);
+
+        Assert.Contains(missing.Context.Reported, issue => issue.Code == IssueCodes.FontMissing);
+        Assert.Contains(other.Traces, trace => trace.Message == "Lettered with Arial: the deck's font Calibri isn't installed on this server.");
+    }
+
+    [Fact]
+    public async Task Execute_OneSlideChanged_RendersOnlyItsScene()
+    {
+        await (await HarnessAsync()).RunAsync(Token);
+        var manifest = DoodleDeck.Manifest();
+        var changed = manifest with { Slides = [.. manifest.Slides.Select(slide => slide.Number == 2 ? slide with { Title = "Where we are now", Elements = [.. slide.Elements.Select(element => element.Id == "title" ? element with { Text = "Where we are now" } : element)] } : slide)] };
+
+        await (await HarnessAsync(manifest: changed)).RunAsync(Token);
+
+        Assert.Equal(6, _encoder.Segments.Count);
+        Assert.Equal("Where we are now", _renderer.Scenes[^1].Scene.Elements[0].Lines[0]);
+        Assert.Equal(8, Local.Requests.Count);
     }
 
     [Fact]
@@ -394,7 +470,8 @@ public sealed class DoodleVideoWidgetTests
             configure,
             collection =>
             {
-                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<ISpeechEngines>(_engines);
+                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<ISpeechEngines>(_engines)
+                    .AddSingleton<IVideoEncoder>(_encoder).AddSingleton<IFrameRenderer>(_renderer);
                 services?.Invoke(collection);
             });
         harness.Context.Artifacts = _artifacts;

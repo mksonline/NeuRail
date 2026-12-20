@@ -179,7 +179,7 @@ public sealed class DoodleVideoWidget : WidgetBase
         {
             // A plan preview shows the scene strip and the script with estimated timings; no voice, nothing saved (DEC-089).
             var estimated = TimingPlanner.Lay(chosen, (draft, index) => TimingPlanner.Estimated(draft.Beats[index].Beat.Spoken, TimingPlanner.SceneRate(draft.Scene, rate)));
-            await KeepPlanAsync(context, estimated, Plan(estimated, "plan", rate, null, null, null), accent, sensitivity, cancellationToken);
+            await KeepPlanAsync(context, estimated, Plan(estimated, TimingPlanner.Length(estimated), "plan", rate, null, null, null), accent, sensitivity, cancellationToken);
             await KeepInferencesAsync(context, findings, sensitivity, cancellationToken);
             findings.Report(context);
             context.Set(SavedPath, string.Empty);
@@ -188,6 +188,17 @@ public sealed class DoodleVideoWidget : WidgetBase
             context.Publish(ScenePreview.Script(estimated, estimated: true), $"Plan preview ({estimated.Count} scenes): nothing saved");
             return;
         }
+
+        // FFmpeg and a font first, so a server that can't render fails before any voice is made (FCH8302, FCH8303, FCH8310).
+        var format = mode == RunMode.Final ? VideoFormat.Final : VideoFormat.Draft;
+        var style = new DoodleStyle(Simplified: mode != RunMode.Final, Hand: mode == RunMode.Final, Badge: mode == RunMode.Final ? null : "DRAFT")
+        {
+            Accent = accent,
+            Font = deck.Manifest.Deck.Theme.Font,
+        };
+        var render = new RenderStage(context, context.Services.GetRequiredService<IVideoEncoder>(), context.Services.GetRequiredService<IFrameRenderer>(), sensitivity);
+        await render.CheckAsync(style, findings, cancellationToken);
+        await StopOnErrorsAsync(context, findings, sensitivity, cancellationToken);
 
         // Voice per beat, kept as artifacts; then timing from the measured clips.
         var voices = new VoiceStage(context, findings, sensitivity);
@@ -208,7 +219,12 @@ public sealed class DoodleVideoWidget : WidgetBase
         }
 
         var timed = TimingPlanner.Lay(chosen, (draft, index) => clips.TryGetValue((draft.Scene.Id, index), out var clip) ? clip.Audio : new BeatAudio(TimeSpan.Zero, [], null));
-        var length = TimingPlanner.Length(timed);
+        if (mode == RunMode.Draft)
+        {
+            timed = WithCards(drafts, timed);
+        }
+
+        var length = mode == RunMode.Draft ? DraftLength(drafts, timed) : TimingPlanner.Length(timed);
         if (voices.Estimated)
         {
             findings.Info(0, IssueCodes.TimingsEstimated, $"\"{voices.Engine!.Name}\" gives no word timings, so captions and highlights are timed from the text.", "Nothing to do; a voice source that reports word timings makes them exact.");
@@ -221,7 +237,7 @@ public sealed class DoodleVideoWidget : WidgetBase
 
         var srt = Captions ? CaptionWriter.Srt(CaptionWriter.Captions(timed)) : null;
         var timings = voices.Estimated ? "estimated" : "engine";
-        var plan = Plan(timed, mode == RunMode.Final ? "final" : $"draft-{VideoFormat.Draft.Name}", rate, voices, timings, null);
+        var plan = Plan(timed, length, mode == RunMode.Final ? "final" : $"draft-{VideoFormat.Draft.Name}", rate, voices, timings, null);
         await KeepPlanAsync(context, timed, plan, accent, sensitivity, cancellationToken);
         if (srt is not null)
         {
@@ -231,8 +247,29 @@ public sealed class DoodleVideoWidget : WidgetBase
         await KeepInferencesAsync(context, findings, sensitivity, cancellationToken);
         findings.Report(context);
 
-        // Save the family: the captions and the render plan (the video joins them in M13.2b).
-        var files = new List<(string Extension, byte[] Content)>();
+        // One segment per scene (a card for each scene a draft leaves out), kept and reused; joined without re-encoding.
+        var segments = new List<byte[]>();
+        var bySceneId = timed.ToDictionary(scene => scene.Draft.Scene.Id, StringComparer.Ordinal);
+        var firstClip = clips.Values.FirstOrDefault()?.Wav;
+        for (var index = 0; index < drafts.Count; index++)
+        {
+            var scene = drafts[index].Scene;
+            if (bySceneId.TryGetValue(scene.Id, out var shown))
+            {
+                var sceneClips = clips.Where(pair => pair.Key.Scene == scene.Id).ToDictionary(pair => pair.Key.Beat, pair => pair.Value);
+                segments.Add(await render.SceneAsync(shown, sceneClips, format, style, cancellationToken));
+            }
+            else if (mode == RunMode.Draft)
+            {
+                segments.Add(await render.CardAsync(scene, index + 1, format, style, firstClip?.SampleRate, firstClip?.Channels, cancellationToken));
+            }
+        }
+
+        var videoBytes = await render.JoinAsync(segments, null, srt, length, cancellationToken);
+        context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, $"Rendered {render.Rendered} of {segments.Count} segments; the rest were reused."));
+
+        // Save the family: the video, its captions and its render plan.
+        var files = new List<(string Extension, byte[] Content)> { (VideoExtension, videoBytes) };
         if (srt is not null)
         {
             files.Add((CaptionsExtension, Encoding.UTF8.GetBytes(srt)));
@@ -240,8 +277,8 @@ public sealed class DoodleVideoWidget : WidgetBase
 
         files.Add((PlanExtension, Encoding.UTF8.GetBytes(plan.ToJson())));
         var paths = await StoreFileSaver.SaveFamilyAsync(stores, store, family, files, IfExists, mode, cancellationToken);
-        context.Set(SavedPath, string.Empty);
-        context.Set(CaptionsPath, srt is null ? string.Empty : paths[0]);
+        context.Set(SavedPath, paths[0]);
+        context.Set(CaptionsPath, srt is null ? string.Empty : paths[1]);
         context.Set(RenderPlanPath, paths[^1]);
         context.Publish(ScenePreview.Script(timed, estimated: false), $"{string.Join(", ", paths)} ({timed.Count} scenes, {ScenePreview.Clock(length)})");
     }
@@ -261,6 +298,31 @@ public sealed class DoodleVideoWidget : WidgetBase
         var deckPath = StoreField.Normalize(deck.DeckPath);
         return (deckPath.Length > 0 ? StoreFileSaver.Split(deckPath).Stem : deck.Subject) + ".doodle";
     }
+
+    // A draft's video: each sampled scene starts after the cards of the scenes before it that the draft leaves out.
+    private static List<TimedScene> WithCards(IReadOnlyList<SceneDraft> drafts, IReadOnlyList<TimedScene> timed)
+    {
+        var byId = timed.ToDictionary(scene => scene.Draft.Scene.Id, StringComparer.Ordinal);
+        var shifted = new List<TimedScene>(timed.Count);
+        var at = 0.0;
+        foreach (var draft in drafts)
+        {
+            if (byId.TryGetValue(draft.Scene.Id, out var scene))
+            {
+                shifted.Add(scene with { StartSec = Math.Round(at, 3) });
+                at += scene.DurationSec;
+            }
+            else
+            {
+                at += RenderStage.CardSec;
+            }
+        }
+
+        return shifted;
+    }
+
+    private static double DraftLength(IReadOnlyList<SceneDraft> drafts, IReadOnlyList<TimedScene> timed) =>
+        timed.Sum(scene => scene.DurationSec) + ((drafts.Count - timed.Count) * RenderStage.CardSec);
 
     // The clip's name in the render plan (§12 D1): audio/s03-b1.wav for a slide, audio/intro-b1.wav otherwise.
     private static string ClipName(PlannedScene scene, int index) =>
@@ -329,13 +391,13 @@ public sealed class DoodleVideoWidget : WidgetBase
     }
 
     // The render plan (§12 D1).
-    private RenderPlan Plan(IReadOnlyList<TimedScene> timed, string quality, double rate, VoiceStage? voices, string? timings, string? output)
+    private RenderPlan Plan(IReadOnlyList<TimedScene> timed, double length, string quality, double rate, VoiceStage? voices, string? timings, string? output)
     {
         var format = quality == "final" ? VideoFormat.Final : VideoFormat.Draft;
         return new RenderPlan
         {
             Quality = quality,
-            DurationSec = TimingPlanner.Length(timed),
+            DurationSec = Math.Round(length, 3),
             Scenes = [.. timed.Select(scene => new RenderScene
             {
                 Id = scene.Draft.Scene.Id,
@@ -344,6 +406,7 @@ public sealed class DoodleVideoWidget : WidgetBase
                 StartSec = scene.StartSec,
                 DurationSec = scene.DurationSec,
                 HoldSec = scene.HoldSec,
+                Segment = quality == "plan" ? null : $"segments/{scene.Draft.Scene.Id}.mp4",
                 Beats = [.. scene.Beats.Select(beat => new RenderBeat
                 {
                     Draw = beat.Plan.Draw.Count == 0 ? null : string.Join(", ", beat.Plan.Draw),

@@ -49,6 +49,7 @@ internal static class NeuRailHost
         services.Configure<NetworkOptions>(configuration.GetSection("Flowchemy:Network"));
         services.Configure<DocumentStoreOptions>(configuration.GetSection("Flowchemy:DocumentStores"));
         services.Configure<NeuRail.Infrastructure.Tools.ToolOptions>(configuration.GetSection("Flowchemy:Tools"));
+        services.Configure<NeuRail.Infrastructure.Media.MediaOptions>(configuration.GetSection(NeuRail.Infrastructure.Media.MediaOptions.Section));
         services.Configure<NeuRail.Infrastructure.Artifacts.ArtifactOptions>(configuration.GetSection(NeuRail.Infrastructure.Artifacts.ArtifactOptions.Section));
 
         // Mail (Q17, DEC-036): an SMTP server from configuration; in Development without one, the mail folder in the

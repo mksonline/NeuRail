@@ -113,6 +113,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<IToolRunner, Tools.ToolRunner>();
         services.TryAddSingleton<Media.MediaPrograms>();
         services.TryAddScoped<ISpeechEngines, Media.SpeechEngines>();
+        services.AddOptions<Media.MediaOptions>();
+        services.TryAddSingleton<Media.FontFinder>();
+        services.TryAddSingleton<IVideoEncoder, Media.FfmpegVideoEncoder>();
+        services.TryAddSingleton<IFrameRenderer, Media.DoodleFrameRenderer>();
 
         // Document parsers beyond plain text (R1.56); the host adds the plain-text one from Core.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.PdfDocumentParser>());
