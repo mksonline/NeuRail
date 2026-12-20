@@ -6,7 +6,9 @@ namespace NeuRail.Infrastructure.Tests.Media;
 /// <summary>
 /// Builds a tiny TrueType font in memory for tests (1000 units per em): glyph 0 empty, glyph 1 a square ("A", advance
 /// 600), glyph 2 a curved shape made only of off-curve points ("O"), glyph 3 a composite of the square moved right by
-/// 300 units ("B"), and the space (advance 250, no outline).
+/// 300 units ("B"), and the space (advance 250, no outline). It has the tables a system font engine (DirectWrite,
+/// FreeType, Core Text) needs to read TrueType outlines: a version 1.0 <c>maxp</c>, <c>head</c>'s magic number,
+/// <c>OS/2</c> and <c>post</c>.
 /// </summary>
 internal static class TinyFont
 {
@@ -39,6 +41,8 @@ internal static class TinyFont
             ["loca"] = Loca(offsets, longLoca),
             ["glyf"] = [.. glyf],
             ["name"] = Name(family, subfamily),
+            ["OS/2"] = Os2(subfamily),
+            ["post"] = Post(),
         };
 
         var header = new byte[12 + (16 * tables.Count)];
@@ -142,16 +146,32 @@ internal static class TinyFont
     {
         var data = new byte[54];
         BinaryPrimitives.WriteUInt32BigEndian(data, 0x00010000);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), 0x00010000); // font revision
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(12), 0x5F0F3CF5); // magic number
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(16), 0x000B); // flags: baseline and left sidebearing at 0, integer scaling
         BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(18), 1000);
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(36), -200); // yMin
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(40), 900); // xMax
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(42), 800); // yMax
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(46), 8); // lowest readable size
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(48), 2); // font direction hint
         BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(50), (short)(longLoca ? 1 : 0));
         return data;
     }
 
     private static byte[] Maxp(int glyphs)
     {
-        var data = new byte[6];
-        BinaryPrimitives.WriteUInt32BigEndian(data, 0x00005000);
+        // Version 1.0, as TrueType outlines need (0.5 means CFF outlines).
+        var data = new byte[32];
+        BinaryPrimitives.WriteUInt32BigEndian(data, 0x00010000);
         BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(4), (ushort)glyphs);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(6), 8); // max points
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(8), 1); // max contours
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(10), 64 * 8); // max composite points
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(12), 64); // max composite contours
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(14), 2); // max zones
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(28), 64); // max component elements
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(30), 1); // max component depth
         return data;
     }
 
@@ -286,6 +306,39 @@ internal static class TinyFont
 
         data.AddRange(strings);
         return [.. data];
+    }
+
+    // Version 4: weight 400 (700 for Bold), metrics matching hhea, the Latin range.
+    private static byte[] Os2(string subfamily)
+    {
+        var data = new byte[96];
+        BinaryPrimitives.WriteUInt16BigEndian(data, 4);
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(2), 600); // average width
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(4), (ushort)(subfamily.Equals("Bold", StringComparison.OrdinalIgnoreCase) ? 700 : 400));
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(6), 5); // normal width
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(42), 1); // Basic Latin
+        "NRTK"u8.CopyTo(data.AsSpan(58)); // vendor
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(62), (ushort)(subfamily.Equals("Bold", StringComparison.OrdinalIgnoreCase) ? 0x20 : 0x40)); // bold or regular
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(64), 32); // first character
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(66), 79); // last character
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(68), 800); // typographic ascender
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(70), -200); // typographic descender
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(74), 800); // Windows ascent
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(76), 200); // Windows descent
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(78), 1); // code page Latin 1
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(86), 500); // x height
+        BinaryPrimitives.WriteInt16BigEndian(data.AsSpan(88), 700); // cap height
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(92), 32); // break character
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(94), 1); // longest context
+        return data;
+    }
+
+    // Version 3: no glyph names.
+    private static byte[] Post()
+    {
+        var data = new byte[32];
+        BinaryPrimitives.WriteUInt32BigEndian(data, 0x00030000);
+        return data;
     }
 
     private static void Add16(List<byte> data, int value)

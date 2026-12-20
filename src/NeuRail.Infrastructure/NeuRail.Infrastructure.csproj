@@ -20,6 +20,8 @@
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="OllamaSharp" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>

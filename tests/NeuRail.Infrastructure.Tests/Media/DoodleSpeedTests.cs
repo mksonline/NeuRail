@@ -25,7 +25,7 @@ public sealed class DoodleSpeedTests
         }
 
         var finder = new FontFinder(Microsoft.Extensions.Options.Options.Create(new MediaOptions()), NullLogger<FontFinder>.Instance);
-        var renderer = new DoodleFrameRenderer(finder, new FakeVideoEncoder());
+        var renderer = new SkiaFrameRenderer(finder, new FakeVideoEncoder());
         if (await renderer.FontAsync(DoodleStyle.Final with { Font = "Calibri" }, Token) is not { } font)
         {
             Assert.Skip("No TrueType font is installed.");

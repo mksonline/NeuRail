@@ -445,7 +445,7 @@ SHOW: A happy customer holding a parcel, a clock showing "2 days".
 
 - **FFmpeg** with an H.264 and the AAC encoder, installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
 - **A local voice**: Flite. Without it, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck never goes to a hosted voice.
-- **A TrueType font**: the deck theme’s font when it is installed, otherwise a common one such as Arial or DejaVu Sans.
+- **An installed font** (TrueType or OpenType): the deck theme’s font when it is installed, otherwise a common one such as Arial or DejaVu Sans. Letters are traced stroke by stroke as the voice speaks.
 
 **Preview, draft and final**
 

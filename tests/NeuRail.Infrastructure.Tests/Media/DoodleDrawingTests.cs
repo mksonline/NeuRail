@@ -4,172 +4,21 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Media;
 using NeuRail.TestKit.Media;
 using Microsoft.Extensions.Logging.Abstractions;
+using SkiaSharp;
 
 namespace NeuRail.Infrastructure.Tests.Media;
 
 /// <summary>
-/// Doodle Video's drawing (M13.2b, no package): the rasterizer's anti-aliased non-zero fill, strokes, hatch and
-/// pictures; the TrueType reader on a font built in the test; the font finder; and frames from a scene.
+/// Doodle Video's drawing with SkiaSharp (M13.4c, DEC-099): the font finder on a font built in the test, and frames
+/// from a scene (strokes, hatch, letters traced then filled, pictures, the hand, cards and the draft badge).
 /// </summary>
 public sealed class DoodleDrawingTests : IDisposable
 {
-    private static readonly RgbaColor Black = new(0, 0, 0);
     private readonly DirectoryInfo _fonts = Directory.CreateTempSubdirectory("neurail-fonts-");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public void Dispose() => _fonts.Delete(recursive: true);
-
-    [Fact]
-    public void Fill_Square_CoversInsideAndBlendsTheEdge()
-    {
-        var canvas = new DoodleRasterizer(20, 20);
-
-        canvas.Fill([[(2, 2), (10.5, 2), (10.5, 10), (2, 10)]], Black);
-
-        Assert.Equal(0, Pixel(canvas, 5, 5).R);
-        Assert.Equal(255, Pixel(canvas, 15, 15).R);
-        Assert.InRange(Pixel(canvas, 10, 5).R, 100, 160);
-        Assert.Equal(255, Pixel(canvas, 5, 5).A);
-    }
-
-    [Fact]
-    public void Fill_OverlapAndHole_UsesTheNonZeroRule()
-    {
-        var canvas = new DoodleRasterizer(30, 30);
-        var outer = new[] { (2.0, 2.0), (28.0, 2.0), (28.0, 28.0), (2.0, 28.0) };
-        var hole = new[] { (10.0, 10.0), (10.0, 20.0), (20.0, 20.0), (20.0, 10.0) };
-        var translucent = new RgbaColor(0, 0, 0, 0.5);
-
-        canvas.Fill([outer, hole], translucent);
-
-        Assert.InRange(Pixel(canvas, 5, 5).R, 125, 130);
-        Assert.Equal(255, Pixel(canvas, 15, 15).R);
-        var twice = new DoodleRasterizer(30, 30);
-        twice.Fill([outer, outer], translucent);
-        Assert.InRange(Pixel(twice, 5, 5).R, 125, 130);
-    }
-
-    [Fact]
-    public void Fill_OutsideOrDegenerate_DrawsNothing()
-    {
-        var canvas = new DoodleRasterizer(10, 10);
-
-        canvas.Fill([[(20, 20), (30, 20), (30, 30)]], Black);
-        canvas.Fill([[(1, 1), (5, 1)], [(double.NaN, 1), (2, 2), (3, 3)]], Black);
-        canvas.Fill([], Black);
-
-        Assert.All(Enumerable.Range(0, 100), index => Assert.Equal(255, canvas.Pixels[index * 4]));
-    }
-
-    [Fact]
-    public void Stroke_Line_HasItsWidthAndRoundEnds()
-    {
-        var canvas = new DoodleRasterizer(40, 20);
-
-        canvas.Stroke([(10, 10), (30, 10)], 6, Black);
-
-        Assert.Equal(0, Pixel(canvas, 20, 10).R);
-        Assert.Equal(0, Pixel(canvas, 20, 12).R);
-        Assert.Equal(255, Pixel(canvas, 20, 16).R);
-        Assert.True(Pixel(canvas, 8, 10).R < 128);
-        Assert.Equal(255, Pixel(canvas, 4, 10).R);
-        Assert.Equal(2, DoodleRasterizer.StrokeOutline([(0, 0), (0, 0)], 2, closed: false).Count);
-        Assert.Equal(6, DoodleRasterizer.StrokeOutline([(0, 0), (5, 0), (5, 5)], 2, closed: true).Count);
-    }
-
-    [Fact]
-    public void Fill_Hatch_LeavesStripes()
-    {
-        var canvas = new DoodleRasterizer(40, 40);
-
-        canvas.Fill([[(0, 0), (40, 0), (40, 40), (0, 40)]], Black, hatch: true);
-
-        var inked = Enumerable.Range(0, 40).Count(x => Pixel(canvas, x, 20).R < 128);
-        Assert.InRange(inked, 6, 14);
-    }
-
-    [Fact]
-    public void DrawPicture_Opacity_BlendsScaledPixels()
-    {
-        var canvas = new DoodleRasterizer(10, 10);
-        var red = new byte[] { 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255 };
-
-        canvas.DrawPicture(red, 2, 2, 0, 0, 5, 5, 1);
-        canvas.DrawPicture(red, 2, 2, 5, 5, 5, 5, 0.5);
-        canvas.DrawPicture(red, 2, 2, 0, 5, 5, 5, 0);
-        canvas.DrawPicture(red, 3, 3, 0, 5, 5, 5, 1);
-
-        Assert.Equal((255, 0, 0), (Pixel(canvas, 2, 2).R, Pixel(canvas, 2, 2).G, Pixel(canvas, 2, 2).B));
-        Assert.InRange(Pixel(canvas, 7, 7).G, 126, 129);
-        Assert.Equal(255, Pixel(canvas, 2, 7).G);
-    }
-
-    [Fact]
-    public void Clear_Parse_AndCopy()
-    {
-        var canvas = new DoodleRasterizer(2, 2);
-        var copy = new DoodleRasterizer(2, 2);
-
-        canvas.Clear(RgbaColor.Parse("#102030", RgbaColor.White));
-        copy.CopyFrom(canvas);
-
-        Assert.Equal((16, 32, 48), (Pixel(copy, 1, 1).R, Pixel(copy, 1, 1).G, Pixel(copy, 1, 1).B));
-        Assert.Equal(RgbaColor.White, RgbaColor.Parse("blue", RgbaColor.White));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DoodleRasterizer(0, 5));
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void TryLoad_TinyFont_ReadsMetricsGlyphsAndOutlines(bool format12, bool longLoca)
-    {
-        var font = TrueTypeFont.TryLoad(TinyFont.Build(format12: format12, longLoca: longLoca))!;
-
-        Assert.Equal(("Tiny Sans", "Regular", 1000, 800, -200), (font.Family, font.Subfamily, font.UnitsPerEm, font.Ascender, font.Descender));
-        Assert.Equal((1, 2, 3, 4, 0), (font.Glyph('A'), font.Glyph('O'), font.Glyph('B'), font.Glyph(' '), font.Glyph('Z')));
-        Assert.Equal(0, font.Glyph(0x1F600));
-        Assert.Equal(600 + 900 + 250, font.Measure("AB "));
-        var square = Assert.Single(font.Outline(1));
-        Assert.Equal([(0.0, 0.0), (500.0, 0.0), (500.0, 700.0), (0.0, 700.0), (0.0, 0.0)], square);
-        var moved = Assert.Single(font.Outline(3));
-        Assert.Equal((300.0, 0.0), moved[0]);
-        var round = Assert.Single(font.Outline(2));
-        Assert.True(round.Count > 12);
-        Assert.Equal((100.0, 300.0), round[0]);
-        Assert.Empty(font.Outline(4));
-        Assert.Empty(font.Outline(99));
-        Assert.Equal(0, font.Advance(-1));
-    }
-
-    [Fact]
-    public void Outline_CompositeOfItselfManyTimes_IsRefusedQuickly()
-    {
-        var font = TrueTypeFont.TryLoad(TinyFont.Build(bomb: true))!;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-
-        var outline = font.Outline(3);
-
-        Assert.Empty(outline);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
-        Assert.NotEmpty(font.Outline(1));
-    }
-
-    [Fact]
-    public void TryLoad_NotAFontOrBroken_IsNull()
-    {
-        var font = TinyFont.Build();
-        var truncated = font[..200];
-        var otto = (byte[])font.Clone();
-        "OTTO"u8.CopyTo(otto);
-
-        Assert.Null(TrueTypeFont.TryLoad("hello world, not a font"u8.ToArray()));
-        Assert.Null(TrueTypeFont.TryLoad(truncated));
-        Assert.Null(TrueTypeFont.TryLoad(otto));
-        Assert.Null(TrueTypeFont.ReadNames(otto));
-        Assert.Null(TrueTypeFont.ReadNames(new byte[4]));
-        Assert.Equal(("Tiny Sans", "Regular"), TrueTypeFont.ReadNames(font));
-    }
 
     [Fact]
     public void Find_ThemeFontThenFallbackThenAnything()
@@ -182,11 +31,23 @@ public sealed class DoodleDrawingTests : IDisposable
 
         var finder = Finder(_fonts.FullName);
 
-        Assert.Equal(("Tiny Sans", "Regular"), (finder.Find("tiny sans")!.Family, finder.Find("Tiny Sans")!.Subfamily));
+        Assert.Equal("Tiny Sans", finder.Find("tiny sans")!.FamilyName);
         Assert.NotNull(finder.Find("Not Installed"));
         Assert.NotNull(finder.Find(null));
-        Assert.Equal(["Other Face", "Tiny Sans", "Tiny Sans"], FontFinder.Index([_fonts.FullName], NullLogger.Instance).Select(font => font.Family));
-        Assert.Equal("Bold", FontFinder.Index([_fonts.FullName], NullLogger.Instance)[^1].Subfamily);
+        Assert.Equal(["Other Face", "Tiny Sans"], FontFinder.Index([_fonts.FullName], NullLogger.Instance).Select(font => font.Family).Distinct());
+        Assert.Equal(3, FontFinder.Index([_fonts.FullName], NullLogger.Instance).Count);
+    }
+
+    [Fact]
+    public void Find_SystemFonts_NeverPassesASubstituteOffAsTheFamilyAsked()
+    {
+        var finder = new FontFinder(Microsoft.Extensions.Options.Options.Create(new MediaOptions()), NullLogger<FontFinder>.Instance);
+
+        var found = finder.Find("No Such Family Q7Z");
+
+        // Whatever this machine has installed: a fallback or nothing, but never a font manager's look-alike under that name.
+        Assert.NotEqual("No Such Family Q7Z", found?.FamilyName);
+        Assert.Same(found, finder.Find("No Such Family Q7Z"));
     }
 
     [Fact]
@@ -202,7 +63,7 @@ public sealed class DoodleDrawingTests : IDisposable
     {
         File.WriteAllBytes(Path.Combine(_fonts.FullName, "tiny.ttf"), TinyFont.Build());
         var encoder = new FakeVideoEncoder();
-        var renderer = new DoodleFrameRenderer(Finder(_fonts.FullName), encoder);
+        var renderer = new SkiaFrameRenderer(Finder(_fonts.FullName), encoder);
         var format = new VideoFormat(192, 108, 10);
         var scene = new DoodleScene(
             "scene-01",
@@ -218,28 +79,44 @@ public sealed class DoodleDrawingTests : IDisposable
             [new DoodleReveal("title", TimeSpan.Zero, TimeSpan.FromSeconds(1)), new DoodleReveal("chart1", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2))],
             TimeSpan.FromSeconds(4));
 
-        var frames = new List<(byte[] Pixels, int Repeat)>();
-        await foreach (var frame in renderer.RenderAsync(scene, format, DoodleStyle.Final with { Accent = "#FF0000" }, Token))
-        {
-            frames.Add((frame.Rgba.ToArray(), frame.RepeatCount));
-        }
+        var frames = await All(renderer.RenderAsync(scene, format, DoodleStyle.Final with { Accent = "#FF0000" }, Token));
 
         Assert.Equal(40, frames.Sum(frame => frame.Repeat));
         Assert.True(frames[^1].Repeat > 10);
         Assert.True(frames.Count < 40);
         var last = frames[^1].Pixels;
-        Assert.Contains(Enumerable.Range(0, last.Length / 4), index => last[index * 4] > 200 && last[(index * 4) + 1] < 60);
-        Assert.Contains(Enumerable.Range(0, last.Length / 4), index => last[index * 4] < 60 && last[(index * 4) + 1] < 60);
-        Assert.Equal((200, 100, 50), (last[((60 * 192) + 150) * 4], last[(((60 * 192) + 150) * 4) + 1], last[(((60 * 192) + 150) * 4) + 2]));
+        Assert.Contains(Enumerable.Range(0, last.Length / 4), index => last[index * 4] > 200 && last[(index * 4) + 1] < 60); // the accent title
+        Assert.Contains(Enumerable.Range(0, last.Length / 4), index => last[index * 4] < 60 && last[(index * 4) + 1] < 60); // the ink axis
+        Assert.Equal((200, 100, 50), (last[((60 * 192) + 150) * 4], last[(((60 * 192) + 150) * 4) + 1], last[(((60 * 192) + 150) * 4) + 2])); // the picture
+        Assert.All(Enumerable.Range(0, last.Length / 4), index => Assert.Equal(255, last[(index * 4) + 3]));
         Assert.Single(encoder.Pictures);
         Assert.Equal("Tiny Sans", await renderer.FontAsync(DoodleStyle.Final with { Font = "Calibri" }, Token));
+    }
+
+    [Fact]
+    public async Task RenderAsync_WhileDrawing_ShowsTheHandAtThePen()
+    {
+        var renderer = new SkiaFrameRenderer(Finder(_fonts.FullName), new FakeVideoEncoder());
+        var format = new VideoFormat(192, 108, 10);
+        var scene = new DoodleScene(
+            "s",
+            [new DoodleElement("line", DoodleElementKind.Path, new DoodleBox(0, 0, 1920, 1080)) { Strokes = [new([new(100, 200), new(1800, 200)], 8, DoodleInk.Ink)] }],
+            [new DoodleReveal("line", TimeSpan.Zero, TimeSpan.FromSeconds(1))],
+            TimeSpan.FromSeconds(2));
+
+        var frames = await All(renderer.RenderAsync(scene, format, DoodleStyle.Final, Token));
+
+        // The skin of the hand appears in a frame while the line is drawn, and not once it is done.
+        static bool Skin(byte[] pixels) => Enumerable.Range(0, pixels.Length / 4).Any(index => pixels[index * 4] is > 225 and < 250 && pixels[(index * 4) + 1] is > 185 and < 215 && pixels[(index * 4) + 2] is > 150 and < 180);
+        Assert.Contains(frames.Take(frames.Count - 1), frame => Skin(frame.Pixels));
+        Assert.False(Skin(frames[^1].Pixels));
     }
 
     [Fact]
     public async Task RenderAsync_CardDraftAndUndecodablePicture_DrawWhatTheyCan()
     {
         File.WriteAllBytes(Path.Combine(_fonts.FullName, "tiny.ttf"), TinyFont.Build());
-        var renderer = new DoodleFrameRenderer(Finder(_fonts.FullName), new FailingEncoder());
+        var renderer = new SkiaFrameRenderer(Finder(_fonts.FullName), new FailingEncoder());
         var format = new VideoFormat(192, 108, 10);
         var draft = new DoodleStyle(true, false, "DRAFT");
 
@@ -253,9 +130,52 @@ public sealed class DoodleDrawingTests : IDisposable
 
         var only = Assert.Single(card);
         Assert.Equal(20, only.Repeat);
-        Assert.Contains(Enumerable.Range(0, only.Pixels.Length / 4), index => only.Pixels[index * 4] > 180 && only.Pixels[(index * 4) + 1] < 80);
+        Assert.Contains(Enumerable.Range(0, only.Pixels.Length / 4), index => only.Pixels[index * 4] > 180 && only.Pixels[(index * 4) + 1] < 80); // the red badge
         Assert.Equal(10, drawn.Sum(frame => frame.Repeat));
-        Assert.Contains(Enumerable.Range(0, drawn[^1].Pixels.Length / 4), index => drawn[^1].Pixels[index * 4] is > 120 and < 235 && Math.Abs(drawn[^1].Pixels[index * 4] - drawn[^1].Pixels[(index * 4) + 2]) < 25);
+        Assert.Contains(Enumerable.Range(0, drawn[^1].Pixels.Length / 4), index => drawn[^1].Pixels[index * 4] is > 120 and < 235 && Math.Abs(drawn[^1].Pixels[index * 4] - drawn[^1].Pixels[(index * 4) + 2]) < 25); // the crossed frame
+    }
+
+    [Fact]
+    public async Task RenderAsync_NoFont_DrawsTheShapesWithoutLetters()
+    {
+        var renderer = new SkiaFrameRenderer(Finder(_fonts.FullName), new FakeVideoEncoder());
+        var scene = new DoodleScene(
+            "s",
+            [new DoodleElement("title", DoodleElementKind.Text, new DoodleBox(100, 100, 800, 120)) { Lines = ["Hello"], FontSize = 100 }],
+            [],
+            TimeSpan.FromSeconds(1));
+
+        var frames = await All(renderer.RenderAsync(scene, new VideoFormat(96, 54, 5), DoodleStyle.Final, Token));
+
+        Assert.Equal(5, frames.Sum(frame => frame.Repeat));
+        Assert.All(frames[^1].Pixels, value => Assert.Equal(255, value));
+        Assert.Null(await renderer.FontAsync(DoodleStyle.Final, Token));
+    }
+
+    [Fact]
+    public async Task RenderAsync_Cancelled_Stops()
+    {
+        var renderer = new SkiaFrameRenderer(Finder(_fonts.FullName), new FakeVideoEncoder());
+        using var cancel = new CancellationTokenSource();
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => All(renderer.RenderAsync(new DoodleScene("s", [], [], TimeSpan.FromSeconds(1)), new VideoFormat(96, 54, 5), DoodleStyle.Final, cancel.Token)));
+    }
+
+    [Fact]
+    public void HandSprite_DrawAndDot_PaintNearThePen()
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(400, 400, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.White);
+
+        HandSprite.Draw(canvas, 50, 50, 1, SKColors.Red);
+        HandSprite.Dot(canvas, 350, 350, 1, SKColors.Blue);
+
+        var tip = bitmap.GetPixel(60, 51); // inside the pen's tip
+        Assert.True(tip.Red > 200 && tip.Green < 80, tip.ToString());
+        Assert.True(bitmap.GetPixel(350, 350).Blue > 200 && bitmap.GetPixel(350, 350).Red < 160);
+        Assert.Equal(SKColors.White, bitmap.GetPixel(5, 395));
     }
 
     private static async Task<List<(byte[] Pixels, int Repeat)>> All(IAsyncEnumerable<VideoFrame> frames)
@@ -276,12 +196,6 @@ public sealed class DoodleDrawingTests : IDisposable
         var options = new MediaOptions();
         options.FontFolders.Add(folder);
         return options;
-    }
-
-    private static (byte R, byte G, byte B, byte A) Pixel(DoodleRasterizer canvas, int x, int y)
-    {
-        var offset = ((y * canvas.Width) + x) * 4;
-        return (canvas.Pixels[offset], canvas.Pixels[offset + 1], canvas.Pixels[offset + 2], canvas.Pixels[offset + 3]);
     }
 
     private sealed class FailingEncoder : IVideoEncoder
