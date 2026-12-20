@@ -142,3 +142,30 @@ public sealed class FileMakerWidget : WidgetBase
         context.Set(File, new NeuRail.Core.Data.FileLink(NeuRail.Core.Data.FileLink.NameOf(kept), kept));
     }
 }
+
+/// <summary>Keeps its text as a file and reports the label the engine gives the step (DEC-099).</summary>
+[Widget("test.label-keeper", "Label Keeper", "Testing")]
+public sealed class LabelKeeperWidget : WidgetBase
+{
+    [Input("Text")]
+    public Input<string> Text { get; } = new();
+
+    [Output("Label")]
+    public Output<string> Label { get; } = new();
+
+    [Output("File")]
+    public Output<NeuRail.Core.Data.FileLink> File { get; } = new();
+
+    /// <summary>A label the widget puts on its file itself, which the engine may only raise; Public puts none.</summary>
+    [Property("Own label")]
+    public NeuRail.Core.Data.Sensitivity OwnLabel { get; set; } = NeuRail.Core.Data.Sensitivity.Public;
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        var text = context.Get(Text) ?? string.Empty;
+        var kept = await context.Artifacts.PutAsync(ArtifactDraft.Text(ArtifactFolder.Files, "kept", "file", text, "text/plain") with { Sensitivity = OwnLabel == NeuRail.Core.Data.Sensitivity.Public ? null : OwnLabel }, cancellationToken)
+            ?? throw new WidgetException("Not kept.", "Give the run a project.");
+        context.Set(File, new NeuRail.Core.Data.FileLink(NeuRail.Core.Data.FileLink.NameOf(kept), kept));
+        context.Set(Label, context.Sensitivity?.ToString() ?? "unknown");
+    }
+}

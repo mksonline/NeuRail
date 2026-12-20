@@ -153,8 +153,12 @@ public sealed class DoodleVideoWidget : WidgetBase
         var findings = new DeckFindings(Overrides);
         // The deck's label comes from its kept pieces; when Presentation couldn't keep its manifest, the label is unknown and
         // the deck counts as Confidential, so its words never reach a hosted voice by mistake (FCH8311 fails closed).
+        // The step's label (the deck's upstream steps and stores, DEC-099) and the store the video storyboard and music
+        // come from count too.
         var labelKnown = deck.Sensitivity is not null || deck.Pieces.Any(piece => piece.Kind == "manifest" && string.Equals(piece.Subject, deck.Subject, StringComparison.Ordinal));
-        var sensitivity = Label(labelKnown ? Highest(deck.Sensitivity, deck.Pieces.Select(piece => piece.Sensitivity).Max()) : Sensitivity.Confidential);
+        var readsStore = !string.IsNullOrWhiteSpace(VideoStoryboard) || (mode == RunMode.Final && !string.IsNullOrWhiteSpace(Music));
+        var stepLabel = await MediaFiles.LabelAsync(context, stores, readsStore ? store : null, cancellationToken);
+        var sensitivity = Label(Highest(stepLabel, labelKnown ? Highest(deck.Sensitivity, deck.Pieces.Select(piece => piece.Sensitivity).Max()) : Sensitivity.Confidential));
         if (!labelKnown)
         {
             context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, "The deck package wasn't kept, so its label is unknown: the video treats the deck as Confidential."));
@@ -302,7 +306,7 @@ public sealed class DoodleVideoWidget : WidgetBase
     internal string Family(DeckPackage deck) =>
         FileOutputs.Name(FileName, (deck.File is { } file ? FileLink.Stem(file.Name) : deck.DeckPath.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(deck.DeckPath) : deck.Subject) + ".doodle", VideoExtension);
 
-    private static Sensitivity? Highest(Sensitivity? a, Sensitivity? b) => a is null ? b : b is null ? a : a > b ? a : b;
+    private static Sensitivity? Highest(Sensitivity? a, Sensitivity? b) => Labels.Highest(a, b);
 
     // A draft's video: each sampled scene starts after the cards of the scenes before it that the draft leaves out.
     private static List<TimedScene> WithCards(IReadOnlyList<SceneDraft> drafts, IReadOnlyList<TimedScene> timed)

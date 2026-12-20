@@ -1,4 +1,5 @@
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Logging;
@@ -135,6 +136,9 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
 
     /// <summary>The widget's artifact store (DEC-092); keeps nothing unless a test sets one, such as a <see cref="MemoryArtifactStore"/>.</summary>
     public IArtifactStore Artifacts { get; set; } = ArtifactStore.None;
+
+    /// <summary>The step's label as the engine would give it (DEC-099); unknown unless a test sets one.</summary>
+    public Sensitivity? Sensitivity { get; set; }
 
     /// <summary>The run-time issues the widget reported (DEC-092), in order.</summary>
     public List<ValidationIssue> Reported { get; } = [];

@@ -49,6 +49,12 @@ internal sealed class RunWidgetContext(
     /// <summary>The host's artifact workspace, or <see langword="null"/> when it has none.</summary>
     public IArtifactWorkspace? ArtifactWorkspace { get; init; }
 
+    /// <summary>The highest label of the steps linked into this one (DEC-099), or <see langword="null"/>.</summary>
+    public Core.Data.Sensitivity? Upstream { get; init; }
+
+    /// <inheritdoc />
+    public Core.Data.Sensitivity? Sensitivity => Labels.Max(Upstream, Reads.Label);
+
     /// <summary>The host's source fingerprints, or <see langword="null"/> when it keeps none.</summary>
     public ISourceFingerprints? Fingerprints { get; init; }
 
@@ -60,7 +66,7 @@ internal sealed class RunWidgetContext(
 
     /// <inheritdoc />
     public IArtifactStore Artifacts => field ??= Scope is { } scope && ArtifactWorkspace is { } workspace
-        ? new ScopedArtifactStore(workspace, scope, ArtifactUses, state.ArtifactBudget)
+        ? new ScopedArtifactStore(workspace, scope, ArtifactUses, state.ArtifactBudget, () => Sensitivity)
         : ArtifactStore.None;
 
     /// <inheritdoc />

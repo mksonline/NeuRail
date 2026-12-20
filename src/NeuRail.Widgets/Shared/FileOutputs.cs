@@ -101,7 +101,7 @@ internal static class FileOutputs
         var draft = new ArtifactDraft(ArtifactFolder.Files, subject, kind, mediaType, content)
         {
             Qualifier = context.Run.Mode == RunMode.Final ? null : DraftQualifier,
-            Sensitivity = sensitivity,
+            Sensitivity = Labels.Highest(context.Sensitivity, sensitivity), // the step's label raises it (DEC-099)
         };
         return await context.Artifacts.PutAsync(draft, cancellationToken) is { } kept ? new FileLink(FileLink.NameOf(kept), kept) { Family = family } : null;
     }

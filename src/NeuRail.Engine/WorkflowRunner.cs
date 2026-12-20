@@ -726,10 +726,40 @@ public sealed class WorkflowRunner
         new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters)
         {
             Timeout = timeout,
+            Upstream = UpstreamLabel(widget, state),
             Scope = step is not null && state.Options.Project is { } project ? Scope(widget, state, project, step) : null,
             ArtifactWorkspace = _artifacts,
             Fingerprints = _fingerprints,
         };
+
+    // The highest label of the steps linked into a widget (DEC-099): labels never fall along a link.
+    private static Core.Data.Sensitivity? UpstreamLabel(AnalyzedWidget widget, RunState state) => widget.Incoming
+        .Select(link => state.Labels.TryGetValue(link.From.Id, out var label) ? label : (Core.Data.Sensitivity?)null)
+        .Aggregate((Core.Data.Sensitivity?)null, Labels.Max);
+
+    // Records a step's label for the steps after it.
+    private static void SetLabel(AnalyzedWidget widget, RunState state, Core.Data.Sensitivity? label)
+    {
+        if (label is { } known)
+        {
+            state.Labels[widget.Id] = known;
+        }
+    }
+
+    // A cached step's label from its recorded reads, asked of the stores again (a store may have been relabelled since).
+    private async Task<Core.Data.Sensitivity?> CachedLabelAsync(AnalyzedWidget widget, RunState state, IReadOnlyList<SourceRead> reads, CancellationToken cancellationToken)
+    {
+        var label = UpstreamLabel(widget, state);
+        if (reads.Count > 0 && state.Services.GetService(typeof(IDocumentStores)) is IDocumentStores stores)
+        {
+            foreach (var store in reads.Select(read => read.Store).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                label = Labels.Max(label, await stores.SensitivityAsync(store, cancellationToken).ConfigureAwait(false));
+            }
+        }
+
+        return label;
+    }
 
     /// <summary>
     /// The node a step keeps its artifacts under (DEC-092): defined by its type, version and filled properties, except
@@ -892,6 +922,12 @@ public sealed class WorkflowRunner
             settings = [.. settings, "mode=" + run.Mode];
         }
 
+        // What a step keeps carries its upstream steps' label (DEC-099), so a higher label upstream makes it again.
+        if (UpstreamLabel(widget, state) is { } upstream)
+        {
+            settings = [.. settings, "label=" + upstream];
+        }
+
         // A query's text holds only parameter names, so the values bound are part of the key.
         settings = [.. settings, .. fill.Parameters.Select(parameter => $"{parameter.PropertyId}.{parameter.Name}={parameter.Value}")];
         return (new PreparedStep(fill, inputs, StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings), cacheable), null);
@@ -911,6 +947,14 @@ public sealed class WorkflowRunner
         {
             // A step that read stores is reused only while each read is as it was (DEC-092).
             changedRead = await ChangedReadAsync(state, cached.Reads, cancellationToken).ConfigureAwait(false);
+
+            // A store relabelled since leaves the step's artifacts labelled wrong, so it runs again (DEC-099).
+            var label = changedRead is null ? await CachedLabelAsync(widget, state, cached.Reads, cancellationToken).ConfigureAwait(false) : null;
+            if (changedRead is null && label != cached.Label)
+            {
+                changedRead = "store-label";
+            }
+
             if (changedRead is null)
             {
                 foreach (var (port, value) in cached.Outputs)
@@ -918,6 +962,7 @@ public sealed class WorkflowRunner
                     outputs[(widget.Id, port)] = value;
                 }
 
+                SetLabel(widget, state, label);
                 IReadOnlyList<(ArtifactRef Artifact, ArtifactRole Role)> reused = [.. cached.Artifacts.Select(artifact => (artifact, ArtifactRole.Reused))];
                 await RecordUsesAsync(state, run, widget, reused).ConfigureAwait(false);
                 TraceArtifacts(state, widget, reused);
@@ -969,6 +1014,7 @@ public sealed class WorkflowRunner
         var uses = context.ArtifactUses.Uses;
         await RecordUsesAsync(state, run, widget, uses).ConfigureAwait(false);
         TraceArtifacts(state, widget, uses);
+        SetLabel(widget, state, context.Sensitivity);
 
         // A store widget is kept only when its reads were recorded and it wrote nothing (DEC-092).
         var reads = context.Reads.Reads;
@@ -983,6 +1029,7 @@ public sealed class WorkflowRunner
                 context.Published)
             {
                 Reads = reads,
+                Label = context.Sensitivity,
                 Artifacts = [.. uses.Select(use => use.Artifact)],
                 Reported = context.Reported,
             });

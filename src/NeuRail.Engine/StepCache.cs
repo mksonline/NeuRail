@@ -160,6 +160,9 @@ internal sealed record CachedStep(IReadOnlyDictionary<string, object> Outputs, I
     /// <summary>What it read from stores (DEC-092): it is reused only while each read is as it was.</summary>
     public IReadOnlyList<SourceRead> Reads { get; init; } = [];
 
+    /// <summary>Its label when it ran (DEC-099): reused only while its stores and upstream steps give the same.</summary>
+    public Core.Data.Sensitivity? Label { get; init; }
+
     /// <summary>The artifacts it used, recorded as reused when the step is (DEC-092).</summary>
     public IReadOnlyList<Core.Artifacts.ArtifactRef> Artifacts { get; init; } = [];
 

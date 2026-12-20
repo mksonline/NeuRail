@@ -44,6 +44,12 @@ internal sealed class RunState(
     /// <summary>Widgets that failed or were skipped as blocked: what needs them is blocked too.</summary>
     public HashSet<string> Stopped { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Each step's label (DEC-099): the highest of its stores' and its upstream steps' labels, for the steps it links
+    /// into. Steps without a known label aren't listed.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, Core.Data.Sensitivity> Labels { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Widgets skipped as not taken (DEC-074): links from them are not taken.</summary>
     public HashSet<string> NotTaken { get; } = new(StringComparer.Ordinal);
 

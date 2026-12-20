@@ -240,6 +240,39 @@ public sealed class DoodleVideoWidgetTests
     }
 
     [Fact]
+    public async Task Execute_VideoStoryboardFromAConfidentialStore_StopsTheHostedVoice()
+    {
+        _stores.Files["Decks/video.txt"] = VideoStoryboard;
+        _stores.Label = Sensitivity.Confidential;
+        var hosted = new FakeSpeechEngine("Hosted", isLocal: false);
+        _engines.Hosted = hosted;
+        var harness = await HarnessAsync(
+            w =>
+            {
+                w.VoiceSource = new CredentialRef("Hosted");
+                w.VideoStoryboard = "Decks/video.txt";
+            },
+            Sensitivity.Public);
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HostedVoiceConfidential);
+        Assert.Empty(hosted.Requests);
+    }
+
+    [Fact]
+    public async Task Execute_ConfidentialStep_LabelsTheVideosFiles()
+    {
+        var harness = await HarnessAsync(sensitivity: Sensitivity.Public);
+        harness.Context.Sensitivity = Sensitivity.Confidential;
+
+        await harness.RunAsync(Token);
+
+        Assert.NotEmpty(_artifacts.Files);
+        Assert.All(_artifacts.Files, file => Assert.Equal(Sensitivity.Confidential, file.Sensitivity));
+    }
+
+    [Fact]
     public async Task Execute_VideoStoryboardFile_AddsBookendsSkipsRespellsAndItsLengthWins()
     {
         _stores.Files["Decks/video.txt"] = VideoStoryboard;

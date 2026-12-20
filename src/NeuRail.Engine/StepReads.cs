@@ -16,6 +16,7 @@ internal sealed class StepReads
     private readonly List<SourceRead> _reads = [];
     private bool _wrote;
     private bool _unverifiable;
+    private Sensitivity? _label;
 
     /// <summary>The reads, in order, without repeats.</summary>
     public IReadOnlyList<SourceRead> Reads
@@ -50,6 +51,27 @@ internal sealed class StepReads
             {
                 _reads.Add(read);
             }
+        }
+    }
+
+    /// <summary>The highest label of the stores the step read or listed (DEC-099), or <see langword="null"/> when none had one.</summary>
+    public Sensitivity? Label
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _label;
+            }
+        }
+    }
+
+    /// <summary>Raises <see cref="Label"/> to a store's label; it never falls.</summary>
+    public void Raise(Sensitivity? label)
+    {
+        lock (_lock)
+        {
+            _label = Labels.Max(_label, label);
         }
     }
 
@@ -101,15 +123,19 @@ internal enum SourceReadKind
 /// <summary>
 /// The step's view of the document stores (DEC-092): every list and read is recorded in <see cref="StepReads"/>, with the
 /// file's SHA-256 (and kept in <see cref="ISourceFingerprints"/>), and an add marks the step as one that wrote. Widgets
-/// see the same results as without it.
+/// see the same results as without it. A store read or listed raises the step's label to the store's (DEC-099); a write
+/// doesn't, since nothing of the store reaches the step.
 /// </summary>
 internal sealed class RecordingDocumentStores(IDocumentStores inner, StepReads reads, SourceChecker checker) : IDocumentStores
 {
+    private readonly HashSet<string> _labelled = new(StringComparer.OrdinalIgnoreCase);
+
     /// <inheritdoc />
     public async Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken)
     {
         var items = await checker.ListAsync(store, folder, cancellationToken).ConfigureAwait(false);
         reads.Add(new SourceRead(SourceReadKind.Folder, store, folder, StepReads.ListingHash(items)));
+        await LabelAsync(store, cancellationToken).ConfigureAwait(false);
         return items;
     }
 
@@ -118,7 +144,32 @@ internal sealed class RecordingDocumentStores(IDocumentStores inner, StepReads r
     {
         var (content, hash) = await checker.ReadAsync(store, path, cancellationToken).ConfigureAwait(false);
         reads.Add(new SourceRead(SourceReadKind.File, store, path, hash));
+        try
+        {
+            await LabelAsync(store, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await content.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
         return content;
+    }
+
+    // Each store is asked once per step.
+    private async Task LabelAsync(string store, CancellationToken cancellationToken)
+    {
+        bool first;
+        lock (_labelled)
+        {
+            first = _labelled.Add(store);
+        }
+
+        if (first)
+        {
+            reads.Raise(await inner.SensitivityAsync(store, cancellationToken).ConfigureAwait(false));
+        }
     }
 
     /// <inheritdoc />
@@ -250,4 +301,11 @@ internal sealed class SourceChecker(IDocumentStores stores, ISourceFingerprints?
             return null;
         }
     }
+}
+
+/// <summary>Label arithmetic (DEC-099): the higher of two labels, an unknown one counting as nothing.</summary>
+internal static class Labels
+{
+    /// <summary>The higher label; <see langword="null"/> only when both are unknown.</summary>
+    public static Sensitivity? Max(Sensitivity? a, Sensitivity? b) => a is null ? b : b is null ? a : (Sensitivity)Math.Max((int)a.Value, (int)b.Value);
 }

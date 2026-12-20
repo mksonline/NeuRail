@@ -472,6 +472,45 @@ public sealed class AudioNarrationWidgetTests
     }
 
     [Fact]
+    public async Task Execute_ConfidentialStoreWithAnAssistant_KeepsTheTextFromIt()
+    {
+        _stores.Files["Reports/report.md"] = Report;
+        _stores.Label = Sensitivity.Confidential;
+        var chat = new ScriptedChatClient(_ => "Anything.");
+        var harness = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), chat);
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(0, chat.Calls);
+        Assert.All(_artifacts.Puts, draft => Assert.Equal(Sensitivity.Confidential, draft.Sensitivity));
+    }
+
+    [Fact]
+    public async Task Execute_ConfidentialStepWithAHostedVoice_FailsWithFCH8311()
+    {
+        _engines.Hosted = new FakeSpeechEngine("Hosted", isLocal: false);
+        var harness = await DeckHarnessAsync(w => w.VoiceSource = new CredentialRef("Hosted"), Sensitivity.Public);
+        harness.Context.Sensitivity = Sensitivity.Confidential;
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HostedVoiceConfidential);
+        Assert.Empty(((FakeSpeechEngine)_engines.Hosted).Requests);
+    }
+
+    [Fact]
+    public async Task Execute_DeckWithoutStoreReads_DoesNotAskTheStoresLabel()
+    {
+        _stores.Label = Sensitivity.Confidential;
+        var harness = await DeckHarnessAsync(sensitivity: Sensitivity.Internal);
+
+        await harness.RunAsync(Token);
+
+        Assert.Contains(_artifacts.Puts, draft => draft.Sensitivity == Sensitivity.Internal);
+        Assert.DoesNotContain(_artifacts.Puts, draft => draft.Sensitivity == Sensitivity.Confidential);
+    }
+
+    [Fact]
     public async Task Execute_DocumentPages_NarratesOnlyThoseAndWarnsOfMissingOnes()
     {
         _stores.Files["Reports/pages.txt"] = "[Page 1]\nThe first page talks about visits.\n[Page 2]\nThe second page talks about costs.\n[Page 3]\nThe third page talks about vans.";
@@ -693,6 +732,10 @@ internal sealed class ByteStores : IDocumentStores
     public Dictionary<string, byte[]> Saved { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void AddBytes(string path, byte[] content) => _inner.AddBytes(path, content);
+
+    public Sensitivity? Label { get => _inner.Label; set => _inner.Label = value; }
+
+    public Task<Sensitivity?> SensitivityAsync(string store, CancellationToken cancellationToken) => _inner.SensitivityAsync(store, cancellationToken);
 
     public Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken) => _inner.ListAsync(store, folder, cancellationToken);
 

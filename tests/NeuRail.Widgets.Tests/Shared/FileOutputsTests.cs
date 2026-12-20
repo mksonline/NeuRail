@@ -65,6 +65,21 @@ public sealed class FileOutputsTests
         Assert.Equal(("q3.handout.pdf", "q3", ArtifactFolder.Files, qualifier, Sensitivity.Internal), (file.Name, file.Family, file.Artifact.Folder, file.Artifact.Qualifier, file.Sensitivity));
     }
 
+    [Theory]
+    [InlineData(null, Sensitivity.Internal, Sensitivity.Internal)]
+    [InlineData(Sensitivity.Public, Sensitivity.Confidential, Sensitivity.Confidential)]
+    [InlineData(Sensitivity.Confidential, Sensitivity.Internal, Sensitivity.Confidential)]
+    [InlineData(null, null, null)]
+    public async Task TryKeep_StepLabel_RaisesTheFilesLabelNeverLowersIt(Sensitivity? own, Sensitivity? step, Sensitivity? expected)
+    {
+        var context = Context(RunMode.Final, new MemoryArtifactStore());
+        context.Sensitivity = step;
+
+        var file = await FileOutputs.TryKeepAsync(context, "q3", "q3", "deck", MediaTypes.Pptx, "PK"u8.ToArray(), own, Token);
+
+        Assert.Equal(expected, file!.Sensitivity);
+    }
+
     [Fact]
     public async Task TryKeep_WorkspaceDeclines_IsNull()
     {

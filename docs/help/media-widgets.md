@@ -502,7 +502,7 @@ The widget has three outputs: **Audio**, a link to the MP3 kept in the workspace
 
 **The assistant (optional)**
 
-Without an assistant everything runs by rules on the server. With one, Narrated rewrites each document chapter for listening and Summary condenses it. The assistant’s answers are kept, so a rerun says exactly the same words until the chapter or the assistant changes. If its version mentions a number the chapter doesn’t, the rules’ version is used instead. A Confidential document (or Sensitivity floor) never goes to the assistant. Decks don’t use the assistant: their speaker notes are already written for speech.
+Without an assistant everything runs by rules on the server. With one, Narrated rewrites each document chapter for listening and Summary condenses it. The assistant’s answers are kept, so a rerun says exactly the same words until the chapter or the assistant changes. If its version mentions a number the chapter doesn’t, the rules’ version is used instead. A document from a Confidential store (or with a Confidential Sensitivity floor) never goes to the assistant. Decks don’t use the assistant: their speaker notes are already written for speech.
 
 **Narration notes (optional)**
 

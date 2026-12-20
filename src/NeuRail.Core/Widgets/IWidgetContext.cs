@@ -1,4 +1,5 @@
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
 using NeuRail.Core.Validation;
 using Microsoft.Extensions.Logging;
 
@@ -118,4 +119,12 @@ public interface IWidgetContext
     void ReportIssue(ValidationIssue issue)
     {
     }
+
+    /// <summary>
+    /// The highest label of what reached this step so far (DEC-099, M13.4b): the labels of the document stores it read or
+    /// listed, and of the steps linked into it. It only rises during the step, so read it after the reads it should
+    /// cover. <see langword="null"/> when nothing labelled reached the step; what unknown means is the widget's call. The
+    /// engine also raises every artifact the step keeps to at least this label. The default is unknown.
+    /// </summary>
+    Sensitivity? Sensitivity => null;
 }

@@ -47,6 +47,14 @@ public sealed class StepWhyTextTests
     }
 
     [Fact]
+    public void Describe_StoreRelabelled_SaysSo()
+    {
+        var why = new StepWhy(StepWhyKind.Changed) { Changed = ["store-label"] };
+
+        Assert.Equal("Ran because the label of a store it reads changed.", StepWhyText.Describe(why, fromCache: false, Llm));
+    }
+
+    [Fact]
     public void Describe_UnknownWidget_FallsBackToTheIds()
     {
         var why = new StepWhy(StepWhyKind.Changed) { Changed = ["property:temperature", "input:prompt/1"] };

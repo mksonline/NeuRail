@@ -352,6 +352,29 @@ public sealed class PresentationDeckTests
         Assert.All(_artifacts.Puts, draft => Assert.Equal(Sensitivity.Confidential, draft.Sensitivity));
     }
 
+    [Fact]
+    public async Task Execute_StepLabel_LabelsEverythingKeptWithoutAFloor()
+    {
+        var harness = Run(Storyboard);
+        harness.Context.Sensitivity = Sensitivity.Internal;
+
+        await harness.RunAsync(Token);
+
+        Assert.NotEmpty(_artifacts.Puts);
+        Assert.All(_artifacts.Puts, draft => Assert.Equal(Sensitivity.Internal, draft.Sensitivity));
+    }
+
+    [Fact]
+    public async Task Execute_FloorAboveTheStepLabel_Wins()
+    {
+        var harness = Run(Storyboard, w => w.Floor = Sensitivity.Confidential);
+        harness.Context.Sensitivity = Sensitivity.Internal;
+
+        await harness.RunAsync(Token);
+
+        Assert.All(_artifacts.Puts, draft => Assert.Equal(Sensitivity.Confidential, draft.Sensitivity));
+    }
+
     [Theory]
     [InlineData("image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, true)]
     [InlineData("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF }, true)]

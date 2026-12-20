@@ -304,7 +304,7 @@ public sealed class DocumentWriterWidget : WidgetBase
         _ => MediaTypes.Markdown,
     };
 
-    private static Sensitivity? Max(Sensitivity? a, Sensitivity? b) => a is null ? b : b is null ? a : a > b ? a : b;
+    private static Sensitivity? Max(Sensitivity? a, Sensitivity? b) => Labels.Highest(a, b);
 }
 
 /// <summary>A file format Document Writer writes.</summary>

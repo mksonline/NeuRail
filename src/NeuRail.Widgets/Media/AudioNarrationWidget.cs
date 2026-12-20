@@ -171,7 +171,8 @@ public sealed class AudioNarrationWidget : WidgetBase
         var store = StoreField.NameOf(Store) ?? deck?.Store
             ?? throw new WidgetException("Audio Narration doesn't know which store holds the document.", "Set the Store.");
         var stores = context.Services.GetRequiredService<IDocumentStores>();
-        var sensitivity = LabelOf(context, deck);
+        var readsStore = deck is null || !string.IsNullOrWhiteSpace(NarrationNotes) || (context.Run.Mode == RunMode.Final && !string.IsNullOrWhiteSpace(Music));
+        var sensitivity = Labels.Highest(await MediaFiles.LabelAsync(context, stores, readsStore ? store : null, cancellationToken), LabelOf(context, deck));
         var notes = await ReadNotesAsync(context, stores, store, findings, cancellationToken);
         var language = notes.Language ?? deck?.Manifest.Deck.Language ?? "en";
         NarrationRange.TryParse(Range, out var range);
@@ -304,7 +305,8 @@ public sealed class AudioNarrationWidget : WidgetBase
         return starts;
     }
 
-    // The words' label: a deck's from its kept pieces (unknown counts as Confidential, as in Doodle Video), raised by the floor.
+    // The deck's label: from its kept pieces (unknown counts as Confidential, as in Doodle Video), raised by the floor; the
+    // caller adds the step's and the store's (DEC-099).
     private Sensitivity? LabelOf(IWidgetContext context, DeckPackage? deck)
     {
         Sensitivity? found = null;

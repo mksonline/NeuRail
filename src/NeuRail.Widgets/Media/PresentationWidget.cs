@@ -92,12 +92,11 @@ public sealed class PresentationWidget : WidgetBase
     public bool Handout { get; set; } = true;
 
     /// <summary>
-    /// The least sensitive the deck and everything kept for it can be (docs/SECURITY.md): a deck from a Confidential store's
-    /// files is masked in the Artifacts view only when this says so, since a store's label doesn't reach widgets. Public sets
-    /// no floor; columns labelled higher still raise it.
+    /// The least sensitive the deck and everything kept for it can be (docs/SECURITY.md). Optional: the store's label and
+    /// the columns' labels already apply by themselves (DEC-099); this only raises. Public sets no floor.
     /// </summary>
     [Property("Sensitivity floor", Group = PropertyGroup.Advanced,
-        Description = "The least sensitive the deck, its handout and its kept data can be. Use your store's label; Public sets no floor.")]
+        Description = "Optional: the store's label already applies. Raises the deck, its handout and its kept data to at least this label; Public sets no floor.")]
     public Sensitivity Floor { get; set; } = Sensitivity.Public;
 
     /// <summary>The saved assistant that writes missing notes and shortens long text; empty for rules only.</summary>
@@ -194,7 +193,8 @@ public sealed class PresentationWidget : WidgetBase
         findings.Report(context);
         var manifest = Manifest(read.Document, planned, written, findings);
         var subject = FileOutputs.Name(FileName, DefaultName(read.Document, title), ".pptx");
-        var sensitivity = Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max());
+        // The step's label (its stores' and upstream steps', DEC-099), the columns' labels and the floor.
+        var sensitivity = Label(Labels.Highest(context.Sensitivity, tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max()));
 
         // The deck and its handout are kept in the workspace and linked (DEC-099); Save to Store delivers them. A plan
         // preview keeps the package only.
@@ -504,13 +504,13 @@ public sealed class PresentationWidget : WidgetBase
             await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Sources, SlideData.Subject(slide.Number), "table", ArtifactJson.Table(table.Table)) with
             {
                 Key = key,
-                Sensitivity = Label(ArtifactJson.Highest(table.Table)),
+                Sensitivity = Label(Labels.Highest(context.Sensitivity, ArtifactJson.Highest(table.Table))),
             }, cancellationToken);
         }
 
         foreach (var (subject, inferences) in findings.Inferences)
         {
-            await context.Artifacts.PutAsync(Inferences.Draft(subject, inferences) with { Sensitivity = Label(null) }, cancellationToken);
+            await context.Artifacts.PutAsync(Inferences.Draft(subject, inferences) with { Sensitivity = Label(context.Sensitivity) }, cancellationToken);
         }
     }
 }

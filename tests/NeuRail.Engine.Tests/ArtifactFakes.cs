@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 
@@ -12,6 +13,18 @@ internal sealed class MemoryStores(TimeProvider time) : IDocumentStores
     private readonly ConcurrentDictionary<string, (byte[] Content, DateTimeOffset Modified)> _files = new(StringComparer.Ordinal);
 
     public int Opened { get; private set; }
+
+    /// <summary>The store's label (DEC-099); unknown by default.</summary>
+    public Sensitivity? Label { get; set; }
+
+    /// <summary>How often the label was asked for.</summary>
+    public int LabelAsked { get; private set; }
+
+    public Task<Sensitivity?> SensitivityAsync(string store, CancellationToken cancellationToken)
+    {
+        LabelAsked++;
+        return Task.FromResult(Label);
+    }
 
     public void Write(string path, string text, DateTimeOffset? modified = null) => _files[path] = (Encoding.UTF8.GetBytes(text), modified ?? time.GetUtcNow());
 
@@ -54,6 +67,9 @@ internal sealed class MemoryArtifacts : IArtifactWorkspace, ISourceFingerprints
 
     public ConcurrentQueue<string> Puts { get; } = new();
 
+    /// <summary>Every artifact kept, in order, with its label.</summary>
+    public List<ArtifactRef> Kept { get; } = [];
+
     public int FingerprintsFound { get; private set; }
 
     public Task<ArtifactRef?> FindAsync(ArtifactScope scope, string operationKey, CancellationToken cancellationToken) =>
@@ -63,9 +79,14 @@ internal sealed class MemoryArtifacts : IArtifactWorkspace, ISourceFingerprints
     {
         var content = draft.Content.ToArray();
         var hash = ArtifactHash.Of(content);
-        var artifact = new ArtifactRef(Guid.NewGuid().ToString(), ArtifactNames.FileName(draft.Subject, draft.Kind, draft.Qualifier, hash, draft.MediaType), hash, draft.Folder, draft.Subject, draft.Kind, draft.MediaType, content.Length);
+        var artifact = new ArtifactRef(Guid.NewGuid().ToString(), ArtifactNames.FileName(draft.Subject, draft.Kind, draft.Qualifier, hash, draft.MediaType), hash, draft.Folder, draft.Subject, draft.Kind, draft.MediaType, content.Length) { Sensitivity = draft.Sensitivity };
         _byKey[operationKey ?? artifact.Id] = (artifact, content, scope);
         Puts.Enqueue($"{scope.Project.Name}/{scope.NodeId}/{artifact.Name}");
+        lock (Kept)
+        {
+            Kept.Add(artifact);
+        }
+
         return Task.FromResult<ArtifactRef?>(artifact);
     }
 

@@ -21,6 +21,8 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
 {
     private readonly NeuRailAppFactory _factory = new() { ImportBytes = 64 * 1024 };
     private HttpClient _client = null!;
+    private Guid _projectId;
+    private Guid _steeringId;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -37,6 +39,7 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Steering", null, DocumentStoreKind.Local, "Documents", "Steering", true, true, [".txt", ".xlsx", ".pptx", ".pdf", ".png", ".jpg"]), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        _steeringId = (await response.Content.ReadFromJsonAsync<DocumentStoreDto>(Ct))!.Id;
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -98,12 +101,51 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
         Assert.Contains(events.OfType<IssueRaised>(), raised => raised.Issue.Code == IssueCodes.StoryboardOpenItems);
     }
 
+    [Fact]
+    public async Task Run_InternalStoreIntoAPublicStore_StopsAtSaveWithFch5015()
+    {
+        Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Shared", "Decks"));
+        var created = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Shared", null, DocumentStoreKind.Local, "Documents", "Shared", true, true, [".pptx", ".pdf"], Core.Data.Sensitivity.Public), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var events = await RunAsync("storyboard.txt", "Shared");
+
+        Assert.Contains(events.OfType<IssueRaised>(), raised => raised.Issue.Code == IssueCodes.FileAboveStoreLabel);
+        Assert.Equal("save", Assert.Single(events.OfType<WidgetFailed>()).WidgetId);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Join(_factory.DocumentsDirectory, "Shared", "Decks")));
+        Assert.All(await FilesAsync(), item => Assert.Equal("Internal", item.Sensitivity));
+    }
+
+    [Fact]
+    public async Task Run_ConfidentialStore_LabelsTheDeckFilesConfidential()
+    {
+        await RelabelAsync("Steering", Core.Data.Sensitivity.Confidential);
+
+        var events = await RunAsync("storyboard.txt");
+
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.All(await FilesAsync(), item => Assert.Equal("Confidential", item.Sensitivity));
+    }
+
+    private async Task<IReadOnlyList<ArtifactDto>> FilesAsync()
+    {
+        var listing = (await _client.GetFromJsonAsync<ArtifactListDto>($"api/v1/projects/{_projectId}/artifacts?folder=files", Ct))!;
+        Assert.Equal(2, listing.Items.Count); // the deck and its handout
+        return listing.Items;
+    }
+
+    private async Task RelabelAsync(string name, Core.Data.Sensitivity sensitivity)
+    {
+        var response = await _client.PutAsJsonAsync($"api/v1/document-stores/{_steeringId}", new DocumentStoreInputDto(name, null, DocumentStoreKind.Local, "Documents", name, true, true, [".txt", ".xlsx", ".pptx", ".pdf", ".png", ".jpg"], sensitivity), Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     private Task WriteStoryboardAsync(string name, string text) =>
         File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Steering", "Q3", name), text, Ct);
 
-    private async Task<List<RunEvent>> RunAsync(string storyboard)
+    private async Task<List<RunEvent>> RunAsync(string storyboard, string saveStore = "Steering")
     {
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Steering deck");
+        var projectId = _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Steering deck");
         var workflow = ProjectSerializer.Read($$"""
             {
               "format": "flowchemy.project",
@@ -113,7 +155,7 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
                 { "id": "deck", "type": "flowchemy.presentation", "version": 2, "position": { "x": 0, "y": 0 }, "properties": {
                     "store": "$store:Steering", "folder": "Q3", "storyboard": "{{storyboard}}", "fileName": "steering-q3" } },
                 { "id": "save", "type": "flowchemy.save-to-store", "version": 1, "position": { "x": 320, "y": 0 }, "properties": {
-                    "store": "$store:Steering", "path": "Decks" } }
+                    "store": "$store:{{saveStore}}", "path": "Decks" } }
               ], "links": [ { "from": "deck.deckFile", "to": "save.files" }, { "from": "deck.handoutFile", "to": "save.files" } ] } ]
             }
             """).Project!.Workflows[0];

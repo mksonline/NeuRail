@@ -1,4 +1,5 @@
 using System.Text;
+using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -18,6 +19,22 @@ internal sealed record MusicFile(byte[] Content, string Extension);
 /// </summary>
 internal static class MediaFiles
 {
+    /// <summary>
+    /// The label of what the widget will read before it reads it (DEC-099): the step's label so far, raised by the store's
+    /// label when the widget reads from that store. Asked up front because the voice and assistant decisions come first.
+    /// </summary>
+    /// <param name="context">The step's context.</param>
+    /// <param name="stores">The document stores.</param>
+    /// <param name="store">The store the widget reads from, or <see langword="null"/> when it reads none.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The higher label, or <see langword="null"/> when neither is known.</returns>
+    public static async Task<Sensitivity?> LabelAsync(IWidgetContext context, IDocumentStores stores, string? store, CancellationToken cancellationToken)
+    {
+        var step = context.Sensitivity;
+        var own = store is null ? null : await stores.SensitivityAsync(store, cancellationToken);
+        return Labels.Highest(step, own);
+    }
+
     /// <summary>The largest storyboard or notes file, in bytes.</summary>
     public const int MaxStoryboardBytes = 20 * 1024 * 1024;
 

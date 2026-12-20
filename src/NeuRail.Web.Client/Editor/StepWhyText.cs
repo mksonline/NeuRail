@@ -54,6 +54,7 @@ public static class StepWhyText
             "widget" => "the widget's version",
             "input-settings" => "an input's settings",
             "linked-outputs" => "which of its outputs are linked",
+            "store-label" => "the label of a store it reads",
             _ => label,
         };
     }

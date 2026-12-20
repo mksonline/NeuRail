@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
 
 namespace NeuRail.Engine;
 
@@ -7,9 +8,10 @@ namespace NeuRail.Engine;
 /// A step's <see cref="IArtifactStore"/> (DEC-092): the host's <see cref="IArtifactWorkspace"/> narrowed to the node that
 /// defines the work. A widget's <see cref="ArtifactKey"/> becomes an operation key with the producer (type and version)
 /// and the node's definition hash, so a property change gives new keys and two widgets never share one by accident.
-/// Each use is recorded in <see cref="StepArtifacts"/>; a run's artifacts are capped in bytes.
+/// Each use is recorded in <see cref="StepArtifacts"/>; a run's artifacts are capped in bytes. Each artifact kept is
+/// labelled at least as high as the step (DEC-099, M13.4b), so widgets that know nothing of labels keep them right.
 /// </summary>
-internal sealed class ScopedArtifactStore(IArtifactWorkspace workspace, ArtifactScope scope, StepArtifacts uses, RunArtifactBudget budget) : IArtifactStore
+internal sealed class ScopedArtifactStore(IArtifactWorkspace workspace, ArtifactScope scope, StepArtifacts uses, RunArtifactBudget budget, Func<Sensitivity?>? stepLabel = null) : IArtifactStore
 {
     /// <inheritdoc />
     public async Task<ArtifactRef?> TryGetAsync(ArtifactKey key, CancellationToken cancellationToken)
@@ -38,6 +40,8 @@ internal sealed class ScopedArtifactStore(IArtifactWorkspace workspace, Artifact
             return null;
         }
 
+        draft = Raised(draft, stepLabel?.Invoke());
+
         var kept = await workspace.PutAsync(scope, draft, draft.Key is { } key ? OperationKey(scope, key) : null, cancellationToken).ConfigureAwait(false);
         if (kept is not null)
         {
@@ -46,6 +50,10 @@ internal sealed class ScopedArtifactStore(IArtifactWorkspace workspace, Artifact
 
         return kept;
     }
+
+    // A label is raised to the step's, never lowered.
+    internal static ArtifactDraft Raised(ArtifactDraft draft, Sensitivity? label) =>
+        label is { } step && (draft.Sensitivity is not { } own || own < step) ? draft with { Sensitivity = step } : draft;
 
     /// <inheritdoc />
     public async Task<Stream> OpenReadAsync(ArtifactRef artifact, CancellationToken cancellationToken)
