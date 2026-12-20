@@ -62,6 +62,13 @@ public sealed record WidgetDescriptor
     /// </summary>
     public FrameDescriptor? Frame { get; init; }
 
+    /// <summary>
+    /// What the widget does less in a draft run (<see cref="WidgetAttribute.DraftProfile"/>, DEC-089), or
+    /// <see langword="null"/> when it runs the same in every mode.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DraftProfile { get; init; }
+
     /// <summary>The names of the run variables a node of this widget sets, from its <see cref="VariablesProperty"/>.</summary>
     /// <param name="properties">The node's property values.</param>
     /// <returns>The names, trimmed, empty ones left out; none when the widget sets no variables.</returns>
@@ -115,6 +122,7 @@ public sealed record WidgetDescriptor
             Requirements = DescribeRequirements(widgetType),
             VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
             Frame = DescribeFrame(metadata, prototype),
+            DraftProfile = metadata.Widget.DraftProfile,
         };
     }
 

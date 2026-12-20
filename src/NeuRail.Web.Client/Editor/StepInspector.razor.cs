@@ -71,6 +71,10 @@ public sealed partial class StepInspector : IDisposable
     [Parameter]
     public EventCallback<string?> OnRun { get; set; }
 
+    /// <summary>Raised by Render final after a draft (R3.20): the page runs the workflow again in final mode.</summary>
+    [Parameter]
+    public EventCallback OnRenderFinal { get; set; }
+
     /// <summary>Gets or sets the callback that cancels the run.</summary>
     [Parameter]
     public EventCallback OnCancel { get; set; }
@@ -252,11 +256,19 @@ public sealed partial class StepInspector : IDisposable
         }
 
         var calls = $"Cost: {Count(estimate.ModelCalls, "model call")}, {estimate.ExternalCalls} to a provider that isn't local.";
-        return (estimate.InputTokens, estimate.OutputTokens, estimate.FromRunAt) switch
+        var text = (estimate.InputTokens, estimate.OutputTokens, estimate.FromRunAt) switch
         {
             ({ } input, { } output, { } at) => string.Create(CultureInfo.InvariantCulture, $"{calls} About {input:N0} tokens in and {output:N0} out, as in the run from {RunMonitor.When(at)}."),
             (null, { } output, _) => string.Create(CultureInfo.InvariantCulture, $"{calls} Up to {output:N0} tokens out, from the output limits. Run once for a fuller estimate."),
             _ => $"{calls} Run once for a token estimate.",
+        };
+
+        // R3.20: a draft runs repeat frames once, so Check gives its cost too when it differs.
+        return estimate.Draft is not { } draft ? text : (draft.InputTokens, draft.OutputTokens) switch
+        {
+            ({ } input, { } output) => string.Create(CultureInfo.InvariantCulture, $"{text} A draft: {Count(draft.ModelCalls, "model call")}, about {input:N0} tokens in and {output:N0} out."),
+            (null, { } output) => string.Create(CultureInfo.InvariantCulture, $"{text} A draft: {Count(draft.ModelCalls, "model call")}, up to {output:N0} tokens out."),
+            _ => $"{text} A draft: {Count(draft.ModelCalls, "model call")}.",
         };
     }
 
@@ -266,6 +278,22 @@ public sealed partial class StepInspector : IDisposable
         $"{LabelOf(input.FromWidgetId)} · {input.FromPortId}" + (input.Name is { } name ? $" → {name}" : string.Empty);
 
     private Task RunAllAsync() => OnRun.InvokeAsync(null);
+
+    // The Run button names a mode other than final (R3.20), so a draft is never started by mistake.
+    private string RunLabel => Session.RunMode switch
+    {
+        RunMode.Draft => "Run draft",
+        RunMode.PlanPreview => "Preview plan",
+        _ => "Run",
+    };
+
+    private string ModeTitle => "What a draft changes: " + string.Join("; ", Session.DraftProfiles.Select(profile => $"{profile.Name}: {profile.Profile}")) + ".";
+
+    private void ChooseMode(RunMode mode)
+    {
+        Session.ChosenMode = mode;
+        StateHasChanged();
+    }
 
     // Whether the canvas has a Chat widget that takes its question from this tab.
     private bool HasChat => Session.Model.Nodes.Any(node => node.Type == "flowchemy.chat"

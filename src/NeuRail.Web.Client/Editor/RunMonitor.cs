@@ -96,6 +96,9 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     /// <summary>The run's id from <see cref="RunStarted"/>, for the run control endpoints; <see langword="null"/> before it.</summary>
     public string? RunId { get; private set; }
 
+    /// <summary>The mode of the run shown (R3.20): final until its start event says otherwise.</summary>
+    public RunMode Mode { get; private set; }
+
     /// <summary>Where the run waits at a breakpoint now (DEC-081), or <see langword="null"/> while it runs or after it ended.</summary>
     public RunPaused? Paused { get; private set; }
 
@@ -158,8 +161,27 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     public static string When(DateTime utc) =>
         DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The terminal's first line (R3.20, spec §6): it names a draft or a plan preview, with the draft's sample, so a draft's
+    /// output is never mistaken for a final one.
+    /// </summary>
+    /// <param name="started">The run's start event.</param>
+    /// <returns>The line.</returns>
+    public static string StartedText(RunStarted started)
+    {
+        ArgumentNullException.ThrowIfNull(started);
+        return started.Mode switch
+        {
+            RunMode.Draft when started.Sample is { } sample => string.Create(CultureInfo.InvariantCulture, $"Run started · DRAFT · {sample.Share} % {sample.Strategy}. Drafts save files with a .draft mark; use Render final for the real thing."),
+            RunMode.Draft => "Run started · DRAFT. Drafts save files with a .draft mark; use Render final for the real thing.",
+            RunMode.PlanPreview => "Run started · PLAN PREVIEW. Outputs show their plan and save nothing.",
+            _ => "Run started.",
+        };
+    }
+
     private void Reset()
     {
+        Mode = RunMode.Final;
         _steps.Clear();
         _console.Clear();
         _issues.Clear();
@@ -189,7 +211,8 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         {
             case RunStarted started:
                 RunId = started.RunId;
-                Log(null, RunLevel.Info, "Run started.", LineKind.Run);
+                Mode = started.Mode;
+                Log(null, RunLevel.Info, StartedText(started), LineKind.Run);
                 break;
             case RunPaused paused:
                 Pause(paused);

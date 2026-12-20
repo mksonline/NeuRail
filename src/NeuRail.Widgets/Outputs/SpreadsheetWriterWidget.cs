@@ -123,7 +123,7 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
         var path = StoreField.Normalize(Path);
         path = path.LastIndexOf('.') > path.LastIndexOf('/') + 1 ? path : path + Extension;
         var stores = context.Services.GetRequiredService<IDocumentStores>();
-        context.Set(SavedPath, await StoreFileSaver.SaveAsync(stores, StoreField.NameOf(Store)!, path, IfExists, bytes, cancellationToken));
+        context.Set(SavedPath, await StoreFileSaver.SaveAsync(stores, StoreField.NameOf(Store)!, path, IfExists, bytes, context.Run.Mode, cancellationToken));
     }
 
     /// <summary>

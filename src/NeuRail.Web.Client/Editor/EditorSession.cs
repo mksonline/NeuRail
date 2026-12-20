@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
+using NeuRail.Core.Runs;
 using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Ontologies;
@@ -47,6 +48,25 @@ public sealed class EditorSession
 
     /// <summary>Whether editor runs take the pins (the Use pins switch, DEC-091); on by default, and only matters when there are pins.</summary>
     public bool UsePins { get; set; } = true;
+
+    /// <summary>
+    /// The run mode the user picked from the Run button's menu (R3.20, DEC-089), or <see langword="null"/> before they pick
+    /// one: then <see cref="RunMode"/> follows the workflow.
+    /// </summary>
+    public RunMode? ChosenMode { get; set; }
+
+    /// <summary>
+    /// The widgets with a draft profile (R3.20), with what a draft changes for each, such as "one round"; the mode menu
+    /// shows only when there is one.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Profile)> DraftProfiles =>
+        [.. Model.Nodes.Where(node => node.Descriptor?.DraftProfile is not null).Select(node => (node.DisplayName, node.Descriptor!.DraftProfile!))];
+
+    /// <summary>
+    /// The mode the next run uses: the user's pick, else a draft when a widget has a draft profile (so a first run is quick
+    /// and cheap) and final otherwise, as before draft runs existed.
+    /// </summary>
+    public RunMode RunMode => DraftProfiles.Count == 0 ? RunMode.Final : ChosenMode ?? RunMode.Draft;
 
     /// <summary>Replaces the pins shown, so the cards and the inspector show them.</summary>
     /// <param name="pins">The workflow's pins.</param>

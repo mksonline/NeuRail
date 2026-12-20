@@ -276,6 +276,15 @@ internal sealed class RunWidgetContext(
         return new Chart(spec, Mask(chart.Svg));
     }
 
+    /// <inheritdoc />
+    /// <remarks>The order of the workflow's links into the widget, as <see cref="Inputs"/> reads them.</remarks>
+    public IReadOnlyList<string> LinkOrder(IEnumerable<Port> ports)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        var ids = ports.Select(port => port.Id).ToHashSet(StringComparer.Ordinal);
+        return [.. Inputs(widget, _outputs).Where(item => ids.Contains(item.Link.ToPort.Id)).Select(item => item.Link.ToPort.Id)];
+    }
+
     private List<(string? Name, object Value)> Linked(string portId) =>
         [.. Inputs(widget, _outputs).Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
 

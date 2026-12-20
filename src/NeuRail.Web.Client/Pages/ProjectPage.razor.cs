@@ -546,7 +546,10 @@ public sealed partial class ProjectPage : IDisposable
         _inspectorTab = StepInspector.ChatTab;
     }
 
-    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat, Dictionary<string, string>? inputs = null, bool runToHere = false)
+    // "Render final" after a draft (R3.20): the same run in final mode, once; the mode menu's pick stays.
+    private Task RenderFinalAsync() => RunWorkflowAsync(null, null, mode: RunMode.Final);
+
+    private async Task RunWorkflowAsync(string? target, ChatRequestDto? chat, Dictionary<string, string>? inputs = null, bool runToHere = false, RunMode? mode = null)
     {
         if (Session is not { } session || session.Run.IsRunning)
         {
@@ -582,6 +585,7 @@ public sealed partial class ProjectPage : IDisposable
                 StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
                 RunToHere = runToHere && target is not null,
                 UsePins = session.UsePins && session.Pins.Count > 0,
+                Mode = mode ?? session.RunMode,
             };
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
@@ -615,7 +619,7 @@ public sealed partial class ProjectPage : IDisposable
         // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
         {
-            await RunWorkflowAsync(target, chat, inputs, runToHere);
+            await RunWorkflowAsync(target, chat, inputs, runToHere, mode);
         }
     }
 

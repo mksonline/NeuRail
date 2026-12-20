@@ -33,7 +33,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
     /// <summary>
     /// Starts one item of a frame (DEC-074): until <see cref="LeaveItem"/>, expressions read <c>item</c> and
-    /// <c>index</c> (counting from 1), and text properties have <c>{{item}}</c> and <c>{{index}}</c> filled in.
+    /// <c>index</c> and <c>round</c> (both counting from 1), and text properties have <c>{{item}}</c>, <c>{{index}}</c> and
+    /// <c>{{round}}</c> filled in.
     /// </summary>
     /// <param name="item">The item as text.</param>
     /// <param name="index">The item's position, from 0.</param>
@@ -342,8 +343,10 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                 "Remove the reference from the item's data, or read the item through an input instead."));
         }
 
+        var number = (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var filled = text
-            .Replace("{{index}}", (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{index}}", number, StringComparison.Ordinal)
+            .Replace("{{round}}", number, StringComparison.Ordinal)
             .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
         return (filled == text ? null : filled, null);
     }
@@ -543,7 +546,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             value = (references._loop, name) switch
             {
                 ({ } loop, "item") => Typed(loop.Item),
-                ({ } loop, "index") => (decimal)(loop.Index + 1),
+                ({ } loop, "index" or "round") => (decimal)(loop.Index + 1),
                 _ => null,
             };
             return value is not null;

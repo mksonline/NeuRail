@@ -119,7 +119,7 @@ public sealed class WorkflowRunner
         var runId = Guid.NewGuid().ToString("N");
         var started = _time.GetTimestamp();
         EngineLog.RunStarted(_logger, runId, workflow.Id, workflow.Widgets.Count);
-        yield return new RunStarted(runId, workflow.Id);
+        yield return new RunStarted(runId, workflow.Id) { Mode = options.Mode, Sample = options.Sample };
 
         var (prepared, issues) = Prepare(workflow, options.TargetWidgetId);
         if (issues.Any(issue => issue.Severity == IssueSeverity.Error))
@@ -219,7 +219,7 @@ public sealed class WorkflowRunner
 
         yield return new WidgetStarted(widget.Id);
         state.WidgetRuns++;
-        var run = new RunInfo(state.RunId, state.WorkspaceId, widget.Id);
+        var run = RunInfoFor(state, widget.Id);
         var outcome = new StrongBox<WidgetOutcome>();
         await foreach (var step in LiveAsync(state, () => ExecuteAsync(widget, run, state, state.LoopKey, cancellationToken), outcome).ConfigureAwait(false))
         {
@@ -387,8 +387,9 @@ public sealed class WorkflowRunner
 
         yield return new WidgetStarted(owner.Id);
         state.WidgetRuns++;
-        var run = new RunInfo(state.RunId, state.WorkspaceId, owner.Id);
-        var (items, refused) = GetItems(frame, CreateContext(owner, state, run), state);
+        var run = RunInfoFor(state, owner.Id);
+        var ownerContext = CreateContext(owner, state, run);
+        var (items, refused) = GetItems(frame, ownerContext, state);
         if (refused is not null)
         {
             foreach (var step in StepReport.Events(state, owner, frame: null, refused))
@@ -399,10 +400,14 @@ public sealed class WorkflowRunner
             yield break;
         }
 
-        var results = new List<FrameItemResult>(items!.Count);
+        // A repeat (R3.2) runs round after round: its first item comes from GetItems, the next from its decision.
+        var repeat = frame.Contract as IRepeatFrameWidget;
+        var count = repeat is null ? items!.Count : Rounds(repeat);
+        var item = items!.Count > 0 ? items[0] : null;
+        var results = new List<FrameItemResult>(count);
         var resultType = owner.Descriptor.Inputs.First(port => port.Id == frame.Contract.ResultInput.Id).DataType;
         long resultCharacters = 0;
-        for (var index = 0; index < items.Count; index++)
+        for (var index = 0; index < count; index++)
         {
             if (cancellationToken.IsCancellationRequested)
             {
@@ -410,7 +415,7 @@ public sealed class WorkflowRunner
                 yield break;
             }
 
-            await foreach (var step in RunItemAsync(state, frame, items[index], index, results, cancellationToken).ConfigureAwait(false))
+            await foreach (var step in RunItemAsync(state, frame, repeat is null ? items[index] : item!, index, results, cancellationToken).ConfigureAwait(false))
             {
                 yield return step;
             }
@@ -457,6 +462,44 @@ public sealed class WorkflowRunner
                     $"{owner.Label} went on without item {index + 1}, which failed.",
                     "Fix the step that failed, or turn off \"Continue when an item fails\" so a failed item stops the run."));
             }
+
+            if (repeat is null)
+            {
+                continue;
+            }
+
+            // After each round, the last one too (its verdict counts), the owner decides live, its trace lines streaming,
+            // whether another one runs (DEC-094).
+            var decided = new StrongBox<RoundDecision>();
+            var deciding = new StrongBox<WidgetOutcome>();
+            await foreach (var step in LiveAsync(state, () => DecideAsync(owner, repeat, ownerContext, results, decided, state, cancellationToken), deciding).ConfigureAwait(false))
+            {
+                yield return step;
+            }
+
+            if (deciding.Value!.Status != RunStatus.Succeeded)
+            {
+                EndItems(state, frame);
+                if (deciding.Value.Status == RunStatus.Cancelled)
+                {
+                    state.End = RunStatus.Cancelled;
+                    yield break;
+                }
+
+                foreach (var step in StepReport.Events(state, owner, frame: null, deciding.Value))
+                {
+                    yield return step;
+                }
+
+                yield break;
+            }
+
+            if (decided.Value!.Stop || index + 1 >= count)
+            {
+                break;
+            }
+
+            item = decided.Value.NextItem ?? results[^1].Item;
         }
 
         EndItems(state, frame);
@@ -505,10 +548,18 @@ public sealed class WorkflowRunner
         state.LoopKey = $"{frame.Id}#{index}";
         state.ItemIndex = index;
         state.ItemFailed = false;
+        long? input = null, output = null;
         foreach (var member in frame.Order)
         {
             await foreach (var step in RunStepAsync(state, member, frame, cancellationToken).ConfigureAwait(false))
             {
+                // The item's tokens, for a repeat's budget (DEC-094), summed from its steps' events.
+                if (((step as WidgetSucceeded)?.Usage ?? (step as WidgetFailed)?.Usage) is { } usage)
+                {
+                    input = usage.InputTokens is { } i ? (input ?? 0) + i : input;
+                    output = usage.OutputTokens is { } o ? (output ?? 0) + o : output;
+                }
+
                 yield return step;
             }
 
@@ -524,8 +575,37 @@ public sealed class WorkflowRunner
             && state.Outputs.TryGetValue((back.From.Id, back.FromPort.Id), out var value)
                 ? back.Converter is null ? value : back.Converter.Convert(value)
                 : null;
-        results.Add(new FrameItemResult(index, item, status, state.ItemFailed ? null : result));
+        results.Add(new FrameItemResult(index, item, status, state.ItemFailed ? null : result) { Usage = input is null && output is null ? null : new ModelUsage(input, output) });
         yield return new IterationCompleted(frame.Id, index, status);
+    }
+
+    // A repeat's rounds: what it asks for, at least 1, never past the frame caps (checked with its items).
+    private int Rounds(IRepeatFrameWidget repeat) => Math.Clamp(repeat.MaxRounds, 1, Math.Max(_options.MaxItemsPerFrame, 1));
+
+    // A repeat's decision after a round; a failure fails the owner the way a failed GetItems does.
+    private async Task<WidgetOutcome> DecideAsync(
+        AnalyzedWidget owner, IRepeatFrameWidget repeat, RunWidgetContext context, IReadOnlyList<FrameItemResult> rounds, StrongBox<RoundDecision> decided,
+        RunState state, CancellationToken cancellationToken)
+    {
+        try
+        {
+            decided.Value = await repeat.AfterRoundAsync(context, rounds, cancellationToken).ConfigureAwait(false);
+            return new WidgetOutcome(RunStatus.Succeeded);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return WidgetOutcome.Cancelled;
+        }
+        catch (WidgetException exception)
+        {
+            return WidgetOutcome.Failed(owner, SecretText.Redact(exception.Message, state.References.Secrets), exception.Recommendation);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            var reference = Guid.NewGuid().ToString("N")[..8];
+            EngineLog.ItemsFailed(_logger, exception, state.RunId, owner.Descriptor.TypeId, owner.Id, reference);
+            return WidgetOutcome.Failed(owner, $"{owner.Descriptor.Name} failed unexpectedly (reference: {reference}).", "Try again. If it keeps failing, give this reference to whoever runs this NeuRail server.");
+        }
     }
 
     /// <summary>Asks a frame's owner for its items and checks them against the caps (FCH4009).</summary>
@@ -547,14 +627,16 @@ public sealed class WorkflowRunner
             return (null, WidgetOutcome.Failed(frame.Owner, $"{frame.Owner.Descriptor.Name} failed unexpectedly (reference: {reference}).", "Try again. If it keeps failing, give this reference to whoever runs this NeuRail server."));
         }
 
+        // A repeat is checked for every round it may run, not only its first item.
+        var count = frame.Contract is IRepeatFrameWidget repeat ? Math.Max(repeat.MaxRounds, 1) : items.Count;
         string? problem = null;
-        if (items.Count > _options.MaxItemsPerFrame)
+        if (count > _options.MaxItemsPerFrame)
         {
-            problem = $"{frame.Owner.Label} has {items.Count:N0} items, but a run can repeat a frame at most {_options.MaxItemsPerFrame:N0} times.";
+            problem = $"{frame.Owner.Label} has {count:N0} items, but a run can repeat a frame at most {_options.MaxItemsPerFrame:N0} times.";
         }
-        else if (state.WidgetRuns + ((long)items.Count * frame.Order.Count) > _options.MaxWidgetRunsPerRun)
+        else if (state.WidgetRuns + ((long)count * frame.Order.Count) > _options.MaxWidgetRunsPerRun)
         {
-            problem = $"{frame.Owner.Label}'s {items.Count:N0} items would run {(long)items.Count * frame.Order.Count:N0} steps, but a run can have at most {_options.MaxWidgetRunsPerRun:N0}.";
+            problem = $"{frame.Owner.Label}'s {count:N0} items would run {(long)count * frame.Order.Count:N0} steps, but a run can have at most {_options.MaxWidgetRunsPerRun:N0}.";
         }
 
         return problem is null
@@ -636,6 +718,10 @@ public sealed class WorkflowRunner
     }
 
     /// <summary>The context one widget runs with.</summary>
+    // Which run, workspace and widget this is, with the run's mode and sample (DEC-089).
+    private static RunInfo RunInfoFor(RunState state, string widgetId) =>
+        new(state.RunId, state.WorkspaceId, widgetId) { Mode = state.Options.Mode, Sample = state.Options.Sample };
+
     private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run, StepTimeout? timeout = null, PreparedStep? step = null) =>
         new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters)
         {
@@ -795,6 +881,12 @@ public sealed class WorkflowRunner
         {
             // Each item of a frame has its own steps (DEC-074).
             settings = [.. settings, "item=" + loopKey];
+        }
+
+        // A widget that drafts differently keeps its draft and final steps apart; others share them (DEC-089).
+        if (widget.Descriptor.DraftProfile is not null && run.Mode != RunMode.Final)
+        {
+            settings = [.. settings, "mode=" + run.Mode];
         }
 
         // A query's text holds only parameter names, so the values bound are part of the key.

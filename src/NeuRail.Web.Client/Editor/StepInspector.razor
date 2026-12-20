@@ -1,3 +1,4 @@
+@using NeuRail.Core.Runs
 <aside class="inspector" aria-label="Step Inspector" id="inspector">
     <header class="inspector-bar">
         <MudText Typo="Typo.subtitle1" HtmlTag="h2" Class="title">Run</MudText>
@@ -8,7 +9,20 @@
         }
         else
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="RunAllAsync" id="run-start">Run</MudButton>
+            @if (Run.Mode == RunMode.Draft && Run.RunId is not null)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.TaskAlt" OnClick="OnRenderFinal" id="run-final"
+                           title="Run again as final: every round, every format, saved under the real names.">Render final</MudButton>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="RunAllAsync" id="run-start">@RunLabel</MudButton>
+            @if (Session.DraftProfiles.Count > 0)
+            {
+                <MudMenu Icon="@Icons.Material.Filled.ArrowDropDown" AriaLabel="Run mode" Dense="true" id="run-mode" title="@ModeTitle">
+                    <MudMenuItem OnClick="@(() => ChooseMode(RunMode.Draft))" id="run-mode-draft" Icon="@(Session.RunMode == RunMode.Draft ? Icons.Material.Filled.Check : null)">Draft: quick and cheap</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => ChooseMode(RunMode.Final))" id="run-mode-final" Icon="@(Session.RunMode == RunMode.Final ? Icons.Material.Filled.Check : null)">Final</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => ChooseMode(RunMode.PlanPreview))" id="run-mode-plan" Icon="@(Session.RunMode == RunMode.PlanPreview ? Icons.Material.Filled.Check : null)">Preview plan: save nothing</MudMenuItem>
+                </MudMenu>
+            }
         }
         <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="OnClose" aria-label="Close the run panel" id="inspector-close" />
     </header>

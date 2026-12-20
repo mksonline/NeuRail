@@ -53,7 +53,7 @@ public sealed class SaveToStoreWidget : WidgetBase
         var stores = context.Services.GetRequiredService<IDocumentStores>();
         var bytes = Encoding.UTF8.GetBytes(context.Get(Text) ?? string.Empty);
         var path = StoreField.Normalize(Path);
-        context.Set(SavedPath, await StoreFileSaver.SaveAsync(stores, store, path, IfExists, bytes, cancellationToken));
+        context.Set(SavedPath, await StoreFileSaver.SaveAsync(stores, store, path, IfExists, bytes, context.Run.Mode, cancellationToken));
     }
 }
 

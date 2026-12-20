@@ -53,6 +53,10 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - Tidy names (readable artifact file names after a rename), the Windows long-path opt-in, drive ETags for OneDrive/SharePoint fingerprints, per-call-path pointers and artifact-to-artifact lineage edges; `scripts/devspeed.cs` moves to M14 with the audit it serves.
 - Previews for PDF, audio and video artifacts (they download), and Regenerate and Choose for widgets other than Extract (the media widgets adopt inferences in M13.1–M13.3).
 
+**Cut from M12.2, for later (DEC-094):**
+- `.dotx` styles for Document Writer, image blocks in `DocumentPlan` (with M13.1's `DeckPlan`), and an embedded Unicode font for PDFs so accents and other scripts print (needs an OFL font: the owner's call).
+- Draft profiles in workspace and project settings, the share and strategy pickers in the editor (with M13.1's first sampling widget), Render final in the background, a Draft/Final filter in the Artifacts view, and a zero-token or cheaper-model draft.
+
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
 - Recipes.

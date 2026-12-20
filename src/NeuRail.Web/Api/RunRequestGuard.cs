@@ -40,6 +40,16 @@ internal static class RunRequestGuard
             return ("targetWidgetId", $"The workflow has no widget \"{target}\".");
         }
 
+        if (!Enum.IsDefined(input.Mode))
+        {
+            return ("mode", "The run mode is final, draft or planPreview.");
+        }
+
+        if (input.Sample is { } sample && (!Enum.IsDefined(sample.Strategy) || sample.Selection is null || sample.Problem() is not null))
+        {
+            return ("sample", sample.Selection is null || !Enum.IsDefined(sample.Strategy) ? "The sample needs a known strategy and a list of parts." : sample.Problem()!);
+        }
+
         return RunInputProblem(input.Inputs, workflow, catalog) is { } inputProblem ? ("inputs", inputProblem) : null;
     }
 

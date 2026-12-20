@@ -34,4 +34,11 @@ public sealed class WidgetAttribute(string typeId, string name, string category)
     /// checks count those names as known <c>$var:</c> references. <see langword="null"/> for widgets that set none.
     /// </summary>
     public string? VariablesProperty { get; set; }
+
+    /// <summary>
+    /// What the widget does less in a draft run (DEC-089), in a few words such as <c>one round</c> or <c>Markdown only</c>;
+    /// <see langword="null"/> when it runs the same in every mode. The editor offers drafts for workflows that hold such a
+    /// widget, and the engine keeps its draft and final steps apart.
+    /// </summary>
+    public string? DraftProfile { get; set; }
 }

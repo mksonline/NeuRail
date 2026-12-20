@@ -75,7 +75,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | Link | `from`, `to` | yes | `"<widgetId>.<portId>"` |
 | | `name` | no | the named input of the target it feeds; must be one of that input's `names` (FCH2004 otherwise) |
 | Frame | `id` | yes | unique among the workflow's frames; same rules as widget ids |
-| | `owner` | yes | the frame widget that runs it, such as For Each; owns at most one frame (FCH2009) |
+| | `owner` | yes | the frame widget that runs it, such as For Each (once per item) or Repeat Until (once per round, DEC-094); owns at most one frame (FCH2009) |
 | | `position` | yes | `{ x, y }` of the box on the canvas |
 | | `size` | yes | `{ width, height }`, each above 0 and at most 100,000 |
 | | `widgets` | yes | the ids of the widgets inside; each in at most one frame, never the owner, and no frame inside a frame (FCH2008, FCH2009) |
@@ -181,6 +181,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6005 | warning | A table built from input tables, such as Calculate's, has empty values in the columns it added (its formulas'), because a cell they use is empty; the message counts them (runs only, DEC-075, M12e) | Fill the gaps in the source. An empty cell gives an empty result, never 0; rows kept without a match have empty cells too. |
 | FCH6006 | warning | A correction of yours no longer applies: the document or input behind it changed, or its decision is gone, so it isn't applied (runs only, DEC-093) | Open the Decisions tab to re-attach it to the decision as it stands, or drop it. |
 | FCH6007 | error | You rejected a guess, and its input hasn't changed since: the step stops instead of using it (runs only, DEC-093) | Fix the input so the value can be found, or drop the rejection in the Decisions tab. |
+| FCH6008 | warning | Repeat Until used up its rounds or its token budget before its condition was met; it returns the last round's result, or the best one's (runs only, DEC-094) | Raise Max rounds or the budget, or loosen the condition. In a draft, which runs one round, render the final. |
+| FCH6009 | warning | Document Writer left something out of the document: raw HTML, images, links that aren't http, https or mailto, rows past the limit, or characters the PDF's standard fonts can't show (runs only, DEC-094) | Nothing to do if the rest is right; the Word and Markdown files keep accents and other scripts. |
 | FCH7001 | error | An ontology can't be read as YAML or JSON; the message gives the line and column (M11.2b, DEC-069) | Fix the syntax at that place. |
 | FCH7002 | warning | An ontology key NeuRail doesn't use; it is kept and written back unchanged | Check the spelling, or leave it for other LinkML tools. |
 | FCH7003 | error | An ontology uses a YAML anchor, alias, merge key or tag, which JSON can't hold | Write the value out in full. |

@@ -1,3 +1,5 @@
+using NeuRail.Core.Runs;
+
 namespace NeuRail.Engine;
 
 /// <summary>How one run goes (R1.53): whether it may reuse cached steps, and whether it runs only one step.</summary>
@@ -58,6 +60,15 @@ public sealed record RunOptions
     /// default, keeps none: widgets find nothing and do all their work, as in a test.
     /// </summary>
     public RunProject? Project { get; init; }
+
+    /// <summary>
+    /// Whether the run is a draft, a plan preview or a final (DEC-089); final by default. Callers set it through
+    /// <see cref="RunModes.For"/>, so only the editor can ask for a draft.
+    /// </summary>
+    public RunMode Mode { get; init; }
+
+    /// <summary>The sample a draft renders; <see langword="null"/> in a final run.</summary>
+    public SampleOptions? Sample { get; init; }
 }
 
 /// <summary>How a run with a target widget treats the target (DEC-091).</summary>

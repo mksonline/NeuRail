@@ -42,4 +42,45 @@ public interface IFrameWidget
 /// <param name="Item">The item.</param>
 /// <param name="Status">Whether every widget of the item ran (or was not taken), or one failed.</param>
 /// <param name="Value">The value linked into the owner's result input, or <see langword="null"/> when the item failed or gave none.</param>
-public sealed record FrameItemResult(int Index, object Item, RunStatus Status, object? Value);
+public sealed record FrameItemResult(int Index, object Item, RunStatus Status, object? Value)
+{
+    /// <summary>The model tokens the item's widgets used (DEC-091), summed; <see langword="null"/> when none reported any.</summary>
+    public ModelUsage? Usage { get; init; }
+}
+
+/// <summary>
+/// A frame owner that repeats its frame round after round until it says stop (R3.2, DEC-094), such as Repeat Until.
+/// <see cref="IFrameWidget.GetItems"/> gives the first round's item (one item); after each round the engine calls
+/// <see cref="AfterRoundAsync"/>, which stops the frame or gives the next round's item. The engine never runs more than
+/// <see cref="MaxRounds"/> rounds (it asks after the last one too, and ignores a decision to go on), nor more than a
+/// frame's item caps allow, and a failed round fails the owner as a failed
+/// item does unless <see cref="IFrameWidget.ContinueWhenItemFails"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="MaxRounds"/> is read after <see cref="IFrameWidget.GetItems"/>, so an implementation may set it from its
+/// properties and the run's mode there (a draft runs one round). <see cref="AfterRoundAsync"/> gets the owner's context:
+/// it may call models, keep artifacts and raise trace entries, but it sets no outputs (its lifecycle does, after
+/// <see cref="IFrameWidget.Collect"/>).
+/// </remarks>
+public interface IRepeatFrameWidget : IFrameWidget
+{
+    /// <summary>The most rounds the frame runs, at least 1.</summary>
+    int MaxRounds { get; }
+
+    /// <summary>Decides, after a round, whether the frame runs again.</summary>
+    /// <param name="context">The owner's context.</param>
+    /// <param name="rounds">Every round so far, the last one last.</param>
+    /// <param name="cancellationToken">Cancels the decision.</param>
+    /// <returns>Stop, or the next round's item.</returns>
+    /// <exception cref="WidgetException">The decision can't be made; the owner fails.</exception>
+    Task<RoundDecision> AfterRoundAsync(IWidgetContext context, IReadOnlyList<FrameItemResult> rounds, CancellationToken cancellationToken);
+}
+
+/// <summary>What an <see cref="IRepeatFrameWidget"/> decided after a round.</summary>
+/// <param name="Stop">Whether the frame stops here.</param>
+/// <param name="NextItem">The next round's item when it goes on; a value of the item output's data type.</param>
+public sealed record RoundDecision(bool Stop, object? NextItem = null)
+{
+    /// <summary>Stops the frame.</summary>
+    public static RoundDecision Done { get; } = new(true);
+}

@@ -94,7 +94,7 @@
             </WorkflowCanvas>
             @if (_inspectorOpen)
             {
-                <StepInspector @bind-UseCache="_useCache" @bind-StopAtBreakpoints="_stopAtBreakpoints" OnControl="ControlRunAsync" @bind-Tab="_inspectorTab" OnRun="RunWorkflowAsync" OnChat="ChatAsync" OnCancel="CancelRun" OnClose="CloseInspector"
+                <StepInspector @bind-UseCache="_useCache" @bind-StopAtBreakpoints="_stopAtBreakpoints" OnControl="ControlRunAsync" @bind-Tab="_inspectorTab" OnRun="RunWorkflowAsync" OnRenderFinal="RenderFinalAsync" OnChat="ChatAsync" OnCancel="CancelRun" OnClose="CloseInspector"
                                History="_history" OnCompare="CompareAsync" />
             }
         </CascadingValue>

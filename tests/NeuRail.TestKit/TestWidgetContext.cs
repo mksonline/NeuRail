@@ -15,6 +15,7 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     private readonly Dictionary<string, List<KeyValuePair<string, object?>>> _named = new(StringComparer.Ordinal);
     private readonly Dictionary<string, object?> _outputs = new(StringComparer.Ordinal);
     private readonly List<PublishedResult> _published = [];
+    private readonly List<string> _order = [];
 
     /// <inheritdoc />
     public IServiceProvider Services { get; } = services;
@@ -22,8 +23,8 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     /// <inheritdoc />
     public ILogger Logger { get; } = logger;
 
-    /// <inheritdoc />
-    public RunInfo Run { get; } = run;
+    /// <summary>The run identity widgets see; set it with <c>with { Mode = RunMode.Draft }</c> to test a draft (R3.20).</summary>
+    public RunInfo Run { get; set; } = run;
 
     /// <summary>The results published so far, in order.</summary>
     public IReadOnlyList<PublishedResult> Published => _published;
@@ -42,6 +43,7 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
         }
 
         values.Add(value);
+        _order.Add(port.Id);
     }
 
     /// <summary>
@@ -145,6 +147,16 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     {
         Checkpoints.Add(name);
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>The inputs in the order their values were added, as the link order (R3.3).</summary>
+    /// <param name="ports">The inputs to order.</param>
+    /// <returns>Port ids, one per added value.</returns>
+    public IReadOnlyList<string> LinkOrder(IEnumerable<Port> ports)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        var ids = ports.Select(port => port.Id).ToHashSet(StringComparer.Ordinal);
+        return [.. _order.Where(ids.Contains)];
     }
 
     /// <summary>The ids of the outputs that count as linked, or <see langword="null"/> (the default) for all of them.</summary>

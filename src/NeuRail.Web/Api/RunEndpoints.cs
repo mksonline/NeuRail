@@ -112,8 +112,12 @@ internal static class RunEndpoints
         // Pinned sample data only for the editor's runs with Use pins on (DEC-091); published and API runs never ask.
         var pins = input.UsePins && issues.Count == 0 ? await PinEndpoints.ForRunAsync(db, id, workflowId, cancellationToken) : [];
         var projectName = await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Name).FirstAsync(cancellationToken);
+        // Draft and plan preview only for the editor's runs (R3.20, DEC-089); this endpoint is the editor's.
+        var (mode, sample) = RunModes.For(RunSource.Editor, input.Mode, input.Sample);
         var options = new RunOptions
         {
+            Mode = mode,
+            Sample = sample,
             UseCache = input.UseCache,
             Pins = pins,
             TargetWidgetId = input.TargetWidgetId,

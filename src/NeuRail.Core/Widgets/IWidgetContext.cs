@@ -60,6 +60,16 @@ public interface IWidgetContext
     /// <returns><see langword="true"/> when the output is linked, or when the context can't tell.</returns>
     bool IsLinked(Port port) => true;
 
+    /// <summary>
+    /// The order of the widget's incoming links on some of its inputs (R3.3, DEC-094): one port id per link that brought a
+    /// value, in the order the links were made. A widget that reads several inputs as one sequence, such as Document
+    /// Writer, walks <see cref="GetAll{T}"/> of each port in this order. Empty when the host doesn't know the order; the
+    /// widget then takes the ports in their declared order.
+    /// </summary>
+    /// <param name="ports">The inputs to order.</param>
+    /// <returns>Port ids in link order, one per link with a value.</returns>
+    IReadOnlyList<string> LinkOrder(IEnumerable<Port> ports) => [];
+
     /// <summary>Sets the value of an output for the widgets downstream.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>
     /// <param name="port">The output port.</param>

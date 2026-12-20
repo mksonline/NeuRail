@@ -26,6 +26,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     public const int CharactersPerToken = 4;
 
     private const string MaxOutputTokensProperty = "maxOutputTokens";
+    private const string MaxRoundsProperty = "maxRounds";
 
     /// <summary>Estimates a run of the workflow.</summary>
     /// <param name="projectId">The project.</param>
@@ -37,6 +38,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     {
         // A model step is one with a credential or assistant field; which one it uses decides where it goes.
         var steps = new List<(string Id, string? Credential, int? MaxOutputTokens)>();
+        var rounds = Rounds(workflow, catalog);
         var assistants = await db.Assistants.AsNoTracking()
             .Select(assistant => new { assistant.Name, assistant.CredentialName, assistant.MaxOutputTokens })
             .ToListAsync(cancellationToken);
@@ -49,8 +51,15 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             }
 
             var credential = descriptor.Properties.Where(property => property.Editor == Editors.Credential).Select(property => Text(node.Properties?[property.Id])).FirstOrDefault(text => text is { Length: > 0 });
-            var assistantName = descriptor.Properties.Where(property => property.Editor == Editors.Assistant).Select(property => Text(node.Properties?[property.Id])).FirstOrDefault(text => text is { Length: > 0 })
-                ?? (credential is null ? configuration?.DefaultAssistant : null);
+            var chosen = descriptor.Properties.Where(property => property.Editor == Editors.Assistant).Select(property => Text(node.Properties?[property.Id])).FirstOrDefault(text => text is { Length: > 0 });
+            if (chosen is null && descriptor.Properties.All(property => property.Editor != Editors.Credential))
+            {
+                // A widget with only an assistant field and none chosen calls no model, such as Repeat Until stopping on
+                // an expression; the default assistant stands in only for widgets that talk to a model either way.
+                continue;
+            }
+
+            var assistantName = chosen ?? (credential is null ? configuration?.DefaultAssistant : null);
             var assistant = assistantName is null ? null : assistants.FirstOrDefault(row => string.Equals(row.Name, assistantName, StringComparison.OrdinalIgnoreCase));
             steps.Add(assistant is not null
                 ? (node.Id, assistant.CredentialName, assistant.MaxOutputTokens)
@@ -65,6 +74,12 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             return new CostEstimateDto(0, 0, 0, 0, null);
         }
 
+        // A repeat frame's steps (R3.2) run up to its maximum rounds in a final run and once in a draft (R3.20).
+        var finalCalls = steps.Sum(step => rounds.GetValueOrDefault(step.Id, 1));
+        var finalExternal = external + steps.Where(step => step.Credential is { } name
+            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true })
+            .Sum(step => rounds.GetValueOrDefault(step.Id, 1) - 1);
+
         var last = await db.Runs.AsNoTracking()
             .Where(run => run.ProjectId == projectId && run.WorkflowId == workflow.Id && run.TargetWidgetId == null && run.Status == RunRecordStatus.Succeeded)
             .OrderByDescending(run => run.StartedAt)
@@ -72,12 +87,53 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             .FirstOrDefaultAsync(cancellationToken);
         if (last is not null && FromRun(last.Events, steps.Select(step => step.Id).ToHashSet(StringComparer.Ordinal)) is { } measured)
         {
-            return new CostEstimateDto(steps.Count, external, measured.Input, measured.Output, DateTime.SpecifyKind(last.StartedAt, DateTimeKind.Utc));
+            // The stored run measured what its rounds really took; a draft takes about the share of one round each.
+            var at = DateTime.SpecifyKind(last.StartedAt, DateTimeKind.Utc);
+            return new CostEstimateDto(finalCalls, finalExternal, measured.Input, measured.Output, at)
+            {
+                Draft = finalCalls == steps.Count ? null : new CostEstimateDto(steps.Count, external, Share(measured.Input, steps.Count, finalCalls), Share(measured.Output, steps.Count, finalCalls), at),
+            };
         }
 
-        var limits = steps.Select(step => step.MaxOutputTokens).OfType<int>().ToList();
-        return new CostEstimateDto(steps.Count, external, null, limits.Count == 0 ? null : limits.Sum(), null);
+        var limits = steps.Where(step => step.MaxOutputTokens is not null).ToList();
+        int? Limit(bool draft) => limits.Count == 0 ? null : limits.Sum(step => step.MaxOutputTokens!.Value * (draft ? 1 : rounds.GetValueOrDefault(step.Id, 1)));
+        return new CostEstimateDto(finalCalls, finalExternal, null, Limit(draft: false), null)
+        {
+            Draft = finalCalls == steps.Count ? null : new CostEstimateDto(steps.Count, external, null, Limit(draft: true), null),
+        };
     }
+
+    /// <summary>
+    /// The most rounds each widget runs in a final run: the members of a frame whose owner has a <c>maxRounds</c>
+    /// property (Repeat Until, R3.2), and the owner itself, which may judge each round. Other widgets are absent (one run).
+    /// </summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog, for the default when the owner doesn't set its rounds.</param>
+    /// <returns>The rounds by widget id.</returns>
+    internal static Dictionary<string, int> Rounds(WorkflowDocument workflow, IWidgetCatalog catalog)
+    {
+        var rounds = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var frame in workflow.Frames ?? [])
+        {
+            var owner = workflow.Widgets.FirstOrDefault(node => node.Id == frame.Owner);
+            if (owner is null || !catalog.TryGetDescriptor(owner.Type, out var descriptor)
+                || descriptor.Properties.FirstOrDefault(property => property.Id == MaxRoundsProperty) is not { } property)
+            {
+                continue;
+            }
+
+            var count = Math.Clamp(Number(owner.Properties?[MaxRoundsProperty]) ?? Number(property.Default) ?? 1, 1, 10);
+            rounds[owner.Id] = count;
+            foreach (var member in frame.Widgets)
+            {
+                rounds[member] = count;
+            }
+        }
+
+        return rounds;
+    }
+
+    private static int Share(int tokens, int draftCalls, int finalCalls) => (int)Math.Ceiling((double)tokens * draftCalls / finalCalls);
 
     /// <summary>
     /// The tokens the model steps read and wrote in a stored run: inputs by their full size, outputs by the size the

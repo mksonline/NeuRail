@@ -1,4 +1,5 @@
 using NeuRail.Core.Model;
+using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 
 namespace NeuRail.Web.Client.Api;
@@ -33,7 +34,20 @@ public sealed record RunRequestDto(
     IReadOnlyDictionary<string, string>? Inputs = null,
     bool StopAtBreakpoints = false,
     bool RunToHere = false,
-    bool UsePins = false);
+    bool UsePins = false)
+{
+    /// <summary>
+    /// The run mode the editor asks for (R3.20, DEC-089): <see cref="RunMode.Final"/> by default. The server honours a draft
+    /// or a plan preview only for runs started in the editor; every other run is final.
+    /// </summary>
+    public RunMode Mode { get; init; }
+
+    /// <summary>
+    /// For a draft: which items to run, or <see langword="null"/> for the default share (<see cref="SampleOptions.Default"/>).
+    /// Ignored for a final run.
+    /// </summary>
+    public SampleOptions? Sample { get; init; }
+}
 
 /// <summary>A message from the run panel's Chat tab (R2.6): the run answers it, and Chat reads it through <c>IChatSession</c>.</summary>
 /// <param name="Message">The message.</param>

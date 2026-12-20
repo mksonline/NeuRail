@@ -57,7 +57,7 @@
         "name": { "type": "string", "minLength": 1 },
         "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
         "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
-        "frames": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/frame" }, "description": "Frames around widgets that run once per item, such as For Each's." },
+        "frames": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/frame" }, "description": "Frames around widgets that run once per item, such as For Each's, or once per round, such as Repeat Until's." },
         "viewport": { "$ref": "#/$defs/viewport" }
       }
     },

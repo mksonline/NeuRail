@@ -193,6 +193,18 @@ public static class IssueCodes
     /// </summary>
     public const string RejectedGuess = "FCH6007";
 
+    /// <summary>
+    /// FCH6008: a warning after a step: a repeat (Repeat Until) used up its rounds or its token budget before its stop
+    /// condition was met, so it gives the round it would return anyway (runs only, DEC-094).
+    /// </summary>
+    public const string RoundsUsedUp = "FCH6008";
+
+    /// <summary>
+    /// FCH6009: a warning after a step: Document Writer left something out of the document: raw HTML, an image, or a link
+    /// that isn't http, https or mailto; or text the PDF's standard fonts can't show (runs only, DEC-094).
+    /// </summary>
+    public const string ContentLeftOut = "FCH6009";
+
     /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
     public const string OntologyUnreadable = "FCH7001";
 

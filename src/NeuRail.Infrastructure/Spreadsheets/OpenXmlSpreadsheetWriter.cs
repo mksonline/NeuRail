@@ -103,14 +103,8 @@ public sealed class OpenXmlSpreadsheetWriter : ISpreadsheetWriter
     {
         DataType = CellValues.InlineString,
         StyleIndex = style == 0 ? null : style,
-        InlineString = new InlineString(new DocumentFormat.OpenXml.Spreadsheet.Text(XmlSafe(text)) { Space = SpaceProcessingModeValues.Preserve }),
+        InlineString = new InlineString(new DocumentFormat.OpenXml.Spreadsheet.Text(Documents.XmlText.Safe(text)) { Space = SpaceProcessingModeValues.Preserve }),
     };
-
-    // Characters XML 1.0 can't hold are left out, so a stray control character can't make the workbook unreadable.
-    private static string XmlSafe(string text) =>
-        text.All(XmlConvertIsValid) ? text : new string([.. text.Where(XmlConvertIsValid)]);
-
-    private static bool XmlConvertIsValid(char c) => c is '\t' or '\n' or '\r' || (c >= ' ' && c != '￾' && c != '￿');
 
     private static Stylesheet Stylesheet() => new(
         new Fonts(new Font(), new Font(new Bold())) { Count = 2 },
