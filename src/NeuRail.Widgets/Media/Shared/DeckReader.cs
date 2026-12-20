@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Widgets.Shared;
 
 namespace NeuRail.Widgets.Media.Shared;
 
@@ -55,7 +56,7 @@ internal sealed class DeckReader(DeckPackage package, IArtifactStore artifacts)
             return null;
         }
 
-        var content = await ReadAsync(piece, MaxPictureBytes, cancellationToken);
+        var content = await BoundedRead.ReadKeptAsync(artifacts, piece, MaxPictureBytes, cancellationToken);
         return content is null ? null : (piece.MediaType, content);
     }
 
@@ -80,7 +81,7 @@ internal sealed class DeckReader(DeckPackage package, IArtifactStore artifacts)
 
     private async Task<JsonNode?> JsonAsync(string name, CancellationToken cancellationToken)
     {
-        if (Find(name, "data") is not { } piece || piece.Size > MaxDataBytes || await ReadAsync(piece, MaxDataBytes, cancellationToken) is not { } content)
+        if (Find(name, "data") is not { } piece || piece.Size > MaxDataBytes || await BoundedRead.ReadKeptAsync(artifacts, piece, MaxDataBytes, cancellationToken) is not { } content)
         {
             return null;
         }
@@ -90,32 +91,6 @@ internal sealed class DeckReader(DeckPackage package, IArtifactStore artifacts)
             return JsonNode.Parse(content, documentOptions: new JsonDocumentOptions { MaxDepth = 16 });
         }
         catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private async Task<byte[]?> ReadAsync(ArtifactRef piece, int limit, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = await artifacts.OpenReadAsync(piece, cancellationToken);
-            using var copy = new MemoryStream();
-            var buffer = new byte[81920];
-            int read;
-            while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
-            {
-                if (copy.Length + read > limit)
-                {
-                    return null;
-                }
-
-                copy.Write(buffer, 0, read);
-            }
-
-            return copy.ToArray();
-        }
-        catch (FileNotFoundException)
         {
             return null;
         }

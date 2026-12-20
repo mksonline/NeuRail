@@ -10,9 +10,9 @@ namespace NeuRail.Infrastructure.Tests.Media;
 /// </summary>
 internal static class TinyFont
 {
-    public static byte[] Build(string family = "Tiny Sans", string subfamily = "Regular", bool format12 = false, bool longLoca = false)
+    public static byte[] Build(string family = "Tiny Sans", string subfamily = "Regular", bool format12 = false, bool longLoca = false, bool bomb = false)
     {
-        var glyphs = new List<byte[]> { Array.Empty<byte>(), Square(), Round(), Composite() };
+        var glyphs = new List<byte[]> { Array.Empty<byte>(), Square(), Round(), bomb ? Bomb() : Composite() };
         var glyf = new List<byte>();
         var offsets = new List<int>();
         foreach (var glyph in glyphs)
@@ -118,6 +118,23 @@ internal static class TinyFont
         Add16(data, 300);
         Add16(data, 0);
         Add16(data, 0x4000); // scale 1.0 in F2Dot14
+        return [.. data];
+    }
+
+    // Glyph 3 made of 64 copies of itself: 64^8 visits within the depth limit unless every visit counts.
+    private static byte[] Bomb()
+    {
+        var data = new List<byte>();
+        Add16(data, -1);
+        Add16(data, 0); Add16(data, 0); Add16(data, 800); Add16(data, 700);
+        for (var index = 0; index < 64; index++)
+        {
+            Add16(data, 1 | 2 | (index < 63 ? 0x20 : 0)); // words, x/y values, more components but the last
+            Add16(data, 3);
+            Add16(data, 0);
+            Add16(data, 0);
+        }
+
         return [.. data];
     }
 

@@ -6,6 +6,7 @@ using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Shared;
+using NeuRail.Widgets.Shared;
 
 namespace NeuRail.Widgets.Media.Doodle;
 
@@ -38,6 +39,15 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
 
     /// <summary>Whether any clip's word timings were estimated.</summary>
     public bool Estimated => _estimated;
+
+    /// <summary>Characters sent to the voice in this run (reused clips cost none).</summary>
+    public int CharactersSent { get; private set; }
+
+    /// <summary>Beats said by the voice in this run.</summary>
+    public int ClipsMade { get; private set; }
+
+    /// <summary>Beats whose kept clip was reused.</summary>
+    public int ClipsReused { get; private set; }
 
     private bool Confidential => sensitivity >= Sensitivity.Confidential;
 
@@ -108,12 +118,14 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
             ["engine"] = engine.Name,
             ["rate"] = rate,
             ["language"] = language,
+            ["label"] = sensitivity?.ToString(), // a clip made under a lower label is never reused for a higher one
         });
         WavAudio wav;
         IReadOnlyList<WordTiming>? engineWords = null;
         if (await context.Artifacts.TryGetAsync(key, cancellationToken) is { } kept && await ReadAsync(kept, cancellationToken) is { } reused)
         {
             wav = reused;
+            ClipsReused++;
         }
         else
         {
@@ -121,6 +133,8 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
             var made = await engine.SynthesizeAsync(new SpeechRequest(said, Voice.Id, language) { Rate = rate }, output, cancellationToken);
             var bytes = output.ToArray();
             wav = WavAudio.Read(bytes);
+            CharactersSent += said.Length;
+            ClipsMade++;
             engineWords = made.Timings == WordTimingSource.Engine ? made.Words : null;
             await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, subject, Kind, "audio/wav", bytes) { Key = key, Sensitivity = sensitivity }, cancellationToken);
         }
@@ -176,19 +190,11 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
 
     private async Task<WavAudio?> ReadAsync(ArtifactRef kept, CancellationToken cancellationToken)
     {
-        if (kept.Size > WavAudio.MaxBytes)
-        {
-            return null;
-        }
-
         try
         {
-            await using var stream = await context.Artifacts.OpenReadAsync(kept, cancellationToken);
-            using var copy = new MemoryStream();
-            await stream.CopyToAsync(copy, cancellationToken);
-            return WavAudio.Read(copy.ToArray());
+            return await BoundedRead.ReadKeptAsync(context.Artifacts, kept, WavAudio.MaxBytes, cancellationToken) is { } bytes ? WavAudio.Read(bytes) : null;
         }
-        catch (Exception exception) when (exception is FileNotFoundException or WidgetException or InvalidDataException)
+        catch (Exception exception) when (exception is WidgetException or InvalidDataException)
         {
             return null;
         }

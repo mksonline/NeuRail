@@ -122,7 +122,7 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
             "-pix_fmt", "yuv420p", "-r", Number(format.Fps), "-g", Number(format.Fps * 2),
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-af", "apad",
             "-t", Number(Math.Round(request.Duration.TotalSeconds, 3)),
-            "-movflags", "+faststart", "-f", "mp4", "segment.mp4",
+            "-movflags", "+faststart", "-fs", Number(MaxVideoBytes), "-f", "mp4", "segment.mp4",
         ]);
         return arguments;
     }
@@ -150,7 +150,7 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
         inputs["list.txt"] = Encoding.UTF8.GetBytes(list.ToString());
         if (request.Music is { } music)
         {
-            inputs["music" + MusicExtension(music.Extension)] = music.Content;
+            inputs["music" + MusicFile(music).Extension] = music.Content;
         }
 
         if (request.CaptionsSrt is { } captions)
@@ -186,7 +186,8 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
         int? musicInput = null, captionsInput = null;
         if (request.Music is { } music)
         {
-            arguments.AddRange(["-protocol_whitelist", "file", "-stream_loop", "-1", "-i", "music" + MusicExtension(music.Extension)]);
+            var (extension, demuxer) = MusicFile(music);
+            arguments.AddRange(["-protocol_whitelist", "file", "-stream_loop", "-1", "-f", demuxer, "-i", "music" + extension]);
             musicInput = next++;
         }
 
@@ -211,7 +212,7 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
             arguments.AddRange(["-map", Number(subtitles) + ":s", "-c:s", "mov_text"]);
         }
 
-        arguments.AddRange(["-movflags", "+faststart", "-f", "mp4", "video.mp4"]);
+        arguments.AddRange(["-movflags", "+faststart", "-fs", Number(MaxVideoBytes), "-f", "mp4", "video.mp4"]);
         return arguments;
     }
 
@@ -272,7 +273,7 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
     [
         "-hide_banner", "-loglevel", "error", "-y",
         "-protocol_whitelist", "file", "-i", name,
-        "-frames:v", "1", "-vf", $"scale={width}:{height}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgba", "picture.rgba",
+        "-frames:v", "1", "-vf", $"scale={width}:{height}:flags=area", "-fs", Number((long)width * height * 4), "-f", "rawvideo", "-pix_fmt", "rgba", "picture.rgba",
     ];
 
     /// <summary>A picture's size scaled down to fit a box, keeping its shape; never scaled up.</summary>
@@ -287,12 +288,35 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
         return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
     }
 
-    private static string MusicExtension(string extension) => extension.ToLowerInvariant() switch
+    /// <summary>
+    /// The music's file name extension and FFmpeg demuxer, from its first bytes rather than its name: an MP3 (ID3 tag or
+    /// frame sync), an MPEG-4 audio file (<c>ftyp</c>) or a WAV (<c>RIFF</c>/<c>WAVE</c>). Pinning the demuxer keeps a
+    /// playlist or manifest disguised as music from making FFmpeg open other files.
+    /// </summary>
+    /// <param name="content">The music's first bytes.</param>
+    /// <returns>The extension and demuxer, or <see langword="null"/> for anything else.</returns>
+    internal static (string Extension, string Demuxer)? MusicFormat(ReadOnlySpan<byte> content)
     {
-        ".mp3" or "mp3" => ".mp3",
-        ".m4a" or "m4a" => ".m4a",
-        _ => ".wav",
-    };
+        if (content.Length >= 3 && content[..3].SequenceEqual("ID3"u8))
+        {
+            return (".mp3", "mp3");
+        }
+
+        if (content.Length >= 2 && content[0] == 0xFF && (content[1] & 0xE0) == 0xE0)
+        {
+            return (".mp3", "mp3");
+        }
+
+        if (content.Length >= 8 && content[4..8].SequenceEqual("ftyp"u8))
+        {
+            return (".m4a", "mov");
+        }
+
+        return content.Length >= 12 && content[..4].SequenceEqual("RIFF"u8) && content[8..12].SequenceEqual("WAVE"u8) ? (".wav", "wav") : null;
+    }
+
+    private static (string Extension, string Demuxer) MusicFile(VideoMusic music) =>
+        MusicFormat(music.Content.Span) ?? throw new WidgetException("FFmpeg can't read the music: it isn't an MP3, M4A or WAV file.", "Use an MP3, WAV or M4A file.");
 
     private async Task<string> EncoderAsync(CancellationToken cancellationToken)
     {

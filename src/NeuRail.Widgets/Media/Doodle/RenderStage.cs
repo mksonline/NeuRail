@@ -8,6 +8,7 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Shared;
+using NeuRail.Widgets.Shared;
 
 namespace NeuRail.Widgets.Media.Doodle;
 
@@ -27,6 +28,9 @@ internal sealed class RenderStage(IWidgetContext context, IVideoEncoder encoder,
 
     /// <summary>The segment artifact's kind.</summary>
     public const string Kind = "segment";
+
+    /// <summary>The largest kept segment read back for reuse (256 MB, the artifact store's own limit); a larger one is made again.</summary>
+    public const long MaxSegmentBytes = 256L * 1024 * 1024;
 
     /// <summary>How long a draft's card for an unsampled scene lasts.</summary>
     public const double CardSec = 2;
@@ -169,8 +173,9 @@ internal sealed class RenderStage(IWidgetContext context, IVideoEncoder encoder,
     /// <param name="audio">Its audio.</param>
     /// <param name="format">The format.</param>
     /// <param name="style">The style.</param>
+    /// <param name="sensitivityLabel">The label the segment is kept under.</param>
     /// <returns>The key.</returns>
-    internal static ArtifactKey Key(DoodleScene scene, WavAudio audio, VideoFormat format, DoodleStyle style)
+    internal static ArtifactKey Key(DoodleScene scene, WavAudio audio, VideoFormat format, DoodleStyle style, Sensitivity? sensitivityLabel = null)
     {
         var text = new StringBuilder();
         void Add(FormattableString part) => text.Append(part.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -216,12 +221,13 @@ internal sealed class RenderStage(IWidgetContext context, IVideoEncoder encoder,
             ["badge"] = style.Badge,
             ["accent"] = style.Accent,
             ["font"] = style.Font,
+            ["label"] = sensitivityLabel?.ToString(), // a segment made under a lower label is never reused for a higher one
         });
     }
 
     private async Task<byte[]> SegmentAsync(string subject, DoodleScene scene, WavAudio audio, VideoFormat format, DoodleStyle style, CancellationToken cancellationToken)
     {
-        var key = Key(scene, audio, format, style);
+        var key = Key(scene, audio, format, style, sensitivity);
         if (await context.Artifacts.TryGetAsync(key, cancellationToken) is { } kept && await ReadAsync(kept, cancellationToken) is { } reused)
         {
             return reused;
@@ -236,18 +242,6 @@ internal sealed class RenderStage(IWidgetContext context, IVideoEncoder encoder,
         return bytes;
     }
 
-    private async Task<byte[]?> ReadAsync(ArtifactRef kept, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = await context.Artifacts.OpenReadAsync(kept, cancellationToken);
-            using var copy = new MemoryStream();
-            await stream.CopyToAsync(copy, cancellationToken);
-            return copy.Length > 0 ? copy.ToArray() : null;
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-    }
+    private async Task<byte[]?> ReadAsync(ArtifactRef kept, CancellationToken cancellationToken) =>
+        await BoundedRead.ReadKeptAsync(context.Artifacts, kept, MaxSegmentBytes, cancellationToken) is { Length: > 0 } bytes ? bytes : null;
 }

@@ -88,6 +88,7 @@ public sealed class DoodleRenderTests
         Assert.NotEqual(key, RenderStage.Key(scene, WavAudio.Silence(TimeSpan.FromSeconds(3), 16000, 1), VideoFormat.Draft, DoodleStyle.Final));
         Assert.NotEqual(key, RenderStage.Key(scene, audio, VideoFormat.Final, DoodleStyle.Final));
         Assert.NotEqual(key, RenderStage.Key(scene, audio, VideoFormat.Draft, DoodleStyle.Final with { Accent = "#000000" }));
+        Assert.NotEqual(key, RenderStage.Key(scene, audio, VideoFormat.Draft, DoodleStyle.Final, NeuRail.Core.Data.Sensitivity.Confidential));
     }
 
     private static TimedBeat Beat(string[] draw, double start, double duration, TimedEmphasis[] emphasis) =>

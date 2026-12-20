@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using NeuRail.Core.Rendering.Doodle;
 using NeuRail.Core.Services;
+using NeuRail.Core.Widgets;
 
 namespace NeuRail.TestKit.Media;
 
@@ -19,6 +20,9 @@ public sealed class FakeVideoEncoder : IVideoEncoder
 
     /// <summary>Each join.</summary>
     public List<VideoJoinRequest> Joins { get; } = [];
+
+    /// <summary>Whether a join with music fails, as FFmpeg does with music it can't read.</summary>
+    public bool RefuseMusic { get; set; }
 
     /// <summary>Each picture decoded: its box.</summary>
     public List<(int MaxWidth, int MaxHeight)> Pictures { get; } = [];
@@ -48,6 +52,11 @@ public sealed class FakeVideoEncoder : IVideoEncoder
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(output);
         Joins.Add(request);
+        if (RefuseMusic && request.Music is not null)
+        {
+            throw new WidgetException("FFmpeg couldn't join the video's segments.", "Check the music file.");
+        }
+
         await output.WriteAsync(Encoding.UTF8.GetBytes(string.Join('|', request.Segments.Select(segment => Encoding.UTF8.GetString(segment.Span)))), cancellationToken);
     }
 

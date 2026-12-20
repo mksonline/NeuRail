@@ -6,6 +6,7 @@ using NeuRail.Core.Services;
 using NeuRail.Core.Storyboards;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Shared;
 
 namespace NeuRail.Widgets.Media.Presentation;
 
@@ -91,22 +92,10 @@ internal sealed class WorkbookLoader(IDocumentStores stores, IWorkbookReader rea
     /// </summary>
     public async Task<MemoryStream> ReadAllAsync(string path, int maxBytes, CancellationToken cancellationToken)
     {
-        var copy = new MemoryStream();
         await using var content = await stores.OpenReadAsync(store, path, cancellationToken);
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await content.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            copy.Write(buffer, 0, read);
-            if (copy.Length > maxBytes)
-            {
-                await copy.DisposeAsync();
-                throw new WidgetException($"\"{path[(path.LastIndexOf('/') + 1)..]}\" is larger than {maxBytes / (1024 * 1024)} MB.", "Remove what the deck doesn't need from it, or split it into smaller files.");
-            }
-        }
-
-        copy.Position = 0;
-        return copy;
+        var bytes = await BoundedRead.ReadAsync(content, maxBytes, cancellationToken)
+            ?? throw new WidgetException($"\"{path[(path.LastIndexOf('/') + 1)..]}\" is larger than {maxBytes / (1024 * 1024)} MB.", "Remove what the deck doesn't need from it, or split it into smaller files.");
+        return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
     }
 }
 

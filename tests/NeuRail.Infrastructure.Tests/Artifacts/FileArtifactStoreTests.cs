@@ -79,6 +79,8 @@ public sealed class FileArtifactStoreTests
         }
 
         await Assert.ThrowsAsync<FileNotFoundException>(() => bed.Store.OpenReadAsync(bed.At("doodle", projectId: Guid.NewGuid()), kept, Ct));
+        await Assert.ThrowsAsync<FileNotFoundException>(() => bed.Store.OpenReadAsync(bed.At("doodle") with { WorkflowId = "other" }, kept, Ct));
+        await Assert.ThrowsAsync<FileNotFoundException>(() => bed.Store.OpenReadAsync(bed.At("doodle", workspaceId: Guid.NewGuid()), kept, Ct));
         Assert.Empty(await bed.Store.ListAsync(bed.At("doodle"), new ArtifactQuery(), Ct));
     }
 

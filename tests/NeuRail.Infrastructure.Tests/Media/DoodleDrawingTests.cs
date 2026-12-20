@@ -143,6 +143,19 @@ public sealed class DoodleDrawingTests : IDisposable
     }
 
     [Fact]
+    public void Outline_CompositeOfItselfManyTimes_IsRefusedQuickly()
+    {
+        var font = TrueTypeFont.TryLoad(TinyFont.Build(bomb: true))!;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var outline = font.Outline(3);
+
+        Assert.Empty(outline);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.NotEmpty(font.Outline(1));
+    }
+
+    [Fact]
     public void TryLoad_NotAFontOrBroken_IsNull()
     {
         var font = TinyFont.Build();

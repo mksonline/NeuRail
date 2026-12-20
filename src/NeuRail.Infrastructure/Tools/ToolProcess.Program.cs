@@ -125,8 +125,16 @@ public static partial class ToolProcess
     /// <param name="name">The name.</param>
     /// <returns>Whether it is plain.</returns>
     internal static bool IsPlainName(string name) =>
-        !string.IsNullOrWhiteSpace(name) && name.Length <= 64 && name != "." && name != ".."
-        && name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_' or '.');
+        !string.IsNullOrWhiteSpace(name) && name.Length <= 64 && !name.StartsWith('.') && !name.EndsWith('.')
+        && name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_' or '.')
+        && !ReservedNames.Contains(name.Split('.')[0]);
+
+    // Windows device names, refused on every platform so a name means the same file everywhere.
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
 
     private static async Task<ProgramResult> RunProgramProcessAsync(ProgramStart start, string folder, CancellationToken cancellationToken)
     {

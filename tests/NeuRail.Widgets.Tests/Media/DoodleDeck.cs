@@ -49,6 +49,7 @@ internal static class DoodleDeck
         var kept = new List<ArtifactRef>();
         if (pieces)
         {
+            kept.Add((await store.PutAsync(ArtifactDraft.Json(ArtifactFolder.Packages, Subject, "manifest", JsonNode.Parse(DeckManifestSerializer.Write(manifest))) with { Sensitivity = sensitivity }, CancellationToken.None))!);
             kept.Add((await store.PutAsync(Piece("s03-chart1", "data", ArtifactJson.Chart(Revenue), sensitivity), CancellationToken.None))!);
             var table = new JsonObject
             {

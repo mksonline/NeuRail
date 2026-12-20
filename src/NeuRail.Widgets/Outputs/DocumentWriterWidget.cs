@@ -236,19 +236,10 @@ public sealed class DocumentWriterWidget : WidgetBase
     {
         var draft = context.Run.Mode != RunMode.Final;
         var key = ArtifactKey.Create("document", RenderVersion, new JsonObject { ["format"] = Extension(format)[1..], ["draft"] = draft }, [plan.Hash()]);
-        if (await context.Artifacts.TryGetAsync(key, cancellationToken) is { } kept)
+        if (await context.Artifacts.TryGetAsync(key, cancellationToken) is { } kept
+            && await BoundedRead.ReadKeptAsync(context.Artifacts, kept, Array.MaxLength, cancellationToken) is { } reused)
         {
-            try
-            {
-                await using var stream = await context.Artifacts.OpenReadAsync(kept, cancellationToken);
-                using var copy = new MemoryStream();
-                await stream.CopyToAsync(copy, cancellationToken);
-                return copy.ToArray();
-            }
-            catch (FileNotFoundException)
-            {
-                // The file went with a sweep: render it again.
-            }
+            return reused; // a file gone with a sweep is rendered again
         }
 
         byte[] bytes;

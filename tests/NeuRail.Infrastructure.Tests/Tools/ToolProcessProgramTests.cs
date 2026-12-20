@@ -23,6 +23,12 @@ public sealed class ToolProcessProgramTests
     [InlineData(" ", false)]
     [InlineData("a b", false)]
     [InlineData("x;rm", false)]
+    [InlineData("CON", false)]
+    [InlineData("nul.txt", false)]
+    [InlineData("Com1.mp4", false)]
+    [InlineData(".hidden", false)]
+    [InlineData("name.", false)]
+    [InlineData("console.mp4", true)]
     public void IsPlainName_Name_AllowsOnlyPlainNames(string name, bool plain) => Assert.Equal(plain, ToolProcess.IsPlainName(name));
 
     [Fact]

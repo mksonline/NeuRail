@@ -386,12 +386,14 @@ Link the Presentation widget’s output to the Doodle Video widget, choose a voi
 
 | Setting | Required? | Choices | Default |
 |---|---|---|---|
-| Deck | Yes | Linked from the Presentation widget, or a .pptx with speaker notes | – |
+| Deck | Yes | Linked from the Presentation widget | – |
 | Voice | Yes | Male or Female | – |
-| Background music | Optional | An audio file you provide | None |
+| Voice source | Optional | Local (Flite on the server), or an OpenAI-compatible speech credential | Local |
+| Background music | Optional | An MP3, WAV or M4A file in the store, up to 50 MB | None |
 | Video storyboard | Optional | A text or Word file that changes the video only (below) | None |
 | Captions | Optional | On or Off | On |
 | Length | Optional | A target in minutes | Natural pace |
+| Store, Save as | Optional | Where the video goes | The deck’s store, the deck’s name with `.doodle.mp4` |
 
 The widget chooses the rest: the drawing style, the hand, colours taken from the deck’s theme, the exact voice, speaking pace, music volume under the voice, and transitions. Every video is 16:9, 1080p.
 
@@ -400,8 +402,9 @@ The widget chooses the rest: the drawing style, the hand, colours taken from the
 - **Text** is hand-lettered, one CONTENT point at a time, as it is spoken.
 - **Bar, line and pie charts** are redrawn as sketches with the same numbers. Bars or slices grow in the order the narration mentions them.
 - **Pivot tables** are too dense to draw. The video shows the cells the key message is about, or a simple bar chart of the totals.
-- **Images marked Keep** appear as they are, sliding or fading in. Images marked Redraw become line drawings.
-- **Diagrams** are drawn box by box, following the beats.
+- **Images** fade in as they are (images marked Redraw too, for now).
+- **SHOW** picks one of 16 built-in doodles by its words (growth, check, people, parcel, clock, money, warning and others), or writes the phrase in a box.
+- **HIGHLIGHT** words are underlined in the theme’s accent colour, or circled when they are a number, at the moment the narrator says them.
 
 **The video storyboard (optional)**
 
@@ -435,6 +438,18 @@ SHOW: A happy customer holding a parcel, a clock showing "2 days".
 | Hold 3 seconds | The finished drawing stays on screen for 3 seconds |
 | Say it like this: … | How to pronounce a name, for example “Say it like this: Deloitte = deh-LOY-t” |
 | No music | Music is muted for this slide |
+
+**What the server needs**
+
+- **FFmpeg** with an H.264 and the AAC encoder, installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
+- **A local voice**: Flite. Without it, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck never goes to a hosted voice.
+- **A TrueType font**: the deck theme’s font when it is installed, otherwise a common one such as Arial or DejaVu Sans.
+
+**Preview, draft and final**
+
+- *Preview plan* shows the scenes and the script with estimated timings, in seconds. Nothing is voiced or saved.
+- A *draft* makes a small 540p video of a sample of scenes, with a DRAFT badge, simpler drawing, no music and a short card for each scene it leaves out. It is saved with `.draft` in its name.
+- *Render final* makes the full 1080p video, its captions (`.srt`, also inside the video) and its render plan (`.plan.json`). Each scene and each spoken sentence is kept, so after a change only the changed scenes are voiced and drawn again.
 
 **Which instruction wins**
 

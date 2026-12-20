@@ -85,6 +85,12 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     /// <summary>The server's clock, when a test needs to move time; the system clock otherwise.</summary>
     public TimeProvider? Time { get; init; }
 
+    /// <summary>Whether the pinned environment reports FFmpeg and Flite as installed (the media widgets' demos).</summary>
+    public bool MediaTools { get; init; }
+
+    /// <summary>Extra service replacements, such as fake voices and video encoders, applied after the app's own.</summary>
+    public Action<IServiceCollection>? ExtraServices { get; init; }
+
     /// <summary>Creates an account in a workspace of its own, as an administrator would.</summary>
     /// <param name="email">The email.</param>
     /// <param name="password">The password.</param>
@@ -237,7 +243,8 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IMailSender>(Mail);
-            services.AddSingleton(PinnedEnvironment(NetworkIsolation));
+            services.AddSingleton(PinnedEnvironment(NetworkIsolation, MediaTools));
+            ExtraServices?.Invoke(services);
             if (ChatClients is { } chatClients)
             {
                 services.AddSingleton(chatClients);
@@ -257,7 +264,7 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         TempFolder.DeleteQuietly(_dataDirectory);
     }
 
-    private static Infrastructure.Readiness.EnvironmentDetector PinnedEnvironment(bool isolation)
+    private static Infrastructure.Readiness.EnvironmentDetector PinnedEnvironment(bool isolation, bool media)
     {
         static Infrastructure.Readiness.ComponentStatus Status(string id, bool found) => new(
             Infrastructure.Readiness.EnvironmentDetector.Components.Single(component => component.Id == id),
@@ -273,6 +280,7 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
             Status(Infrastructure.Readiness.EnvironmentDetector.Ocr, false),
             Status(Infrastructure.Readiness.EnvironmentDetector.LibreOffice, false),
             Status(Infrastructure.Readiness.EnvironmentDetector.NetworkIsolation, isolation),
+            .. media ? [Status(Infrastructure.Readiness.EnvironmentDetector.Ffmpeg, true), Status(Infrastructure.Readiness.EnvironmentDetector.Flite, true)] : Array.Empty<Infrastructure.Readiness.ComponentStatus>(),
         ]);
         return detector;
     }

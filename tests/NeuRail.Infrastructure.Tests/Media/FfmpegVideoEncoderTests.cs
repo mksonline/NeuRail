@@ -73,6 +73,7 @@ public sealed class FfmpegVideoEncoderTests : IAsyncLifetime
         Assert.Equal("12.346", arguments[arguments.ToList().IndexOf("-t") + 1]);
         Assert.Equal("segment.mp4", arguments[^1]);
         Assert.Equal(2, arguments.Count(argument => argument == "-protocol_whitelist"));
+        Assert.Equal("1073741824", arguments[arguments.ToList().IndexOf("-fs") + 1]);
         Assert.Contains("-b:v", FfmpegVideoEncoder.SegmentArguments(new VideoSegmentRequest(format, new byte[4], TimeSpan.FromSeconds(1), draft), "libopenh264"));
     }
 
@@ -80,11 +81,13 @@ public sealed class FfmpegVideoEncoderTests : IAsyncLifetime
     public void JoinArguments_PlainMusicAndCaptions_CopyTheVideo()
     {
         var plain = FfmpegVideoEncoder.JoinArguments(new VideoJoinRequest([new byte[1]], null, null));
-        var music = new VideoMusic(new byte[1], "MP3", -18, [(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20))]);
+        var music = new VideoMusic("ID3abc"u8.ToArray(), "wav", -18, [(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20))]);
         var full = FfmpegVideoEncoder.JoinArguments(new VideoJoinRequest([new byte[1]], music, "1\n") { Duration = TimeSpan.FromSeconds(60) });
 
         Assert.Equal(["-map", "0:v", "-c:v", "copy", "-map", "0:a", "-c:a", "copy"], plain.Skip(12).Take(8));
-        Assert.Contains("music.mp3", full);
+        Assert.Equal(["-f", "mp3", "-i", "music.mp3"], full.Skip(full.ToList().IndexOf("music.mp3") - 3).Take(4));
+        Assert.Equal("video.mp4", full[^1]);
+        Assert.Contains("-fs", full);
         Assert.Contains("[mix]", full);
         Assert.Equal("2:s", full[full.ToList().IndexOf("mov_text") - 2]);
         Assert.Equal(3, full.Count(argument => argument == "-protocol_whitelist"));
@@ -98,6 +101,30 @@ public sealed class FfmpegVideoEncoderTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(new byte[] { 0x49, 0x44, 0x33, 4 }, ".mp3", "mp3")]
+    [InlineData(new byte[] { 0xFF, 0xFB, 0x90 }, ".mp3", "mp3")]
+    [InlineData(new byte[] { 0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70, 0x4D }, ".m4a", "mov")]
+    [InlineData(new byte[] { 0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45 }, ".wav", "wav")]
+    public void MusicFormat_KnownHeaders_PinTheDemuxer(byte[] content, string extension, string demuxer) =>
+        Assert.Equal((extension, demuxer), FfmpegVideoEncoder.MusicFormat(content));
+
+    [Fact]
+    public async Task JoinAsync_MusicThatIsNoAudioFile_IsRefusedBeforeFfmpeg()
+    {
+        Assert.Null(FfmpegVideoEncoder.MusicFormat("#EXTM3U\n/etc/passwd"u8));
+        Assert.Null(FfmpegVideoEncoder.MusicFormat("RIFF0000AVI "u8));
+        Assert.Null(FfmpegVideoEncoder.MusicFormat([0xFF]));
+        using var program = new FakeProgram(Windows, Unix);
+        Pin(program.Path);
+        var encoder = _host.Services.GetRequiredService<IVideoEncoder>();
+        using var video = new MemoryStream();
+
+        var error = await Assert.ThrowsAsync<WidgetException>(() => encoder.JoinAsync(new VideoJoinRequest([new byte[1]], new VideoMusic("<MPD>"u8.ToArray(), ".mp3", -18, []), null), video, Token));
+
+        Assert.Contains("isn't an MP3, M4A or WAV", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(4000, 2000, 1000, 1000, 1000, 500)]
     [InlineData(100, 50, 1000, 1000, 100, 50)]
     [InlineData(10, 4000, 100, 100, 1, 100)]
@@ -107,7 +134,7 @@ public sealed class FfmpegVideoEncoderTests : IAsyncLifetime
     [Fact]
     public void DecodeArguments_Picture_ScaleToRawRgba() =>
         Assert.Equal(
-            ["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file", "-i", "picture.png", "-frames:v", "1", "-vf", "scale=40:20:flags=area", "-f", "rawvideo", "-pix_fmt", "rgba", "picture.rgba"],
+            ["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file", "-i", "picture.png", "-frames:v", "1", "-vf", "scale=40:20:flags=area", "-fs", "3200", "-f", "rawvideo", "-pix_fmt", "rgba", "picture.rgba"],
             FfmpegVideoEncoder.DecodeArguments("picture.png", 40, 20));
 
     [Fact]
@@ -124,7 +151,7 @@ public sealed class FfmpegVideoEncoderTests : IAsyncLifetime
         using var segment = new MemoryStream();
         await encoder.EncodeSegmentAsync(new VideoSegmentRequest(format, wav, TimeSpan.FromSeconds(1), Draft: true), Frames(format, 5), segment, Token);
         using var video = new MemoryStream();
-        await encoder.JoinAsync(new VideoJoinRequest([segment.ToArray(), segment.ToArray()], new VideoMusic(new byte[1], ".m4a", -18, []), "1\n00:00:00,000 --> 00:00:01,000\nHi\n"), video, Token);
+        await encoder.JoinAsync(new VideoJoinRequest([segment.ToArray(), segment.ToArray()], new VideoMusic(new byte[] { 0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'M', (byte)'4', (byte)'A' }, ".mp3", -18, []), "1\n00:00:00,000 --> 00:00:01,000\nHi\n"), video, Token);
         var picture = await encoder.DecodePictureAsync(Png(8, 4), 4, 4, Token);
 
         Assert.Equal(new VideoEncoderStatus(true, "libx264", true), status);

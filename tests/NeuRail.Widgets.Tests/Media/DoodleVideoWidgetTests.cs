@@ -85,10 +85,15 @@ public sealed class DoodleVideoWidgetTests
     [Fact]
     public async Task Execute_Rerun_ReusesEveryClip()
     {
-        await (await HarnessAsync()).RunAsync(Token);
+        var first = await HarnessAsync();
+        await first.RunAsync(Token);
+        var second = await HarnessAsync();
 
-        await (await HarnessAsync()).RunAsync(Token);
+        await second.RunAsync(Token);
 
+        var sent = Local.Requests.Sum(request => request.Text.Length);
+        Assert.Contains(first.Traces, trace => trace.Message == $"Voice (fake): {sent} characters sent for 8 beats, 0 beats reused. Rendered 5 of 5 segments; the rest were reused.");
+        Assert.Contains(second.Traces, trace => trace.Message == "Voice (fake): 0 characters sent for 0 beats, 8 beats reused. Rendered 0 of 5 segments; the rest were reused.");
         Assert.Equal(8, Local.Requests.Count);
         Assert.Equal(5, _encoder.Segments.Count);
         Assert.Equal(2, _encoder.Joins.Count);
@@ -300,6 +305,84 @@ public sealed class DoodleVideoWidgetTests
     }
 
     [Fact]
+    public async Task Execute_RerunUnderAHigherLabel_ReusesNothing()
+    {
+        await (await HarnessAsync(sensitivity: Sensitivity.Internal)).RunAsync(Token);
+
+        await (await HarnessAsync(sensitivity: Sensitivity.Confidential)).RunAsync(Token);
+
+        Assert.Equal(16, Local.Requests.Count);
+        Assert.Equal(10, _encoder.Segments.Count);
+        Assert.All(_artifacts.Puts.Where(put => put.Kind is VoiceStage.Kind or RenderStage.Kind).Skip(13), put => Assert.Equal(Sensitivity.Confidential, put.Sensitivity));
+    }
+
+    [Fact]
+    public async Task Execute_PackageNotKeptWithAHostedVoice_FailsClosed()
+    {
+        var hosted = new FakeSpeechEngine("Hosted", isLocal: false);
+        _engines.Hosted = hosted;
+        var harness = await HarnessAsync(w => w.VoiceSource = new CredentialRef("Hosted"), pieces: false);
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HostedVoiceConfidential);
+        Assert.Contains(harness.Traces, trace => trace.Message.StartsWith("The deck package wasn't kept", StringComparison.Ordinal));
+        Assert.Empty(hosted.Requests);
+    }
+
+    [Fact]
+    public async Task Execute_FinalWithMusic_MixesItUnderTheVoiceAndMutesNoMusicScenes()
+    {
+        _stores.AddBytes("Music/calm.MP3", [1, 2, 3]);
+        var harness = (await HarnessAsync(w => w.Music = "Music/calm.MP3")).WithInput(w => w.VideoStoryboardText, "VIDEO\n\nSLIDE 2\nSPECIAL: No music\n");
+
+        await harness.RunAsync(Token);
+
+        var join = Assert.Single(_encoder.Joins);
+        var music = join.Music!;
+        Assert.Equal((".mp3", DoodleVideoWidget.MusicDuckDb), (music.Extension, music.DuckDb));
+        Assert.Equal([1, 2, 3], music.Content.ToArray());
+        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        var muted = Assert.Single(music.Muted);
+        var scene = plan.Scenes.Single(scene => Math.Abs((scene.StartSec ?? 0) - muted.From.TotalSeconds) < 0.001);
+        Assert.Equal(scene.DurationSec ?? 0, (muted.To - muted.From).TotalSeconds, 3);
+        Assert.Equal(plan.DurationSec ?? 0, join.Duration.TotalSeconds, 3);
+        Assert.Equal("Music/calm.MP3", plan.Music!.File);
+    }
+
+    [Fact]
+    public async Task Execute_DraftWithMusic_LeavesItOut()
+    {
+        _stores.AddBytes("Music/calm.mp3", [1]);
+        var harness = await HarnessAsync(w => w.Music = "Music/calm.mp3");
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.Draft };
+
+        await harness.RunAsync(Token);
+
+        Assert.Null(Assert.Single(_encoder.Joins).Music);
+    }
+
+    [Fact]
+    public async Task Execute_MusicMissingTooLargeOrRefused_SavesTheVideoWithoutIt()
+    {
+        _stores.AddBytes("big.mp3", new byte[DoodleVideoWidget.MaxMusicBytes + 1]);
+        _stores.AddBytes("odd.wav", [9]);
+        var missing = await HarnessAsync(w => w.Music = "gone.mp3", services: s => s.AddSingleton<IDocumentStores>(new MissingFileStores(_stores)));
+        await missing.RunAsync(Token);
+        var big = await HarnessAsync(w => w.Music = "big.mp3");
+        await big.RunAsync(Token);
+        _encoder.RefuseMusic = true;
+        var refused = await HarnessAsync(w => w.Music = "odd.wav");
+        await refused.RunAsync(Token);
+
+        Assert.Contains(missing.Context.Reported, issue => issue.Code == IssueCodes.MusicUnreadable && issue.Message.Contains("can't be read", StringComparison.Ordinal));
+        Assert.Contains(big.Context.Reported, issue => issue.Code == IssueCodes.MusicUnreadable && issue.Message.Contains("larger than 50 MB", StringComparison.Ordinal));
+        Assert.Contains(refused.Context.Reported, issue => issue.Code == IssueCodes.MusicUnreadable && issue.Message.Contains("FFmpeg", StringComparison.Ordinal));
+        Assert.Equal([null, null, ".wav", null], _encoder.Joins.Select(join => join.Music?.Extension));
+        Assert.Equal("Decks/steering-q3.doodle (3).mp4", refused.Output(w => w.SavedPath));
+    }
+
+    [Fact]
     public async Task Execute_EngineTimingsAndCaptionsOff_SavesOnlyThePlan()
     {
         Local.GivesTimings = true;
@@ -463,9 +546,9 @@ public sealed class DoodleVideoWidgetTests
         });
 
     private async Task<WidgetTestHarness<DoodleVideoWidget>> HarnessAsync(
-        Action<DoodleVideoWidget>? configure = null, Sensitivity? sensitivity = null, DeckManifest? manifest = null, Action<IServiceCollection>? services = null)
+        Action<DoodleVideoWidget>? configure = null, Sensitivity? sensitivity = null, DeckManifest? manifest = null, Action<IServiceCollection>? services = null, bool pieces = true)
     {
-        var deck = await DoodleDeck.KeepAsync(_artifacts, manifest, sensitivity);
+        var deck = await DoodleDeck.KeepAsync(_artifacts, manifest, sensitivity, pieces);
         var harness = new WidgetTestHarness<DoodleVideoWidget>(
             configure,
             collection =>
@@ -497,7 +580,7 @@ public sealed class DoodleVideoWidgetTests
         public Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken) => inner.ListAsync(store, folder, cancellationToken);
 
         public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken) =>
-            path == "nope.txt" ? throw new FileNotFoundException("missing") : inner.OpenReadAsync(store, path, cancellationToken);
+            path is "nope.txt" or "gone.mp3" ? throw new FileNotFoundException("missing") : inner.OpenReadAsync(store, path, cancellationToken);
 
         public Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken) => inner.AddAsync(store, path, content, cancellationToken);
     }

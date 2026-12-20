@@ -197,6 +197,12 @@ public sealed class TrueTypeFont
             throw new InvalidDataException("Glyph nesting too deep or index out of range.");
         }
 
+        // Every visit counts, empty and composite glyphs included, so components repeated at each level can't multiply the work.
+        if (++points > MaxPoints)
+        {
+            throw new InvalidDataException("Too many glyph visits.");
+        }
+
         var start = _loca[glyph];
         var end = _loca[glyph + 1];
         if (end <= start)
