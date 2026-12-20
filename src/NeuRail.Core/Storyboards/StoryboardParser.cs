@@ -43,6 +43,12 @@ public static partial class StoryboardParser
         return reader.Finish();
     }
 
+    // The longest storyboard line read.
+    private const int MaxLineCharacters = 10_000;
+
+    // A line quoted in a message, cut to 80 characters.
+    private static string Short(string text) => text.Length > 80 ? text[..80] + "…" : text;
+
     private static ValidationIssue Error(int line, string message, string recommendation) =>
         ValidationIssue.Error(IssueCodes.StoryboardSyntax, $"Line {line}: {message}", recommendation) with { Line = line };
 
@@ -64,13 +70,10 @@ public static partial class StoryboardParser
     [GeneratedRegex(@"^open\s+items\s*:?\s*(?<text>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OpenItemsPattern();
 
-    [GeneratedRegex(@"^(?<alias>[^=]+?)\s*=\s*(?<file>.+?)\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex AliasPattern();
-
     [GeneratedRegex(@"^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$", RegexOptions.CultureInvariant)]
     private static partial Regex AliasNamePattern();
 
-    [GeneratedRegex(@"\s*\{#(?<anchor>[a-z0-9-]{1,40})\}\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\{#(?<anchor>[a-z0-9-]{1,40})\}\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex AnchorPattern();
 
     private enum Section
@@ -186,6 +189,13 @@ public static partial class StoryboardParser
                 return;
             }
 
+            // No storyboard line is this long; refusing it keeps every pattern below cheap and every message short.
+            if (trimmed.Length > MaxLineCharacters)
+            {
+                Add(Error(line, $"Line {line} has {trimmed.Length:N0} characters; a storyboard line has at most {MaxLineCharacters:N0}.", "Break the paragraph into shorter lines."));
+                return;
+            }
+
             if (StructuralLine(trimmed, line))
             {
                 return;
@@ -284,7 +294,7 @@ public static partial class StoryboardParser
 
                 if (slide.Groups["word"].Value == "SLIDE")
                 {
-                    Add(Error(line, $"\"{trimmed}\" isn't a slide line.", "Write SLIDE, its number, a dash and a short name, such as SLIDE 3 – Revenue vs target."));
+                    Add(Error(line, $"\"{Short(trimmed)}\" isn't a slide line.", "Write SLIDE, its number, a dash and a short name, such as SLIDE 3 – Revenue vs target."));
                     return true;
                 }
 
@@ -299,7 +309,7 @@ public static partial class StoryboardParser
                 }
                 else
                 {
-                    Add(Error(line, $"\"{trimmed}\" isn't a scene line.", "Write SCENE after SLIDE 8 – Title, or SCENE before SLIDE 1 – Title."));
+                    Add(Error(line, $"\"{Short(trimmed)}\" isn't a scene line.", "Write SCENE after SLIDE 8 – Title, or SCENE before SLIDE 1 – Title."));
                 }
 
                 return true;
@@ -323,7 +333,7 @@ public static partial class StoryboardParser
             // An all-caps BEAT that isn't "BEAT n" is a mistyped beat line, not text.
             if (trimmed.StartsWith("BEAT ", StringComparison.Ordinal) && !trimmed.Contains(':', StringComparison.Ordinal))
             {
-                Add(Error(line, $"\"{trimmed}\" isn't a beat line.", "Write BEAT and its number alone on a line, such as BEAT 2."));
+                Add(Error(line, $"\"{Short(trimmed)}\" isn't a beat line.", "Write BEAT and its number alone on a line, such as BEAT 2."));
                 return true;
             }
 
@@ -334,17 +344,18 @@ public static partial class StoryboardParser
         {
             var list = _section == Section.Sources ? _sources : _images;
             var name = _section == Section.Sources ? "SOURCES" : "IMAGES";
-            if (AliasPattern().Match(trimmed) is not { Success: true } entry)
+            var equals = trimmed.IndexOf('=', StringComparison.Ordinal);
+            var alias = equals > 0 ? trimmed[..equals].Trim() : string.Empty;
+            var file = equals > 0 ? trimmed[(equals + 1)..].Trim() : string.Empty;
+            if (alias.Length == 0 || file.Length == 0)
             {
-                Add(Error(line, $"\"{trimmed}\" isn't a {name} line.", $"Write one short name and file per line under {name}, such as Sales = Sales_Ops_2026.xlsx."));
+                Add(Error(line, $"\"{Short(trimmed)}\" isn't a {name} line.", $"Write one short name and file per line under {name}, such as Sales = Sales_Ops_2026.xlsx."));
                 return;
             }
 
-            var alias = entry.Groups["alias"].Value.Trim();
-            var file = entry.Groups["file"].Value.Trim();
             if (!AliasNamePattern().IsMatch(alias) || file.Length > 255 || file.Contains('[', StringComparison.Ordinal))
             {
-                Add(Error(line, $"\"{trimmed}\" isn't a short name and a file name.", "Short names are letters, digits, spaces, dashes or underscores (at most 40); replace any [placeholder] from the template."));
+                Add(Error(line, $"\"{Short(trimmed)}\" isn't a short name and a file name.", "Short names are letters, digits, spaces, dashes or underscores (at most 40); replace any [placeholder] from the template."));
                 return;
             }
 
@@ -677,7 +688,7 @@ public static partial class StoryboardParser
             var parts = text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0 || parts.Length > 3 || !AliasNamePattern().IsMatch(parts[0]))
             {
-                Add(Error(line, $"\"{text}\" isn't an IMAGE line.", "Write IMAGE: short name, position (left, right, full, background), Keep or Redraw."));
+                Add(Error(line, $"\"{Short(text)}\" isn't an IMAGE line.", "Write IMAGE: short name, position (left, right, full, background), Keep or Redraw."));
                 return;
             }
 

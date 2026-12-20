@@ -34,7 +34,7 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
             await File.WriteAllBytesAsync(Path.Join(folder, name), bytes, Ct);
         }
 
-        var response = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Steering", null, DocumentStoreKind.Local, "Documents", "Steering", true, true, [".txt", ".xlsx", ".pptx", ".png", ".jpg"]), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Steering", null, DocumentStoreKind.Local, "Documents", "Steering", true, true, [".txt", ".xlsx", ".pptx", ".pdf", ".png", ".jpg"]), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
@@ -56,7 +56,8 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
         var summary = Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "deck");
         Assert.Equal("Decks/steering-q3.pptx (10 slides)", summary.Title);
         var folder = Path.Join(_factory.DocumentsDirectory, "Steering", "Decks");
-        Assert.Equal(["steering-q3.pptx"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName)); // the package is kept as artifacts (DEC-088)
+        Assert.Equal(["steering-q3.handout.pdf", "steering-q3.pptx"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName).Order()); // the package is kept as artifacts (DEC-088)
+        Assert.StartsWith("%PDF", await File.ReadAllTextAsync(Path.Join(folder, "steering-q3.handout.pdf"), Ct), StringComparison.Ordinal);
         using (var deck = PresentationDocument.Open(Path.Join(folder, "steering-q3.pptx"), false))
         {
             Assert.Empty(new OpenXmlValidator().Validate(deck, Ct).Select(error => $"{error.Part?.Uri} {error.Path?.XPath}: {error.Description}"));

@@ -155,7 +155,8 @@ internal sealed partial class NotesWriter(IWidgetContext context, AssistantRef a
         }
 
         var chat = await context.Services.GetRequiredService<IChatClientProvider>().GetAsync(settings.Credential, cancellationToken);
-        var prompt = $"Tone: {storyboard.Tone ?? "neutral"}\nAudience: {storyboard.Audience ?? "general"}\n\n<slide>\n{PromptQuoting.Quote(slideText, "slide")}\n</slide>";
+        // Tone and audience sit outside the quoted slide, so they're cut to a short phrase.
+        var prompt = $"Tone: {Phrase(storyboard.Tone) ?? "neutral"}\nAudience: {Phrase(storyboard.Audience) ?? "general"}\n\n<slide>\n{PromptQuoting.Quote(slideText, "slide")}\n</slide>";
         var response = await chat.GetResponseAsync(
             [new ChatMessage(ChatRole.System, Instructions), new ChatMessage(ChatRole.User, prompt)],
             new ChatOptions { ModelId = settings.Model, Temperature = 0.2f, MaxOutputTokens = 300 },
@@ -328,4 +329,8 @@ internal sealed partial class NotesWriter(IWidgetContext context, AssistantRef a
 
     [GeneratedRegex(@"[$€£]?(?<num>\d[\d,]*(?:\.\d+)?)\s?(?<suffix>[KMB](?![a-z]))?%?", RegexOptions.CultureInvariant)]
     private static partial Regex NumberPattern();
+
+    // A header field as one short line for the prompt: at most 100 characters, no line breaks or angle brackets.
+    private static string? Phrase(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? null : new string([.. text.ReplaceLineEndings(" ").Where(c => c is not ('<' or '>')).Take(100)]).Trim();
 }

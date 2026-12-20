@@ -31,6 +31,7 @@ public sealed class PresentationWidgetTests
 
     private readonly FakeDocumentStores _stores = new();
     private readonly FakeWorkbookReader _reader = new();
+    private readonly RecordingDocumentWriter _pdf = new();
     private readonly MemoryArtifactStore _artifacts = new();
 
     public PresentationWidgetTests()
@@ -413,6 +414,7 @@ public sealed class PresentationWidgetTests
             w.SaveAs = "Decks/steering-q3.pptx";
             w.IfExists = ExistingFile.Stop;
             w.Handout = false;
+            w.Floor = Sensitivity.Confidential;
             w.Overrides = [new Override("slide-03.sales-region", "column-match", OverrideAction.Choose, ArtifactHash.OfText("x")) { Value = "Region Name" }];
         });
 
@@ -467,7 +469,7 @@ public sealed class PresentationWidgetTests
             },
             collection =>
             {
-                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(new FakeDeckWriter());
+                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(new FakeDeckWriter()).AddSingleton<IDocumentWriter>(_pdf);
                 services?.Invoke(collection);
             });
         harness.Context.Artifacts = _artifacts;

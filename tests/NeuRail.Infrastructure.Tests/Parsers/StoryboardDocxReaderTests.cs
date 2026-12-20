@@ -44,6 +44,24 @@ public sealed class StoryboardDocxReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_HiddenTextAndAReusedPicture_SkipsTheTextAndReadsThePictureOnce()
+    {
+        var bytes = Docx((main, body) =>
+        {
+            var drawing = Drawing(main, "image/png", description: "logo");
+            body.Append(new W.Paragraph(new W.Run(new W.Text("SOURCES"))), new W.Paragraph(new W.Run(new W.RunProperties(new W.Vanish()), new W.Text("Secret = payroll.xlsx"))));
+            body.Append(new W.Paragraph(new W.Run(new W.RunProperties(new W.Vanish { Val = false }), new W.Text("Sales = sales.xlsx"))));
+            body.Append(new W.Paragraph(new W.Run(drawing)), new W.Paragraph(new W.Run((W.Drawing)drawing.CloneNode(true))));
+        });
+
+        var file = await new StoryboardDocxReader().ReadAsync(new MemoryStream(bytes), "board.docx", Token);
+
+        Assert.Equal("SOURCES\nSales = sales.xlsx", file.Text);
+        Assert.Equal(2, file.Pictures.Count);
+        Assert.True(file.Pictures[0].Content.Equals(file.Pictures[1].Content)); // one copy, shared
+    }
+
+    [Fact]
     public async Task ReadAsync_LongCaption_IsCutToFortyCharacters()
     {
         var bytes = Docx((main, body) => body.Append(new W.Paragraph(new W.Run(Drawing(main, "image/png", description: new string('c', 60))))));

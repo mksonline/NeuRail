@@ -23,6 +23,9 @@ internal sealed class WorkbookLoader(IDocumentStores stores, IWorkbookReader rea
     /// <summary>The largest workbook, in bytes.</summary>
     public const int MaxWorkbookBytes = 64 * 1024 * 1024;
 
+    /// <summary>The most workbooks one deck reads, so a run holds a bounded number of them in memory.</summary>
+    public const int MaxWorkbooks = 10;
+
     /// <summary>The SHA-256 of each file read, by file name, for artifact keys.</summary>
     public Dictionary<string, string> Hashes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -39,6 +42,12 @@ internal sealed class WorkbookLoader(IDocumentStores stores, IWorkbookReader rea
         if (_books.TryGetValue(file, out var cached))
         {
             return cached;
+        }
+
+        if (_books.Count >= MaxWorkbooks)
+        {
+            findings.Error(slide, IssueCodes.SourceFileMissing, $"Slide {slide} needs \"{file}\", but a deck reads at most {MaxWorkbooks} workbooks.", "Combine the data into fewer workbooks, or split the deck.");
+            return null;
         }
 
         _books[file] = null;

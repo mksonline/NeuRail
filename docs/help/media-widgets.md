@@ -327,7 +327,7 @@ SAY: Here is the big picture. Customers and stores talk to one new order
 platform, which talks to our ERP and our delivery partners.
 ```
 
-The widget redraws the view as a clean diagram built from PowerPoint shapes. Use `IMAGE: context, Keep` instead to show the original picture as it is, for example in an appendix.
+The widget redraws the view as a clean diagram built from PowerPoint shapes. Diagram reading isn't available yet: for now Redraw keeps the picture as it is, the Step Inspector says so (FCH8208), and BEAT lines on its boxes reveal the picture. Use `IMAGE: context, Keep` instead to show the original picture as it is, for example in an appendix.
 
 **Architecture view, step by step (slide 8)**
 

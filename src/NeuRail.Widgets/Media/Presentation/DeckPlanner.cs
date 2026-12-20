@@ -99,7 +99,7 @@ internal sealed partial class DeckPlanner(StoryboardDocument storyboard, DeckFin
             }
 
             var slideNotes = await notes.WriteAsync(slide, headline, bullets, chart, data, cancellationToken);
-            var clicks = slideNotes.Beats.Where(beat => beat.On is not null).Select(beat => beat.On!).ToList();
+            var clicks = Clicks(slide, slideNotes, elements, bullets.Count, chart);
             var plan = new DeckSlidePlan(slide.Number, layout, headline, elements, slideNotes.Display) { Clicks = clicks, PictureRight = slide.Images.Any(image => image.Position == ImagePosition.Right) };
             var manifest = new DeckSlide(slide.Number, headline, layout, manifestElements, slideNotes)
             {
@@ -132,6 +132,67 @@ internal sealed partial class DeckPlanner(StoryboardDocument storyboard, DeckFin
 
     /// <summary>The package name of a picture, such as <c>warehouse</c> (<see cref="DeckPackage.PieceSubject"/>).</summary>
     public static string AssetName(string alias) => ArtifactNames.Slug(alias, 20, "image");
+
+    // Each beat's ON as a click on one of the slide's shapes (FCH8201 when the slide has no such part). A box or arrow of a
+    // Redraw diagram reveals the picture until diagrams are rebuilt (FCH8208); a chart's category reveals the whole chart.
+    private List<string> Clicks(StoryboardSlide slide, DeckNotes notes, List<DeckPlanElement> elements, int bullets, SlideChart? chart)
+    {
+        var clicks = new List<string>();
+        foreach (var on in notes.Beats.Select(beat => beat.On).OfType<string>())
+        {
+            if (Target(slide, on, elements, bullets, chart) is { } target)
+            {
+                clicks.Add(target);
+            }
+            else
+            {
+                findings.Error(
+                    slide.Number,
+                    IssueCodes.ElementMissing,
+                    $"Slide {slide.Number}: a beat's ON names \"{Describe(on)}\", which the slide doesn't have.",
+                    "Use title, chart, chart › a category of the chart, point N up to the number of bullets, an image's short name, or box › label on a Redraw diagram.");
+            }
+        }
+
+        return clicks;
+    }
+
+    // An ON target as the storyboard writes it: point4 → point 4, chart1>Q9 → chart › Q9.
+    private static string Describe(string on) =>
+        ShortId().Replace(on, match => match.Groups[1].Success ? match.Groups[1].Value : "point ").Replace(">", " › ", StringComparison.Ordinal);
+
+    [GeneratedRegex(@"^(?:(chart|table)1(?=$|>)|point(?=\d+$))", RegexOptions.CultureInvariant)]
+    private static partial Regex ShortId();
+
+    private static string? Target(StoryboardSlide slide, string on, List<DeckPlanElement> elements, int bullets, SlideChart? chart)
+    {
+        if (on == "title")
+        {
+            return on;
+        }
+
+        if (on.StartsWith("point", StringComparison.Ordinal) && int.TryParse(on.AsSpan(5), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var point))
+        {
+            return point >= 1 && point <= bullets ? on : null;
+        }
+
+        var parts = on.Split('>');
+        if (parts[0] is "box" or "arrow")
+        {
+            return slide.Images.FirstOrDefault(image => image.Treatment == ImageTreatment.Redraw && elements.Any(element => element.Id == image.Alias))?.Alias;
+        }
+
+        // A chart shown as a pivot table answers to ON chart too.
+        var id = parts[0].StartsWith("chart", StringComparison.Ordinal) && chart?.Pivot is not null ? "table1" : parts[0];
+        var element = elements.FirstOrDefault(known => string.Equals(known.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (element is null || parts.Length == 1)
+        {
+            return element?.Id;
+        }
+
+        var categories = chart?.Pivot is { } pivot ? pivot.Rows.Select(row => row[0]) : chart?.Spec.Labels ?? [];
+        return categories.Contains(parts[1].Trim(), StringComparer.OrdinalIgnoreCase) ? element.Id + ">" + parts[1].Trim() : null;
+    }
 
     private SlideChart? Chart(StoryboardSlide slide, SlideTable data)
     {

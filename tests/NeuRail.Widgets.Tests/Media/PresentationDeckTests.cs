@@ -59,17 +59,22 @@ public sealed class PresentationDeckTests
 
         """;
 
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+
     private readonly FakeDocumentStores _stores = new();
     private readonly FakeWorkbookReader _reader = new();
     private readonly FakeDeckWriter _writer = new();
+    private readonly RecordingDocumentWriter _pdf = new();
     private readonly MemoryArtifactStore _artifacts = new();
 
     public PresentationDeckTests()
     {
         _stores.Files["Q3/Sales.xlsx"] = "xlsx";
-        _stores.Files["Q3/warehouse.png"] = "png";
-        _stores.Files["Q3/flow.png"] = "png";
-        _stores.Files["Q3/logo.jpg"] = "jpg";
+        _stores.AddBytes("Q3/warehouse.png", Png);
+        _stores.AddBytes("Q3/flow.png", Png);
+        _stores.AddBytes("Q3/logo.jpg", Jpeg);
         _stores.Files["Q3/corporate.potx"] = "potx";
         _reader.Books["Sales.xlsx"] = Books.Sales();
     }
@@ -94,7 +99,12 @@ public sealed class PresentationDeckTests
         Assert.True(plan.Slides[2].PictureRight);
         Assert.Equal(["warehouse", "flow", "point1"], plan.Slides[2].Elements.Select(element => element.Id));
         Assert.Null(_writer.Template);
-        Assert.Equal(["Decks/q3.pptx"], _stores.Added.Select(file => file.Path));
+        Assert.Equal(["Decks/q3.pptx", "Decks/q3.handout.pdf"], _stores.Added.Select(file => file.Path));
+        var handout = Assert.Single(_pdf.Plans);
+        Assert.Equal("Q3 update", handout.Title);
+        Assert.Equal(["1. Q3 update", "2. Q2 beat target by 5%", "3. The new site"], handout.Blocks.OfType<HeadingBlock>().Select(heading => heading.Runs[0].Text));
+        Assert.Contains(handout.Blocks, block => block is ChartBlock);
+        Assert.Contains(handout.Blocks, block => block is ParagraphBlock { Runs: [{ Text: "Notes: Revenue by quarter. Q2 is the standout." }] });
         Assert.Equal("Decks/q3.pptx", harness.Output(w => w.SavedPath));
         var deck = harness.Output(w => w.Deck)!;
         Assert.Equal(("Steering", "Decks/q3.pptx", "q3"), (deck.Store, deck.DeckPath, deck.Subject));
@@ -125,6 +135,8 @@ public sealed class PresentationDeckTests
 
         Assert.Equal("Decks/q3.draft.pptx", harness.Output(w => w.SavedPath));
         Assert.Equal("q3-draft", harness.Output(w => w.Deck)!.Subject);
+        Assert.Empty(_pdf.Plans);
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HandoutSkipped && issue.Severity == IssueSeverity.Info);
         Assert.All(_artifacts.Puts.Where(draft => draft.Folder is ArtifactFolder.Packages or ArtifactFolder.Renders), draft => Assert.Equal("draft", draft.Qualifier));
     }
 
@@ -183,9 +195,11 @@ public sealed class PresentationDeckTests
     [InlineData("IMAGE: plant, right, Keep", "IMAGE names \"plant\", which isn't under IMAGES")]
     [InlineData("IMAGE: gif, right, Keep", "\"anim.gif\" isn't a .png or .jpg picture")]
     [InlineData("IMAGE: gone, right, Keep", "no picture \"gone.png\"")]
+    [InlineData("IMAGE: fake, right, Keep", "\"fake.png\" isn't a PNG picture inside")]
     public async Task Execute_PictureProblem_FailsBeforeWriting(string line, string message)
     {
-        var storyboard = Storyboard.Replace("flow = flow.png", "flow = flow.png\ngif = anim.gif\ngone = gone.png", StringComparison.Ordinal)
+        _stores.Files["Q3/fake.png"] = "<script>";
+        var storyboard = Storyboard.Replace("flow = flow.png", "flow = flow.png\ngif = anim.gif\ngone = gone.png\nfake = fake.png", StringComparison.Ordinal)
             .Replace("IMAGE: warehouse, right, Keep", line, StringComparison.Ordinal);
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => Run(storyboard).RunAsync(Token));
@@ -239,6 +253,101 @@ public sealed class PresentationDeckTests
         Assert.StartsWith("Q2 led. The figures: Q1: $400; Q2: $420.", harness.Output(w => w.Deck)!.Manifest.Slides[0].Notes.Display, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Execute_HandoutOff_SavesOnlyTheDeck()
+    {
+        await Run(Storyboard, w => w.Handout = false).RunAsync(Token);
+
+        Assert.Equal(["Decks/q3.pptx"], _stores.Added.Select(file => file.Path));
+    }
+
+    [Fact]
+    public async Task Execute_StoreRefusesTheHandout_KeepsTheDeckAndWarns()
+    {
+        _stores.Files["Decks/q3.handout.pdf"] = "taken";
+
+        var harness = Run(Storyboard);
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["Decks/q3.pptx"], _stores.Added.Select(file => file.Path));
+        var warning = Assert.Single(harness.Context.Reported, issue => issue.Code == IssueCodes.HandoutSkipped);
+        Assert.Equal(IssueSeverity.Warning, warning.Severity);
+        Assert.DoesNotContain(_artifacts.Puts, draft => draft.Kind == "handout");
+    }
+
+    [Fact]
+    public async Task Execute_HandoutLosesCharacters_Warns()
+    {
+        _pdf.Notes = ["2 characters the standard fonts can't show"];
+
+        var harness = Run(Storyboard);
+        await harness.RunAsync(Token);
+
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.ContentLeftOut && issue.Message.Contains("handout", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ON: point 4", "point 4")]
+    [InlineData("ON: chart › Q9", "chart › Q9")]
+    [InlineData("ON: box › Portal", "box › Portal")]
+    [InlineData("ON: plant", "plant")]
+    public async Task Execute_BeatOnAMissingPart_StopsBeforeWriting(string on, string named)
+    {
+        var storyboard = Storyboard.Replace("ON: point 1", on, StringComparison.Ordinal);
+
+        var failure = await Assert.ThrowsAsync<WidgetException>(() => Run(storyboard).RunAsync(Token));
+
+        Assert.Contains($"names \"{named}\", which the slide doesn't have", failure.Message, StringComparison.Ordinal);
+        Assert.Null(_writer.Plan);
+    }
+
+    [Fact]
+    public async Task Execute_BeatsOnTitleCategoryAndARedrawDiagram_BecomeClicks()
+    {
+        var storyboard = Storyboard.Replace("ON: point 1", "ON: chart › q2", StringComparison.Ordinal)
+            .Replace("SAY: The new site opens in March.", "NOTES:\nBEAT 1\nON: title\nSAY: The site.\nBEAT 2\nON: box › Dock\nSAY: The dock.\nBEAT 3\nON: Warehouse\nSAY: Inside.", StringComparison.Ordinal);
+
+        await Run(storyboard).RunAsync(Token);
+
+        Assert.Equal(["chart1", "chart1>q2"], _writer.Plan!.Slides[1].Clicks);
+        Assert.Equal(["title", "flow", "warehouse"], _writer.Plan.Slides[2].Clicks);
+    }
+
+    [Theory]
+    [InlineData("image", "no picture \"../Q3/warehouse.png\"")]
+    [InlineData("template", "no template \"../Q3/corporate.potx\"")]
+    [InlineData("logo", "no picture \"../Q3/logo.jpg\"")]
+    public async Task Execute_PathOutOfTheFolder_IsRefused(string field, string message)
+    {
+        var storyboard = field == "image" ? Storyboard.Replace("warehouse = warehouse.png", "warehouse = ../Q3/warehouse.png", StringComparison.Ordinal) : Storyboard;
+
+        var failure = await Assert.ThrowsAsync<WidgetException>(() => Run(storyboard, w =>
+        {
+            w.Template = field == "template" ? "../Q3/corporate.potx" : string.Empty;
+            w.Logo = field == "logo" ? "../Q3/logo.jpg" : string.Empty;
+        }).RunAsync(Token));
+
+        Assert.Contains(message, failure.Message, StringComparison.Ordinal);
+        Assert.Empty(_stores.Added);
+    }
+
+    [Fact]
+    public async Task Execute_SensitivityFloor_LabelsEverythingKept()
+    {
+        await Run(Storyboard, w => w.Floor = Sensitivity.Confidential).RunAsync(Token);
+
+        Assert.NotEmpty(_artifacts.Puts);
+        Assert.All(_artifacts.Puts, draft => Assert.Equal(Sensitivity.Confidential, draft.Sensitivity));
+    }
+
+    [Theory]
+    [InlineData("image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, true)]
+    [InlineData("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF }, true)]
+    [InlineData("image/png", new byte[] { 0xFF, 0xD8, 0xFF }, false)]
+    [InlineData("image/gif", new byte[] { 0x47, 0x49, 0x46 }, false)]
+    public void IsPicture_ChecksTheSignature(string mediaType, byte[] content, bool expected) =>
+        Assert.Equal(expected, PresentationWidget.IsPicture(mediaType, content));
+
     [Theory]
     [InlineData("Decks/q3.pptx", "Decks/q3")]
     [InlineData("Decks/q3.PPTX", "Decks/q3")]
@@ -265,7 +374,7 @@ public sealed class PresentationDeckTests
             },
             collection =>
             {
-                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(_writer).AddSingleton<IAssistantProvider>(new Assistants());
+                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(_writer).AddSingleton<IDocumentWriter>(_pdf).AddSingleton<IAssistantProvider>(new Assistants());
                 if (chat is not null)
                 {
                     collection.AddSingleton<IChatClientProvider>(chat);

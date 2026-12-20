@@ -160,10 +160,31 @@ public sealed class StoryboardParserTests
         Assert.StartsWith($"Line {issue.Line}:", issue.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Parse_AliasWithAnEqualsSignInTheFile_SplitsAtTheFirst()
+    {
+        var result = StoryboardParser.Parse("SOURCES\nSales = a=b.xlsx\nSLIDE 1 – A\n");
+
+        Assert.Empty(result.Issues);
+        Assert.Equal("a=b.xlsx", result.Document.SourceFile("Sales"));
+    }
+
+    [Fact]
+    public void Parse_VeryLongLine_IsAnErrorQuotedShort()
+    {
+        var result = StoryboardParser.Parse("SOURCES\n" + new string(' ', 5) + "x" + new string(' ', 20_000) + "y\nIMAGES\n" + new string('z', 500) + "\nSLIDE 1 – A\n");
+
+        Assert.Equal(2, result.Issues.Count);
+        Assert.Contains("has 20,002 characters", result.Issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("\"" + new string('z', 80) + "…\" isn't a IMAGES line", result.Issues[1].Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("SOURCES\nSales Orders.xlsx", "isn't a SOURCES line")]
     [InlineData("SOURCES\n[short name] = [file name]", "replace any [placeholder]")]
     [InlineData("SOURCES\nSales = a.xlsx\nIMAGES\nsales = b.png", "used twice")]
+    [InlineData("SOURCES\n= a.xlsx", "isn't a SOURCES line")]
+    [InlineData("IMAGES\nlogo =   ", "isn't a IMAGES line")]
     public void Parse_BadAliasLines_AreErrors(string block, string text)
     {
         var result = StoryboardParser.Parse(block + "\nSLIDE 1 – A\n");

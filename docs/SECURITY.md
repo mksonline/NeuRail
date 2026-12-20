@@ -152,6 +152,13 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 - Run modes: `RunRequestDto.Mode` must be a defined mode and `Sample` a defined strategy with a share from 1 to 100 (else 400); only the editor's runs may be drafts (`RunModes.For`), every other source is final whatever a request says.
 - Repeat Until: at most 10 rounds and an optional token budget; the judge reads the round's result quoted as data, and its verdicts are artifacts like Extract's decisions, corrected only through the `overrides` property.
 
+### Storyboards and Presentation (R3.4–R3.11, DEC-095, DEC-096)
+- Files named in SOURCES, IMAGES, Template and Logo are bare file names matched against the widget's folder listing: no paths, no `..`. A deck reads at most 10 workbooks of 64 MB, pictures of 20 MB whose bytes must start as PNG or JPEG, and a template of 64 MB; Office packages pass the zip limits of `OfficePackage.CheckZip`.
+- Storyboards: at most 1,000,000 characters and 10,000 per line (messages quote 80); Word's hidden text isn't read, so a co-editor can't add a SOURCES or DATA line unseen; a picture pasted twice is read once.
+- Templates with macros or ActiveX (by document type or by part) are refused; external relationships and non-`http(s)`/`mailto` hyperlinks are dropped; the template's own slides are removed. Every text is XML-escaped; charts go through `XmlWriter` and the chart workbook through the spreadsheet writer's formula guard. Each picture is stored once in the deck however many slides show it.
+- The notes assistant gets the slide quoted (`PromptQuoting`); tone and audience are cut to 100 characters without angle brackets.
+- Sensitivity: the deck, handout, manifest, chart rows, pictures and decisions carry the highest label of the slide tables' columns, raised to the widget's **Sensitivity floor**. A store's own label doesn't reach widgets yet (a Core change for the owner), so a Confidential store's decks are masked only when the floor says Confidential.
+
 ### Outbound requests (SSRF)
 One `HttpClient` pipeline for user-supplied URLs:
 - http and https only; no redirects to blocked targets; timeouts.

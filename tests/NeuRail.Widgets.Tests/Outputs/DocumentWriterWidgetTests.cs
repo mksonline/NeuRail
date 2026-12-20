@@ -23,7 +23,7 @@ public sealed class DocumentWriterWidgetTests
     private static readonly Chart Bars = new(new ChartSpec(ChartKind.Bar, "Value", "client", "value", ["Acme", "Bolt"], [new ChartSeries("value", [12000m, 500m])]), "<svg/>");
 
     private readonly FakeDocumentStores _stores = new();
-    private readonly RecordingWriter _writer = new();
+    private readonly RecordingDocumentWriter _writer = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -228,25 +228,4 @@ public sealed class DocumentWriterWidgetTests
                 configure?.Invoke(w);
             },
             services => services.AddSingleton<IDocumentStores>(_stores).AddSingleton<IDocumentWriter>(_writer));
-
-    private sealed class RecordingWriter : IDocumentWriter
-    {
-        public List<DocumentPlan> Plans { get; } = [];
-
-        public IReadOnlyList<string> Notes { get; set; } = [];
-
-        public async Task<IReadOnlyList<string>> WriteDocxAsync(DocumentPlan plan, Stream output, CancellationToken cancellationToken)
-        {
-            Plans.Add(plan);
-            await output.WriteAsync("DOCX"u8.ToArray(), cancellationToken);
-            return Notes;
-        }
-
-        public async Task<IReadOnlyList<string>> WritePdfAsync(DocumentPlan plan, Stream output, CancellationToken cancellationToken)
-        {
-            Plans.Add(plan);
-            await output.WriteAsync("PDF"u8.ToArray(), cancellationToken);
-            return Notes;
-        }
-    }
 }

@@ -34,6 +34,7 @@ public sealed class StoryboardDocxReader : IStoryboardFileReader
         var lines = new List<string>();
         var pictures = new List<StoryboardPicture>();
         var characters = 0L;
+        var copies = new Dictionary<ImagePart, byte[]?>();
         if (word.MainDocumentPart is { Document.Body: { } body } main)
         {
             var paragraphs = body.Descendants<W.Paragraph>().ToList();
@@ -62,7 +63,7 @@ public sealed class StoryboardDocxReader : IStoryboardFileReader
 
                 foreach (var drawing in paragraph.Descendants<W.Drawing>())
                 {
-                    if (pictures.Count < MaxPictures && Picture(main, drawing, i + 1 < paragraphs.Count ? paragraphs[i + 1] : null, Math.Max(1, lines.Count)) is { } picture)
+                    if (pictures.Count < MaxPictures && Picture(main, copies, drawing, i + 1 < paragraphs.Count ? paragraphs[i + 1] : null, Math.Max(1, lines.Count)) is { } picture)
                     {
                         pictures.Add(picture);
                     }
@@ -78,7 +79,8 @@ public sealed class StoryboardDocxReader : IStoryboardFileReader
         return new StoryboardFile(string.Join('\n', lines), pictures);
     }
 
-    private static StoryboardPicture? Picture(MainDocumentPart main, W.Drawing drawing, W.Paragraph? next, int line)
+    // A picture used twice is read once: its bytes are shared, so 50 uses of one small image never make 50 copies.
+    private static StoryboardPicture? Picture(MainDocumentPart main, Dictionary<ImagePart, byte[]?> copies, W.Drawing drawing, W.Paragraph? next, int line)
     {
         if (drawing.Descendants<A.Blip>().FirstOrDefault()?.Embed?.Value is not { } id || main.GetPartById(id) is not ImagePart image)
         {
@@ -91,7 +93,25 @@ public sealed class StoryboardDocxReader : IStoryboardFileReader
             return null;
         }
 
-        // Copy at most one buffer past the limit: a larger picture is skipped, never held whole.
+        if (!copies.TryGetValue(image, out var content))
+        {
+            content = copies[image] = Copy(image);
+        }
+
+        if (content is null)
+        {
+            return null;
+        }
+
+        var properties = drawing.Descendants<WP.DocProperties>().FirstOrDefault();
+        var caption = new[] { properties?.Title?.Value, properties?.Description?.Value, next is not null && Style(next).Equals("Caption", StringComparison.OrdinalIgnoreCase) ? Text(next) : null }
+            .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text))?.Trim() ?? string.Empty;
+        return new StoryboardPicture(caption.Length > 40 ? caption[..40] : caption, type, content, line);
+    }
+
+    // Copies at most one buffer past the limit: a larger picture is skipped (null), never held whole.
+    private static byte[]? Copy(ImagePart image)
+    {
         using var stream = image.GetStream();
         using var copy = new MemoryStream();
         var buffer = new byte[81920];
@@ -105,11 +125,12 @@ public sealed class StoryboardDocxReader : IStoryboardFileReader
             }
         }
 
-        var properties = drawing.Descendants<WP.DocProperties>().FirstOrDefault();
-        var caption = new[] { properties?.Title?.Value, properties?.Description?.Value, next is not null && Style(next).Equals("Caption", StringComparison.OrdinalIgnoreCase) ? Text(next) : null }
-            .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text))?.Trim() ?? string.Empty;
-        return new StoryboardPicture(caption.Length > 40 ? caption[..40] : caption, type, copy.ToArray(), line);
+        return copy.ToArray();
     }
+
+    // Hidden text (Word's "Hidden" font effect) isn't read: a co-editor can't slip a SOURCES or DATA line in unseen.
+    private static bool Hidden(W.Text text) =>
+        text.Parent is W.Run { RunProperties.Vanish: { } vanish } && (vanish.Val is null || vanish.Val.Value);
 
     private static string Style(W.Paragraph paragraph) => paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? string.Empty;
 
@@ -120,7 +141,7 @@ public sealed class StoryboardDocxReader : IStoryboardFileReader
         {
             switch (element)
             {
-                case W.Text run:
+                case W.Text run when !Hidden(run):
                     line.Append(run.Text);
                     break;
                 case W.TabChar:

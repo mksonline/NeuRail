@@ -133,6 +133,7 @@ public sealed class OpenXmlDeckWriter : IDeckWriter
         var results = new List<DeckSlideResult>();
         uint id = 256;
         var relationship = 0;
+        var images = new Dictionary<DeckPicture, ImagePart>();
         foreach (var slide in plan.Slides)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -156,7 +157,7 @@ public sealed class OpenXmlDeckWriter : IDeckWriter
                 switch (element)
                 {
                     case { Picture: { } picture }:
-                        shapes.Append(Picture(slidePart, shapeId, element.Id, picture, box));
+                        shapes.Append(Picture(slidePart, images, shapeId, element.Id, picture, box));
                         break;
                     case { Block: ChartBlock chart }:
                         shapes.Append(await ChartAsync(slidePart, shapeId, element, chart.Spec, box, theme.Accent, cancellationToken).ConfigureAwait(false));
@@ -176,7 +177,7 @@ public sealed class OpenXmlDeckWriter : IDeckWriter
 
             if (plan.Logo is { } logo && !masterHasPicture && slide.Layout is not (DeckLayouts.Title or DeckLayouts.Closing or DeckLayouts.Section))
             {
-                shapes.Append(Picture(slidePart, next++, "logo", logo, DeckGeometry.Logo(width, height), fit: true));
+                shapes.Append(Picture(slidePart, images, next++, "logo", logo, DeckGeometry.Logo(width, height), fit: true));
             }
 
             var timing = DeckAnimations.Timing(slide.Clicks, shapeIds);
@@ -369,13 +370,22 @@ public sealed class OpenXmlDeckWriter : IDeckWriter
     private static string Cell(string text, int size, bool bold, string? fill, string colour, bool right) =>
         $"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn=\"{(right ? "r" : "l")}\"/><a:r><a:rPr lang=\"en-US\" sz=\"{size}\"{(bold ? " b=\"1\"" : string.Empty)} dirty=\"0\"><a:solidFill><a:schemeClr val=\"{colour}\"/></a:solidFill></a:rPr><a:t>{Escape(text)}</a:t></a:r></a:p></a:txBody><a:tcPr>{(fill is null ? "<a:noFill/>" : $"<a:solidFill><a:schemeClr val=\"{fill}\"/></a:solidFill>")}</a:tcPr></a:tc>";
 
-    private static string Picture(SlidePart slide, int id, string name, DeckPicture picture, Box box, bool fit = false)
+    // Each picture is stored once in the deck and shared by every slide that shows it, so a logo on 300 slides costs one copy.
+    private static string Picture(SlidePart slide, Dictionary<DeckPicture, ImagePart> images, int id, string name, DeckPicture picture, Box box, bool fit = false)
     {
-        var type = picture.MediaType == "image/jpeg" ? ImagePartType.Jpeg : ImagePartType.Png;
-        var part = slide.AddImagePart(type);
-        using (var stream = new MemoryStream(picture.Content.ToArray()))
+        if (images.TryGetValue(picture, out var part))
         {
-            part.FeedData(stream);
+            slide.AddPart(part);
+        }
+        else
+        {
+            part = slide.AddImagePart(picture.MediaType == "image/jpeg" ? ImagePartType.Jpeg : ImagePartType.Png);
+            using (var stream = new MemoryStream(picture.Content.ToArray(), writable: false))
+            {
+                part.FeedData(stream);
+            }
+
+            images[picture] = part;
         }
 
         var crop = string.Empty;

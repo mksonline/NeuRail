@@ -20,6 +20,7 @@ public sealed class DeckPlannerTests
     private readonly FakeDocumentStores _stores = new();
     private readonly FakeWorkbookReader _reader = new();
     private readonly FakeDeckWriter _writer = new();
+    private readonly RecordingDocumentWriter _pdf = new();
 
     public DeckPlannerTests()
     {
@@ -164,7 +165,7 @@ public sealed class DeckPlannerTests
                 w.Folder = "Q3";
                 w.SaveAs = "deck.pptx";
             },
-            collection => collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(_writer));
+            collection => collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(_writer).AddSingleton<IDocumentWriter>(_pdf));
         harness.Context.Artifacts = new MemoryArtifactStore();
         return harness.WithInput(w => w.StoryboardText, storyboard);
     }

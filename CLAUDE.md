@@ -42,6 +42,7 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 - While the app runs it locks `src/NeuRail.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
 - Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`
 - Format: `dotnet format NeuRail.slnx`
+- Media help files: `dotnet run scripts/make-storyboard-template.cs` (rewrites `docs/help/storyboard-template.docx`), `dotnet run scripts/make-media-demo.cs <folder>` (the steering demo's files)
 - GitHub: `gh` (pull requests, CI runs, issues). Once per machine: `gh auth login` (HTTPS), then `gh auth setup-git`, so Git and TortoiseGit sign in through `gh`
 
 Keep this section true: when a command changes, update it in the same change.

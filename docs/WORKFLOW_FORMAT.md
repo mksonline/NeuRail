@@ -254,14 +254,14 @@ Unknown widget type "flowchemy.promt-template".
 | FCH8107 | warning | Join keys found in one source only, counted each way (runs only) | Check that both sources write the key the same way. |
 | FCH8108 | warning | Total, Subtotal or Grand total rows were left out (runs only) | Nothing to do: totals are computed from the rows. |
 | FCH8109 | warning | A rate or percentage was averaged with weights to join, not summed (runs only) | Add its numerator and denominator if it should be recomputed. |
-| FCH8201 | — | Reserved for M13.1c: a beat's ON names no element of its slide | — |
+| FCH8201 | error | A beat's ON names a part the slide doesn't have: a point past the last bullet, a category the chart doesn't show, an image not on the slide, or a box without a Redraw diagram (runs only) | Use title, chart, chart › a category, point N, an image's short name, or box › label on a Redraw diagram. |
 | FCH8202 | warning | A headline over 12 words, a bullet over 12 words or a sixth bullet was shortened to fit; the manifest keeps the originals (runs only) | Shorten it in the storyboard. |
 | FCH8203 | warning | The speaker notes quote a number that the slide's data, chart or labels don't show (runs only) | Check the number against the workbook, or fix the SAY text. |
 | FCH8204 | info | Speaker notes were written by rules or by the assistant because the slide has no NOTES; an agenda listed the other slides; or the notes are kept as written for a language other than English (runs only) | Add NOTES with SAY to use your own words. |
-| FCH8205 | — | Reserved for M13.1c: the handout PDF was skipped | — |
+| FCH8205 | info or warning | No handout PDF: a draft run makes none (info), or the store refused it, such as a store that offers no .pdf files (warning; the deck is saved) (runs only) | Run as final; let the store offer .pdf files, or turn Handout PDF off. |
 | FCH8206 | warning | The template has no layout of that name, so the closest one was used (runs only) | Name a layout in the template after it, or change LAYOUT. |
 | FCH8207 | warning | A pivot over 8 rows × 6 columns shows the largest on the slide and the full table on an appendix slide (runs only) | Filter the data, or ask for fewer rows in CHART. |
-| FCH8208 | warning | A Redraw picture was kept as it is: diagrams are read and redrawn in M13.1c (runs only) | Nothing to do now; use Keep to say so. |
+| FCH8208 | warning | A Redraw picture was kept as it is: redrawing diagrams as shapes isn't available yet (runs only) | Keep it, or redraw it yourself and use the new picture. |
 
 On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 and the FCH74xx query errors stop a run before it starts (FCH75xx warnings show on Check only), and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 

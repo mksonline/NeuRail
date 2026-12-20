@@ -44,6 +44,8 @@ public sealed class PresentationWidget : WidgetBase
     /// <summary>The largest deck saved, in bytes.</summary>
     public const int MaxDeckBytes = 200 * 1024 * 1024;
 
+    private const string HandoutExtension = ".handout.pdf";
+
     private const string PptxMediaType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
     /// <summary>Storyboard text from another widget, instead of a storyboard file.</summary>
@@ -91,6 +93,15 @@ public sealed class PresentationWidget : WidgetBase
     /// <summary>Whether to write a handout PDF of the slides with their notes.</summary>
     [Property("Handout PDF", Description = "A PDF with each slide's text and notes. Not in drafts.")]
     public bool Handout { get; set; } = true;
+
+    /// <summary>
+    /// The least sensitive the deck and everything kept for it can be (docs/SECURITY.md): a deck from a Confidential store's
+    /// files is masked in the Artifacts view only when this says so, since a store's label doesn't reach widgets. Public sets
+    /// no floor; columns labelled higher still raise it.
+    /// </summary>
+    [Property("Sensitivity floor", Group = PropertyGroup.Advanced,
+        Description = "The least sensitive the deck, its handout and its kept data can be. Use your store's label; Public sets no floor.")]
+    public Sensitivity Floor { get; set; } = Sensitivity.Public;
 
     /// <summary>The saved assistant that writes missing notes and shortens long text; empty for rules only.</summary>
     [Property("Assistant", Description = "A saved assistant that writes missing speaker notes and reads diagrams. Empty: notes come from rules and the data.")]
@@ -161,15 +172,14 @@ public sealed class PresentationWidget : WidgetBase
             }
         }
 
-        if (findings.HasErrors)
-        {
-            await KeepAsync(context, tables, findings, loader, cancellationToken);
-            Report(context, findings);
-        }
+        await StopOnErrorsAsync(context, tables, findings, loader, cancellationToken);
 
         var pictures = await PicturesAsync(read.Document, pasted, loader, findings, cancellationToken);
+        await StopOnErrorsAsync(context, tables, findings, loader, cancellationToken);
         var notes = new NotesWriter(context, Assistant, read.Document, findings);
         var planned = await new DeckPlanner(read.Document, findings, notes).PlanAsync(tables.ToDictionary(entry => entry.Slide.Number, entry => entry.Table), pictures, cancellationToken);
+        await StopOnErrorsAsync(context, tables, findings, loader, cancellationToken);
+
         var title = read.Document.Title ?? planned.FirstOrDefault()?.Plan.Title ?? "Presentation";
         var logo = string.IsNullOrWhiteSpace(Logo) ? null : await PictureAsync(loader, Logo.Trim(), 0, findings, cancellationToken);
         var (deck, written) = await WriteDeckAsync(context, loader, new DeckPlan(title, [.. planned.Select(slide => slide.Plan)]) { Logo = logo }, cancellationToken);
@@ -177,6 +187,11 @@ public sealed class PresentationWidget : WidgetBase
         {
             var wanted = planned.First(entry => entry.Plan.Number == slide.Number).Plan.Layout;
             findings.Warning(slide.Number, IssueCodes.LayoutClosest, $"Slide {slide.Number}: the template has no \"{wanted}\" layout, so \"{slide.Layout}\" was used.", "Name a layout in your template after it, or change LAYOUT to one of the template's layouts.");
+        }
+
+        if (Handout && context.Run.Mode == RunMode.Draft)
+        {
+            findings.Info(0, IssueCodes.HandoutSkipped, "The handout PDF is made in final runs only, so this draft has none.", "Run the workflow as final to get the handout.");
         }
 
         await KeepAsync(context, tables, findings, loader, cancellationToken);
@@ -188,12 +203,16 @@ public sealed class PresentationWidget : WidgetBase
         var deckPath = string.Empty;
         if (context.Run.Mode != RunMode.PlanPreview)
         {
-            var paths = await StoreFileSaver.SaveFamilyAsync(stores, store, family, [(".pptx", deck)], IfExists, context.Run.Mode, cancellationToken);
-            deckPath = paths[0];
+            var handout = Handout && context.Run.Mode == RunMode.Final ? await HandoutAsync(context, title, planned, cancellationToken) : null;
+            deckPath = (await StoreFileSaver.SaveFamilyAsync(stores, store, family, [(".pptx", deck)], IfExists, context.Run.Mode, cancellationToken))[0];
+            if (handout is not null)
+            {
+                await SaveHandoutAsync(context, stores, store, deckPath, handout, Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max()), cancellationToken);
+            }
         }
 
         var subject = PackageSubject(deckPath.Length > 0 ? deckPath : family);
-        var sensitivity = tables.Max(entry => ArtifactJson.Highest(entry.Table.Table));
+        var sensitivity = Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max());
         await KeepDeckAsync(context, subject, deck, manifest, planned, pictures, sensitivity, cancellationToken);
         var package = new DeckPackage(store, deckPath, subject, manifest);
         context.Set(Deck, package);
@@ -203,6 +222,63 @@ public sealed class PresentationWidget : WidgetBase
         // A plan preview shows what would be built and saves nothing in the store (DEC-089).
         context.Publish((string)BuiltInDataTypes.DeckToText.Convert(package), deckPath.Length == 0 ? $"Plan preview ({count}): nothing saved" : $"{deckPath} ({count})");
     }
+
+    // The handout (R3.10, plan §12 G8): each slide's title, text, chart and table, then its notes, through the PDF writer
+    // Document Writer uses (standard fonts, vector charts); LibreOffice isn't needed.
+    private static async Task<byte[]> HandoutAsync(IWidgetContext context, string title, List<PlannedSlide> planned, CancellationToken cancellationToken)
+    {
+        var blocks = new List<DocumentBlock>();
+        foreach (var slide in planned)
+        {
+            blocks.Add(new HeadingBlock(1, [new TextRun($"{slide.Plan.Number}. {slide.Plan.Title}")]));
+            blocks.AddRange(slide.Plan.Elements.Select(element => element.Block).OfType<DocumentBlock>());
+            if (slide.Plan.Notes.Length > 0)
+            {
+                blocks.Add(new ParagraphBlock([new TextRun("Notes: " + slide.Plan.Notes)]));
+            }
+        }
+
+        using var output = new MemoryStream();
+        var leftOut = await context.Services.GetRequiredService<IDocumentWriter>().WritePdfAsync(new DocumentPlan(title, blocks), output, cancellationToken);
+        if (leftOut.Count > 0)
+        {
+            context.ReportIssue(ValidationIssue.Warning(IssueCodes.ContentLeftOut, $"The handout leaves out {string.Join(", ", leftOut)}.", "PDFs show basic Latin text without most accents; the deck itself keeps them."));
+        }
+
+        return output.ToArray();
+    }
+
+    // The handout beside the saved deck, under its name. A store that refuses it (no .pdf files offered, or the name taken)
+    // costs the handout, not the deck: FCH8205 says why.
+    private static async Task SaveHandoutAsync(
+        IWidgetContext context, IDocumentStores stores, string store, string deckPath, byte[] handout, Sensitivity? sensitivity, CancellationToken cancellationToken)
+    {
+        var stem = StoreFileSaver.Split(deckPath).Stem;
+        try
+        {
+            await StoreFileSaver.SaveFamilyAsync(stores, store, stem, [(HandoutExtension, handout)], ExistingFile.Stop, RunMode.Final, cancellationToken);
+            await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, PackageSubject(deckPath), "handout", "application/pdf", handout) { Sensitivity = sensitivity }, cancellationToken);
+        }
+        catch (WidgetException exception)
+        {
+            context.ReportIssue(ValidationIssue.Warning(IssueCodes.HandoutSkipped, $"The deck was saved, but not its handout: {exception.Message}", "Let the store offer .pdf files, or turn Handout PDF off."));
+        }
+    }
+
+    // Keeps what was found and reports the issues; the first error stops the run (Report throws).
+    private async Task StopOnErrorsAsync(
+        IWidgetContext context, List<(StoryboardSlide Slide, SlideTable Table)> tables, DeckFindings findings, WorkbookLoader loader, CancellationToken cancellationToken)
+    {
+        if (findings.HasErrors)
+        {
+            await KeepAsync(context, tables, findings, loader, cancellationToken);
+            Report(context, findings);
+        }
+    }
+
+    // The higher of a label and the floor; Public is no floor.
+    private Sensitivity? Label(Sensitivity? found) =>
+        Floor == Sensitivity.Public ? found : found is null || found < Floor ? Floor : found;
 
     // The package's artifact subject: the saved deck's file name, so two decks in one folder never share one.
     internal static string PackageSubject(string path)
@@ -233,7 +309,7 @@ public sealed class PresentationWidget : WidgetBase
                 {
                     picture = await PictureAsync(loader, file, slide.Number, findings, cancellationToken);
                 }
-                else if (pasted.FirstOrDefault(found => string.Equals(found.Caption, image.Alias, StringComparison.OrdinalIgnoreCase)) is { } found)
+                else if (pasted.FirstOrDefault(found => string.Equals(found.Caption, image.Alias, StringComparison.OrdinalIgnoreCase) && IsPicture(found.MediaType, found.Content.Span)) is { } found)
                 {
                     picture = new DeckPicture(found.MediaType, found.Content);
                 }
@@ -251,11 +327,6 @@ public sealed class PresentationWidget : WidgetBase
                     }
                 }
             }
-        }
-
-        if (findings.HasErrors)
-        {
-            throw new WidgetException(findings.Issues.First(found => found.Issue.Severity == IssueSeverity.Error).Issue.Message, "Fix the IMAGES section or the files in the folder, then run again.");
         }
 
         return pictures;
@@ -283,8 +354,23 @@ public sealed class PresentationWidget : WidgetBase
         }
 
         using var copy = await loader.ReadAllAsync(path, MaxPictureBytes, cancellationToken);
-        return new DeckPicture(mediaType, copy.ToArray());
+        var content = copy.ToArray();
+        if (!IsPicture(mediaType, content))
+        {
+            findings.Error(slide, IssueCodes.SourceFileMissing, $"\"{file}\" isn't a {(mediaType == "image/png" ? "PNG" : "JPEG")} picture inside.", "Open it and save it again as .png or .jpg.");
+            return null;
+        }
+
+        return new DeckPicture(mediaType, content);
     }
+
+    // Whether the bytes start as the media type says: PNG's signature, or JPEG's start-of-image marker.
+    internal static bool IsPicture(string mediaType, ReadOnlySpan<byte> content) => mediaType switch
+    {
+        "image/png" => content.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        "image/jpeg" => content.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]),
+        _ => false,
+    };
 
     // The .pptx bytes and what the writer placed where; the template comes from the folder when one is set.
     private async Task<(byte[] Deck, DeckWriteResult Written)> WriteDeckAsync(IWidgetContext context, WorkbookLoader loader, DeckPlan plan, CancellationToken cancellationToken)
@@ -376,7 +462,7 @@ public sealed class PresentationWidget : WidgetBase
         foreach (var (alias, picture) in pictures)
         {
             var draft = new ArtifactDraft(ArtifactFolder.Packages, DeckPackage.PieceSubject(subject, DeckPlanner.AssetName(alias)), "asset", picture.MediaType, picture.Content.ToArray());
-            await context.Artifacts.PutAsync(draft with { Qualifier = qualifier }, cancellationToken);
+            await context.Artifacts.PutAsync(draft with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
         }
     }
 
@@ -420,7 +506,7 @@ public sealed class PresentationWidget : WidgetBase
     }
 
     // Each slide's table and each slide's decisions are kept as artifacts (DEC-092, DEC-093).
-    private static async Task KeepAsync(
+    private async Task KeepAsync(
         IWidgetContext context, List<(StoryboardSlide Slide, SlideTable Table)> tables, DeckFindings findings, WorkbookLoader loader, CancellationToken cancellationToken)
     {
         foreach (var (slide, table) in tables)
@@ -429,13 +515,13 @@ public sealed class PresentationWidget : WidgetBase
             await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Sources, SlideData.Subject(slide.Number), "table", ArtifactJson.Table(table.Table)) with
             {
                 Key = key,
-                Sensitivity = ArtifactJson.Highest(table.Table),
+                Sensitivity = Label(ArtifactJson.Highest(table.Table)),
             }, cancellationToken);
         }
 
         foreach (var (subject, inferences) in findings.Inferences)
         {
-            await context.Artifacts.PutAsync(Inferences.Draft(subject, inferences), cancellationToken);
+            await context.Artifacts.PutAsync(Inferences.Draft(subject, inferences) with { Sensitivity = Label(null) }, cancellationToken);
         }
     }
 

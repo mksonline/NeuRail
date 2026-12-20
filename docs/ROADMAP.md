@@ -57,6 +57,12 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - `.dotx` styles for Document Writer, image blocks in `DocumentPlan` (with M13.1's `DeckPlan`), and an embedded Unicode font for PDFs so accents and other scripts print (needs an OFL font: the owner's call).
 - Draft profiles in workspace and project settings, the share and strategy pickers in the editor (with M13.1's first sampling widget), Render final in the background, a Draft/Final filter in the Artifacts view, and a zero-token or cheaper-model draft.
 
+**Cut from M13.1, for later (DEC-096, plan §14):**
+- Redraw and SIMPLIFY: reading a diagram with a vision model and rebuilding it from PowerPoint shapes (`box1…`, `arrow1…` elements with bounds); Redraw pictures stay pictures with FCH8208, and ON `box › label` reveals the picture.
+- Build-by-category chart animations (a beat on `chart › Q3` reveals the whole chart), spelled numbers in the notes check, and the LibreOffice converter (a higher-fidelity handout and slide images; the handout uses the PDF writer).
+- A store's sensitivity label carried to the widgets that read it (needs a Core change to `IDocumentStores`, the owner's call); Presentation's Sensitivity floor stands in until then.
+- A deck preview in the Step Inspector and Artifacts view (slide list and thumbnails), and the Environment page naming Presentation for LibreOffice.
+
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
 - Recipes.

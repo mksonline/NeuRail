@@ -228,6 +228,37 @@ public sealed class OpenXmlDeckWriterTests
     }
 
     [Fact]
+    public async Task WriteAsync_LogoOnEverySlide_IsStoredOnce()
+    {
+        var slides = Enumerable.Range(1, 3).Select(n => new DeckSlidePlan(n, DeckLayouts.Bullets, $"t{n}", [Points("a")], string.Empty)).ToList();
+
+        var (_, bytes) = await WriteAsync(new DeckPlan("d", slides) { Logo = new DeckPicture("image/png", WidePng) });
+
+        using var document = Open(bytes);
+        Assert.Equal(string.Empty, Errors(document));
+        Assert.All(document.PresentationPart!.SlideParts, slide => Assert.Single(slide.ImageParts));
+        Assert.Single(document.PresentationPart.SlideParts.SelectMany(slide => slide.ImageParts).Distinct());
+    }
+
+    [Fact]
+    public async Task WriteAsync_VbaInAPlainPresentation_IsRefused()
+    {
+        using var stream = new MemoryStream();
+        using (var document = PresentationDocument.Create(stream, PresentationDocumentType.Presentation))
+        {
+            var part = document.AddPresentationPart();
+            part.Presentation = new P.Presentation();
+            using var vba = new MemoryStream([1, 2, 3]);
+            part.AddNewPart<VbaProjectPart>().FeedData(vba);
+        }
+
+        stream.Position = 0;
+        var error = await Assert.ThrowsAsync<WidgetException>(() => WriteAsync(new DeckPlan("d", []), stream));
+
+        Assert.Contains("macros", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WriteAsync_MacroTemplate_IsRefused()
     {
         using var stream = new MemoryStream();

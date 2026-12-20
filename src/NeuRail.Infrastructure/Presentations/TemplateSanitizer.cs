@@ -15,7 +15,7 @@ internal static class TemplateSanitizer
     public static void Clean(PresentationDocument document)
     {
         var parts = Parts(document).ToList();
-        if (parts.Any(part => part is VbaProjectPart or EmbeddedControlPersistencePart or CustomXmlPart && part.ContentType.Contains("activeX", StringComparison.OrdinalIgnoreCase)))
+        if (parts.Any(part => part is VbaProjectPart or EmbeddedControlPersistencePart || (part is CustomXmlPart && part.ContentType.Contains("activeX", StringComparison.OrdinalIgnoreCase))))
         {
             throw new WidgetException("The template has macros or controls; NeuRail doesn't use them.", "Save the template as a .potx without macros.");
         }
