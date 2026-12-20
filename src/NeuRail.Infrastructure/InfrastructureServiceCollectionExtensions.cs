@@ -101,6 +101,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<Artifacts.ArtifactOptions>();
         services.TryAddSingleton<Artifacts.FileArtifactStore>();
         services.TryAddSingleton<Artifacts.ArtifactMaintenance>();
+        services.TryAddSingleton<Artifacts.ArtifactCatalog>();
         services.TryAddSingleton<Artifacts.SourceFingerprints>();
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();

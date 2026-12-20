@@ -128,7 +128,9 @@ public sealed class ProjectExecutionTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.Find("button[aria-label='Project settings']").Click();
-        Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == "Save as template").Click();
+        // Found and clicked on the renderer's thread: the open menu can re-render in between (bUnit's advice for this race).
+        MenuItem("Save as template");
+        Popovers.InvokeAsync(() => Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == "Save as template").Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("Hello World", dialogs.Find("#project-name").GetAttribute("value")));
         Assert.Contains("Shown on the template's tile in the Marketplace", dialogs.Markup, StringComparison.Ordinal);

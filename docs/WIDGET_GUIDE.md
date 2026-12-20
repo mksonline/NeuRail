@@ -170,6 +170,18 @@ Work that is slow or costs tokens can be kept and reused across runs through `co
             "Empty values are never guessed. Check that the fields' descriptions match the documents' words, or fill the gaps by hand."));
 ```
 
+#### Guesses the user can correct (DEC-093)
+A widget that infers a value (a model's answer, a rule's pick) can let the user confirm or correct it in the Decisions tab. Give it a corrections property, `IReadOnlyList<Override>`; the descriptor gives it the `overrides` editor, the card hides it, and the engine leaves it out of the widget's definition so corrections keep its frozen answers. The Extract widget declares:
+```csharp
+    [Property("Corrections", Group = PropertyGroup.Advanced, Description = "Your corrections of the values Extract found, made in the Decisions tab. Each applies on the next run while its document is unchanged.")]
+    public IReadOnlyList<Override> Overrides { get; set; } = [];
+```
+For each guess, build an `Inference` with a stable `Subject` and `Kind`, an `Anchor` (a hash of the input it was read from) and, where you have them, a `Confidence`, `Alternatives` and `Evidence`. `Overrides.Resolve(inference, Overrides)` gives the inference with its status and the correction that applies, if any; a correction whose `BasedOn` no longer matches the anchor is stale and not applied. Keep the inferences with `Inferences.Draft(subject, inferences)` so the Decisions tab can show them, raise `Overrides.Trace(...)` for the terminal, report stale corrections as FCH6006 and stop with FCH6007 on a rejected guess. Extract applies each one:
+```csharp
+                var resolution = Corrections.Resolve(ExtractDecisions.Infer(name, lines, fields[i], values[i], found[r].Lines[i], perEntity ? r : null, modelId), Overrides);
+                inferences.Add(resolution.Inference);
+```
+
 ### What a widget may not do
 A widget runs inside the server, with the server's rights, and .NET has no in-process sandbox. So the SDK rules are checked when the widget is built (R1.57, DEC-052): the analyzer in `src/NeuRail.Analyzers` turns each of these into a build error.
 

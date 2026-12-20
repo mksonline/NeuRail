@@ -101,4 +101,48 @@ public interface IEditorApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The issues a run would raise, the cost estimate and the widgets to upgrade.</returns>
     Task<CheckResultDto> CheckWorkflowAsync(Guid projectId, CheckRequestDto request, CancellationToken cancellationToken);
+    /// <summary>Lists a project's kept artifacts (DEC-093), newest first, with the runs that used them and the count per widget.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="workflowId">The workflow.</param>
+    /// <param name="widgetId">Only this widget's, or <see langword="null"/>.</param>
+    /// <param name="runId">Only those this run used, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The artifacts.</returns>
+    Task<ArtifactListDto> GetArtifactsAsync(Guid projectId, string workflowId, string? widgetId, string? runId, CancellationToken cancellationToken);
+
+    /// <summary>One artifact with its versions and uses (DEC-093).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The artifact.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The detail, or <see langword="null"/> when it is gone.</returns>
+    Task<ArtifactDetailDto?> GetArtifactAsync(Guid projectId, string artifactId, CancellationToken cancellationToken);
+
+    /// <summary>An artifact's preview (DEC-093): text or an image, or why there is none.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The artifact.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The preview.</returns>
+    Task<ArtifactContentDto> GetArtifactContentAsync(Guid projectId, string artifactId, CancellationToken cancellationToken);
+
+    /// <summary>Pins or unpins an artifact (DEC-093).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The artifact.</param>
+    /// <param name="pinned">Pin or unpin.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is done.</returns>
+    Task PinArtifactAsync(Guid projectId, string artifactId, bool pinned, CancellationToken cancellationToken);
+
+    /// <summary>Moves an artifact to the trash (DEC-093); a step that needs it makes it again.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The artifact.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is done.</returns>
+    Task DeleteArtifactAsync(Guid projectId, string artifactId, CancellationToken cancellationToken);
+
+    /// <summary>Each widget's latest inferences in a workflow (DEC-093), for the Decisions tab.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="workflowId">The workflow.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The inferences by widget.</returns>
+    Task<DecisionsDto> GetDecisionsAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
 }

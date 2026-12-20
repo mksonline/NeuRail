@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using NeuRail.Core.Artifacts;
 
 namespace NeuRail.Core.Widgets;
 
@@ -22,6 +23,7 @@ internal static class PropertyValues
         PropertyKind.Tool => ((ToolRef)value).IsEmpty ? null : JsonValue.Create(((ToolRef)value).Name),
         PropertyKind.File => FileToJson((FileRef)value),
         PropertyKind.Query => ((QueryText)value).IsEmpty ? null : JsonValue.Create(((QueryText)value).Text),
+        PropertyKind.Overrides => ((IReadOnlyList<Override>)value) is { Count: > 0 } corrections ? new JsonArray([.. corrections.Select(correction => (JsonNode)correction.ToJson())]) : null,
         _ => new JsonObject(((IEnumerable<KeyValuePair<string, string>>)value)
             .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))),
     };
@@ -68,6 +70,9 @@ internal static class PropertyValues
             case PropertyKind.Dictionary when node is JsonObject pairs && TryGetStrings(pairs, out var dictionary):
                 value = dictionary;
                 return true;
+            case PropertyKind.Overrides when node is JsonArray items && TryGetOverrides(items, out var corrections):
+                value = corrections;
+                return true;
             default:
                 return false;
         }
@@ -88,6 +93,7 @@ internal static class PropertyValues
         PropertyKind.Tool => "a tool name",
         PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",
         PropertyKind.Query => "a query, as text",
+        PropertyKind.Overrides => $"a list of at most {Override.MaxPerWidget} corrections, each with subject, kind, action (confirm, choose, edit, regenerate or reject) and basedOn",
         _ => "an object of text values",
     };
 
@@ -189,6 +195,29 @@ internal static class PropertyValues
             .Cast<object>()
             .FirstOrDefault(candidate => string.Equals(WidgetMetadata.ToId(candidate.ToString()!), name, StringComparison.OrdinalIgnoreCase));
         return member is not null;
+    }
+
+    private static bool TryGetOverrides(JsonArray items, out IReadOnlyList<Override> corrections)
+    {
+        corrections = [];
+        if (items.Count > Override.MaxPerWidget)
+        {
+            return false;
+        }
+
+        var read = new List<Override>(items.Count);
+        foreach (var item in items)
+        {
+            if (!Override.TryFromJson(item, out var correction))
+            {
+                return false;
+            }
+
+            read.Add(correction!);
+        }
+
+        corrections = read;
+        return true;
     }
 
     private static bool TryGetStrings(JsonObject pairs, out Dictionary<string, string> dictionary)

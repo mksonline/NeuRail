@@ -167,6 +167,54 @@ public sealed class ArtifactMaintenance(FileArtifactStore store, TimeProvider ti
         return (cleared.Count, cleared.Sum(row => row.Size));
     }
 
+    /// <summary>Pins or unpins one of a project's kept artifacts, so clean-up keeps it (spec §8, §9).</summary>
+    /// <param name="workspaceId">The caller's workspace.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The artifact.</param>
+    /// <param name="pinned">Pin or unpin.</param>
+    /// <param name="cancellationToken">Cancels the change.</param>
+    /// <returns>Whether the project has such an artifact.</returns>
+    public async Task<bool> PinAsync(Guid workspaceId, Guid projectId, Guid artifactId, bool pinned, CancellationToken cancellationToken)
+    {
+        await using var db = store.Db(workspaceId);
+        var row = await db.Artifacts.FirstOrDefaultAsync(row => row.Id == artifactId && row.ProjectId == projectId && row.Status == ArtifactStatus.Kept, cancellationToken);
+        if (row is null)
+        {
+            return false;
+        }
+
+        row.Pinned = pinned;
+        await db.SaveChangesAsync(cancellationToken);
+        await RewriteIndexesAsync(db, workspaceId, [row], cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves one of a project's kept artifacts to the trash (spec §9 Delete): deleted after the trash days, so it can still
+    /// be recovered; a step that needs it again makes it again. Pinned or not, the user asked for this one.
+    /// </summary>
+    /// <param name="workspaceId">The caller's workspace.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The artifact.</param>
+    /// <param name="cancellationToken">Cancels the change.</param>
+    /// <returns>The artifact's size, or <see langword="null"/> when the project has no such kept artifact.</returns>
+    public async Task<long?> TrashAsync(Guid workspaceId, Guid projectId, Guid artifactId, CancellationToken cancellationToken)
+    {
+        await using var db = store.Db(workspaceId);
+        var row = await db.Artifacts.FirstOrDefaultAsync(row => row.Id == artifactId && row.ProjectId == projectId && row.Status == ArtifactStatus.Kept, cancellationToken);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var sharing = await db.Artifacts.Where(other => other.RelativePath == row.RelativePath && other.Status == ArtifactStatus.Kept).ToListAsync(cancellationToken);
+        row.Pinned = false;
+        Trash(workspaceId, row, sharing, time.GetUtcNow().UtcDateTime);
+        await db.SaveChangesAsync(cancellationToken);
+        await RewriteIndexesAsync(db, workspaceId, [row], cancellationToken);
+        return row.Size;
+    }
+
     private static (Guid, string, string) NodeKey(ArtifactRecord row) => (row.ProjectId, row.WorkflowId, row.NodeId);
 
     private static int EvictionOrder(ArtifactFolder folder) => folder switch

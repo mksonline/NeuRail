@@ -35,6 +35,8 @@ public sealed class WidgetMetadataTests
     [InlineData(typeof(NumberRoleWidget), "uses the role editor, which needs a string property")]
     [InlineData(typeof(TextRoleDialsWidget), "uses the role-dials editor, which needs a key/value property")]
     [InlineData(typeof(TextVersionsWidget), "uses the versions editor, which needs a key/value property")]
+    [InlineData(typeof(TextOverridesWidget), "needs both the overrides editor and the type IReadOnlyList<Override>")]
+    [InlineData(typeof(OverridesAsToolWidget), "needs both the overrides editor and the type IReadOnlyList<Override>")]
     [InlineData(typeof(HostWithoutSendingWidget), "names a TargetHostProperty, which needs SendsToServer")]
     [InlineData(typeof(HostOfMissingPropertyWidget), "names the TargetHostProperty Address, which isn't another string property")]
     [InlineData(typeof(HostOfItselfWidget), "names the TargetHostProperty Token, which isn't another string property")]
@@ -176,6 +178,20 @@ public sealed class WidgetMetadataTests
     {
         [Property("Versions", Editor = Editors.Versions)]
         public string Versions { get; set; } = string.Empty;
+    }
+
+    [Widget("test.text-overrides", "Text overrides", "Testing")]
+    private abstract class TextOverridesWidget : WidgetBase
+    {
+        [Property("Corrections", Editor = Editors.Overrides)]
+        public string Corrections { get; set; } = string.Empty;
+    }
+
+    [Widget("test.overrides-as-tool", "Overrides as tool", "Testing")]
+    private abstract class OverridesAsToolWidget : WidgetBase
+    {
+        [Property("Corrections", Editor = Editors.Tool)]
+        public IReadOnlyList<NeuRail.Core.Artifacts.Override> Corrections { get; set; } = [];
     }
 
     [Widget("test.host-without-sending", "Host without sending", "Testing")]

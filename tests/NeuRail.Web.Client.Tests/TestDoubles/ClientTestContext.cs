@@ -24,6 +24,10 @@ public abstract class ClientTestContext : BunitContext
     {
         // Every service is registered before SetRendererInfo, which builds the service provider.
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // bUnit waits 1 second by default; under the full check's coverage run the thread pool can be busy for longer, so a
+        // wait timed out before its check ever ran (M12.1b). A passing wait still returns as soon as its check passes.
+        DefaultWaitTimeout = TimeSpan.FromSeconds(10);
         Services.AddMudServices();
         Services.AddSingleton<INeuRailApi>(Api);
         Services.AddSingleton<IEditorApi>(Api);

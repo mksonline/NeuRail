@@ -81,4 +81,11 @@ public static class Editors
     /// it differs from the latest one; the editor shows the current version number and can restore an earlier one.
     /// </summary>
     public const string Versions = "versions";
+
+    /// <summary>
+    /// The user's corrections of the widget's inferences (spec §7, DEC-093), inferred for an
+    /// <c>IReadOnlyList&lt;Override&gt;</c> property: hidden on the card and edited from the Decisions view. Leave it out of
+    /// operation keys: the engine keeps it out of the node's definition hash, so a correction keeps the frozen answers.
+    /// </summary>
+    public const string Overrides = "overrides";
 }

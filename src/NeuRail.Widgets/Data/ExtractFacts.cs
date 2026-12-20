@@ -16,11 +16,12 @@ internal static class ExtractFacts
     public const int Version = 1;
 
     /// <summary>The key of one document's extraction.</summary>
-    public static ArtifactKey Key(ExtractWidget widget, IReadOnlyList<ExtractField> fields, ChatOptions options, string instructions, string name, IReadOnlyList<string> lines) =>
+    /// <remarks>Regenerate hints (DEC-093) join the key only when there are any, so keys made before them still match.</remarks>
+    public static ArtifactKey Key(ExtractWidget widget, IReadOnlyList<ExtractField> fields, ChatOptions options, string instructions, string name, IReadOnlyList<string> lines, IReadOnlyList<string>? hints = null) =>
         ArtifactKey.Create(
             "extract",
             Version,
-            new JsonObject
+            WithHints(new JsonObject
             {
                 ["fields"] = new JsonArray([.. fields.Select(field => (JsonNode)new JsonObject
                 {
@@ -39,8 +40,18 @@ internal static class ExtractFacts
                     ["seed"] = options.Seed,
                 },
                 ["prompt"] = ArtifactHash.OfText(instructions),
-            },
+            }, hints),
             [ArtifactHash.OfText(name), ArtifactHash.OfText(string.Join('\n', lines))]);
+
+    private static JsonObject WithHints(JsonObject parameters, IReadOnlyList<string>? hints)
+    {
+        if (hints is { Count: > 0 })
+        {
+            parameters["hints"] = new JsonArray([.. hints.Select(hint => (JsonNode?)JsonValue.Create(hint))]);
+        }
+
+        return parameters;
+    }
 
     /// <summary>The rows as JSON: each value by its field's type, with the line it cites.</summary>
     public static JsonObject Write(string name, IReadOnlyList<ExtractReply.Row> rows) => new()

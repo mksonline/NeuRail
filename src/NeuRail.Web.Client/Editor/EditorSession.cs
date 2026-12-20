@@ -56,6 +56,38 @@ public sealed class EditorSession
         Raise();
     }
 
+    /// <summary>Kept artifacts per widget id (DEC-093), for the cards' counts.</summary>
+    public IReadOnlyDictionary<string, int> ArtifactCounts { get; private set; } = new Dictionary<string, int>();
+
+    /// <summary>Raised by each finished run, so the Artifacts and Decisions tabs read the catalog again.</summary>
+    public int ArtifactsRevision { get; private set; }
+
+    /// <summary>
+    /// Opens the Artifacts tab (DEC-093) for a widget, or with an artifact's display id selected: the page that shows this
+    /// session sets it; cards and the terminal call it.
+    /// </summary>
+    public Func<string?, string?, Task>? ShowArtifacts { get; set; }
+
+    /// <summary>The widget the Artifacts tab shows, or <see langword="null"/> for all.</summary>
+    public string? ArtifactsWidget { get; set; }
+
+    /// <summary>The display id the Artifacts tab selects when it next loads, if any.</summary>
+    public string? ArtifactsSelect { get; set; }
+
+    /// <summary>Replaces the artifact counts after a run or a load, so the cards show them.</summary>
+    /// <param name="counts">Kept artifacts per widget id.</param>
+    /// <param name="ranAgain">Whether a run made them, so the tabs read the catalog again.</param>
+    public void SetArtifactCounts(IReadOnlyDictionary<string, int> counts, bool ranAgain = false)
+    {
+        ArtifactCounts = counts ?? new Dictionary<string, int>();
+        if (ranAgain)
+        {
+            ArtifactsRevision++;
+        }
+
+        Raise();
+    }
+
     /// <summary>The pin on a widget's output port, or <see langword="null"/>.</summary>
     /// <param name="widgetId">The widget.</param>
     /// <param name="portId">The output port.</param>

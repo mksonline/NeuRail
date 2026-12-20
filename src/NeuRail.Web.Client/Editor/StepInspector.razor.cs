@@ -27,8 +27,14 @@ public sealed partial class StepInspector : IDisposable
     /// <summary>The index of the Chat tab (R2.6).</summary>
     public const int ChatTab = 3;
 
+    /// <summary>The index of the Decisions tab: what widgets guessed, to confirm or correct (R3.18).</summary>
+    public const int DecisionsTab = 4;
+
+    /// <summary>The index of the Artifacts tab: what widgets keep (R3.17).</summary>
+    public const int ArtifactsTab = 5;
+
     /// <summary>The index of the Compare tab, shown while two runs are compared (R1.58); last, so the others keep theirs.</summary>
-    public const int CompareTab = 4;
+    public const int CompareTab = 6;
 
     private string? _widgetFilter;
     private RunLevel? _levelFilter;
@@ -182,6 +188,8 @@ public sealed partial class StepInspector : IDisposable
     private List<RunSummaryDto> CompareChoices => [.. History.Where(run => run.Id != Run.Stored?.Id)];
 
     private string IssuesTitle => $"Issues ({Run.Issues.Count + (Session.Check?.Issues.Count ?? 0)})";
+
+    private string ArtifactsTitle => Session.ArtifactCounts.Count == 0 ? "Artifacts" : $"Artifacts ({Session.ArtifactCounts.Values.Sum()})";
 
     private IReadOnlyList<ComparedStep> Comparison => Session.Compare is { } other
         ? RunComparison.Of(Run, other, Session.Model.Nodes.Select(node => node.Id))

@@ -1,4 +1,5 @@
 using System.Reflection;
+using NeuRail.Core.Artifacts;
 
 namespace NeuRail.Core.Widgets;
 
@@ -38,6 +39,11 @@ internal sealed record PropertyMetadata(
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} uses the {attribute.Editor} editor, which needs a key/value property");
         }
 
+        if (attribute.Editor == Editors.Overrides ? kind != PropertyKind.Overrides : kind == PropertyKind.Overrides && attribute.Editor is not null)
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs both the {Editors.Overrides} editor and the type IReadOnlyList<Override>");
+        }
+
         if (attribute.SendsToServer && kind != PropertyKind.String)
         {
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} is marked SendsToServer, which needs a string property");
@@ -66,6 +72,7 @@ internal sealed record PropertyMetadata(
         _ when type == typeof(Dictionary<string, string>)
             || type == typeof(IDictionary<string, string>)
             || type == typeof(IReadOnlyDictionary<string, string>) => PropertyKind.Dictionary,
+        _ when type == typeof(IReadOnlyList<Override>) => PropertyKind.Overrides,
         _ => null,
     };
 
@@ -80,6 +87,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.Tool => Editors.Tool,
         PropertyKind.File => Editors.File,
         PropertyKind.Query => Editors.Query,
+        PropertyKind.Overrides => Editors.Overrides,
         _ => Editors.KeyValue,
     };
 }
@@ -119,4 +127,7 @@ internal enum PropertyKind
 
     /// <summary>A dictionary of strings, stored as an object of string values.</summary>
     Dictionary,
+
+    /// <summary>The user's corrections (<see cref="Override"/>), stored as an array of objects (DEC-093).</summary>
+    Overrides,
 }

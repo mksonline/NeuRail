@@ -87,11 +87,32 @@ public sealed partial class NodeCard
 
     private IReadOnlyList<string> Problems => Session.Model.ProblemsOf(Node);
 
+    // Corrections (the overrides editor) are made in the Decisions tab, not on the card (R3.18).
     private IReadOnlyList<PropertyDescriptor> BasicProperties =>
-        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Basic) ?? []];
+        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Basic && property.Editor != Editors.Overrides) ?? []];
 
     private IReadOnlyList<PropertyDescriptor> AdvancedProperties =>
-        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Advanced) ?? []];
+        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Advanced && property.Editor != Editors.Overrides) ?? []];
+
+    /// <summary>The header badge: how many artifacts this widget keeps and how many of your corrections it has (R3.17).</summary>
+    public (string Text, string Label)? ArtifactBadge
+    {
+        get
+        {
+            var kept = Session.ArtifactCounts.GetValueOrDefault(Node.Id);
+            var corrections = NodeCorrections.Of(Node).Count;
+            if (kept == 0 && corrections == 0)
+            {
+                return null;
+            }
+
+            var text = corrections == 0 ? $"▤ {kept}" : $"▤ {kept} ✎ {corrections}";
+            var label = $"{kept} {(kept == 1 ? "artifact" : "artifacts")} kept" + (corrections == 0 ? string.Empty : $", {corrections} {(corrections == 1 ? "correction" : "corrections")} of yours") + ". Show them.";
+            return (text, label);
+        }
+    }
+
+    private Task ShowArtifactsAsync() => Session.ShowArtifacts?.Invoke(Node.Id, null) ?? Task.CompletedTask;
 
     /// <inheritdoc />
     protected override bool ShouldRender()

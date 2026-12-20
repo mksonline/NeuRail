@@ -271,6 +271,12 @@
                 </div>
             </div>
         </MudTabPanel>
+        <MudTabPanel Text="Decisions">
+            <DecisionsView />
+        </MudTabPanel>
+        <MudTabPanel Text="@ArtifactsTitle">
+            <ArtifactsView />
+        </MudTabPanel>
         @if (Session.Compare is { } other)
         {
             <MudTabPanel Text="Compare">

@@ -1,0 +1,32 @@
+.artifacts { display: flex; flex-direction: column; gap: 8px; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panes { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.4fr); gap: 12px; align-items: start; }
+.tree { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+.group-head { font-weight: 600; font-size: 0.875rem; }
+.folder { font-size: 0.75rem; text-transform: uppercase; color: var(--mud-palette-text-secondary); margin-top: 4px; }
+.nested { padding-left: 16px; }
+.artifact-row { display: flex; gap: 6px; align-items: center; padding: 2px 6px; border-radius: 4px; cursor: pointer; font-size: 0.8125rem; }
+.artifact-row:hover, .artifact-row:focus-visible { background: var(--mud-palette-action-default-hover); outline: none; }
+.artifact-row.selected { background: var(--mud-palette-primary-hover); }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spacer { flex: 1; }
+.chip { font-size: 0.75rem; white-space: nowrap; }
+.chip.role-reused { color: var(--mud-palette-success); }
+.chip.role-produced { color: var(--mud-palette-info); }
+.size { font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.detail-head { display: flex; gap: 6px; align-items: center; }
+.artifact-id { font-size: 0.75rem; overflow-wrap: anywhere; }
+.meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; font-size: 0.8125rem; }
+.meta dt { color: var(--mud-palette-text-secondary); }
+.meta dd { margin: 0; overflow-wrap: anywhere; }
+.preview, .diff { max-height: 40vh; overflow: auto; font-size: 0.75rem; background: var(--mud-palette-background-gray); padding: 6px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .line { display: block; }
+.diff .added { background: color-mix(in srgb, var(--mud-palette-success) 15%, transparent); }
+.diff .removed { background: color-mix(in srgb, var(--mud-palette-error) 15%, transparent); }
+.preview-image { max-width: 100%; max-height: 40vh; object-fit: contain; }
+.grid-wrap { overflow: auto; max-height: 40vh; }
+.grid { border-collapse: collapse; font-size: 0.75rem; }
+.grid th, .grid td { border: 1px solid var(--mud-palette-lines-default); padding: 2px 6px; text-align: left; }
+.uses, .versions { margin: 0; padding-left: 16px; font-size: 0.8125rem; }
+.sub { font-size: 0.875rem; margin: 8px 0 0; }

@@ -49,6 +49,10 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - The media spec's open questions (edited decks, DATA lines naming Data Tables or ontologies, local voice and vision models for Confidential runs, template as Word only or also an assistant skill, storyboard and video in different languages): defaults in `docs/superpowers/plans/2026-12-19-m13.1-plan.md` §12.
 - Expert-view engine widgets for media (Speech, Audio Mixer, Doodle Renderer, Video Composer), SVG images in decks, cinematic video and Image Generator.
 
+**Cut from M12.1b, for later (DEC-093):**
+- Tidy names (readable artifact file names after a rename), the Windows long-path opt-in, drive ETags for OneDrive/SharePoint fingerprints, per-call-path pointers and artifact-to-artifact lineage edges; `scripts/devspeed.cs` moves to M14 with the audit it serves.
+- Previews for PDF, audio and video artifacts (they download), and Regenerate and Choose for widgets other than Extract (the media widgets adopt inferences in M13.1–M13.3).
+
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
 - Recipes.

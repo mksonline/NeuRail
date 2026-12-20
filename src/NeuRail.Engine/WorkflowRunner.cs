@@ -645,7 +645,10 @@ public sealed class WorkflowRunner
             Fingerprints = _fingerprints,
         };
 
-    /// <summary>The node a step keeps its artifacts under (DEC-092): defined by its type, version and filled properties.</summary>
+    /// <summary>
+    /// The node a step keeps its artifacts under (DEC-092): defined by its type, version and filled properties, except
+    /// its corrections (DEC-093), which apply after the frozen answers and so never make them again.
+    /// </summary>
     private static ArtifactScope Scope(AnalyzedWidget widget, RunState state, RunProject project, PreparedStep step) => new(
         state.WorkspaceId,
         project,
@@ -653,7 +656,10 @@ public sealed class WorkflowRunner
         widget.Label,
         widget.Descriptor.TypeId,
         widget.Descriptor.Version,
-        ScopedArtifactStore.DefinitionHash(widget.Descriptor.TypeId, widget.Descriptor.Version, step.Fill.Filled));
+        ScopedArtifactStore.DefinitionHash(
+            widget.Descriptor.TypeId,
+            widget.Descriptor.Version,
+            ScopedArtifactStore.WithoutCorrections(step.Fill.Filled, widget.Descriptor.Properties.Where(property => property.Editor == Editors.Overrides).Select(property => property.Id))));
 
     /// <summary>Prepares a widget's step, takes it from the cache or runs the widget, then builds its outcome.</summary>
     private async Task<WidgetOutcome> ExecuteAsync(
@@ -817,7 +823,9 @@ public sealed class WorkflowRunner
                     outputs[(widget.Id, port)] = value;
                 }
 
-                await RecordUsesAsync(state, run, widget, [.. cached.Artifacts.Select(artifact => (artifact, ArtifactRole.Reused))]).ConfigureAwait(false);
+                IReadOnlyList<(ArtifactRef Artifact, ArtifactRole Role)> reused = [.. cached.Artifacts.Select(artifact => (artifact, ArtifactRole.Reused))];
+                await RecordUsesAsync(state, run, widget, reused).ConfigureAwait(false);
+                TraceArtifacts(state, widget, reused);
                 return new StepResult(true, new WidgetOutcome(RunStatus.Succeeded, Published: cached.Published), TimeSpan.Zero, Usage: null) { Reported = cached.Reported };
             }
         }
@@ -832,10 +840,15 @@ public sealed class WorkflowRunner
         }
         catch (WidgetException exception)
         {
-            return new StepResult(false, WidgetOutcome.Failed(
-                widget,
+            // What the step made before it stopped stays in its lineage, and the issues it reported (such as a rejected
+            // guess, FCH6007) are raised with the failure (DEC-093).
+            await RecordUsesAsync(state, run, widget, context.ArtifactUses.Uses).ConfigureAwait(false);
+            TraceArtifacts(state, widget, context.ArtifactUses.Uses);
+            var failed = new WidgetFailed(
+                widget.Id,
                 SecretText.Redact(exception.Message, references.Secrets),
-                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets)), timeout.Paused, context.Usage.Total);
+                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets));
+            return new StepResult(false, new WidgetOutcome(RunStatus.Failed, failed, Advice: context.Reported), timeout.Paused, context.Usage.Total);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -860,6 +873,7 @@ public sealed class WorkflowRunner
 
         var uses = context.ArtifactUses.Uses;
         await RecordUsesAsync(state, run, widget, uses).ConfigureAwait(false);
+        TraceArtifacts(state, widget, uses);
 
         // A store widget is kept only when its reads were recorded and it wrote nothing (DEC-092).
         var reads = context.Reads.Reads;
@@ -913,6 +927,33 @@ public sealed class WorkflowRunner
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Tells the Live Terminal what a step touched (spec §10, DEC-093): one trace entry with the counts per role and the
+    /// display ids under <see cref="ArtifactTrace"/>'s keys, one per line; nothing when the step used no artifact.
+    /// </summary>
+    private static void TraceArtifacts(RunState state, AnalyzedWidget widget, IReadOnlyList<(ArtifactRef Artifact, ArtifactRole Role)> uses)
+    {
+        if (uses.Count == 0)
+        {
+            return;
+        }
+
+        var roles = new[] { (ArtifactRole.Read, ArtifactTrace.Read, "read"), (ArtifactRole.Reused, ArtifactTrace.Reused, "reused"), (ArtifactRole.Produced, ArtifactTrace.Produced, "produced") };
+        var details = new Dictionary<string, string>(StringComparer.Ordinal);
+        var counts = new List<string>();
+        foreach (var (role, key, word) in roles)
+        {
+            var names = uses.Where(use => use.Role == role).Select(use => use.Artifact.Name).ToList();
+            if (names.Count > 0)
+            {
+                counts.Add($"{word} {names.Count}");
+                details[key] = SecretText.Redact(string.Join('\n', names.Take(ArtifactTrace.MaxIdsPerRole)), state.References.Secrets);
+            }
+        }
+
+        state.Trace(widget.Id, TraceEntry.Create(TraceKind.Output, string.Join(" · ", counts), details));
     }
 
     /// <summary>Records what a step used (DEC-092); a failure to record is logged, never the step's failure.</summary>

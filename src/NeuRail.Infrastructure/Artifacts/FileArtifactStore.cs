@@ -398,7 +398,7 @@ public sealed partial class FileArtifactStore
     private static string Cut(string text, int length) => text.Length <= length ? text : text[..length];
 
     // The id shown to people: project and widget slugs come from the folder names, without their id tags.
-    private static ArtifactRef ToRef(ArtifactRecord row)
+    internal static ArtifactRef ToRef(ArtifactRecord row)
     {
         var parts = row.RelativePath.Split('/');
         var project = parts.Length > 1 ? Tagless(parts[1]) : "project";

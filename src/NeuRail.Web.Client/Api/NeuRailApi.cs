@@ -458,6 +458,60 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
     private static JsonContent Json<T>(T value) => JsonContent.Create(value, options: JsonSerializerOptions.Web);
 
     /// <inheritdoc />
+    public Task<ArtifactListDto> GetArtifactsAsync(Guid projectId, string workflowId, string? widgetId, string? runId, CancellationToken cancellationToken)
+    {
+        var query = $"projects/{projectId}/artifacts?workflowId={Uri.EscapeDataString(workflowId)}"
+            + (widgetId is null ? string.Empty : $"&widgetId={Uri.EscapeDataString(widgetId)}")
+            + (runId is null ? string.Empty : $"&runId={Uri.EscapeDataString(runId)}");
+        return SendAsync<ArtifactListDto>(HttpMethod.Get, query, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<ArtifactDetailDto?> GetArtifactAsync(Guid projectId, string artifactId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SendAsync<ArtifactDetailDto>(HttpMethod.Get, ArtifactPath(projectId, artifactId), null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ApiException exception) when (exception.Status == 404)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ArtifactContentDto> GetArtifactContentAsync(Guid projectId, string artifactId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await SendCoreAsync(HttpMethod.Get, ArtifactPath(projectId, artifactId) + "/content", null, cancellationToken).ConfigureAwait(false);
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            return mediaType is "application/json" or "text/plain"
+                ? new ArtifactContentDto(mediaType, Text: System.Text.Encoding.UTF8.GetString(bytes))
+                : new ArtifactContentDto(mediaType, Bytes: bytes);
+        }
+        catch (ApiException exception) when (exception.Status is 403 or 404 or 413)
+        {
+            return new ArtifactContentDto("application/octet-stream", Problem: exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task PinArtifactAsync(Guid projectId, string artifactId, bool pinned, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, ArtifactPath(projectId, artifactId) + "/pin", Json(new ArtifactPinDto(pinned)), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteArtifactAsync(Guid projectId, string artifactId, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, ArtifactPath(projectId, artifactId), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<DecisionsDto> GetDecisionsAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
+        SendAsync<DecisionsDto>(HttpMethod.Get, $"projects/{projectId}/decisions?workflowId={Uri.EscapeDataString(workflowId)}", null, cancellationToken);
+
+    private static string ArtifactPath(Guid projectId, string artifactId) => $"projects/{projectId}/artifacts/{Uri.EscapeDataString(artifactId)}";
+
+    /// <inheritdoc />
     public async IAsyncEnumerable<RunEvent> RunWorkflowAsync(
         Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {

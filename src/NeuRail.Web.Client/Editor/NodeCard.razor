@@ -42,6 +42,11 @@
         {
             <span class="pin-mark" role="img" aria-label="Pinned sample data" title="Pinned sample data: while Use pins is on, runs here take it and this widget doesn't run.">📌</span>
         }
+        @if (ArtifactBadge is { } badge)
+        {
+            <button type="button" class="artifact-badge nodrag" @onclick="ShowArtifactsAsync" @onclick:stopPropagation="true"
+                    aria-label="@badge.Label" title="@badge.Label">@badge.Text</button>
+        }
         <MudIconButton Icon="@Icons.Material.Filled.SkipNext" Size="Size.Small" OnClick="RunToHereAsync" Disabled="@(Session.Run.IsRunning || Session.RunToHere is null)"
                        aria-label="@($"Run to here: {Node.DisplayName}")" title="Run to here: runs this widget and what it needs, reusing cached results, and stops after it." Class="run-to-here nodrag" />
         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="Remove" aria-label="@($"Remove {Node.DisplayName}")" Class="remove" />

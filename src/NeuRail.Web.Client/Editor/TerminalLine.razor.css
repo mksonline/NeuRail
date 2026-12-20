@@ -57,3 +57,20 @@
     white-space: pre-wrap;
     font-size: 0.75rem;
 }
+
+.artifact-lines {
+    list-style: none;
+    margin: 0;
+    padding-left: 24px;
+    font-size: 0.75rem;
+}
+
+.artifact-icon {
+    display: inline-block;
+    width: 1.25em;
+}
+
+.artifact-link {
+    font-family: var(--mud-typography-default-family, inherit);
+    overflow-wrap: anywhere;
+}

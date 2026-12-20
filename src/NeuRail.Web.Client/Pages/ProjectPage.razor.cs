@@ -132,6 +132,8 @@ public sealed partial class ProjectPage : IDisposable
         _panelOpen = model.Nodes.Count == 0 || PanelMode == WidgetPanelMode.Docked;
         _ = LoadResourcesAsync(Session);
         _ = LoadPinsAsync(Session);
+        Session.ShowArtifacts = ShowArtifactsAsync;
+        _ = LoadArtifactCountsAsync(Session, ranAgain: false);
         await RestoreChatAsync(Session);
         await ShowStoredRunsAsync(Session);
     }
@@ -607,6 +609,9 @@ public sealed partial class ProjectPage : IDisposable
         // Every run is stored (R1.41): offer it for comparing.
         await LoadHistoryAsync();
 
+        // The cards' artifact badges and the Artifacts and Decisions tabs read the run's artifacts (R3.17).
+        await LoadArtifactCountsAsync(session, ranAgain: true);
+
         // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
         if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
         {
@@ -654,6 +659,41 @@ public sealed partial class ProjectPage : IDisposable
         {
             // The page closed.
         }
+    }
+
+    // The artifacts each widget keeps (R3.17): the cards' badges; a run also has the Artifacts and Decisions tabs read again.
+    private async Task LoadArtifactCountsAsync(EditorSession session, bool ranAgain)
+    {
+        try
+        {
+            var listing = await Editor.GetArtifactsAsync(Id, WorkflowDocument.MainId, null, null, PageToken);
+            session.SetArtifactCounts(listing.Counts, ranAgain);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            // The badges are optional: the cards show none.
+        }
+        catch (OperationCanceledException)
+        {
+            // The page closed.
+        }
+    }
+
+    // A card's badge or a terminal line opens the Artifacts tab, filtered to a widget or with an artifact selected.
+    private async Task ShowArtifactsAsync(string? widgetId, string? artifactId)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        session.ArtifactsWidget = widgetId;
+        session.ArtifactsSelect = artifactId;
+        _inspectorOpen = true;
+        _inspectorTab = StepInspector.ArtifactsTab;
+        session.SetArtifactCounts(session.ArtifactCounts);
+        await InvokeAsync(StateHasChanged);
     }
 
     // Continue with my edits (DEC-091): the paused widget runs with its edited properties; refused ones keep the run paused.

@@ -93,6 +93,10 @@ public sealed class DrawerWidget : WidgetBase
     [Output("Text")]
     public Output<string> Text { get; } = new();
 
+    /// <summary>Corrections (DEC-093): left out of the widget's definition, so changing them keeps its artifacts.</summary>
+    [Property("Corrections", Group = PropertyGroup.Advanced)]
+    public IReadOnlyList<Override> Overrides { get; set; } = [];
+
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var text = context.Get(Source) ?? string.Empty;
@@ -106,5 +110,20 @@ public sealed class DrawerWidget : WidgetBase
         var drawing = ArtifactDraft.Text(ArtifactFolder.Renders, "drawing", "preview", $"<svg>{text}</svg>", "image/svg+xml") with { Key = key };
         await context.Artifacts.PutAsync(drawing, cancellationToken);
         context.Set(Text, "drew " + text);
+    }
+}
+
+/// <summary>Reports an issue, keeps an artifact, then fails: a failed step still raises what it reported (DEC-093).</summary>
+[Widget("test.failing-reporter", "Failing Reporter", "Testing")]
+public sealed class FailingReporterWidget : WidgetBase
+{
+    [Output("Text")]
+    public Output<string> Text { get; } = new();
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Inferences, "doc", "decisions", new System.Text.Json.Nodes.JsonObject()), cancellationToken);
+        context.ReportIssue(ValidationIssue.Error(IssueCodes.RejectedGuess, "You rejected the guess for doc."));
+        throw new WidgetException("You rejected a guess.", "Fix the input or drop the correction.");
     }
 }

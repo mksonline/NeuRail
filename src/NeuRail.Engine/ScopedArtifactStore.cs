@@ -71,6 +71,21 @@ internal sealed class ScopedArtifactStore(IArtifactWorkspace workspace, Artifact
         ["key"] = key.Value,
     });
 
+    /// <summary>The properties without the corrections (DEC-093): a copy when there are any, else the same object.</summary>
+    internal static JsonObject? WithoutCorrections(JsonObject? properties, IEnumerable<string> correctionIds)
+    {
+        var ids = correctionIds.Where(id => properties?.ContainsKey(id) == true).ToList();
+        if (ids.Count == 0)
+        {
+            return properties;
+        }
+
+        // Nothing else set is the same definition as no properties at all.
+        var copy = (JsonObject)properties!.DeepClone();
+        ids.ForEach(id => copy.Remove(id));
+        return copy.Count == 0 ? null : copy;
+    }
+
     /// <summary>The hash of a node's definition: its type, version and filled properties (never key values).</summary>
     internal static string DefinitionHash(string type, int version, JsonObject? properties) => CanonicalJson.Hash(new JsonObject
     {

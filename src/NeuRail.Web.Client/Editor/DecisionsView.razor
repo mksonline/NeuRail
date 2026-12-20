@@ -1,0 +1,124 @@
+@using NeuRail.Core.Artifacts
+
+<section class="decisions" aria-label="Decisions" id="decisions">
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" id="decisions-error">@_error</MudAlert>
+    }
+    else if (_rows.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="decisions-empty">
+            @(_loading ? "Loading…" : "No decisions yet. Widgets that guess, such as Extract, list each guess here after a run, so you can confirm or correct it.")
+        </MudText>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" id="decisions-summary">
+            @(UnsureCount == 0 ? "Nothing NeuRail wasn't sure about." : UnsureCount == 1 ? "1 thing NeuRail wasn't sure about." : $"{UnsureCount} things NeuRail wasn't sure about.")
+            Corrections apply on the next run; Save keeps them with the workflow.
+        </MudText>
+        <div class="filters">
+            <MudSelect T="string" Value="_widgetFilter" ValueChanged="SetWidgetFilter" Label="Widget" Dense="true" Margin="Margin.Dense" Clearable="true" id="decisions-widget">
+                @foreach (var (id, label) in WidgetChoices)
+                {
+                    <MudSelectItem T="string" Value="@id">@label</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="string" Value="_kindFilter" ValueChanged="SetKindFilter" Label="Kind" Dense="true" Margin="Margin.Dense" Clearable="true" id="decisions-kind">
+                @foreach (var kind in Kinds)
+                {
+                    <MudSelectItem T="string" Value="@kind">@kind</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="InferenceStatus?" Value="_statusFilter" ValueChanged="SetStatusFilter" Label="Status" Dense="true" Margin="Margin.Dense" Clearable="true" id="decisions-status">
+                @foreach (var status in Enum.GetValues<InferenceStatus>())
+                {
+                    <MudSelectItem T="InferenceStatus?" Value="@status">@StatusText(status)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+        <ol class="decision-list" aria-label="Decisions, lowest confidence first">
+            @foreach (var row in Shown)
+            {
+                var inference = row.Inference;
+                var correction = CorrectionOf(row);
+                <li class="@($"decision status-{inference.Status.ToString().ToLowerInvariant()}")" @key="(row.WidgetId, inference.Subject, inference.Kind)" data-subject="@inference.Subject">
+                    <div class="decision-head">
+                        <span class="widget">@LabelOf(row.WidgetId)</span>
+                        <span class="question">@inference.Question</span>
+                        <span class="spacer"></span>
+                        <span class="confidence" title="@($"How sure: {inference.Method}")">@Percent(inference.Confidence)</span>
+                        <MudChip T="string" Size="Size.Small" Class="status">@StatusText(inference.Status)</MudChip>
+                    </div>
+                    <div class="decision-answer">
+                        <strong>@(inference.Answer ?? "not stated")</strong>
+                        @if (inference.Correction is { } corrected && inference.Status != InferenceStatus.Stale)
+                        {
+                            <span class="corrected"> → @corrected</span>
+                        }
+                        <span class="mud-text-secondary method"> · @inference.Method</span>
+                    </div>
+                    @foreach (var evidence in inference.Evidence)
+                    {
+                        <blockquote class="evidence"><span class="mud-text-secondary">@evidence.Source</span> @evidence.Text</blockquote>
+                    }
+                    @if (PendingText(row) is { } pending)
+                    {
+                        <div class="pending" role="status">@pending</div>
+                    }
+                    <div class="decision-actions">
+                        @if (inference.Status == InferenceStatus.Stale || (correction is not null && correction.BasedOn != inference.Anchor))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Class="reattach" OnClick="@(() => Reattach(row))" Disabled="@(correction is null)"
+                                       title="Apply your correction to the decision as it stands now">Re-attach</MudButton>
+                        }
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="confirm" OnClick="@(() => Apply(row, OverrideAction.Confirm))" title="The guess is right; its warning goes quiet">✓ Confirm</MudButton>
+                        <MudMenu Label="▾ Choose" Size="Size.Small" Variant="Variant.Text" Class="choose" Disabled="@(row.Masked || inference.Alternatives.Count == 0)" Dense="true">
+                            @foreach (var alternative in inference.Alternatives)
+                            {
+                                <MudMenuItem OnClick="@(() => Apply(row, OverrideAction.Choose, alternative.Value))">@alternative.Value (@Percent(alternative.Score))</MudMenuItem>
+                            }
+                        </MudMenu>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="edit" OnClick="@(() => StartEdit(row))">✎ Edit</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="regenerate" OnClick="@(() => StartRegenerate(row))" title="Ask the model again, with a hint">↻ Regenerate</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="reject" Color="Color.Error" OnClick="@(() => Apply(row, OverrideAction.Reject))" title="Don't guess here: the run stops until the input is fixed">✕ Reject</MudButton>
+                        @if (correction is not null)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Class="drop" OnClick="@(() => Drop(row.WidgetId, inference.Subject, inference.Kind))">Drop my correction</MudButton>
+                        }
+                    </div>
+                    @if (ReferenceEquals(_editing, row))
+                    {
+                        <div class="inline-form">
+                            <MudTextField T="string" @bind-Value="_editValue" Label="Value" Immediate="true" Margin="Margin.Dense" MaxLength="@Override.MaxValueLength" Class="edit-value" />
+                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Class="edit-save" OnClick="@(() => Apply(row, OverrideAction.Edit, _editValue))">Use this value</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _editing = null)">Cancel</MudButton>
+                        </div>
+                    }
+                    @if (ReferenceEquals(_regenerating, row))
+                    {
+                        <div class="inline-form">
+                            <MudTextField T="string" @bind-Value="_hint" Label="Hint (optional)" Placeholder="e.g. the date in the signature block" Immediate="true" Margin="Margin.Dense" MaxLength="@Override.MaxHintLength" Class="regenerate-hint" />
+                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Class="regenerate-save" OnClick="@(() => Apply(row, OverrideAction.Regenerate, hint: _hint))">Ask again on the next run</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _regenerating = null)">Cancel</MudButton>
+                        </div>
+                    }
+                </li>
+            }
+        </ol>
+    }
+    @if (Orphans.Count > 0)
+    {
+        <h3 class="sub">Corrections that no longer apply</h3>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">Their decision is gone from the latest run, such as a removed document. They aren't applied.</MudText>
+        <ul class="orphans" id="decisions-orphans">
+            @foreach (var (node, orphan) in Orphans)
+            {
+                <li @key="(node.Id, orphan.Subject, orphan.Kind)">
+                    <span>@node.DisplayName · @orphan.Kind/@orphan.Subject</span>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Class="drop" OnClick="@(() => Drop(node.Id, orphan.Subject, orphan.Kind))">Drop</MudButton>
+                </li>
+            }
+        </ul>
+    }
+</section>

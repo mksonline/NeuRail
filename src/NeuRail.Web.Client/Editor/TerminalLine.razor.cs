@@ -1,3 +1,4 @@
+using NeuRail.Core.Artifacts;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -21,6 +22,16 @@ public sealed partial class TerminalLine
     [Parameter]
     public bool Developer { get; set; }
 
+    /// <summary>The most artifact ids per role the Simple view lists; the Developer view lists them all.</summary>
+    public const int SimpleIdsPerRole = 6;
+
+    private static readonly (string Key, string Icon)[] Roles =
+        [(ArtifactTrace.Reused, "♻"), (ArtifactTrace.Produced, "●"), (ArtifactTrace.Read, "↧"), (ArtifactTrace.Override, "✎")];
+
+    /// <summary>Gets or sets the editor's shared state, to open an artifact from its line; without it the ids are plain text.</summary>
+    [CascadingParameter]
+    public EditorSession? Session { get; set; }
+
     /// <summary>Raised with the widget's id when the line is clicked, to show its step.</summary>
     [Parameter]
     public EventCallback<string> OnShowStep { get; set; }
@@ -37,6 +48,38 @@ public sealed partial class TerminalLine
         _renderedDeveloper = Developer;
         return true;
     }
+
+    /// <summary>
+    /// The artifact lines under a step (R3.17): ♻ reused, ● produced, ↧ read, each an artifact id that opens it, and ✎ the
+    /// corrections applied. The Simple view lists up to <see cref="SimpleIdsPerRole"/> per role.
+    /// </summary>
+    public IReadOnlyList<(string Icon, string Text, string? Id)> ArtifactLines
+    {
+        get
+        {
+            if (Entry.Details is not { Count: > 0 } details)
+            {
+                return [];
+            }
+
+            var lines = new List<(string, string, string?)>();
+            foreach (var (key, icon) in Roles)
+            {
+                var values = ArtifactTrace.Lines(details.GetValueOrDefault(key));
+                var shown = Developer ? values.Count : Math.Min(values.Count, SimpleIdsPerRole);
+                lines.AddRange(values.Take(shown).Select(value => (icon, value, key == ArtifactTrace.Override ? null : value)));
+                if (shown < values.Count)
+                {
+                    lines.Add((icon, $"… and {values.Count - shown} more", null));
+                }
+            }
+
+            return lines;
+        }
+    }
+
+    private IReadOnlyList<KeyValuePair<string, string>> OtherDetails =>
+        [.. Entry.Details?.Where(detail => !detail.Key.StartsWith(ArtifactTrace.Prefix, StringComparison.Ordinal)) ?? []];
 
     private string KindName => Entry.Kind.ToString().ToLowerInvariant();
 

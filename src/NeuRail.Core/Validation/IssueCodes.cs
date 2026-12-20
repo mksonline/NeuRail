@@ -181,6 +181,18 @@ public static class IssueCodes
     /// </summary>
     public const string EmptyResults = "FCH6005";
 
+    /// <summary>
+    /// FCH6006: a warning after a step: a correction of yours no longer applies, because the input behind it changed or
+    /// the decision is gone (spec §7, DEC-093). It isn't applied; re-attach it or drop it in Decisions.
+    /// </summary>
+    public const string StaleCorrection = "FCH6006";
+
+    /// <summary>
+    /// FCH6007: an error from a step: you rejected a guess ("don't guess here") and its input hasn't changed, so the run
+    /// stops until the input is fixed or the rejection is dropped in Decisions (spec §7, DEC-093).
+    /// </summary>
+    public const string RejectedGuess = "FCH6007";
+
     /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
     public const string OntologyUnreadable = "FCH7001";
 

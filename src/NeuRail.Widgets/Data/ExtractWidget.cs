@@ -10,6 +10,7 @@ using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Corrections = NeuRail.Core.Artifacts.Overrides;
 
 namespace NeuRail.Widgets.Data;
 
@@ -65,6 +66,13 @@ public sealed class ExtractWidget : ModelWidgetBase
     /// <summary>The table's name, for formulas further on.</summary>
     [Property("Table name", Group = PropertyGroup.Advanced, Placeholder = "Extracted", Description = "The table's name, for formulas further on, as in Contracts.client.")]
     public string? Name { get; set; }
+
+    /// <summary>
+    /// Your corrections of the values Extract found (DEC-093), made in the Decisions tab and hidden on the card: each
+    /// applies on the next run while its document is unchanged.
+    /// </summary>
+    [Property("Corrections", Group = PropertyGroup.Advanced, Description = "Your corrections of the values Extract found, made in the Decisions tab. Each applies on the next run while its document is unchanged.")]
+    public IReadOnlyList<Override> Overrides { get; set; } = [];
 
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
@@ -122,6 +130,7 @@ public sealed class ExtractWidget : ModelWidgetBase
         var maxRows = RowPer == ExtractRows.Document ? 1 : MaxRowsPerDocument;
         var rows = new List<IReadOnlyList<object?>>();
         var sources = new List<IReadOnlyList<Citation?>>();
+        var decisions = new Decisions(fields.Count);
         var retries = 0;
         foreach (var document in documents.TakeWhile(_ => rows.Count < TableLimits.MaxRows))
         {
@@ -131,14 +140,16 @@ public sealed class ExtractWidget : ModelWidgetBase
                 ExtractLog.DocumentCut(context.Logger, MaxDocumentCharacters);
             }
 
-            // One frozen extraction per document (DEC-092): asked once, then reused until its key changes.
-            var key = ExtractFacts.Key(this, fields, options, Instructions(model.SystemPrompt), document.Name, lines);
+            // One frozen extraction per document (DEC-092): asked once, then reused until its key changes; a
+            // Regenerate correction (DEC-093) asks again with its hint.
+            var hints = RegenerateHints(document.Name, lines, fields);
+            var key = ExtractFacts.Key(this, fields, options, Instructions(model.SystemPrompt), document.Name, lines, hints);
             var found = await context.Artifacts.TryGetJsonAsync(key, cancellationToken) is { Content: JsonObject kept }
                 ? ExtractFacts.Read(kept, fields, lines.Length)
                 : null;
             if (found is null)
             {
-                var (result, retried) = await AskAsync(model, options, document.Name, lines, fields, maxRows, cancellationToken);
+                var (result, retried) = await AskAsync(model, options, document.Name, lines, fields, maxRows, hints, cancellationToken);
                 retries += retried ? 1 : 0;
                 found = result.Rows;
                 if (result.Readable)
@@ -148,21 +159,145 @@ public sealed class ExtractWidget : ModelWidgetBase
                 }
             }
 
-            AddRows(rows, sources, document.Name, lines, found.Count > 0 || maxRows > 1 ? found : [new ExtractReply.Row(new object?[fields.Count], new int?[fields.Count])]);
+            var given = found.Count > 0 || maxRows > 1 ? found : [new ExtractReply.Row(new object?[fields.Count], new int?[fields.Count])];
+            var (decided, corrected) = await DecideAsync(context, document.Name, lines, fields, given, maxRows > 1, options.ModelId, decisions, cancellationToken);
+            AddRows(rows, sources, document.Name, lines, decided, corrected);
         }
 
         ExtractLog.Extracted(context.Logger, documents.Count, rows.Count, retries);
+        ReportCorrections(context, decisions);
         var columns = new List<TableColumn> { new(DocumentColumn, ColumnType.Text) };
         columns.AddRange(fields.Select(field => new TableColumn(field.Name, field.Type)));
         var table = new Table(string.IsNullOrWhiteSpace(Name) ? "Extracted" : Name.Trim(), columns, rows, sources);
         context.Set(Table, table);
-        ReportEmpty(context, table, fields);
+        ReportEmpty(context, table, fields, decisions.ConfirmedEmpty);
+    }
+
+    // The hints of the Regenerate corrections that still apply to a document, by field, in field order.
+    private List<string> RegenerateHints(string name, string[] lines, IReadOnlyList<ExtractField> fields) =>
+        [.. fields.SelectMany(field => Overrides
+            .Where(correction => correction.Action == OverrideAction.Regenerate && correction.Kind == ExtractDecisions.Kind
+                && correction.BasedOn == ExtractDecisions.Anchor(name, lines, field)
+                && IsSubjectOf(correction.Subject, name, field))
+            .Select(correction => $"{field.Name}: {(string.IsNullOrWhiteSpace(correction.Hint) ? "look again" : correction.Hint.Trim())}"))
+            .Distinct(StringComparer.Ordinal)];
+
+    // Whether a correction's subject is a value of this field in this document (any row).
+    private static bool IsSubjectOf(string subject, string name, ExtractField field) =>
+        subject == ExtractDecisions.Subject(name, field, null)
+        || (subject.EndsWith("." + ArtifactNames.Slug(field.Name, 16, "field"), StringComparison.Ordinal)
+            && Enumerable.Range(0, MaxRowsPerDocument).Any(row => subject == ExtractDecisions.Subject(name, field, row)));
+
+    // Each value as an inference with the corrections that apply (DEC-093): the rows with corrected values, the cells
+    // corrected, and the document's inferences kept as an inferences/<document>--decisions artifact.
+    private async Task<(IReadOnlyList<ExtractReply.Row> Rows, HashSet<(int Row, int Field)> Corrected)> DecideAsync(
+        IWidgetContext context, string name, string[] lines, IReadOnlyList<ExtractField> fields, IReadOnlyList<ExtractReply.Row> found, bool perEntity, string? modelId,
+        Decisions decisions, CancellationToken cancellationToken)
+    {
+        var inferences = new List<Inference>(found.Count * fields.Count);
+        var rows = new List<ExtractReply.Row>(found.Count);
+        var corrected = new HashSet<(int Row, int Field)>();
+        for (var r = 0; r < found.Count; r++)
+        {
+            var values = found[r].Values.ToArray();
+            for (var i = 0; i < fields.Count; i++)
+            {
+                var resolution = Corrections.Resolve(ExtractDecisions.Infer(name, lines, fields[i], values[i], found[r].Lines[i], perEntity ? r : null, modelId), Overrides);
+                inferences.Add(resolution.Inference);
+                if (resolution.Unapplied is { } stale)
+                {
+                    decisions.Stale.Add(stale);
+                }
+
+                switch (resolution.Applied)
+                {
+                    case { ReplacesValue: true } correction when ExtractDecisions.TryParse(correction.Value!, fields[i].Type, out var typed):
+                        values[i] = typed;
+                        corrected.Add((r, i));
+                        break;
+                    case { ReplacesValue: true } correction:
+                        decisions.Unreadable.Add($"{fields[i].Name} in {name}: \"{correction.Value}\" isn't a {fields[i].TypeWord}");
+                        break;
+                    case { Action: OverrideAction.Confirm } when values[i] is null:
+                        decisions.ConfirmedEmpty[i]++;
+                        break;
+                    case { Action: OverrideAction.Reject }:
+                        decisions.Rejected.Add($"{fields[i].Name} in {name}");
+                        break;
+                }
+
+                if (resolution.Applied is not null)
+                {
+                    decisions.Applied.Add(resolution);
+                }
+            }
+
+            rows.Add(new ExtractReply.Row(values, found[r].Lines));
+        }
+
+        decisions.Inferences.AddRange(inferences);
+        await context.Artifacts.PutAsync(Inferences.Draft(ExtractDecisions.DocumentSubject(name), inferences), cancellationToken);
+        return (rows, corrected);
+    }
+
+    // The corrections that applied (a terminal line), those that went stale or didn't fit (FCH6006, a warning), and the
+    // rejected guesses that still stand (FCH6007: the step stops).
+    private void ReportCorrections(IWidgetContext context, Decisions decisions)
+    {
+        if (Corrections.Trace(decisions.Applied) is { } trace)
+        {
+            context.RaiseTrace(trace);
+        }
+
+        var stale = decisions.Stale.Concat(Corrections.Unmatched(Overrides, decisions.Inferences)).Distinct().ToList();
+        if (stale.Count > 0)
+        {
+            context.ReportIssue(ValidationIssue.Warning(
+                IssueCodes.StaleCorrection,
+                $"{Count(stale.Count, "correction")} of yours no longer {(stale.Count == 1 ? "applies" : "apply")}, because the document behind it changed or is gone ({string.Join(", ", stale.Take(5).Select(correction => correction.Subject))}).",
+                "Open the Decisions tab to re-attach or drop it. It isn't applied until you do."));
+        }
+
+        if (decisions.Unreadable.Count > 0)
+        {
+            context.ReportIssue(ValidationIssue.Warning(
+                IssueCodes.InvalidPropertyValue,
+                $"{Count(decisions.Unreadable.Count, "correction")} didn't fit the field's type, so the found value stays ({string.Join("; ", decisions.Unreadable.Take(5))}).",
+                "Edit the value in the Decisions tab: numbers as 12000.50, dates as yyyy-MM-dd, yes/no as yes or no."));
+        }
+
+        if (decisions.Rejected.Count > 0)
+        {
+            var message = $"You rejected {Count(decisions.Rejected.Count, "value")} Extract found ({string.Join(", ", decisions.Rejected.Take(5))}), and the documents haven't changed since.";
+            const string recommendation = "Fix the documents so the values can be found, or drop the rejection in the Decisions tab.";
+            context.ReportIssue(ValidationIssue.Error(IssueCodes.RejectedGuess, message, recommendation));
+            throw new WidgetException(message, recommendation);
+        }
+    }
+
+    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    // What one run decided and corrected, across documents.
+    private sealed class Decisions(int fields)
+    {
+        public List<Inference> Inferences { get; } = [];
+
+        public List<InferenceResolution> Applied { get; } = [];
+
+        public List<Override> Stale { get; } = [];
+
+        public List<string> Unreadable { get; } = [];
+
+        public List<string> Rejected { get; } = [];
+
+        public int[] ConfirmedEmpty { get; } = new int[fields];
     }
 
     // FCH6004 (Q7): values the documents didn't state, counted per field so the user knows where to look.
-    private static void ReportEmpty(IWidgetContext context, Table table, IReadOnlyList<ExtractField> fields)
+    // An empty value the user confirmed (DEC-093) isn't counted again.
+    private static void ReportEmpty(IWidgetContext context, Table table, IReadOnlyList<ExtractField> fields, IReadOnlyList<int> confirmed)
     {
-        var empty = fields.Select((field, i) => (field.Name, Count: table.Rows.Count(row => row[i + 1] is null))).Where(field => field.Count > 0).ToList();
+        var empty = fields.Select((field, i) => (field.Name, Count: table.Rows.Count(row => row[i + 1] is null) - confirmed[i])).Where(field => field.Count > 0).ToList();
         if (empty.Count == 0)
         {
             return;
@@ -191,9 +326,9 @@ public sealed class ExtractWidget : ModelWidgetBase
     // Asks the model about one document; a reply that breaks a rule is asked for once more, listing the problems, and the
     // second reply wins unless only the first could be read.
     private async Task<(ExtractReply.Result Result, bool Retried)> AskAsync(
-        ModelSetup model, ChatOptions options, string name, string[] lines, List<ExtractField> fields, int maxRows, CancellationToken cancellationToken)
+        ModelSetup model, ChatOptions options, string name, string[] lines, List<ExtractField> fields, int maxRows, IReadOnlyList<string> hints, CancellationToken cancellationToken)
     {
-        List<ChatMessage> messages = [new(ChatRole.System, Instructions(model.SystemPrompt)), new(ChatRole.User, Prompt(name, lines, fields))];
+        List<ChatMessage> messages = [new(ChatRole.System, Instructions(model.SystemPrompt)), new(ChatRole.User, Prompt(name, lines, fields, hints))];
         var reply = await model.Chat.GetResponseAsync(messages, options, cancellationToken);
         var result = ExtractReply.Parse(reply.Text, fields, lines, maxRows);
         if (result.Problems.Count == 0)
@@ -208,18 +343,22 @@ public sealed class ExtractWidget : ModelWidgetBase
         return (again.Readable || !result.Readable ? again : result, true);
     }
 
-    // Adds a document's rows, each value citing its line, until the table is full.
-    private static void AddRows(List<IReadOnlyList<object?>> rows, List<IReadOnlyList<Citation?>> sources, string name, string[] lines, IReadOnlyList<ExtractReply.Row> found)
+    // Adds a document's rows, each value citing its line (a corrected one cites the correction), until the table is full.
+    private static void AddRows(
+        List<IReadOnlyList<object?>> rows, List<IReadOnlyList<Citation?>> sources, string name, string[] lines, IReadOnlyList<ExtractReply.Row> found, HashSet<(int Row, int Field)> corrected)
     {
-        foreach (var row in found)
+        for (var r = 0; r < found.Count; r++)
         {
             if (rows.Count == TableLimits.MaxRows)
             {
                 return;
             }
 
+            var row = found[r];
             rows.Add([name, .. row.Values]);
-            sources.Add([null, .. row.Lines.Select(line => line is { } n ? new Citation(sources.Count + 1, string.Empty, name, $"Line {n}", Passage(lines[n - 1])) : null)]);
+            sources.Add([null, .. row.Lines.Select((line, i) => corrected.Contains((r, i))
+                ? new Citation(sources.Count + 1, string.Empty, name, "Your correction", ExtractDecisions.Text(row.Values[i]) ?? string.Empty)
+                : line is { } n ? new Citation(sources.Count + 1, string.Empty, name, $"Line {n}", Passage(lines[n - 1])) : null)]);
         }
     }
 
@@ -244,8 +383,9 @@ public sealed class ExtractWidget : ModelWidgetBase
     /// <param name="name">The document's name.</param>
     /// <param name="lines">Its lines.</param>
     /// <param name="fields">The fields.</param>
+    /// <param name="hints">The user's Regenerate hints by field (DEC-093), if any.</param>
     /// <returns>The user message.</returns>
-    internal static string Prompt(string name, IReadOnlyList<string> lines, IReadOnlyList<ExtractField> fields)
+    internal static string Prompt(string name, IReadOnlyList<string> lines, IReadOnlyList<ExtractField> fields, IReadOnlyList<string>? hints = null)
     {
         var text = new StringBuilder("Fields:\n");
         foreach (var field in fields)
@@ -265,7 +405,17 @@ public sealed class ExtractWidget : ModelWidgetBase
             text.Append(CultureInfo.InvariantCulture, $"{i + 1}: ").Append(PromptQuoting.Quote(lines[i], "document")).Append('\n');
         }
 
-        return text.Append("</document>").ToString();
+        text.Append("</document>");
+        if (hints is { Count: > 0 })
+        {
+            text.Append("\n\nThe user asks you to look again at these fields:\n");
+            foreach (var hint in hints)
+            {
+                text.Append("- ").Append(PromptQuoting.Quote(hint, "hint")).Append('\n');
+            }
+        }
+
+        return text.ToString().TrimEnd('\n');
     }
 
     // The document's lines, the first being line 1; a long document is cut at a line end.

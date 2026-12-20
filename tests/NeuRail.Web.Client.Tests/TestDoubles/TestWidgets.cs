@@ -134,6 +134,15 @@ public static class TestWidgets
             Property("ontology", "Ontology", Editors.Ontology),
         ]);
 
+    /// <summary>A widget that guesses and takes corrections (DEC-093): an overrides property, never shown on the card.</summary>
+    public static WidgetDescriptor Extract { get; } = Widget("flowchemy.extract", "Extract", "Data", "TableView",
+        inputs: [], outputs: [Port("table", "Table", "table")],
+        properties:
+        [
+            Property("name", "Table name", Editors.Text),
+            Property("overrides", "Corrections", Editors.Overrides, Editors.Overrides, group: PropertyGroup.Advanced),
+        ]);
+
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 
     private static WidgetDescriptor Widget(

@@ -22,6 +22,9 @@ internal sealed class ArtifactTestBed : IAsyncDisposable
 
     public ArtifactMaintenance Maintenance => Host.Services.GetRequiredService<ArtifactMaintenance>();
 
+    /// <summary>Gets the catalog the Artifacts and Decisions views read (DEC-093).</summary>
+    public ArtifactCatalog Catalog => Host.Services.GetRequiredService<ArtifactCatalog>();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public static async Task<ArtifactTestBed> StartAsync(Action<ArtifactOptions>? options = null)
