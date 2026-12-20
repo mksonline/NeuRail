@@ -31,13 +31,13 @@ public sealed class DoodleVideoWidget : WidgetBase
     public const string TypeId = "flowchemy.doodle-video";
 
     /// <summary>The largest video storyboard file, in bytes.</summary>
-    public const int MaxStoryboardBytes = 20 * 1024 * 1024;
+    public const int MaxStoryboardBytes = MediaFiles.MaxStoryboardBytes;
 
     /// <summary>The largest music file read, in bytes (50 MB).</summary>
-    public const int MaxMusicBytes = 50 * 1024 * 1024;
+    public const int MaxMusicBytes = MediaFiles.MaxMusicBytes;
 
     /// <summary>How far the music sits under the voice, in dB.</summary>
-    public const double MusicDuckDb = -18;
+    public const double MusicDuckDb = MediaFiles.MusicDuckDb;
 
     /// <summary>The version of the render plan: raise it when the same inputs give a different plan.</summary>
     public const int PlanVersion = 1;
@@ -212,7 +212,7 @@ public sealed class DoodleVideoWidget : WidgetBase
         var render = new RenderStage(context, context.Services.GetRequiredService<IVideoEncoder>(), context.Services.GetRequiredService<IFrameRenderer>(), sensitivity);
         await render.CheckAsync(style, findings, cancellationToken);
         await StopOnErrorsAsync(context, findings, sensitivity, cancellationToken);
-        var music = mode == RunMode.Final ? await ReadMusicAsync(stores, store, findings, cancellationToken) : null;
+        var music = mode == RunMode.Final ? await MediaFiles.ReadMusicAsync(stores, store, Music, findings, "video", cancellationToken) : null;
 
         // Voice per beat, kept as artifacts; then timing from the measured clips.
         var voices = new VoiceStage(context, findings, sensitivity);
@@ -496,21 +496,7 @@ public sealed class DoodleVideoWidget : WidgetBase
             throw new WidgetException(message, recommendation);
         }
 
-        string? text = linked;
-        if (hasFile)
-        {
-            var path = StoreField.Normalize(VideoStoryboard);
-            using var copy = await ReadAllAsync(stores, store, path, cancellationToken);
-            if (path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase))
-            {
-                text = (await context.Services.GetRequiredService<IStoryboardFileReader>().ReadAsync(copy, path[(path.LastIndexOf('/') + 1)..], cancellationToken)).Text;
-            }
-            else
-            {
-                using var reader = new StreamReader(copy, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-                text = await reader.ReadToEndAsync(cancellationToken);
-            }
-        }
+        var text = hasFile ? await MediaFiles.ReadStoryboardTextAsync(context, stores, store, StoreField.Normalize(VideoStoryboard), "video storyboard", cancellationToken) : linked;
 
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -529,57 +515,6 @@ public sealed class DoodleVideoWidget : WidgetBase
         }
 
         return read.Document;
-    }
-
-    // Reads the video storyboard from the store.
-    private static async Task<MemoryStream> ReadAllAsync(IDocumentStores stores, string store, string path, CancellationToken cancellationToken)
-    {
-        byte[]? bytes;
-        try
-        {
-            bytes = await ReadCappedAsync(stores, store, path, MaxStoryboardBytes, cancellationToken);
-        }
-        catch (FileNotFoundException)
-        {
-            throw new WidgetException($"The store has no video storyboard \"{path}\".", "Fix the Video storyboard path, or copy the file into the store.");
-        }
-
-        return bytes is null ? throw new WidgetException($"\"{path}\" is larger than {MaxStoryboardBytes / (1024 * 1024)} MB.", "Shorten the video storyboard.") : new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
-    }
-
-    // The music file, or null with FCH8309 when it is missing, unreadable or too large.
-    private async Task<(byte[] Content, string Extension)?> ReadMusicAsync(IDocumentStores stores, string store, DeckFindings findings, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(Music))
-        {
-            return null;
-        }
-
-        var path = StoreField.Normalize(Music);
-        const string recommendation = "Use an MP3, WAV or M4A under 50 MB and 30 minutes.";
-        try
-        {
-            if (await ReadCappedAsync(stores, store, path, MaxMusicBytes, cancellationToken) is not { } bytes)
-            {
-                findings.Warning(0, IssueCodes.MusicUnreadable, $"The music \"{path}\" is larger than {MaxMusicBytes / (1024 * 1024)} MB, so the video has no music.", recommendation);
-                return null;
-            }
-
-            var dot = path.LastIndexOf('.');
-            return (bytes, dot < 0 ? string.Empty : path[dot..].ToLowerInvariant());
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or WidgetException)
-        {
-            findings.Warning(0, IssueCodes.MusicUnreadable, $"The music \"{path}\" can't be read from the store, so the video has no music.", recommendation);
-            return null;
-        }
-    }
-
-    // Reads a store file within a size limit; null when it is larger.
-    private static async Task<byte[]?> ReadCappedAsync(IDocumentStores stores, string store, string path, int cap, CancellationToken cancellationToken)
-    {
-        await using var content = await stores.OpenReadAsync(store, path, cancellationToken);
-        return await BoundedRead.ReadAsync(content, cap, cancellationToken);
     }
 
     // The spans of the video where No music mutes the music: each such scene, start to end.

@@ -1,12 +1,7 @@
 using NeuRail.Core.Services;
+using NeuRail.Widgets.Media.Shared;
 
 namespace NeuRail.Widgets.Media.Doodle;
-
-/// <summary>A beat's voice: the clip's length and its word timings (character offsets into the beat's spoken text).</summary>
-/// <param name="Duration">The clip's length.</param>
-/// <param name="Words">Word timings inside the clip.</param>
-/// <param name="Clip">The clip's name in the render plan (`audio/s03-b1.wav`), or null before the voice exists.</param>
-internal sealed record BeatAudio(TimeSpan Duration, IReadOnlyList<WordTiming> Words, string? Clip);
 
 /// <summary>A word underlined while it is said.</summary>
 /// <param name="Text">The word or phrase.</param>
@@ -44,7 +39,7 @@ internal sealed record TimedScene(SceneDraft Draft, double StartSec, double Dura
 internal static class TimingPlanner
 {
     /// <summary>Words per minute of the estimate.</summary>
-    public const double WordsPerMinute = 150;
+    public const double WordsPerMinute = SpeechPace.WordsPerMinute;
 
     /// <summary>The share of a beat the drawing takes.</summary>
     public const double DrawShare = 0.7;
@@ -62,26 +57,22 @@ internal static class TimingPlanner
     public const double SilentBeat = 2;
 
     /// <summary>The slowest rate a target may set.</summary>
-    public const double MinRate = 0.9;
+    public const double MinRate = SpeechPace.MinRate;
 
     /// <summary>The fastest rate a target may set.</summary>
-    public const double MaxRate = 1.1;
+    public const double MaxRate = SpeechPace.MaxRate;
 
     /// <summary>The rate Slow down applies on its scene.</summary>
     public const double SlowDownRate = 0.9;
 
     /// <summary>How far the video may miss its target before FCH8301, as a share.</summary>
-    public const double Tolerance = 0.05;
+    public const double Tolerance = SpeechPace.Tolerance;
 
     /// <summary>The estimated length of a text said at a rate.</summary>
     /// <param name="text">The spoken text.</param>
     /// <param name="rate">The rate (1 = natural).</param>
     /// <returns>The length.</returns>
-    public static TimeSpan Estimate(string text, double rate = 1)
-    {
-        var words = WordTimings.Words(text ?? string.Empty).Count;
-        return words == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Round(words / WordsPerMinute * 60 / rate, 3));
-    }
+    public static TimeSpan Estimate(string text, double rate = 1) => SpeechPace.Estimate(text, rate);
 
     /// <summary>An estimated voice for a beat, with estimated word timings.</summary>
     /// <param name="text">The spoken text.</param>
@@ -177,7 +168,7 @@ internal static class TimingPlanner
     /// <param name="lengthSec">The length.</param>
     /// <param name="targetSec">The target, or null.</param>
     /// <returns>True when missed.</returns>
-    public static bool Missed(double lengthSec, double? targetSec) => targetSec is > 0 && Math.Abs(lengthSec - targetSec.Value) / targetSec.Value > Tolerance;
+    public static bool Missed(double lengthSec, double? targetSec) => SpeechPace.Missed(lengthSec, targetSec);
 
     private static double Tail(PlannedScene scene) =>
         SceneTail + (scene.Special.PauseAfter ? PauseAfterSec : 0) + Math.Max(0, scene.Special.HoldSeconds);

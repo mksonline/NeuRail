@@ -54,7 +54,7 @@ public sealed class FileApiTests : IAsyncLifetime
         var limits = (await _client.GetFromJsonAsync<LimitsDto>("api/v1/limits", TestContext.Current.CancellationToken))!;
 
         Assert.Equal(_factory.UploadBytes, limits.UploadBytes);
-        Assert.Equal([".csv", ".docx", ".md", ".pdf", ".pptx", ".tsv", ".txt", ".xlsx"], limits.UploadExtensions.Order(StringComparer.Ordinal));
+        Assert.Equal([".csv", ".docx", ".htm", ".html", ".md", ".pdf", ".pptx", ".tsv", ".txt", ".xlsx"], limits.UploadExtensions.Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -78,7 +78,7 @@ public sealed class FileApiTests : IAsyncLifetime
 
     [Theory]
     [InlineData("tool.exe")]
-    [InlineData("page.html")]
+    [InlineData("clip.mp4")]
     [InlineData("noextension")]
     public async Task Upload_UnreadableType_Is400(string fileName)
     {

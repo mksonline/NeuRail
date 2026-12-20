@@ -286,7 +286,7 @@ public sealed class WorkflowApiTests : IAsyncLifetime
 
         Assert.Equal(
             [
-                "flowchemy.brief", "flowchemy.calculate", "flowchemy.chart", "flowchemy.chat", "flowchemy.data-map", "flowchemy.data-source", "flowchemy.data-table", "flowchemy.document-loader", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.end", "flowchemy.extract", "flowchemy.for-each", "flowchemy.http-request", "flowchemy.if-else",
+                "flowchemy.audio-narration", "flowchemy.brief", "flowchemy.calculate", "flowchemy.chart", "flowchemy.chat", "flowchemy.data-map", "flowchemy.data-source", "flowchemy.data-table", "flowchemy.document-loader", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.end", "flowchemy.extract", "flowchemy.for-each", "flowchemy.http-request", "flowchemy.if-else",
                 "flowchemy.llm-chat", "flowchemy.presentation", "flowchemy.prompt-template", "flowchemy.repeat-until", "flowchemy.run-tool", "flowchemy.save-to-store", "flowchemy.set-variable", "flowchemy.spreadsheet-writer", "flowchemy.start",
                 "flowchemy.text-input", "flowchemy.text-output",
             ],

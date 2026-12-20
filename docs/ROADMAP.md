@@ -67,6 +67,11 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - Waiting for the owner: SkiaSharp (MIT) for vector-quality frames and letters traced stroke by stroke (frames are drawn by NeuRail's pure .NET rasterizer, letters fade in), and an OFL font in the Docker image so a minimal server has one (FCH8310 otherwise).
 - Voice characters in the Check estimate per mode (the run terminal shows characters sent and reused; the estimate needs counts kept per run), sidechain ducking of the music (a constant −18 dB with fades for now) and a 30-minute check on music length, the system voice (Windows SAPI, macOS `say`), Redraw images as line drawings and diagrams drawn box by box (pictures fade in, D8), a plain .pptx as input (D5), panning to fresh space (D6), burned-in captions (D7), an icon library for SHOW (D4), a draft badge with the sample share ("DRAFT · 20 %").
 
+**Cut from M13.3, for later (DEC-098, plan §5):**
+- Corrections (Overrides) of Audio Narration's summary choices and chapter titles in the Decisions tab; the assistant's answers are frozen and rerun only when a chapter changes.
+- A plain .pptx converted to a deck package (slides rendered to pictures) for Doodle Video and Audio Narration; Narration reads it as a document for now.
+- Describing pictures without alt text and explaining code without an assistant (both need a model); Narration says a picture's caption or description, and a code example's language and length.
+
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
 - Recipes.

@@ -116,6 +116,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<Media.MediaOptions>();
         services.TryAddSingleton<Media.FontFinder>();
         services.TryAddSingleton<IVideoEncoder, Media.FfmpegVideoEncoder>();
+        services.TryAddSingleton<IAudioEncoder, Media.FfmpegAudioEncoder>();
         services.TryAddSingleton<IFrameRenderer, Media.DoodleFrameRenderer>();
 
         // Document parsers beyond plain text (R1.56); the host adds the plain-text one from Core.
@@ -124,6 +125,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.PresentationDocumentParser>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.SpreadsheetDocumentParser>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.CsvDocumentParser>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.HtmlDocumentParser>());
         services.AddOptions<MailOptions>()
             .Validate(options => MailAddress.TryCreate(options.From, out _), "Flowchemy:Mail:From must be an email address, such as NeuRail <no-reply@example.com>.")
             .Validate(options => options.Port is > 0 and <= 65535, "Flowchemy:Mail:Port must be between 1 and 65535.")

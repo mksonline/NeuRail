@@ -10,6 +10,7 @@ using NeuRail.TestKit;
 using NeuRail.TestKit.Media;
 using NeuRail.Widgets.Media;
 using NeuRail.Widgets.Media.Doodle;
+using NeuRail.Widgets.Media.Shared;
 using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -274,16 +274,16 @@ public static class IssueCodes
     /// <summary>FCH8208: a warning: a Redraw picture couldn't be read as a diagram, so it is kept as a picture (runs only).</summary>
     public const string DiagramNotRead = "FCH8208";
 
-    /// <summary>FCH8301: a warning: the doodle video misses its target length even after the ±10 % speaking-rate change (M13.2) (runs only).</summary>
+    /// <summary>FCH8301: a warning: a doodle video or narration misses its target length even after the ±10 % speaking-rate change (M13.2, M13.3) (runs only).</summary>
     public const string LengthMissed = "FCH8301";
 
-    /// <summary>FCH8302: an error: FFmpeg isn't installed on the server, so Doodle Video can't encode (runs only).</summary>
+    /// <summary>FCH8302: an error: FFmpeg isn't installed on the server, so Doodle Video or Audio Narration can't encode (runs only).</summary>
     public const string FfmpegMissing = "FCH8302";
 
     /// <summary>FCH8303: an error: FFmpeg has no H.264 or no AAC encoder (runs only).</summary>
     public const string EncoderMissing = "FCH8303";
 
-    /// <summary>FCH8304: a warning (an error for Confidential decks): the voice engine can't speak the deck's language, or has no voice of the chosen gender (runs only).</summary>
+    /// <summary>FCH8304: a warning (an error for Confidential words): the voice engine can't speak the deck's or document's language, or has no voice of the chosen gender (runs only).</summary>
     public const string VoiceUnsuited = "FCH8304";
 
     /// <summary>FCH8305: information: the voice engine gave no word timings, so they were estimated from the text (runs only).</summary>
@@ -298,13 +298,13 @@ public static class IssueCodes
     /// <summary>FCH8308: a warning: a beat points at an element the slide doesn't have; the previous element stays on screen (runs only).</summary>
     public const string BeatTargetMissing = "FCH8308";
 
-    /// <summary>FCH8309: a warning: the music file can't be read, or is too large or too long, so the video has no music (runs only).</summary>
+    /// <summary>FCH8309: a warning: the music file can't be read, or is too large or too long, so the video or narration has no music (runs only).</summary>
     public const string MusicUnreadable = "FCH8309";
 
     /// <summary>FCH8310: an error: no installed TrueType font was found to letter the text (runs only).</summary>
     public const string FontMissing = "FCH8310";
 
-    /// <summary>FCH8311: an error: a Confidential deck with a voice source that isn't on this server (runs only).</summary>
+    /// <summary>FCH8311: an error: a Confidential deck or document with a voice source that isn't on this server (runs only).</summary>
     public const string HostedVoiceConfidential = "FCH8311";
 
     /// <summary>FCH8312: information: a pivot table was reduced to the cells the key message names, or to a bar chart of totals (runs only).</summary>
@@ -321,6 +321,33 @@ public static class IssueCodes
 
     /// <summary>FCH8316: information: the video storyboard's Length differs from Target minutes; the storyboard wins (runs only).</summary>
     public const string LengthFromStoryboard = "FCH8316";
+
+    /// <summary>FCH8401: an error: Audio Narration has no input (no Deck linked, no Document set) or both (runs only).</summary>
+    public const string NarrationInputMissing = "FCH8401";
+
+    /// <summary>FCH8402: an error: the document can't be narrated: no reader for its type, too large, or no text left after clean-up (runs only).</summary>
+    public const string NarrationDocumentUnreadable = "FCH8402";
+
+    /// <summary>FCH8403: a warning (an error when nothing is left): Part to narrate names slides, pages or chapters the input doesn't have (runs only).</summary>
+    public const string NarrationRangeOutside = "FCH8403";
+
+    /// <summary>FCH8404: an error: FFmpeg has no MP3 encoder (libmp3lame, libshine or mp3_mf) (runs only).</summary>
+    public const string Mp3EncoderMissing = "FCH8404";
+
+    /// <summary>FCH8405: information: tables, figures, code or formulas were spoken as a short description instead of read (runs only).</summary>
+    public const string NarrationDescribed = "FCH8405";
+
+    /// <summary>FCH8406: information: clean-up left out running headers and footers, page numbers, contents, footnote markers, links or repeated text (runs only).</summary>
+    public const string NarrationCleanedUp = "FCH8406";
+
+    /// <summary>FCH8407: a warning: a narration notes Skip name matches no chapter, or the notes use a label Audio Narration doesn't know (runs only).</summary>
+    public const string NarrationNoteUnmatched = "FCH8407";
+
+    /// <summary>FCH8408: a warning: the assistant's rewrite or summary of a chapter holds a number the chapter doesn't, so the rules' version is used (runs only).</summary>
+    public const string NarrationNumberAdded = "FCH8408";
+
+    /// <summary>FCH8409: information: the document has no headings, so it is one chapter (runs only).</summary>
+    public const string NarrationNoHeadings = "FCH8409";
 
     /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
     public const string OntologyUnreadable = "FCH7001";

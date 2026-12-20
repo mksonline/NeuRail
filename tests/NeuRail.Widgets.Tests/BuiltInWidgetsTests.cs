@@ -13,6 +13,7 @@ public sealed class BuiltInWidgetsTests
 
         Assert.Equal(
             [
+                ("flowchemy.audio-narration", "Audio Narration", "Media"),
                 ("flowchemy.brief", "Brief", "Prompts"),
                 ("flowchemy.calculate", "Calculate", "Numbers"),
                 ("flowchemy.chart", "Chart", "Outputs"),

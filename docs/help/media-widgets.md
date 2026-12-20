@@ -462,33 +462,45 @@ When instructions disagree, the widget follows the first that applies:
 
 ## Audio Narration widget
 
-The Audio Narration widget makes an MP3 from either the Presentation widget’s deck or any document. Choose a voice and it runs; the mode decides how closely it follows the text.
+The Audio Narration widget makes an MP3 from either the Presentation widget’s deck or any document. Choose a voice and it runs; the mode decides how closely it follows the text. The MP3 has a chapter marker for each slide or document heading, so a podcast or audiobook player can jump between them.
 
 **What you set**
 
 | Setting | Required? | Choices | Default |
 |---|---|---|---|
-| Input | Yes | Linked from the Presentation widget, or a PDF, Word, PowerPoint, text, Markdown or web page file | – |
-| Voice | Yes | Male or Female | – |
+| Deck (input) or Document | One of the two | Link the Presentation widget’s Deck output, or pick a PDF, Word, PowerPoint, text, Markdown or saved web page (.html) file | – |
+| Store | Optional | The store with the document, notes and music; the MP3 is saved there | The deck’s store |
+| Voice | Optional | Female or Male | Female |
+| Voice source | Optional | Empty for the voice on the server (Flite), or an OpenAI-compatible speech credential | The server’s voice |
 | Mode | Optional | As written, Narrated or Summary (below) | Narrated |
-| Background music | Optional | An audio file you provide | None |
-| Part to narrate | Optional | Pages, chapters or slides, for example “pages 1–10” | Everything |
-| Length | Optional | A target in minutes; used by Summary | Natural pace |
-| Transcript | Optional | On or Off | Off |
+| Part to narrate | Optional | Slides, pages or chapters, for example “pages 1–10”, “slides 3-6” or “chapters 2, 4” | Everything |
+| Target minutes | Optional | A length in minutes; Summary is sized to it, and every mode speaks up to 10 % faster or slower to come near it | Natural pace |
+| Transcript | Optional | On saves a `.transcript.md` beside the MP3 | Off |
+| Narration notes | Optional | A NARRATION notes file (below) | None |
+| Music | Optional | An MP3, WAV or M4A file in the store, played quietly under the voice | None |
+| Assistant | Optional | A saved assistant that rewrites or condenses a document (below) | None: rules only, offline |
+| Save as | Optional | The MP3’s name | The deck’s or document’s name with `.narration.mp3` |
+
+The widget has four outputs: **Path**, the MP3 saved in the store; **Transcript**, the whole narration as text with each chapter’s start time, which you can link to another widget even when the Transcript setting is off; and **Audio link** and **Transcript link**, which point to the MP3 and the transcript kept in the workspace (open them in the Artifacts view).
 
 **Modes**
 
 - **As written** reads the text almost word for word, like an audiobook. From a deck, it reads the speaker notes exactly.
-- **Narrated** turns the text into natural speech: short sentences, spoken numbers, simple links between sections. From a deck, it reads the speaker notes and adds a short spoken introduction and links between slides.
-- **Summary** gives a shorter spoken overview, sized to the target length.
+- **Narrated** turns the text into natural speech. From a deck, it reads the speaker notes, starts with a short spoken introduction (the deck’s title and key message) and says “Next: …” where the topic changes. From a document, it turns brackets into spoken asides, says what an abbreviation stands for the first time it is defined, and splits very long sentences.
+- **Summary** gives a shorter spoken overview, sized to the target length: each chapter’s opening sentence first, then the sentences with figures and conclusions. Without a target it is about a fifth of the text.
 
 **What the widget does for you**
 
-- Leaves out page numbers, headers and footers, the table of contents, footnote markers and web addresses.
-- Describes a chart or table in one or two sentences instead of reading every number.
-- Describes a meaningful picture in one sentence, and skips decorative ones.
-- Explains what code or a formula does instead of reading symbols.
-- Adds a chapter marker for each slide or document heading.
+- Leaves out page numbers, running headers and footers, the table of contents, footnote markers and web addresses. The Issues tab says what was left out.
+- Describes a table in one or two sentences (the highest and lowest values, and the trend when the rows are years, quarters or months) instead of reading every number.
+- Describes a picture by its caption or description, and skips pictures without one.
+- Says that a code example or formula is shown, and in which language, instead of reading symbols. With an assistant, it can explain what the code does.
+- Spells out initialisms (“A W S”) but says words such as NASA as words; money, percentages and quarters are said in full, as in Doodle Video.
+- Adds a chapter marker for each slide or document heading. A document without headings becomes one chapter.
+
+**The assistant (optional)**
+
+Without an assistant everything runs by rules on the server. With one, Narrated rewrites each document chapter for listening and Summary condenses it. The assistant’s answers are kept, so a rerun says exactly the same words until the chapter or the assistant changes. If its version mentions a number the chapter doesn’t, the rules’ version is used instead. A Confidential document (or Sensitivity floor) never goes to the assistant. Decks don’t use the assistant: their speaker notes are already written for speech.
 
 **Narration notes (optional)**
 
@@ -497,7 +509,22 @@ For documents, a short notes file can steer the narration. It uses the same styl
 ```
 NARRATION
 Audience: New staff
+Author: Field Operations
+Language: en-GB
 Skip: Appendix B, Legal notice
 Say it like this: Deloitte = deh-LOY-t
 End with: The three actions everyone should take this week.
 ```
+
+Skip leaves out every chapter whose title contains one of the names. Author goes into the MP3’s tags. Language picks the voice (otherwise the deck’s language, or English).
+
+**What the server needs**
+
+- **FFmpeg** with an MP3 encoder (the LAME encoder, libmp3lame), installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
+- **A local voice**: Flite. Without it, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck or document never goes to a hosted voice.
+
+**Preview, draft and final**
+
+- *Preview plan* shows the transcript with estimated chapter times. Nothing is voiced or saved.
+- A *draft* narrates a sample of chapters at a lower quality (22 kHz) with the local voice and no music, and lists the chapters it left out at the end of the transcript. It is saved with `.draft` in its name.
+- *Render final* makes the full MP3 with its chapters, tags and music. Each spoken line and each chapter is kept, so after a change only the changed chapters are voiced and encoded again, and the chapters are joined without re-encoding.

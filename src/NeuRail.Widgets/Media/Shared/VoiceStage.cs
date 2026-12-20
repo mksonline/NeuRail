@@ -5,10 +5,15 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
-using NeuRail.Widgets.Media.Shared;
 using NeuRail.Widgets.Shared;
 
-namespace NeuRail.Widgets.Media.Doodle;
+namespace NeuRail.Widgets.Media.Shared;
+
+/// <summary>A beat's voice, measured or estimated: its length, word timings and clip name.</summary>
+/// <param name="Duration">How long it is said.</param>
+/// <param name="Words">When each word is said.</param>
+/// <param name="Clip">The clip's name in a render plan, or null when estimated.</param>
+internal sealed record BeatAudio(TimeSpan Duration, IReadOnlyList<WordTiming> Words, string? Clip);
 
 /// <summary>A beat's voice clip as made or reused: its WAV and timings.</summary>
 /// <param name="Audio">The timings and clip name.</param>
@@ -16,12 +21,17 @@ namespace NeuRail.Widgets.Media.Doodle;
 internal sealed record BeatVoice(BeatAudio Audio, WavAudio Wav);
 
 /// <summary>
-/// Doodle Video's voice stage (M13.2 plan §5 "Voice choice", "Spoken text", §12 D2, D3, D11, D12): picks the engine and
-/// voice, refuses a hosted voice for a Confidential deck before any call (FCH8311), says each beat (Say it like this
-/// respells words in the text sent to the voice only) and keeps each clip as an artifact keyed by its text, voice, engine,
-/// rate and language, so a rerun says only the beats that changed.
+/// The media widgets' voice stage (M13.2 plan §5 "Voice choice", "Spoken text", §12 D2, D3, D11, D12; shared with Audio
+/// Narration in M13.3): picks the engine and voice, refuses a hosted voice for Confidential words before any call
+/// (FCH8311), says each beat (Say it like this respells words in the text sent to the voice only) and keeps each clip as
+/// an artifact keyed by its text, voice, engine, rate and language, so a rerun says only the beats that changed.
 /// </summary>
-internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings findings, Sensitivity? sensitivity)
+/// <param name="context">The widget's context.</param>
+/// <param name="findings">Receives the issues.</param>
+/// <param name="sensitivity">The words' label; Confidential keeps them on a local voice.</param>
+/// <param name="widget">The widget's name in messages, such as Doodle Video.</param>
+/// <param name="source">What the words come from in messages, such as deck or document.</param>
+internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings findings, Sensitivity? sensitivity, string widget = "Doodle Video", string source = "deck")
 {
     /// <summary>The version of the voice clips: raise it when the same inputs give different clips.</summary>
     public const int Version = 1;
@@ -57,7 +67,7 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
     /// </summary>
     /// <param name="source">The Voice source property.</param>
     /// <param name="gender">The Voice property.</param>
-    /// <param name="language">The deck's language.</param>
+    /// <param name="language">The words' language.</param>
     /// <param name="draft">Whether this is a draft.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
     /// <returns>True when an engine and voice were chosen; false when an error was found.</returns>
@@ -77,13 +87,13 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
         engine ??= engines is null ? null : await engines.GetAsync(source, cancellationToken);
         if (engine is null)
         {
-            findings.Error(0, IssueCodes.NoVoiceEngine, "Doodle Video has no voice: no local voice (Flite) is installed and no voice source is chosen.", "Install Flite on the server, or choose an OpenAI-compatible speech credential as the Voice source.");
+            findings.Error(0, IssueCodes.NoVoiceEngine, $"{widget} has no voice: no local voice (Flite) is installed and no voice source is chosen.", "Install Flite on the server, or choose an OpenAI-compatible speech credential as the Voice source.");
             return false;
         }
 
         if (Confidential && !engine.IsLocal)
         {
-            findings.Error(0, IssueCodes.HostedVoiceConfidential, $"The deck is {sensitivity}, so its words can't go to the hosted voice \"{engine.Name}\".", "Choose Local as the Voice source, or a speech server at a local address.");
+            findings.Error(0, IssueCodes.HostedVoiceConfidential, $"The {source} is {sensitivity}, so its words can't go to the hosted voice \"{engine.Name}\".", "Choose Local as the Voice source, or a speech server at a local address.");
             return false;
         }
 
@@ -96,7 +106,7 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
     /// <param name="spoken">The spoken text (captions keep it).</param>
     /// <param name="pronunciations">Say it like this respellings.</param>
     /// <param name="rate">The scene's rate.</param>
-    /// <param name="language">The deck's language.</param>
+    /// <param name="language">The words' language.</param>
     /// <param name="subject">The clip's artifact subject.</param>
     /// <param name="clip">The clip's name in the render plan.</param>
     /// <param name="cancellationToken">Cancels the synthesis.</param>
@@ -180,11 +190,11 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
         var message = $"\"{Engine!.Name}\" can't speak {language}{(fallback is null ? "." : $", so {fallback.Name} reads the text.")}";
         if (Confidential || fallback is null)
         {
-            findings.Error(0, IssueCodes.VoiceUnsuited, message, "Choose a voice source that speaks the deck's language and runs locally.");
+            findings.Error(0, IssueCodes.VoiceUnsuited, message, $"Choose a voice source that speaks the {source}'s language and runs locally.");
             return null;
         }
 
-        findings.Warning(0, IssueCodes.VoiceUnsuited, message, "Choose a voice source that speaks the deck's language.");
+        findings.Warning(0, IssueCodes.VoiceUnsuited, message, $"Choose a voice source that speaks the {source}'s language.");
         return fallback;
     }
 

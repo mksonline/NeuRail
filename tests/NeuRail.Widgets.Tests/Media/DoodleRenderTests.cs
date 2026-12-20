@@ -1,6 +1,7 @@
 using NeuRail.Core.Rendering.Doodle;
 using NeuRail.Core.Services;
 using NeuRail.Widgets.Media.Doodle;
+using NeuRail.Widgets.Media.Shared;
 
 namespace NeuRail.Widgets.Tests.Media;
 
