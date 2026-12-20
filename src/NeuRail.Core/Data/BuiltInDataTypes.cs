@@ -27,6 +27,9 @@ public static class BuiltInDataTypes
     /// <summary><c>table-source</c>: a <see cref="Data.TableSource"/>, what a Data Table reads, without the rows (C3).</summary>
     public static DataType TableSource { get; } = new("table-source", typeof(TableSource), "Table source");
 
+    /// <summary><c>deck</c>: a <see cref="DeckPackage"/>, a saved .pptx with its package folder and manifest (DEC-086, DEC-096).</summary>
+    public static DataType Deck { get; } = new("deck", typeof(DeckPackage), "Deck");
+
     /// <summary>
     /// Converts <c>ontology</c> to <c>text</c>: each thing with its words, details and source, then the confirmed links
     /// only (a compact description for a model or a preview).
@@ -44,4 +47,7 @@ public static class BuiltInDataTypes
 
     /// <summary>Converts <c>documents</c> to <c>text</c>: the documents' contents joined by a blank line.</summary>
     public static IDataConverter DocumentsToText { get; } = new DocumentsToTextConverter();
+
+    /// <summary>Converts <c>deck</c> to <c>text</c>: the deck's title and path, then each slide's title and spoken notes.</summary>
+    public static IDataConverter DeckToText { get; } = new DeckToTextConverter();
 }

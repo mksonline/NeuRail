@@ -56,7 +56,11 @@ internal static class OfficePackage
         }
     }
 
-    private static void CheckZip(Stream buffer, string fileName)
+    /// <summary>Refuses a zip with too many entries or that unpacks past the parsers' limit.</summary>
+    /// <param name="buffer">The zip.</param>
+    /// <param name="fileName">The file's name, for the message.</param>
+    /// <exception cref="WidgetException">It is too large.</exception>
+    internal static void CheckZip(Stream buffer, string fileName)
     {
         using var zip = new ZipArchive(buffer, ZipArchiveMode.Read, leaveOpen: true);
         if (zip.Entries.Count > ParserLimits.MaxPackageEntries || zip.Entries.Sum(entry => entry.Length) > ParserLimits.MaxUnzippedBytes)

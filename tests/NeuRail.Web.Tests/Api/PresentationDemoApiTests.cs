@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
@@ -26,12 +28,13 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         var folder = Path.Join(_factory.DocumentsDirectory, "Steering", "Q3");
         Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Steering", "Decks")); // Save as is from the store's root; stores never make folders
         foreach (var (name, bytes) in SteeringFixture.Files())
         {
             await File.WriteAllBytesAsync(Path.Join(folder, name), bytes, Ct);
         }
 
-        var response = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Steering", null, DocumentStoreKind.Local, "Documents", "Steering", true, true, null), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Steering", null, DocumentStoreKind.Local, "Documents", "Steering", true, true, [".txt", ".xlsx", ".pptx", ".png", ".jpg"]), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
@@ -51,11 +54,21 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
         Assert.Contains(issues, issue => issue.Code == IssueCodes.TotalsExcluded && issue.Message.Contains("Grand total", StringComparison.Ordinal));
         Assert.DoesNotContain(issues, issue => issue.Severity == IssueSeverity.Error);
         var summary = Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "deck");
-        Assert.Equal("Storyboard: 10 slides", summary.Title);
+        Assert.Equal("Decks/steering-q3.pptx (10 slides)", summary.Title);
+        var folder = Path.Join(_factory.DocumentsDirectory, "Steering", "Decks");
+        Assert.Equal(["steering-q3.pptx"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName)); // the package is kept as artifacts (DEC-088)
+        using (var deck = PresentationDocument.Open(Path.Join(folder, "steering-q3.pptx"), false))
+        {
+            Assert.Empty(new OpenXmlValidator().Validate(deck, Ct).Select(error => $"{error.Part?.Uri} {error.Path?.XPath}: {error.Description}"));
+            Assert.Equal(10, deck.PresentationPart!.SlideParts.Count());
+            Assert.All(deck.PresentationPart.SlideParts, slide => Assert.NotNull(slide.NotesSlidePart));
+            Assert.True(deck.PresentationPart.SlideParts.Sum(slide => slide.ChartParts.Count()) >= 3);
+        }
+
         var text = ((JsonElement)summary.Value!).GetString()!;
-        Assert.Contains("- Slide 3 – Revenue vs target: 56 rows × 3 columns", text, StringComparison.Ordinal); // one per order row; charts group them in M13.1b
-        Assert.Contains("- Slide 6 – Spend vs budget: 4 rows × 4 columns", text, StringComparison.Ordinal); // Budget and Sales aggregated to the quarter, then joined
-        TestContext.Current.SendDiagnosticMessage($"Presentation M13.1a demo run: {TimeProvider.System.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+        Assert.Equal(10, text.Split("\n## ").Length - 1);
+        Assert.Contains(issues, issue => issue.Code == IssueCodes.DiagramNotRead); // Redraw pictures kept as pictures until M13.1c
+        TestContext.Current.SendDiagnosticMessage($"Presentation M13.1b demo run: {TimeProvider.System.GetElapsedTime(started).TotalMilliseconds:F0} ms");
     }
 
     [Fact]

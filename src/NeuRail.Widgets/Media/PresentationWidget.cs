@@ -1,6 +1,9 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
+using NeuRail.Core.Rendering;
+using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Storyboards;
 using NeuRail.Core.Validation;
@@ -19,7 +22,7 @@ namespace NeuRail.Widgets.Media;
 /// from the Storyboard text input; SOURCES and IMAGES name files in the folder. Every inference (a column guessed, a join
 /// assumed) is a warning in the Issues tab and a decision in the Decisions tab; errors stop the run.
 /// </summary>
-[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow",
+[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow", DraftProfile = "No handout; Redraw pictures kept as pictures",
     Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder.")]
 public sealed class PresentationWidget : WidgetBase
 {
@@ -32,9 +35,24 @@ public sealed class PresentationWidget : WidgetBase
     /// <summary>The version of the slide data: raise it when the same inputs give different tables.</summary>
     public const int DataVersion = 1;
 
+    /// <summary>The largest picture, logo or template read from the folder, in bytes.</summary>
+    public const int MaxPictureBytes = 20 * 1024 * 1024;
+
+    /// <summary>The largest template, in bytes.</summary>
+    public const int MaxTemplateBytes = 64 * 1024 * 1024;
+
+    /// <summary>The largest deck saved, in bytes.</summary>
+    public const int MaxDeckBytes = 200 * 1024 * 1024;
+
+    private const string PptxMediaType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
     /// <summary>Storyboard text from another widget, instead of a storyboard file.</summary>
     [Input("Storyboard text", Required = false, Description = "The storyboard as text, such as a Text Input's; leave the Storyboard file empty then.")]
     public Input<string> StoryboardText { get; } = new();
+
+    /// <summary>The deck: where it was saved and its manifest (the <c>deck</c> data type).</summary>
+    [Output("Deck", Description = "The saved deck and its manifest, for a video or narration widget, or as text for a model.")]
+    public Output<DeckPackage> Deck { get; } = new();
 
     /// <summary>The saved deck's path.</summary>
     [Output("Path", Description = "The path of the saved .pptx inside the store.")]
@@ -118,7 +136,7 @@ public sealed class PresentationWidget : WidgetBase
         var folder = StoreField.Normalize(Folder);
         var loader = new WorkbookLoader(stores, context.Services.GetRequiredService<IWorkbookReader>(), store, folder);
         var findings = new DeckFindings(Overrides);
-        var (text, _) = await ReadStoryboardAsync(context, loader, cancellationToken);
+        var (text, pasted) = await ReadStoryboardAsync(context, loader, cancellationToken);
         var read = StoryboardParser.Parse(text);
         foreach (var issue in read.Issues)
         {
@@ -143,10 +161,223 @@ public sealed class PresentationWidget : WidgetBase
             }
         }
 
+        if (findings.HasErrors)
+        {
+            await KeepAsync(context, tables, findings, loader, cancellationToken);
+            Report(context, findings);
+        }
+
+        var pictures = await PicturesAsync(read.Document, pasted, loader, findings, cancellationToken);
+        var notes = new NotesWriter(context, Assistant, read.Document, findings);
+        var planned = await new DeckPlanner(read.Document, findings, notes).PlanAsync(tables.ToDictionary(entry => entry.Slide.Number, entry => entry.Table), pictures, cancellationToken);
+        var title = read.Document.Title ?? planned.FirstOrDefault()?.Plan.Title ?? "Presentation";
+        var logo = string.IsNullOrWhiteSpace(Logo) ? null : await PictureAsync(loader, Logo.Trim(), 0, findings, cancellationToken);
+        var (deck, written) = await WriteDeckAsync(context, loader, new DeckPlan(title, [.. planned.Select(slide => slide.Plan)]) { Logo = logo }, cancellationToken);
+        foreach (var slide in written.Slides.Where(slide => slide.Closest))
+        {
+            var wanted = planned.First(entry => entry.Plan.Number == slide.Number).Plan.Layout;
+            findings.Warning(slide.Number, IssueCodes.LayoutClosest, $"Slide {slide.Number}: the template has no \"{wanted}\" layout, so \"{slide.Layout}\" was used.", "Name a layout in your template after it, or change LAYOUT to one of the template's layouts.");
+        }
+
         await KeepAsync(context, tables, findings, loader, cancellationToken);
         Report(context, findings);
-        context.Set(SavedPath, string.Empty);
-        context.Publish(Summary(read.Document, tables), $"Storyboard: {read.Document.Slides.Count} slides");
+        var manifest = Manifest(read.Document, planned, written, findings);
+        var family = Family(StoreField.Normalize(SaveAs));
+
+        // Only the deck goes to the user's store; its package lives in the artifact area (DEC-088, SECURITY: stores never make folders).
+        var deckPath = string.Empty;
+        if (context.Run.Mode != RunMode.PlanPreview)
+        {
+            var paths = await StoreFileSaver.SaveFamilyAsync(stores, store, family, [(".pptx", deck)], IfExists, context.Run.Mode, cancellationToken);
+            deckPath = paths[0];
+        }
+
+        var subject = PackageSubject(deckPath.Length > 0 ? deckPath : family);
+        var sensitivity = tables.Max(entry => ArtifactJson.Highest(entry.Table.Table));
+        await KeepDeckAsync(context, subject, deck, manifest, planned, pictures, sensitivity, cancellationToken);
+        var package = new DeckPackage(store, deckPath, subject, manifest);
+        context.Set(Deck, package);
+        context.Set(SavedPath, deckPath);
+        var count = $"{manifest.Slides.Count} slide{(manifest.Slides.Count == 1 ? string.Empty : "s")}";
+
+        // A plan preview shows what would be built and saves nothing in the store (DEC-089).
+        context.Publish((string)BuiltInDataTypes.DeckToText.Convert(package), deckPath.Length == 0 ? $"Plan preview ({count}): nothing saved" : $"{deckPath} ({count})");
+    }
+
+    // The package's artifact subject: the saved deck's file name, so two decks in one folder never share one.
+    internal static string PackageSubject(string path)
+    {
+        var name = path[(path.LastIndexOf('/') + 1)..];
+        var (stem, extension) = StoreFileSaver.Split(name);
+        return ArtifactNames.Slug(extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase) ? stem : name, 40, "deck");
+    }
+
+    // The deck's family name: Save as without .pptx.
+    internal static string Family(string saveAs)
+    {
+        var (stem, extension) = StoreFileSaver.Split(saveAs);
+        return extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase) ? stem : saveAs;
+    }
+
+    // The pictures the slides' IMAGE lines name: an IMAGES file in the folder, else a picture pasted in the storyboard with that caption.
+    private static async Task<Dictionary<string, DeckPicture>> PicturesAsync(
+        StoryboardDocument storyboard, IReadOnlyList<StoryboardPicture> pasted, WorkbookLoader loader, DeckFindings findings, CancellationToken cancellationToken)
+    {
+        var pictures = new Dictionary<string, DeckPicture>(StringComparer.OrdinalIgnoreCase);
+        foreach (var slide in storyboard.Slides)
+        {
+            foreach (var image in slide.Images.Where(image => !pictures.ContainsKey(image.Alias)))
+            {
+                DeckPicture? picture = null;
+                if (storyboard.ImageFile(image.Alias) is { } file)
+                {
+                    picture = await PictureAsync(loader, file, slide.Number, findings, cancellationToken);
+                }
+                else if (pasted.FirstOrDefault(found => string.Equals(found.Caption, image.Alias, StringComparison.OrdinalIgnoreCase)) is { } found)
+                {
+                    picture = new DeckPicture(found.MediaType, found.Content);
+                }
+                else
+                {
+                    findings.Error(slide.Number, IssueCodes.SourceMissing, $"Slide {slide.Number}: IMAGE names \"{image.Alias}\", which isn't under IMAGES.", "Add it under IMAGES with its file name, or fix the short name.");
+                }
+
+                if (picture is not null)
+                {
+                    pictures[image.Alias] = picture;
+                    if (image.Treatment == ImageTreatment.Redraw)
+                    {
+                        findings.Warning(slide.Number, IssueCodes.DiagramNotRead, $"Slide {slide.Number}: \"{image.Alias}\" is kept as a picture; redrawing it as shapes isn't available yet.", "Keep it as it is, or redraw it yourself and use the new picture.");
+                    }
+                }
+            }
+        }
+
+        if (findings.HasErrors)
+        {
+            throw new WidgetException(findings.Issues.First(found => found.Issue.Severity == IssueSeverity.Error).Issue.Message, "Fix the IMAGES section or the files in the folder, then run again.");
+        }
+
+        return pictures;
+    }
+
+    // A .png or .jpg in the folder, at most 20 MB.
+    private static async Task<DeckPicture?> PictureAsync(WorkbookLoader loader, string file, int slide, DeckFindings findings, CancellationToken cancellationToken)
+    {
+        var mediaType = Path.GetExtension(file).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            _ => null,
+        };
+        if (mediaType is null)
+        {
+            findings.Error(slide, IssueCodes.SourceFileMissing, $"\"{file}\" isn't a .png or .jpg picture.", "Save the picture as .png or .jpg and name that file.");
+            return null;
+        }
+
+        if (await loader.FindAsync(file, cancellationToken) is not { } path)
+        {
+            findings.Error(slide, IssueCodes.SourceFileMissing, $"The folder has no picture \"{file}\".", "Copy the picture into the widget's folder, or fix its file name.");
+            return null;
+        }
+
+        using var copy = await loader.ReadAllAsync(path, MaxPictureBytes, cancellationToken);
+        return new DeckPicture(mediaType, copy.ToArray());
+    }
+
+    // The .pptx bytes and what the writer placed where; the template comes from the folder when one is set.
+    private async Task<(byte[] Deck, DeckWriteResult Written)> WriteDeckAsync(IWidgetContext context, WorkbookLoader loader, DeckPlan plan, CancellationToken cancellationToken)
+    {
+        MemoryStream? template = null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(Template))
+            {
+                var name = Template.Trim();
+                var path = await loader.FindAsync(name, cancellationToken)
+                    ?? throw new WidgetException($"The folder has no template \"{name}\".", "Copy the template into the widget's folder, or clear Template to use the built-in style.");
+                template = await loader.ReadAllAsync(path, MaxTemplateBytes, cancellationToken);
+            }
+
+            using var output = new MemoryStream();
+            var written = await context.Services.GetRequiredService<IDeckWriter>().WriteAsync(plan, template, output, cancellationToken);
+            if (output.Length > MaxDeckBytes)
+            {
+                throw new WidgetException($"The deck would be {output.Length / (1024 * 1024)} MB; Presentation saves at most {MaxDeckBytes / (1024 * 1024)} MB.", "Use smaller pictures, or fewer slides.");
+            }
+
+            return (output.ToArray(), written);
+        }
+        finally
+        {
+            if (template is not null)
+            {
+                await template.DisposeAsync();
+            }
+        }
+    }
+
+    // The manifest: the deck, each slide with its elements' bounds, and every warning (DEC-095).
+    private static DeckManifest Manifest(StoryboardDocument storyboard, List<PlannedSlide> planned, DeckWriteResult written, DeckFindings findings)
+    {
+        var slides = new List<DeckSlide>(planned.Count);
+        foreach (var entry in planned)
+        {
+            var bounds = written.Slides.FirstOrDefault(slide => slide.Number == entry.Plan.Number)?.Bounds;
+            var layout = written.Slides.FirstOrDefault(slide => slide.Number == entry.Plan.Number)?.Layout ?? entry.Manifest.Layout;
+            slides.Add(entry.Manifest with
+            {
+                Layout = layout,
+                Elements = [.. entry.Manifest.Elements.Select(element => bounds is not null && bounds.TryGetValue(element.Id, out var box) ? element with { Bounds = box } : element)],
+            });
+        }
+
+        var warnings = findings.Issues.Where(found => found.Issue.Severity != IssueSeverity.Error).Select(found => new DeckWarning(found.Slide, found.Issue.Code, found.Issue.Message)).ToList();
+        var info = new DeckInfo(storyboard.Title ?? slides.FirstOrDefault()?.Title ?? "Presentation", storyboard.Language ?? "en", storyboard.Tone, written.Theme)
+        {
+            Audience = storyboard.Audience,
+            KeyMessage = storyboard.KeyMessage,
+        };
+        return new DeckManifest(DeckManifest.CurrentVersion, info, slides, warnings);
+    }
+
+    // The deck and its package are kept as artifacts (DEC-086, DEC-088): the .pptx under Renders; the manifest, each
+    // chart's and table's rows and each picture under Packages, named <subject>, <subject>.<data> and <subject>.<file>.
+    private static async Task KeepDeckAsync(
+        IWidgetContext context, string subject, byte[] deck, DeckManifest manifest, List<PlannedSlide> planned, Dictionary<string, DeckPicture> pictures,
+        Sensitivity? sensitivity, CancellationToken cancellationToken)
+    {
+        var qualifier = context.Run.Mode == RunMode.Final ? null : "draft";
+        await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, subject, "pptx", PptxMediaType, deck) { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
+        await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Packages, subject, "manifest", JsonNode.Parse(DeckManifestSerializer.Write(manifest))) with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
+        foreach (var entry in planned)
+        {
+            foreach (var (element, value) in entry.Data)
+            {
+                var json = value switch
+                {
+                    ChartSpec spec => ArtifactJson.Chart(spec),
+                    TableBlock table => new JsonObject
+                    {
+                        ["header"] = new JsonArray([.. table.Header.Select(name => (JsonNode?)JsonValue.Create(name))]),
+                        ["rows"] = new JsonArray([.. table.Rows.Select(row => (JsonNode?)new JsonArray([.. row.Select(cell => (JsonNode?)JsonValue.Create(cell))]))]),
+                    },
+                    _ => null,
+                };
+                if (json is not null)
+                {
+                    var draft = ArtifactDraft.Json(ArtifactFolder.Packages, DeckPackage.PieceSubject(subject, DeckPlanner.DataName(entry.Plan.Number, element)), "data", json);
+                    await context.Artifacts.PutAsync(draft with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
+                }
+            }
+        }
+
+        foreach (var (alias, picture) in pictures)
+        {
+            var draft = new ArtifactDraft(ArtifactFolder.Packages, DeckPackage.PieceSubject(subject, DeckPlanner.AssetName(alias)), "asset", picture.MediaType, picture.Content.ToArray());
+            await context.Artifacts.PutAsync(draft with { Qualifier = qualifier }, cancellationToken);
+        }
     }
 
     // The storyboard's text: from the input or the file, exactly one (FCH8003).
@@ -232,23 +463,5 @@ public sealed class PresentationWidget : WidgetBase
             var more = findings.Issues.Count(found => found.Issue.Severity == IssueSeverity.Error) - 1;
             throw new WidgetException(error.Message + (more > 0 ? $" ({more} more in the Issues tab.)" : string.Empty), error.Recommendation);
         }
-    }
-
-    private static string Summary(StoryboardDocument storyboard, List<(StoryboardSlide Slide, SlideTable Table)> tables)
-    {
-        var text = new StringBuilder();
-        text.Append("# ").AppendLine(storyboard.Title ?? "Presentation").AppendLine();
-        foreach (var slide in storyboard.Slides)
-        {
-            text.Append("- Slide ").Append(slide.Number).Append(slide.Title.Length > 0 ? " – " + slide.Title : string.Empty);
-            if (tables.FirstOrDefault(entry => entry.Slide == slide).Table is { } table)
-            {
-                text.Append(": ").Append(table.Table.Rows.Count).Append(" rows × ").Append(table.Table.Columns.Count).Append(" columns (").Append(string.Join("; ", table.Sources)).Append(')');
-            }
-
-            text.AppendLine();
-        }
-
-        return text.ToString();
     }
 }

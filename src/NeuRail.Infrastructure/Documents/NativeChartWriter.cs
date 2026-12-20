@@ -21,16 +21,34 @@ internal static class NativeChartWriter
     private const string DrawingNs = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string RelationshipNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string Sheet = "Sheet1";
+    private const string Muted = "#C9CED6";
+    private const string Positive = "#2DA44E";
+    private const string Negative = "#CF222E";
 
     /// <summary>Fills a chart part: the chart XML and its embedded workbook.</summary>
     /// <param name="part">The empty chart part.</param>
     /// <param name="spec">The chart.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>A task that completes when the part is filled.</returns>
-    public static async Task WriteAsync(ChartPart part, ChartSpec spec, CancellationToken cancellationToken)
+    public static Task WriteAsync(ChartPart part, ChartSpec spec, CancellationToken cancellationToken) =>
+        WriteAsync(part, spec, NativeChartStyle.Default, cancellationToken);
+
+    /// <summary>Fills a chart part in a style: horizontal bars, a donut, a waterfall, an accent colour and highlighted points.</summary>
+    /// <param name="part">The empty chart part.</param>
+    /// <param name="spec">The chart.</param>
+    /// <param name="style">How to draw it.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes when the part is filled.</returns>
+    public static async Task WriteAsync(ChartPart part, ChartSpec spec, NativeChartStyle style, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(style);
+        if (style.Waterfall && spec.Series.Count == 1)
+        {
+            style = style with { Negative = [.. spec.Series[0].Values.Select(value => (value ?? 0m) < 0m)] };
+            spec = Waterfall(spec);
+        }
         var embedded = part.AddEmbeddedPackagePart(EmbeddedPackagePartType.Xlsx);
         using (var workbook = new MemoryStream())
         {
@@ -42,7 +60,7 @@ internal static class NativeChartWriter
         using var xml = new MemoryStream();
         using (var writer = XmlWriter.Create(xml, new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = false }))
         {
-            Write(writer, spec, part.GetIdOfPart(embedded));
+            Write(writer, spec, style, part.GetIdOfPart(embedded));
         }
 
         xml.Position = 0;
@@ -77,7 +95,29 @@ internal static class NativeChartWriter
         return candidate;
     }
 
-    private static void Write(XmlWriter xml, ChartSpec spec, string workbookId)
+    // A waterfall as a stacked column: an invisible base, then each change from where the last one ended.
+    internal static ChartSpec Waterfall(ChartSpec spec)
+    {
+        var values = spec.Series[0].Values;
+        var bases = new decimal?[values.Count];
+        var changes = new decimal?[values.Count];
+        var level = 0m;
+        for (var i = 0; i < values.Count; i++)
+        {
+            var value = values[i] ?? 0m;
+            bases[i] = Math.Min(level, level + value);
+            changes[i] = Math.Abs(value);
+            level += value;
+        }
+
+        return spec with
+        {
+            Kind = ChartKind.Stacked,
+            Series = [new ChartSeries("Base", bases), new ChartSeries(spec.Series[0].Name.Length > 0 ? spec.Series[0].Name : "Change", changes)],
+        };
+    }
+
+    private static void Write(XmlWriter xml, ChartSpec spec, NativeChartStyle style, string workbookId)
     {
         xml.WriteStartElement("c", "chartSpace", ChartNs);
         xml.WriteAttributeString("xmlns", "a", null, DrawingNs);
@@ -99,7 +139,7 @@ internal static class NativeChartWriter
         switch (spec.Kind)
         {
             case ChartKind.Pie:
-                Pie(xml, spec);
+                Pie(xml, spec, style);
                 break;
             case ChartKind.Scatter when spec.X is not null:
                 Scatter(xml, spec);
@@ -108,12 +148,12 @@ internal static class NativeChartWriter
                 Lines(xml, spec);
                 break;
             default:
-                Bars(xml, spec);
+                Bars(xml, spec, style);
                 break;
         }
 
         xml.WriteEndElement();
-        if (spec.Kind == ChartKind.Pie || spec.Series.Count > 1)
+        if (spec.Kind == ChartKind.Pie || (spec.Series.Count > 1 && !style.Waterfall))
         {
             xml.WriteStartElement("legend", ChartNs);
             Value(xml, "legendPos", "b");
@@ -131,18 +171,30 @@ internal static class NativeChartWriter
         xml.WriteEndElement();
     }
 
-    private static void Bars(XmlWriter xml, ChartSpec spec)
+    private static void Bars(XmlWriter xml, ChartSpec spec, NativeChartStyle style)
     {
         var stacked = spec.Kind == ChartKind.Stacked;
         xml.WriteStartElement("barChart", ChartNs);
-        Value(xml, "barDir", "col");
+        Value(xml, "barDir", style.Horizontal ? "bar" : "col");
         Value(xml, "grouping", stacked ? "stacked" : "clustered");
         Value(xml, "varyColors", "0");
         for (var i = 0; i < spec.Series.Count; i++)
         {
             SeriesStart(xml, spec, i);
-            Fill(xml, ChartGeometry.Palette[i % ChartGeometry.Palette.Count]);
+            if (style.Waterfall && i == 0)
+            {
+                // The waterfall's base is there only to lift the changes.
+                xml.WriteStartElement("spPr", ChartNs);
+                xml.WriteElementString("a", "noFill", DrawingNs, string.Empty);
+                xml.WriteEndElement();
+            }
+            else
+            {
+                Fill(xml, SeriesColour(spec, style, i));
+            }
+
             Value(xml, "invertIfNegative", "0");
+            Points(xml, spec, style, i);
             Categories(xml, spec);
             Values(xml, "val", spec, i);
             xml.WriteEndElement();
@@ -156,8 +208,52 @@ internal static class NativeChartWriter
 
         Axes(xml);
         xml.WriteEndElement();
-        CategoryAxis(xml, 1, 2, spec.XLabel);
-        ValueAxis(xml, 2, 1, "l", spec.YLabel, grid: true);
+        CategoryAxis(xml, 1, 2, spec.XLabel, style.Horizontal);
+        ValueAxis(xml, 2, 1, style.Horizontal ? "b" : "l", spec.YLabel, grid: true);
+    }
+
+    // A single series takes the accent; highlighted points keep it while the rest turn grey (spec "Building charts").
+    private static string SeriesColour(ChartSpec spec, NativeChartStyle style, int series)
+    {
+        if (style.Waterfall)
+        {
+            return Positive;
+        }
+
+        var single = spec.Series.Count == 1;
+        return single && style.Highlight.Count > 0 ? Muted : single && style.Accent is { } accent ? accent : ChartGeometry.Palette[series % ChartGeometry.Palette.Count];
+    }
+
+    private static void Points(XmlWriter xml, ChartSpec spec, NativeChartStyle style, int series)
+    {
+        var colours = new SortedDictionary<int, string>();
+        if (style.Waterfall && series == 1)
+        {
+            for (var i = 0; i < style.Negative.Count; i++)
+            {
+                if (style.Negative[i])
+                {
+                    colours[i] = Negative;
+                }
+            }
+        }
+        else if (!style.Waterfall && spec.Series.Count == 1)
+        {
+            foreach (var index in style.Highlight.Where(index => index >= 0 && index < spec.Labels.Count))
+            {
+                colours[index] = style.Accent ?? ChartGeometry.Palette[0];
+            }
+        }
+
+        foreach (var (index, colour) in colours)
+        {
+            xml.WriteStartElement("dPt", ChartNs);
+            Value(xml, "idx", index.ToString(CultureInfo.InvariantCulture));
+            Value(xml, "invertIfNegative", "0");
+            Value(xml, "bubble3D", "0");
+            Fill(xml, colour);
+            xml.WriteEndElement();
+        }
     }
 
     private static void Lines(XmlWriter xml, ChartSpec spec)
@@ -212,9 +308,9 @@ internal static class NativeChartWriter
         ValueAxis(xml, 2, 1, "l", spec.YLabel, grid: true);
     }
 
-    private static void Pie(XmlWriter xml, ChartSpec spec)
+    private static void Pie(XmlWriter xml, ChartSpec spec, NativeChartStyle style)
     {
-        xml.WriteStartElement("pieChart", ChartNs);
+        xml.WriteStartElement(style.Donut ? "doughnutChart" : "pieChart", ChartNs);
         Value(xml, "varyColors", "1");
         if (spec.Series.Count > 0)
         {
@@ -240,6 +336,11 @@ internal static class NativeChartWriter
         }
 
         Value(xml, "firstSliceAng", "0");
+        if (style.Donut)
+        {
+            Value(xml, "holeSize", "55");
+        }
+
         xml.WriteEndElement();
     }
 
@@ -315,10 +416,10 @@ internal static class NativeChartWriter
         Value(xml, "axId", "2");
     }
 
-    private static void CategoryAxis(XmlWriter xml, int id, int cross, string title)
+    private static void CategoryAxis(XmlWriter xml, int id, int cross, string title, bool horizontal = false)
     {
         xml.WriteStartElement("catAx", ChartNs);
-        AxisStart(xml, id, "b", title, grid: false);
+        AxisStart(xml, id, horizontal ? "l" : "b", title, grid: false, reverse: horizontal);
         Value(xml, "crossAx", cross.ToString(CultureInfo.InvariantCulture));
         Value(xml, "crosses", "autoZero");
         Value(xml, "auto", "1");
@@ -338,11 +439,12 @@ internal static class NativeChartWriter
         xml.WriteEndElement();
     }
 
-    private static void AxisStart(XmlWriter xml, int id, string position, string title, bool grid)
+    private static void AxisStart(XmlWriter xml, int id, string position, string title, bool grid, bool reverse = false)
     {
         Value(xml, "axId", id.ToString(CultureInfo.InvariantCulture));
         xml.WriteStartElement("scaling", ChartNs);
-        Value(xml, "orientation", "minMax");
+        // Horizontal bars list the first category at the top.
+        Value(xml, "orientation", reverse ? "maxMin" : "minMax");
         xml.WriteEndElement();
         Value(xml, "delete", "0");
         Value(xml, "axPos", position);
@@ -437,4 +539,29 @@ internal static class NativeChartWriter
         $"{Sheet}!${Column(column)}$2:${Column(column)}${Math.Max(count, 1) + 1}";
 
     private static string Column(int index) => ((char)('A' + index)).ToString();
+}
+
+/// <summary>How <see cref="NativeChartWriter"/> draws a chart beyond its <see cref="ChartSpec"/> (M13.1, DEC-095).</summary>
+internal sealed record NativeChartStyle
+{
+    /// <summary>The plain style: the palette's colours, vertical bars.</summary>
+    public static NativeChartStyle Default { get; } = new();
+
+    /// <summary>Bars run left to right, the first category at the top.</summary>
+    public bool Horizontal { get; init; }
+
+    /// <summary>A pie with a hole.</summary>
+    public bool Donut { get; init; }
+
+    /// <summary>One series drawn as a waterfall: each value a step up (green) or down (red) from the last.</summary>
+    public bool Waterfall { get; init; }
+
+    /// <summary>The colour of a single series, such as the template's accent; null for the palette's first.</summary>
+    public string? Accent { get; init; }
+
+    /// <summary>The points (label indexes) to keep in the accent while the rest turn grey; one series only.</summary>
+    public IReadOnlyList<int> Highlight { get; init; } = [];
+
+    /// <summary>Which of a waterfall's steps go down; set by the writer.</summary>
+    public IReadOnlyList<bool> Negative { get; init; } = [];
 }

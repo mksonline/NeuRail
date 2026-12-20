@@ -56,13 +56,13 @@ public sealed class PresentationWidgetTests
         var table = JsonNode.Parse(put.Content.Span)!;
         Assert.Equal(["Quarter", "Revenue › Actual", "Revenue › Target"], table["columns"]!.AsArray().Select(column => column!["name"]!.GetValue<string>()));
         Assert.Equal(4, table["rows"]!.AsArray().Count);
-        var warning = Assert.Single(harness.Context.Reported);
+        var warning = Assert.Single(harness.Context.Reported, issue => issue.Severity == IssueSeverity.Warning);
         Assert.Equal(IssueCodes.TotalsExcluded, warning.Code);
+        Assert.Equal([IssueCodes.NotesGenerated, IssueCodes.NotesGenerated], harness.Context.Reported.Where(issue => issue.Severity == IssueSeverity.Info).Select(issue => issue.Code));
         Assert.Contains("Grand total", warning.Message, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, harness.Output(w => w.SavedPath));
-        var published = Assert.Single(harness.Published);
-        Assert.Equal("Storyboard: 2 slides", published.Title);
-        Assert.Contains("- Slide 2 – Revenue: 4 rows × 3 columns (Sales › Orders: Quarter, Revenue › Actual, revenue › target)", (string)published.Value!, StringComparison.Ordinal);
+        Assert.Equal("Decks/q3.pptx", harness.Output(w => w.SavedPath));
+        Assert.Equal("Decks/q3.pptx (2 slides)", Assert.Single(harness.Published).Title);
+        Assert.Equal(["Sales › Orders: Quarter, Revenue › Actual, revenue › target"], harness.Output(w => w.Deck)!.Manifest.Slides[1].Sources);
     }
 
     [Fact]
@@ -72,9 +72,9 @@ public sealed class PresentationWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal([IssueCodes.ColumnFuzzy, IssueCodes.ColumnFuzzy, IssueCodes.TotalsExcluded], harness.Context.Reported.Select(issue => issue.Code));
+        Assert.Equal([IssueCodes.ColumnFuzzy, IssueCodes.ColumnFuzzy, IssueCodes.TotalsExcluded, IssueCodes.NotesGenerated], harness.Context.Reported.Select(issue => issue.Code));
         Assert.Contains("used \"Region Name\" for \"Region\"", harness.Context.Reported[0].Message, StringComparison.Ordinal);
-        Assert.Equal(["slide-01.sales-actual", "slide-01.sales-region"], _artifacts.Puts.Where(draft => draft.Folder == ArtifactFolder.Inferences).Select(draft => draft.Subject).Order());
+        Assert.Equal(["slide-01.chart", "slide-01.sales-actual", "slide-01.sales-region"], _artifacts.Puts.Where(draft => draft.Folder == ArtifactFolder.Inferences).Select(draft => draft.Subject).Order());
     }
 
     [Fact]
@@ -185,8 +185,7 @@ public sealed class PresentationWidgetTests
         await harness.RunAsync(Token);
 
         Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.JoinInferred && issue.Severity == IssueSeverity.Warning);
-        var decisions = Assert.Single(_artifacts.Puts, draft => draft.Folder == ArtifactFolder.Inferences);
-        Assert.Equal("slide-01", decisions.Subject);
+        Assert.Equal(["slide-01", "slide-01.chart"], _artifacts.Puts.Where(draft => draft.Folder == ArtifactFolder.Inferences).Select(draft => draft.Subject).Order());
         Assert.Equal(2, Table().Rows.Count);
     }
 
@@ -297,7 +296,7 @@ public sealed class PresentationWidgetTests
         var harness = Harness(w => w.Storyboard = "Storyboard.MD");
         await harness.RunAsync(Token);
 
-        Assert.Equal("Storyboard: 1 slides", Assert.Single(harness.Published).Title);
+        Assert.Equal("Decks/q3.pptx (1 slide)", Assert.Single(harness.Published).Title);
     }
 
     [Fact]
@@ -468,7 +467,7 @@ public sealed class PresentationWidgetTests
             },
             collection =>
             {
-                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader);
+                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(new FakeDeckWriter());
                 services?.Invoke(collection);
             });
         harness.Context.Artifacts = _artifacts;

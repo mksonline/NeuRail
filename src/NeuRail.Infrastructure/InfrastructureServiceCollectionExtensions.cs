@@ -99,6 +99,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton<IDocumentWriter, Documents.DocumentWriter>();
         services.TryAddSingleton<IWorkbookReader, Parsers.OpenXmlWorkbookReader>();
         services.TryAddSingleton<IStoryboardFileReader, Parsers.StoryboardDocxReader>();
+        services.TryAddSingleton<IDeckWriter, Presentations.OpenXmlDeckWriter>();
 
         // The artifact workspace (DEC-092): files and catalog, clean-up, and source fingerprints.
         services.AddOptions<Artifacts.ArtifactOptions>();
