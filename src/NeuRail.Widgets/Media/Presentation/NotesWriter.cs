@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using NeuRail.Widgets.Media.Shared;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.Services;

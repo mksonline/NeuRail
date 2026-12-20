@@ -22,11 +22,14 @@ public interface IArtifactStore
     /// <exception cref="ArgumentException">The draft's names break a rule (<see cref="ArtifactNames.Problem"/>).</exception>
     Task<ArtifactRef?> PutAsync(ArtifactDraft draft, CancellationToken cancellationToken);
 
-    /// <summary>Opens a kept artifact of this widget for reading.</summary>
-    /// <param name="artifact">The artifact, from <see cref="TryGetAsync"/>, <see cref="PutAsync"/> or <see cref="ListAsync"/>.</param>
+    /// <summary>
+    /// Opens a kept artifact for reading: one of this widget's, or one another widget of the same project and workflow
+    /// kept and handed over through a port (such as a deck package's <c>Pieces</c>, DEC-097).
+    /// </summary>
+    /// <param name="artifact">The artifact, from <see cref="TryGetAsync"/>, <see cref="PutAsync"/>, <see cref="ListAsync"/> or an upstream widget's output.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>Its bytes; the caller disposes the stream.</returns>
-    /// <exception cref="FileNotFoundException">This widget has no such artifact, or its file is gone.</exception>
+    /// <exception cref="FileNotFoundException">The project's workflow has no such artifact, or its file is gone.</exception>
     Task<Stream> OpenReadAsync(ArtifactRef artifact, CancellationToken cancellationToken);
 
     /// <summary>Lists this widget's kept artifacts, newest first.</summary>

@@ -22,6 +22,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.data-table", "Data Table", "Data"),
                 ("flowchemy.document-loader", "Document Loader", "Loaders"),
                 ("flowchemy.document-writer", "Document Writer", "Outputs"),
+                ("flowchemy.doodle-video", "Doodle Video", "Media"),
                 ("flowchemy.end", "End", "Flow"),
                 ("flowchemy.extract", "Extract", "Data"),
                 ("flowchemy.for-each", "For Each", "Flow"),

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace NeuRail.Widgets.Media.Presentation;
+namespace NeuRail.Widgets.Media.Shared;
 
 /// <summary>
 /// Notes as a voice says them (spec "Speaker notes", §12 G11), for English (<c>en-*</c>): money ($1.2M → 1.2 million

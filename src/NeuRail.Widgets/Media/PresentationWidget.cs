@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using NeuRail.Widgets.Media.Shared;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.Rendering;
@@ -12,7 +13,6 @@ using NeuRail.Widgets.Media.Presentation;
 using NeuRail.Widgets.Shared;
 using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
-using Corrections = NeuRail.Core.Artifacts.Overrides;
 
 namespace NeuRail.Widgets.Media;
 
@@ -195,7 +195,7 @@ public sealed class PresentationWidget : WidgetBase
         }
 
         await KeepAsync(context, tables, findings, loader, cancellationToken);
-        Report(context, findings);
+        findings.Report(context);
         var manifest = Manifest(read.Document, planned, written, findings);
         var family = Family(StoreField.Normalize(SaveAs));
 
@@ -213,8 +213,8 @@ public sealed class PresentationWidget : WidgetBase
 
         var subject = PackageSubject(deckPath.Length > 0 ? deckPath : family);
         var sensitivity = Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max());
-        await KeepDeckAsync(context, subject, deck, manifest, planned, pictures, sensitivity, cancellationToken);
-        var package = new DeckPackage(store, deckPath, subject, manifest);
+        var pieces = await KeepDeckAsync(context, subject, deck, manifest, planned, pictures, sensitivity, cancellationToken);
+        var package = new DeckPackage(store, deckPath, subject, manifest) { Pieces = pieces };
         context.Set(Deck, package);
         context.Set(SavedPath, deckPath);
         var count = $"{manifest.Slides.Count} slide{(manifest.Slides.Count == 1 ? string.Empty : "s")}";
@@ -272,7 +272,7 @@ public sealed class PresentationWidget : WidgetBase
         if (findings.HasErrors)
         {
             await KeepAsync(context, tables, findings, loader, cancellationToken);
-            Report(context, findings);
+            findings.Report(context);
         }
     }
 
@@ -430,13 +430,22 @@ public sealed class PresentationWidget : WidgetBase
 
     // The deck and its package are kept as artifacts (DEC-086, DEC-088): the .pptx under Renders; the manifest, each
     // chart's and table's rows and each picture under Packages, named <subject>, <subject>.<data> and <subject>.<file>.
-    private static async Task KeepDeckAsync(
+    private static async Task<IReadOnlyList<ArtifactRef>> KeepDeckAsync(
         IWidgetContext context, string subject, byte[] deck, DeckManifest manifest, List<PlannedSlide> planned, Dictionary<string, DeckPicture> pictures,
         Sensitivity? sensitivity, CancellationToken cancellationToken)
     {
         var qualifier = context.Run.Mode == RunMode.Final ? null : "draft";
+        var pieces = new List<ArtifactRef>();
+        void Add(ArtifactRef? kept)
+        {
+            if (kept is not null)
+            {
+                pieces.Add(kept);
+            }
+        }
+
         await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, subject, "pptx", PptxMediaType, deck) { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
-        await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Packages, subject, "manifest", JsonNode.Parse(DeckManifestSerializer.Write(manifest))) with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
+        Add(await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Packages, subject, "manifest", JsonNode.Parse(DeckManifestSerializer.Write(manifest))) with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken));
         foreach (var entry in planned)
         {
             foreach (var (element, value) in entry.Data)
@@ -454,7 +463,7 @@ public sealed class PresentationWidget : WidgetBase
                 if (json is not null)
                 {
                     var draft = ArtifactDraft.Json(ArtifactFolder.Packages, DeckPackage.PieceSubject(subject, DeckPlanner.DataName(entry.Plan.Number, element)), "data", json);
-                    await context.Artifacts.PutAsync(draft with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
+                    Add(await context.Artifacts.PutAsync(draft with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken));
                 }
             }
         }
@@ -462,8 +471,10 @@ public sealed class PresentationWidget : WidgetBase
         foreach (var (alias, picture) in pictures)
         {
             var draft = new ArtifactDraft(ArtifactFolder.Packages, DeckPackage.PieceSubject(subject, DeckPlanner.AssetName(alias)), "asset", picture.MediaType, picture.Content.ToArray());
-            await context.Artifacts.PutAsync(draft with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
+            Add(await context.Artifacts.PutAsync(draft with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken));
         }
+
+        return pieces;
     }
 
     // The storyboard's text: from the input or the file, exactly one (FCH8003).
@@ -522,32 +533,6 @@ public sealed class PresentationWidget : WidgetBase
         foreach (var (subject, inferences) in findings.Inferences)
         {
             await context.Artifacts.PutAsync(Inferences.Draft(subject, inferences) with { Sensitivity = Label(null) }, cancellationToken);
-        }
-    }
-
-    // Issues to the Issues tab; corrections applied to the terminal; stale ones as FCH6006; the first error stops the run.
-    private void Report(IWidgetContext context, DeckFindings findings)
-    {
-        if (Corrections.Trace(findings.Applied) is { } trace)
-        {
-            context.RaiseTrace(trace);
-        }
-
-        var stale = findings.Stale.Concat(Corrections.Unmatched(Overrides, findings.Inferences.Values.SelectMany(list => list))).Distinct().ToList();
-        if (stale.Count > 0)
-        {
-            findings.Warning(0, IssueCodes.StaleCorrection, $"{stale.Count} correction{(stale.Count == 1 ? string.Empty : "s")} of yours no longer appl{(stale.Count == 1 ? "ies" : "y")}, because the storyboard or the data behind it changed ({string.Join(", ", stale.Take(5).Select(correction => correction.Subject))}).", "Open the Decisions tab to re-attach or drop it. It isn't applied until you do.");
-        }
-
-        foreach (var (_, issue) in findings.Issues)
-        {
-            context.ReportIssue(issue);
-        }
-
-        if (findings.Issues.FirstOrDefault(found => found.Issue.Severity == IssueSeverity.Error) is { Issue: { } error })
-        {
-            var more = findings.Issues.Count(found => found.Issue.Severity == IssueSeverity.Error) - 1;
-            throw new WidgetException(error.Message + (more > 0 ? $" ({more} more in the Issues tab.)" : string.Empty), error.Recommendation);
         }
     }
 }

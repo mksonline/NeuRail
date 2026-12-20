@@ -262,6 +262,22 @@ Unknown widget type "flowchemy.promt-template".
 | FCH8206 | warning | The template has no layout of that name, so the closest one was used (runs only) | Name a layout in the template after it, or change LAYOUT. |
 | FCH8207 | warning | A pivot over 8 rows × 6 columns shows the largest on the slide and the full table on an appendix slide (runs only) | Filter the data, or ask for fewer rows in CHART. |
 | FCH8208 | warning | A Redraw picture was kept as it is: redrawing diagrams as shapes isn't available yet (runs only) | Keep it, or redraw it yourself and use the new picture. |
+| FCH8301 | warning | The doodle video misses its target length by more than 5 % even after the ±10 % speaking-rate change (runs only) | Shorten or lengthen the SAY text, or change Target minutes. |
+| FCH8302 | error | FFmpeg isn't installed on the server, so Doodle Video can't encode (runs only) | Install FFmpeg and put it on the PATH (Environment page). |
+| FCH8303 | error | FFmpeg has no H.264 or no AAC encoder (runs only) | Install an FFmpeg build with an H.264 encoder (libx264, OpenH264 or the system's) and AAC. |
+| FCH8304 | warning or error | The voice engine can't speak the deck's language, or has no voice of the chosen gender, so the nearest voice speaks; an error for a Confidential deck (runs only) | Choose another voice or voice source. |
+| FCH8305 | info | The voice engine gave no word timings, so captions and highlights are timed from the text (runs only) | Nothing to do. |
+| FCH8306 | warning | A scene had more than 7 parts, so its trailing points are drawn together (runs only) | Split the slide, or accept the grouping. |
+| FCH8307 | error | The video storyboard names a slide the deck doesn't have (runs only) | Fix the slide number, or build the deck again. |
+| FCH8308 | warning | A beat's ON names a part the slide doesn't have; the previous part stays on screen (runs only) | Use title, chart, point N or an image's short name. |
+| FCH8309 | warning | The music can't be read, or is too large or too long, so the video has no music (runs only) | Use an MP3, WAV or M4A under 50 MB and 30 minutes. |
+| FCH8310 | error | No installed TrueType font was found to letter the text (runs only) | Install a TrueType font, or set Media:FontFolders. |
+| FCH8311 | error | A Confidential deck (or Sensitivity floor) with a voice source that isn't local; nothing was sent (runs only) | Choose Local, or a speech server at a local address. |
+| FCH8312 | info | A pivot or table was reduced to the rows the narration names, or to a bar chart of totals (runs only) | Nothing to do; name the cells you want in the notes. |
+| FCH8313 | info | No built-in doodle matches a SHOW phrase, so it is lettered in a box (runs only) | Use a word such as growth, check, people, clock, money or warning. |
+| FCH8314 | warning | An unknown SPECIAL instruction was kept as a note and ignored; the message gives its line (runs only) | Use Skip, Slow down, Pause after, Hold N seconds, No music or Say it like this. |
+| FCH8315 | error | No voice: no local voice (Flite) is installed and no voice source is chosen (runs only) | Install Flite, or choose an OpenAI-compatible speech credential. |
+| FCH8316 | info | The video storyboard's Length differs from Target minutes; the storyboard wins (runs only) | Change one of them. |
 
 On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 and the FCH74xx query errors stop a run before it starts (FCH75xx warnings show on Check only), and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 

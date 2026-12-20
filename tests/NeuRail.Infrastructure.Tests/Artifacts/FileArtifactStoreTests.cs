@@ -67,6 +67,22 @@ public sealed class FileArtifactStoreTests
     }
 
     [Fact]
+    public async Task OpenRead_AnotherNodeOfTheWorkflow_ReadsItButNotFromAnotherProject()
+    {
+        await using var bed = await ArtifactTestBed.StartAsync();
+        var kept = await bed.KeepAsync("{\"deck\":1}", ArtifactFolder.Packages, nodeId: "presentation");
+
+        await using (var content = await bed.Store.OpenReadAsync(bed.At("doodle"), kept, Ct))
+        {
+            using var reader = new StreamReader(content);
+            Assert.Equal("{\"deck\":1}", await reader.ReadToEndAsync(Ct));
+        }
+
+        await Assert.ThrowsAsync<FileNotFoundException>(() => bed.Store.OpenReadAsync(bed.At("doodle", projectId: Guid.NewGuid()), kept, Ct));
+        Assert.Empty(await bed.Store.ListAsync(bed.At("doodle"), new ArtifactQuery(), Ct));
+    }
+
+    [Fact]
     public async Task Find_FromAnotherWorkspace_FindsNothing()
     {
         await using var bed = await ArtifactTestBed.StartAsync();

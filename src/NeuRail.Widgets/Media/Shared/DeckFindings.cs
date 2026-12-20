@@ -1,11 +1,13 @@
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 
-namespace NeuRail.Widgets.Media.Presentation;
+namespace NeuRail.Widgets.Media.Shared;
 
 /// <summary>
-/// What one Presentation run found and decided: issues for the Issues tab and the manifest, and inferences (column
-/// matches, joins, chart choices) with the user's corrections applied (spec "Infer, then flag", DEC-093).
+/// What one Presentation or Doodle Video run found and decided: issues for the Issues tab and the manifest, and
+/// inferences (column matches, joins, chart choices, beat matches) with the user's corrections applied (spec "Infer,
+/// then flag", DEC-093).
 /// </summary>
 internal sealed class DeckFindings(IReadOnlyList<Override> corrections)
 {
@@ -73,5 +75,36 @@ internal sealed class DeckFindings(IReadOnlyList<Override> corrections)
         }
 
         return resolution;
+    }
+
+    /// <summary>
+    /// Reports what was found: corrections applied to the terminal, stale ones as FCH6006, every issue to the Issues tab;
+    /// the first error stops the run.
+    /// </summary>
+    /// <param name="context">The widget's context.</param>
+    /// <exception cref="WidgetException">An error was found.</exception>
+    public void Report(IWidgetContext context)
+    {
+        if (Overrides.Trace(Applied) is { } trace)
+        {
+            context.RaiseTrace(trace);
+        }
+
+        var stale = Stale.Concat(Overrides.Unmatched(corrections, Inferences.Values.SelectMany(list => list))).Distinct().ToList();
+        if (stale.Count > 0)
+        {
+            Warning(0, IssueCodes.StaleCorrection, $"{stale.Count} correction{(stale.Count == 1 ? string.Empty : "s")} of yours no longer appl{(stale.Count == 1 ? "ies" : "y")}, because the storyboard or the data behind it changed ({string.Join(", ", stale.Take(5).Select(correction => correction.Subject))}).", "Open the Decisions tab to re-attach or drop it. It isn't applied until you do.");
+        }
+
+        foreach (var (_, issue) in Issues)
+        {
+            context.ReportIssue(issue);
+        }
+
+        if (Issues.FirstOrDefault(found => found.Issue.Severity == IssueSeverity.Error) is { Issue: { } error })
+        {
+            var more = Issues.Count(found => found.Issue.Severity == IssueSeverity.Error) - 1;
+            throw new WidgetException(error.Message + (more > 0 ? $" ({more} more in the Issues tab.)" : string.Empty), error.Recommendation);
+        }
     }
 }

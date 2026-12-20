@@ -111,6 +111,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton<Readiness.EnvironmentDetector>();
         services.TryAddScoped<Tools.ToolRunGate>();
         services.TryAddScoped<IToolRunner, Tools.ToolRunner>();
+        services.TryAddSingleton<Media.MediaPrograms>();
+        services.TryAddScoped<ISpeechEngines, Media.SpeechEngines>();
 
         // Document parsers beyond plain text (R1.56); the host adds the plain-text one from Core.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDocumentParser, Parsers.PdfDocumentParser>());

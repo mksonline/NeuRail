@@ -43,6 +43,30 @@ public sealed class RequirementsTests
     }
 
     [Fact]
+    public async Task RunAsync_PlanPreviewOfAWidgetWithAPlanStage_SkipsTheRenderRequirement()
+    {
+        var checker = new FakeChecker { Missing = { "gpu" } };
+
+        var events = await Harness(checker).RunAsync(Workflow([Node("n", "test.planner")]), new RunOptions { Mode = RunMode.PlanPreview }, Token);
+
+        Assert.Single(events.OfType<WidgetSucceeded>());
+        Assert.Empty(checker.Checked);
+    }
+
+    [Theory]
+    [InlineData("test.planner", RunMode.Draft)]
+    [InlineData("test.needy", RunMode.PlanPreview)]
+    public async Task RunAsync_DraftOrNoPlanStage_StillChecksTheRequirement(string type, RunMode mode)
+    {
+        var checker = new FakeChecker { Missing = { "gpu" } };
+
+        var events = await Harness(checker).RunAsync(Workflow([Node("n", type)]), new RunOptions { Mode = mode }, Token);
+
+        Assert.Equal(IssueCodes.RequirementMissing, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
+        Assert.Empty(events.OfType<WidgetSucceeded>());
+    }
+
+    [Fact]
     public async Task RunAsync_NoChecker_Runs()
     {
         var events = await new EngineHarness().RunAsync(Workflow([Node("n", "test.needy")]), Token);

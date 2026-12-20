@@ -158,7 +158,7 @@ public sealed partial class FileArtifactStore
         return ToRef(row);
     }
 
-    /// <summary>Opens one of the node's kept artifacts.</summary>
+    /// <summary>Opens a kept artifact of the node's workflow: the node's own, or one an upstream node handed over (DEC-097).</summary>
     /// <param name="at">The node.</param>
     /// <param name="artifact">The artifact.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -170,11 +170,11 @@ public sealed partial class FileArtifactStore
         ArgumentNullException.ThrowIfNull(artifact);
         await using var db = Db(at.WorkspaceId);
         var row = Guid.TryParse(artifact.Id, out var id)
-            ? await Node(db.Artifacts, at).FirstOrDefaultAsync(row => row.Id == id && row.Status == ArtifactStatus.Kept, cancellationToken)
+            ? await Workflow(db.Artifacts, at).FirstOrDefaultAsync(row => row.Id == id && row.Status == ArtifactStatus.Kept, cancellationToken)
             : null;
         if (row is null)
         {
-            throw new FileNotFoundException("This widget has no such artifact.");
+            throw new FileNotFoundException("This workflow has no such artifact.");
         }
 
         return Open(at.WorkspaceId, row.RelativePath);
@@ -380,6 +380,10 @@ public sealed partial class FileArtifactStore
         };
         await WriteJsonAsync(FullPath(workspaceId, nodeFolder + "/_index.json"), index, cancellationToken);
     }
+
+    // Reads reach the whole workflow of the project, never another project or workspace (the database is per workspace).
+    private static IQueryable<ArtifactRecord> Workflow(IQueryable<ArtifactRecord> rows, ArtifactLocation at) =>
+        rows.Where(row => row.ProjectId == at.ProjectId && row.WorkflowId == at.WorkflowId);
 
     private static IQueryable<ArtifactRecord> Node(IQueryable<ArtifactRecord> rows, ArtifactLocation at) =>
         rows.Where(row => row.ProjectId == at.ProjectId && row.WorkflowId == at.WorkflowId && row.NodeId == at.NodeId);

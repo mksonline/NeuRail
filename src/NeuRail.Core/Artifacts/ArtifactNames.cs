@@ -88,6 +88,8 @@ public static class ArtifactNames
         "image/jpeg" => "jpg",
         "application/pdf" => "pdf",
         "audio/mpeg" => "mp3",
+        "audio/wav" => "wav",
+        "application/x-subrip" => "srt",
         "video/mp4" => "mp4",
         _ => "bin",
     };

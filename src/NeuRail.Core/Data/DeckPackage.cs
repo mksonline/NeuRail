@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Data;
@@ -19,6 +20,12 @@ namespace NeuRail.Core.Data;
 /// <param name="Manifest">The manifest.</param>
 public sealed record DeckPackage(string Store, string DeckPath, string Subject, DeckManifest Manifest)
 {
+    /// <summary>
+    /// The package's pieces as Presentation kept them (the manifest, rows and pictures), so a widget downstream in the same
+    /// project can open them through its own artifact store (DEC-097); empty when the store kept nothing.
+    /// </summary>
+    public IReadOnlyList<ArtifactRef> Pieces { get; init; } = [];
+
     /// <summary>The artifact subject of one piece of a package: <c>steering-q3</c> and <c>s03-chart1</c> → <c>steering-q3.s03-chart1</c>.</summary>
     /// <param name="subject">The package's subject.</param>
     /// <param name="name">The piece's name, from <see cref="DeckElement.Data"/> or <see cref="DeckElement.File"/>.</param>

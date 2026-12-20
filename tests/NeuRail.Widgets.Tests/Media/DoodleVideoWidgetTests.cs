@@ -1,0 +1,427 @@
+using System.Text;
+using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
+using NeuRail.Core.Runs;
+using NeuRail.Core.Services;
+using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
+using NeuRail.TestKit;
+using NeuRail.TestKit.Media;
+using NeuRail.Widgets.Media;
+using NeuRail.Widgets.Media.Doodle;
+using NeuRail.Widgets.Stores;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace NeuRail.Widgets.Tests.Media;
+
+/// <summary>
+/// Doodle Video, M13.2a (R3.12–R3.16): the plan from a deck package, a voice clip per beat kept as artifacts, timing
+/// from the clips, captions and the render plan saved beside the video's name, Preview plan, drafts, and the voice rules
+/// (FCH8304, FCH8311, FCH8315).
+/// </summary>
+public sealed class DoodleVideoWidgetTests
+{
+    private const string VideoStoryboard = """
+        VIDEO
+        Length: about 4 minutes
+        Intro: A 10-second hook – "What if every order reached the ERP in seconds?"
+        Outro: Thank-you card with the logo
+
+        SLIDE 1
+        SPECIAL: Say it like this: Q3 = queue three
+
+        SLIDE 5
+        SPECIAL: Skip in video
+        """;
+
+    private readonly FakeDocumentStores _stores = new();
+    private readonly MemoryArtifactStore _artifacts = new();
+    private readonly FakeSpeechEngines _engines = new();
+
+    public DoodleVideoWidgetTests() => _stores.Files["Decks/steering-q3.pptx"] = "pptx";
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private FakeSpeechEngine Local => (FakeSpeechEngine)_engines.Local!;
+
+    [Fact]
+    public async Task Execute_Final_SaysEachBeatOnceAndSavesCaptionsAndThePlan()
+    {
+        var harness = await HarnessAsync();
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(8, Local.Requests.Count);
+        Assert.All(Local.Requests, request => Assert.Equal(("f-en", "en-CA", 1.0), (request.VoiceId, request.Language, request.Rate)));
+        Assert.Equal(("", "Decks/steering-q3.doodle.srt", "Decks/steering-q3.doodle.plan.json"), (harness.Output(w => w.SavedPath), harness.Output(w => w.CaptionsPath), harness.Output(w => w.RenderPlanPath)));
+        var srt = _stores.Added.Single(file => file.Path.EndsWith(".srt", StringComparison.Ordinal)).Text;
+        Assert.StartsWith("1\n00:00:00,000 --> ", srt, StringComparison.Ordinal);
+        Assert.Contains("twelve percent", srt, StringComparison.Ordinal);
+        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        Assert.Equal(("final", 5, "fake", "estimated", "female"), (plan.Quality, plan.Scenes.Count, plan.Voice!.Engine, plan.Voice.Timings, plan.Voice.Gender));
+        Assert.Equal(["audio/s01-b1.wav"], plan.Scenes[0].Beats.Select(beat => beat.Audio));
+        Assert.Equal(["twelve percent"], plan.Scenes[2].Beats[1].Emphasis);
+        Assert.Equal((1920, 30, true), (plan.Output!.Width, plan.Output.Fps, plan.Output.Captions));
+        var clips = _artifacts.Puts.Where(draft => draft.Kind == VoiceStage.Kind).ToList();
+        Assert.Equal(8, clips.Count);
+        Assert.All(clips, clip => Assert.Equal((ArtifactFolder.Renders, "audio/wav"), (clip.Folder, clip.MediaType)));
+        Assert.Equal("scene-02-b1", clips[1].Subject);
+        Assert.Contains(_artifacts.Puts, draft => draft.Kind == "scene-strip" && draft.MediaType == "image/svg+xml");
+        Assert.Contains(_artifacts.Puts, draft => draft.Kind == "captions");
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.TimingsEstimated);
+        Assert.StartsWith("# Doodle video plan: 5 scenes", (string)Assert.Single(harness.Published).Value!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_Rerun_ReusesEveryClip()
+    {
+        await (await HarnessAsync()).RunAsync(Token);
+
+        await (await HarnessAsync()).RunAsync(Token);
+
+        Assert.Equal(8, Local.Requests.Count);
+        Assert.Contains(_stores.Added, file => file.Path == "Decks/steering-q3.doodle (2).srt");
+    }
+
+    [Fact]
+    public async Task Execute_PlanPreview_ShowsTheStripAndScriptWithoutVoiceOrSaving()
+    {
+        var harness = await HarnessAsync();
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
+
+        await harness.RunAsync(Token);
+
+        Assert.Empty(_engines.Asked);
+        Assert.Empty(_stores.Added);
+        Assert.Equal("Plan preview (5 scenes): nothing saved", Assert.Single(harness.Published).Title);
+        Assert.Contains("estimated at 150 words a minute", (string)harness.Published[0].Value!, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, harness.Output(w => w.RenderPlanPath));
+        var plan = RenderPlan.Read(Encoding.UTF8.GetString(_artifacts.Puts.Single(draft => draft.Kind == "render-plan").Content.Span));
+        Assert.Equal(("plan", null), (plan.Quality, plan.Scenes[0].Beats[0].Audio));
+    }
+
+    [Fact]
+    public async Task Execute_Draft_SamplesScenesWithTheLocalVoiceAndSavesDraftNames()
+    {
+        var hosted = new FakeSpeechEngine("Hosted", isLocal: false);
+        _engines.Hosted = hosted;
+        var harness = await HarnessAsync(w => w.VoiceSource = new CredentialRef("Hosted"));
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.Draft, Sample = SampleOptions.Default };
+
+        await harness.RunAsync(Token);
+
+        Assert.Empty(hosted.Requests);
+        Assert.NotEmpty(Local.Requests);
+        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        Assert.Equal("draft-540p15", plan.Quality);
+        Assert.InRange(plan.Scenes.Count, 1, 4);
+        Assert.Equal((960, 15), (plan.Output!.Width, plan.Output.Fps));
+        Assert.All(_stores.Added, file => Assert.Contains(".doodle.draft.", file.Path, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Execute_DraftWithoutALocalVoice_UsesTheChosenSourceAndSaysSo()
+    {
+        var hosted = new FakeSpeechEngine("Hosted", isLocal: false);
+        _engines.Hosted = hosted;
+        _engines.Local = null;
+        var harness = await HarnessAsync(w => w.VoiceSource = new CredentialRef("Hosted"));
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.Draft, Sample = new SampleOptions(100, SampleStrategy.Smart) };
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(8, hosted.Requests.Count);
+        Assert.Contains(harness.Traces, trace => trace.Message.Contains("chosen voice source", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Execute_ConfidentialDeckWithAHostedVoice_StopsBeforeAnyCall(bool byLabel)
+    {
+        var hosted = new FakeSpeechEngine("Hosted", isLocal: false);
+        _engines.Hosted = hosted;
+        var harness = await HarnessAsync(
+            w =>
+            {
+                w.VoiceSource = new CredentialRef("Hosted");
+                w.Floor = byLabel ? Sensitivity.Public : Sensitivity.Confidential;
+            },
+            byLabel ? Sensitivity.Confidential : null);
+
+        var error = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains("can't go to the hosted voice", error.Message, StringComparison.Ordinal);
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HostedVoiceConfidential);
+        Assert.Empty(hosted.Requests);
+        Assert.Empty(_stores.Added);
+    }
+
+    [Fact]
+    public async Task Execute_NoVoiceEngine_IsFch8315()
+    {
+        _engines.Local = null;
+        var harness = await HarnessAsync();
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal(IssueCodes.NoVoiceEngine, Assert.Single(harness.Context.Reported, issue => issue.Severity == IssueSeverity.Error).Code);
+    }
+
+    [Fact]
+    public async Task Execute_NoVoiceOfTheGender_UsesAnotherWithAWarning()
+    {
+        Local.Voices.RemoveAll(voice => voice.Gender == VoiceGender.Male);
+        var harness = await HarnessAsync(w => w.Voice = VoiceGender.Male);
+
+        await harness.RunAsync(Token);
+
+        Assert.All(Local.Requests, request => Assert.Equal("f-en", request.VoiceId));
+        Assert.Contains("no male voice", Assert.Single(harness.Context.Reported, issue => issue.Code == IssueCodes.VoiceUnsuited).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, IssueSeverity.Warning)]
+    [InlineData(true, IssueSeverity.Error)]
+    public async Task Execute_LanguageTheEngineLacks_WarnsOrStopsWhenConfidential(bool confidential, IssueSeverity severity)
+    {
+        Local.Voices.Clear();
+        Local.Voices.Add(new SpeechVoice("fr", "Amélie", VoiceGender.Female, "fr-FR", true));
+        var harness = await HarnessAsync(w => w.Floor = confidential ? Sensitivity.Confidential : Sensitivity.Public);
+
+        var run = harness.RunAsync(Token);
+        if (confidential)
+        {
+            await Assert.ThrowsAsync<WidgetException>(() => run);
+        }
+        else
+        {
+            await run;
+        }
+
+        Assert.Equal(severity, Assert.Single(harness.Context.Reported, issue => issue.Code == IssueCodes.VoiceUnsuited).Severity);
+    }
+
+    [Fact]
+    public async Task Execute_EngineWithoutVoices_IsAnError()
+    {
+        Local.Voices.Clear();
+        var harness = await HarnessAsync();
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.VoiceUnsuited && issue.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public async Task Execute_VideoStoryboardFile_AddsBookendsSkipsRespellsAndItsLengthWins()
+    {
+        _stores.Files["Decks/video.txt"] = VideoStoryboard;
+        var harness = await HarnessAsync(w =>
+        {
+            w.VideoStoryboard = "Decks/video.txt";
+            w.TargetMinutes = 1;
+        });
+
+        await harness.RunAsync(Token);
+
+        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        Assert.Equal(["scene-intro", "scene-01", "scene-02", "scene-03", "scene-04", "scene-outro"], plan.Scenes.Select(scene => scene.Id));
+        Assert.Equal(TimingPlanner.MinRate, plan.Voice!.Rate); // the storyboard's 4 minutes win over the property's 1
+        Assert.Contains(Local.Requests, request => request.Text == "Welcome to the queue three update.");
+        Assert.Contains("Q3 update", _stores.Added.Single(file => file.Path.EndsWith(".srt", StringComparison.Ordinal)).Text, StringComparison.Ordinal);
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.LengthFromStoryboard);
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.LengthMissed);
+    }
+
+    [Fact]
+    public async Task Execute_VideoStoryboardDocx_IsReadThroughTheFileReader()
+    {
+        _stores.Files["Decks/video.docx"] = "docx";
+        var reader = new FakeReader();
+        var harness = await HarnessAsync(w => w.VideoStoryboard = "Decks/video.docx", services: s => s.AddSingleton<IStoryboardFileReader>(reader));
+
+        await harness.RunAsync(Token);
+
+        Assert.Contains(Local.Requests, request => request.Text.StartsWith("What if every order", StringComparison.Ordinal));
+        Assert.Equal("video.docx", reader.FileName);
+    }
+
+    [Fact]
+    public async Task Execute_BothStoryboardSources_IsFch8003()
+    {
+        var harness = (await HarnessAsync(w => w.VideoStoryboard = "Decks/video.txt")).WithInput(w => w.VideoStoryboardText, VideoStoryboard);
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal(IssueCodes.StoryboardMissing, Assert.Single(harness.Context.Reported).Code);
+    }
+
+    [Fact]
+    public async Task Execute_PresentationStoryboard_IsRefused()
+    {
+        var harness = (await HarnessAsync()).WithInput(w => w.VideoStoryboardText, "PRESENTATION\nTitle: x\n");
+
+        await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.StoryboardSyntax);
+        Assert.Empty(Local.Requests);
+    }
+
+    [Fact]
+    public async Task Execute_StoryboardMissingOrTooLarge_Fails()
+    {
+        _stores.AddBytes("big.txt", new byte[DoodleVideoWidget.MaxStoryboardBytes + 1]);
+
+        var missing = await HarnessAsync(w => w.VideoStoryboard = "nope.txt", services: s => s.AddSingleton<IDocumentStores>(new MissingFileStores(_stores)));
+        var big = await HarnessAsync(w => w.VideoStoryboard = "big.txt");
+
+        Assert.Contains("no video storyboard", (await Assert.ThrowsAsync<WidgetException>(() => missing.RunAsync(Token))).Message, StringComparison.Ordinal);
+        Assert.Contains("larger than 20 MB", (await Assert.ThrowsAsync<WidgetException>(() => big.RunAsync(Token))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_EngineTimingsAndCaptionsOff_SavesOnlyThePlan()
+    {
+        Local.GivesTimings = true;
+        var harness = await HarnessAsync(w =>
+        {
+            w.Captions = false;
+            w.SaveAs = "Decks/video";
+        });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(string.Empty, harness.Output(w => w.CaptionsPath));
+        Assert.Equal("Decks/video.plan.json", Assert.Single(_stores.Added).Path);
+        Assert.DoesNotContain(harness.Context.Reported, issue => issue.Code == IssueCodes.TimingsEstimated);
+        Assert.Equal("engine", RenderPlan.Read(_stores.Added[0].Text).Voice!.Timings);
+    }
+
+    [Theory]
+    [InlineData("#FFFF00", true)]
+    [InlineData("#123456", false)]
+    [InlineData("red", false)]
+    public async Task Execute_LightAccent_IsDarkenedAsADecision(string accent, bool darkened)
+    {
+        var harness = await HarnessAsync(manifest: DoodleDeck.Manifest(accent));
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(darkened, _artifacts.Puts.Any(draft => draft.Subject == "video.accent"));
+    }
+
+    [Fact]
+    public async Task Execute_NoDeck_Fails()
+    {
+        var harness = new WidgetTestHarness<DoodleVideoWidget>(configureServices: s => s.AddSingleton<IDocumentStores>(_stores));
+
+        Assert.Contains("\"Deck\" has no value", (await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_BeatTooLong_Fails()
+    {
+        var long_ = string.Join(' ', Enumerable.Repeat("word", 900));
+        var manifest = DoodleDeck.Manifest() with { Slides = [DoodleDeck.Slide(1, "Long", [], new DeckNotes([new DeckBeat("title", long_, long_)], true))] };
+        var harness = await HarnessAsync(manifest: manifest);
+
+        Assert.Contains("longer than 4000", (await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Family_SaveAsOrDeck_GivesTheStem()
+    {
+        var deck = new DeckPackage("S", "Decks/q3.pptx", "q3", DoodleDeck.Manifest());
+
+        Assert.Equal("Out/v", new DoodleVideoWidget { SaveAs = "Out/v.mp4" }.Family(deck));
+        Assert.Equal("Out/v", new DoodleVideoWidget { SaveAs = "\\Out\\v" }.Family(deck));
+        Assert.Equal("Decks/q3.doodle", new DoodleVideoWidget().Family(deck));
+        Assert.Equal("q3.doodle", new DoodleVideoWidget().Family(deck with { DeckPath = string.Empty }));
+    }
+
+    [Fact]
+    public void Respell_Words_ReplacesWholeWordsOnly() =>
+        Assert.Equal(
+            "The S-A-P plan, not SAPPHIRE; dollar one S-A-P.",
+            VoiceStage.Respell("The SAP plan, not SAPPHIRE; $1 sap.", [new Pronunciation("sap", "S-A-P"), new Pronunciation(string.Empty, "x"), new Pronunciation("$1", "dollar one")]));
+
+    [Fact]
+    public void Validate_BadSettings_NamesEachProperty()
+    {
+        var issues = new DoodleVideoWidget { Store = "Steering", VideoStoryboard = "v.pdf", Music = "m.ogg", TargetMinutes = 90, SaveAs = "v.mov" }.Validate().ToList();
+
+        Assert.Equal(["store", "videoStoryboard", "music", "targetMinutes", "saveAs"], issues.Select(issue => issue.Path));
+        Assert.Empty(new DoodleVideoWidget { Store = "$store:Steering", VideoStoryboard = "v.docx", Music = "m.mp3", TargetMinutes = 4, SaveAs = "v" }.Validate());
+    }
+
+    [Fact]
+    public void Descriptor_DeclaresItsRequirementsAndDraftProfile()
+    {
+        var descriptor = WidgetDescriptor.Create<DoodleVideoWidget>();
+
+        Assert.Equal((DoodleVideoWidget.TypeId, "Media"), (descriptor.TypeId, descriptor.Category));
+        Assert.Equal([("ffmpeg", false), ("flite", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
+        Assert.NotNull(descriptor.DraftProfile);
+        Assert.Equal(["deck", "videoStoryboardText"], descriptor.Inputs.Select(port => port.Id));
+        Assert.Equal(["savedPath", "captionsPath", "renderPlanPath"], descriptor.Outputs.Select(port => port.Id));
+    }
+
+    [Fact]
+    public void Properties_RoundTrip() =>
+        WidgetAssert.RoundTrips<DoodleVideoWidget>(w =>
+        {
+            w.Store = "$store:Steering";
+            w.VideoStoryboard = "Decks/video.docx";
+            w.Music = "Music/calm.mp3";
+            w.Voice = VoiceGender.Male;
+            w.VoiceSource = new CredentialRef("Speech");
+            w.Captions = false;
+            w.TargetMinutes = 4.5;
+            w.SaveAs = "Decks/steering.doodle.mp4";
+            w.IfExists = ExistingFile.Stop;
+            w.Floor = Sensitivity.Confidential;
+            w.Overrides = [new Override("scene-02.beat-1", ScenePlanner.MatchKind, OverrideAction.Choose, ArtifactHash.OfText("x")) { Value = "point2" }];
+        });
+
+    private async Task<WidgetTestHarness<DoodleVideoWidget>> HarnessAsync(
+        Action<DoodleVideoWidget>? configure = null, Sensitivity? sensitivity = null, DeckManifest? manifest = null, Action<IServiceCollection>? services = null)
+    {
+        var deck = await DoodleDeck.KeepAsync(_artifacts, manifest, sensitivity);
+        var harness = new WidgetTestHarness<DoodleVideoWidget>(
+            configure,
+            collection =>
+            {
+                collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<ISpeechEngines>(_engines);
+                services?.Invoke(collection);
+            });
+        harness.Context.Artifacts = _artifacts;
+        return harness.WithInput(w => w.Deck, deck);
+    }
+
+    private sealed class FakeReader : IStoryboardFileReader
+    {
+        public string? FileName { get; private set; }
+
+        public IReadOnlyList<string> Extensions { get; } = [".docx"];
+
+        public Task<StoryboardFile> ReadAsync(Stream content, string fileName, CancellationToken cancellationToken)
+        {
+            FileName = fileName;
+            return Task.FromResult(new StoryboardFile(VideoStoryboard, []));
+        }
+    }
+
+    // A store whose files are the given ones, except nope.txt, which isn't found.
+    private sealed class MissingFileStores(FakeDocumentStores inner) : IDocumentStores
+    {
+        public Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken) => inner.ListAsync(store, folder, cancellationToken);
+
+        public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken) =>
+            path == "nope.txt" ? throw new FileNotFoundException("missing") : inner.OpenReadAsync(store, path, cancellationToken);
+
+        public Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken) => inner.AddAsync(store, path, content, cancellationToken);
+    }
+}

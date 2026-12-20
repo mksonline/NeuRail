@@ -840,7 +840,10 @@ public sealed class WorkflowRunner
         AnalyzedWidget widget, RunInfo run, RunState state, string? loopKey, CancellationToken cancellationToken)
     {
         var references = state.References;
-        if (await CheckRequirementsAsync(widget, cancellationToken).ConfigureAwait(false) is { } missing)
+        // A plan preview renders nothing (DEC-089), so a widget with a draft profile runs its plan stage without the
+        // programs that render it (FFmpeg for Doodle Video, DEC-097).
+        var planOnly = run.Mode == RunMode.PlanPreview && widget.Descriptor.DraftProfile is not null;
+        if (!planOnly && await CheckRequirementsAsync(widget, cancellationToken).ConfigureAwait(false) is { } missing)
         {
             return (null, missing);
         }

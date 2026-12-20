@@ -42,6 +42,12 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
     /// <summary>The id of LibreOffice.</summary>
     public const string LibreOffice = "libreoffice";
 
+    /// <summary>The id of FFmpeg, which encodes Doodle Video's segments and joins them (M13.2).</summary>
+    public const string Ffmpeg = "ffmpeg";
+
+    /// <summary>The id of Flite, the local voice of the media widgets (M13.2).</summary>
+    public const string Flite = "flite";
+
     /// <summary>The id of the operating system's network isolation for tools.</summary>
     public const string NetworkIsolation = "network-isolation";
 
@@ -74,6 +80,12 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
             "Install Tesseract OCR, and put it on the PATH.", [("tesseract", ["--version"])]),
         new(LibreOffice, "LibreOffice", "Converts and renders office documents in later widgets.", "Install LibreOffice, and put its program folder on the PATH.",
             [("soffice", ["--version"]), ("libreoffice", ["--version"])]),
+        new(Ffmpeg, "FFmpeg", "Encodes and joins the videos of Doodle Video, and reads the pictures it draws.",
+            "Install FFmpeg with H.264 and AAC encoders (ffmpeg.org, or the system's package manager), and put it on the PATH.",
+            [("ffmpeg", ["-hide_banner", "-version"])]),
+        new(Flite, "Flite", "Speaks the narration of Doodle Video on this server (English voices slt and rms).",
+            "Install Flite (CMU) from the system's package manager or a build from the Flite project, and put it on the PATH. Or use an OpenAI-compatible speech credential.",
+            [("flite", ["--version"])]),
         new(NetworkIsolation, "Network isolation for tools", "Keeps tools without network permission off the network.",
             "Linux: allow unprivileged user namespaces (unshare). macOS: sandbox-exec is built in. Windows has none; see Flowchemy:Tools:AllowWithoutNetworkIsolation.",
             OperatingSystem.IsLinux() ? [("unshare", ["--user", "--map-root-user", "--net", "true"])]
@@ -150,6 +162,12 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
             if (exitCode == 0 && VersionPattern().Match(output) is { Success: true } version)
             {
                 return new ComponentStatus(component, true, version.Value, command, path);
+            }
+
+            // FFmpeg's own builds name a date or a git revision instead of a version number.
+            if (exitCode == 0 && component.Id == Ffmpeg && output.Contains("ffmpeg version", StringComparison.OrdinalIgnoreCase))
+            {
+                return new ComponentStatus(component, true, null, command, path);
             }
         }
 

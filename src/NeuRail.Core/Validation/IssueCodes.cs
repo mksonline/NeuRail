@@ -274,6 +274,54 @@ public static class IssueCodes
     /// <summary>FCH8208: a warning: a Redraw picture couldn't be read as a diagram, so it is kept as a picture (runs only).</summary>
     public const string DiagramNotRead = "FCH8208";
 
+    /// <summary>FCH8301: a warning: the doodle video misses its target length even after the ±10 % speaking-rate change (M13.2) (runs only).</summary>
+    public const string LengthMissed = "FCH8301";
+
+    /// <summary>FCH8302: an error: FFmpeg isn't installed on the server, so Doodle Video can't encode (runs only).</summary>
+    public const string FfmpegMissing = "FCH8302";
+
+    /// <summary>FCH8303: an error: FFmpeg has no H.264 or no AAC encoder (runs only).</summary>
+    public const string EncoderMissing = "FCH8303";
+
+    /// <summary>FCH8304: a warning (an error for Confidential decks): the voice engine can't speak the deck's language, or has no voice of the chosen gender (runs only).</summary>
+    public const string VoiceUnsuited = "FCH8304";
+
+    /// <summary>FCH8305: information: the voice engine gave no word timings, so they were estimated from the text (runs only).</summary>
+    public const string TimingsEstimated = "FCH8305";
+
+    /// <summary>FCH8306: a warning: a scene had more than 7 elements, so trailing points were grouped (runs only).</summary>
+    public const string ElementsGrouped = "FCH8306";
+
+    /// <summary>FCH8307: an error: the video storyboard names a slide the deck doesn't have (runs only).</summary>
+    public const string VideoSlideMissing = "FCH8307";
+
+    /// <summary>FCH8308: a warning: a beat points at an element the slide doesn't have; the previous element stays on screen (runs only).</summary>
+    public const string BeatTargetMissing = "FCH8308";
+
+    /// <summary>FCH8309: a warning: the music file can't be read, or is too large or too long, so the video has no music (runs only).</summary>
+    public const string MusicUnreadable = "FCH8309";
+
+    /// <summary>FCH8310: an error: no installed TrueType font was found to letter the text (runs only).</summary>
+    public const string FontMissing = "FCH8310";
+
+    /// <summary>FCH8311: an error: a Confidential deck with a voice source that isn't on this server (runs only).</summary>
+    public const string HostedVoiceConfidential = "FCH8311";
+
+    /// <summary>FCH8312: information: a pivot table was reduced to the cells the key message names, or to a bar chart of totals (runs only).</summary>
+    public const string PivotReduced = "FCH8312";
+
+    /// <summary>FCH8313: information: no doodle fits a SHOW phrase, so the phrase is lettered instead (runs only).</summary>
+    public const string DoodleLettered = "FCH8313";
+
+    /// <summary>FCH8314: a warning: an unknown SPECIAL instruction or an unreadable video storyboard value, kept as a note and ignored (runs only).</summary>
+    public const string UnknownSpecial = "FCH8314";
+
+    /// <summary>FCH8315: an error: no voice engine is available: no local engine installed and no credential set (runs only).</summary>
+    public const string NoVoiceEngine = "FCH8315";
+
+    /// <summary>FCH8316: information: the video storyboard's Length differs from Target minutes; the storyboard wins (runs only).</summary>
+    public const string LengthFromStoryboard = "FCH8316";
+
     /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
     public const string OntologyUnreadable = "FCH7001";
 

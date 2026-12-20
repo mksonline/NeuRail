@@ -43,7 +43,7 @@ public sealed record ToolProcessResult(int ExitCode, string Output, string Error
 /// cancelled. Without network permission the script runs under the operating system's network isolation when the
 /// machine has one: <c>unshare --net</c> on Linux, <c>sandbox-exec</c> on macOS.
 /// </summary>
-public static class ToolProcess
+public static partial class ToolProcess
 {
     /// <summary>The macOS sandbox profile: everything a script normally does, but no network.</summary>
     public const string MacProfile = "(version 1)(allow default)(deny network*)";
@@ -194,7 +194,7 @@ public static class ToolProcess
         }
     }
 
-    private static async Task<byte[]> ReadCappedAsync(Stream stream, int maxBytes, Action exceeded, CancellationToken cancellationToken)
+    internal static async Task<byte[]> ReadCappedAsync(Stream stream, int maxBytes, Action exceeded, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[16 * 1024];
@@ -213,7 +213,7 @@ public static class ToolProcess
         return buffer.ToArray();
     }
 
-    private static async Task<string> ReadErrorAsync(StreamReader reader, int maxCharacters, CancellationToken cancellationToken)
+    internal static async Task<string> ReadErrorAsync(StreamReader reader, int maxCharacters, CancellationToken cancellationToken)
     {
         var kept = new StringBuilder();
         var chunk = new char[4096];
@@ -231,7 +231,7 @@ public static class ToolProcess
         return kept.Length > maxCharacters ? kept.ToString(kept.Length - maxCharacters, maxCharacters) : kept.ToString();
     }
 
-    private static void Stop(Process process)
+    internal static void Stop(Process process)
     {
         try
         {
@@ -269,7 +269,7 @@ public static class ToolProcess
         return folder;
     }
 
-    private static void DeleteWorkFolder(string folder)
+    internal static void DeleteWorkFolder(string folder)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
