@@ -165,7 +165,7 @@ public sealed class DocumentParsersTests
     [InlineData("0.00", false)]
     [InlineData(null, false)]
     public void Spreadsheet_IsDateCode_ReadsTheFormat(string? code, bool expected) =>
-        Assert.Equal(expected, SpreadsheetDocumentParser.IsDateCode(code is "14" ? "m/d/yyyy" : code));
+        Assert.Equal(expected, XlsxCells.IsDateCode(code is "14" ? "m/d/yyyy" : code));
 
     [Theory]
     [InlineData("A1", 0)]
@@ -173,7 +173,7 @@ public sealed class DocumentParsersTests
     [InlineData("12", null)]
     [InlineData(null, null)]
     public void Spreadsheet_ColumnIndex_FromTheReference(string? reference, int? expected) =>
-        Assert.Equal(expected, SpreadsheetDocumentParser.ColumnIndex(reference));
+        Assert.Equal(expected, XlsxCells.ColumnIndex(reference));
 
     [Fact]
     public async Task Presentation_SlidesWithShapesAndNotes()

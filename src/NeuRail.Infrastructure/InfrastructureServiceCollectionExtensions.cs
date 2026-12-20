@@ -97,6 +97,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<Core.Ontology.IOntologySampleChecker, Ontologies.OntologySampleChecker>();
         services.TryAddSingleton<ISpreadsheetWriter, Spreadsheets.OpenXmlSpreadsheetWriter>();
         services.TryAddSingleton<IDocumentWriter, Documents.DocumentWriter>();
+        services.TryAddSingleton<IWorkbookReader, Parsers.OpenXmlWorkbookReader>();
+        services.TryAddSingleton<IStoryboardFileReader, Parsers.StoryboardDocxReader>();
 
         // The artifact workspace (DEC-092): files and catalog, clean-up, and source fingerprints.
         services.AddOptions<Artifacts.ArtifactOptions>();

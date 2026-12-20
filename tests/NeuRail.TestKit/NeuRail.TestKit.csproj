@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Fixtures\**\*.flowchemy.json;Fixtures\*.md;Fixtures\QueryGuard\*.corpus.txt;Fixtures\Ontology\*" />
+    <EmbeddedResource Include="Fixtures\**\*.flowchemy.json;Fixtures\*.md;Fixtures\QueryGuard\*.corpus.txt;Fixtures\Ontology\*;Fixtures\Media\*.txt" />
   </ItemGroup>
 
 </Project>

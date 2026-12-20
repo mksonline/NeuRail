@@ -34,7 +34,7 @@ public sealed class OpenXmlSpreadsheetWriter : ISpreadsheetWriter
         using (var document = SpreadsheetDocument.Create(buffer, SpreadsheetDocumentType.Workbook))
         {
             var workbook = document.AddWorkbookPart();
-            workbook.Workbook = new Workbook();
+            workbook.Workbook = new DocumentFormat.OpenXml.Spreadsheet.Workbook();
             var styles = workbook.AddNewPart<WorkbookStylesPart>();
             styles.Stylesheet = Stylesheet();
             var sheets = workbook.Workbook.AppendChild(new Sheets());

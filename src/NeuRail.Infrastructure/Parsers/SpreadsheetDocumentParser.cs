@@ -1,4 +1,3 @@
-using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -14,9 +13,6 @@ namespace NeuRail.Infrastructure.Parsers;
 /// </summary>
 public sealed class SpreadsheetDocumentParser : IDocumentParser
 {
-    // Built-in number formats that show a date or time (ECMA-376 Part 1, §18.8.30).
-    private static readonly HashSet<uint> DateFormats = [14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47];
-
     /// <inheritdoc />
     public IReadOnlyList<string> Extensions { get; } = [".xlsx"];
 
@@ -44,13 +40,13 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
                 return sheets;
             }
 
-            var strings = part.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>().Select(item => item.InnerText).ToList() ?? [];
-            var dates = DateStyles(part.WorkbookStylesPart?.Stylesheet);
+            var strings = XlsxCells.Strings(part);
+            var formats = XlsxCells.Formats(part.WorkbookStylesPart?.Stylesheet);
             foreach (var sheet in all.Elements<Sheet>())
             {
                 if (sheet.State?.Value != SheetStateValues.Hidden && sheet.Id?.Value is { } id && part.GetPartById(id) is WorksheetPart worksheet)
                 {
-                    sheets.Add((sheet.Name?.Value ?? "Sheet", Rows(worksheet, strings, dates, token, maxRows)));
+                    sheets.Add((sheet.Name?.Value ?? "Sheet", Rows(worksheet, strings, formats, token, maxRows)));
                 }
             }
 
@@ -66,8 +62,8 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
             return string.Empty;
         }
 
-        var strings = part.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>().Select(item => item.InnerText).ToList() ?? [];
-        var dates = DateStyles(part.WorkbookStylesPart?.Stylesheet);
+        var strings = XlsxCells.Strings(part);
+        var formats = XlsxCells.Formats(part.WorkbookStylesPart?.Stylesheet);
         foreach (var sheet in sheets.Elements<Sheet>())
         {
             if (text.IsFull || sheet.Id?.Value is not { } id || part.GetPartById(id) is not WorksheetPart worksheet)
@@ -76,13 +72,13 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
             }
 
             text.Paragraph().AppendLine($"## Sheet: {sheet.Name?.Value}{(sheet.State?.Value == SheetStateValues.Hidden ? " (hidden)" : string.Empty)}").Paragraph();
-            MarkdownTable.Write(text, Rows(worksheet, strings, dates, cancellationToken));
+            MarkdownTable.Write(text, Rows(worksheet, strings, formats, cancellationToken));
         }
 
         return text.ToString();
     }
 
-    private static List<IReadOnlyList<string>> Rows(WorksheetPart worksheet, List<string> strings, HashSet<uint> dates, CancellationToken cancellationToken, int maxRows = int.MaxValue)
+    private static List<IReadOnlyList<string>> Rows(WorksheetPart worksheet, List<string> strings, List<string?> formats, CancellationToken cancellationToken, int maxRows = int.MaxValue)
     {
         var rows = new List<IReadOnlyList<string>>();
         var characters = 0;
@@ -98,7 +94,7 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
             var cells = new List<string>();
             foreach (var cell in ((Row)reader.LoadCurrentElement()!).Elements<Cell>())
             {
-                var column = ColumnIndex(cell.CellReference?.Value) ?? cells.Count;
+                var column = XlsxCells.ColumnIndex(cell.CellReference?.Value) ?? cells.Count;
                 if (column > 16_384)
                 {
                     continue;
@@ -109,7 +105,7 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
                     cells.Add(string.Empty);
                 }
 
-                var value = Value(cell, strings, dates);
+                var value = XlsxCells.Text(cell, strings, formats);
                 characters += value.Length + 1;
                 cells.Add(value);
             }
@@ -121,110 +117,5 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
         }
 
         return rows;
-    }
-
-    private static string Value(Cell cell, List<string> strings, HashSet<uint> dates)
-    {
-        var raw = cell.CellValue?.Text ?? string.Empty;
-        var type = cell.DataType?.Value;
-        if (type == CellValues.SharedString)
-        {
-            return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < strings.Count ? strings[index] : string.Empty;
-        }
-
-        if (type == CellValues.InlineString)
-        {
-            return cell.InlineString?.InnerText ?? string.Empty;
-        }
-
-        if (type == CellValues.Boolean)
-        {
-            return raw == "1" ? "TRUE" : "FALSE";
-        }
-
-        if ((type is null || type == CellValues.Number) && cell.StyleIndex?.Value is { } style && dates.Contains(style)
-            && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial) && serial is > -657435 and < 2958466)
-        {
-            var date = DateTime.FromOADate(serial);
-            return date.TimeOfDay == TimeSpan.Zero
-                ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                : date.ToString(serial < 1 ? "HH:mm:ss" : "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-        }
-
-        return raw;
-    }
-
-    // The cell styles (indexes into cellXfs) whose number format shows a date or time: a built-in date format, or a custom
-    // format with a day, month or year code outside quotes and brackets.
-    private static HashSet<uint> DateStyles(Stylesheet? stylesheet)
-    {
-        var custom = stylesheet?.NumberingFormats?.Elements<NumberingFormat>()
-            .Where(format => format.NumberFormatId?.Value is not null && IsDateCode(format.FormatCode?.Value))
-            .Select(format => format.NumberFormatId!.Value).ToHashSet() ?? [];
-        var styles = new HashSet<uint>();
-        var index = 0u;
-        foreach (var format in stylesheet?.CellFormats?.Elements<CellFormat>() ?? [])
-        {
-            if (format.NumberFormatId?.Value is { } id && (DateFormats.Contains(id) || custom.Contains(id)))
-            {
-                styles.Add(index);
-            }
-
-            index++;
-        }
-
-        return styles;
-    }
-
-    internal static bool IsDateCode(string? code)
-    {
-        if (string.IsNullOrEmpty(code))
-        {
-            return false;
-        }
-
-        var outside = new System.Text.StringBuilder();
-        var quoted = false;
-        var bracketed = false;
-        foreach (var character in code)
-        {
-            quoted = character == '"' ? !quoted : quoted;
-            bracketed = character == '[' || (bracketed && character != ']');
-            if (!quoted && !bracketed && character is not '"' and not ']')
-            {
-                outside.Append(char.ToLowerInvariant(character));
-            }
-        }
-
-        var letters = outside.ToString();
-        return letters.Contains('y', StringComparison.Ordinal) || letters.Contains('d', StringComparison.Ordinal);
-    }
-
-    // "BC12" → 54 (zero-based column); null for a missing or malformed reference.
-    internal static int? ColumnIndex(string? reference)
-    {
-        if (string.IsNullOrEmpty(reference))
-        {
-            return null;
-        }
-
-        var column = 0;
-        var letters = 0;
-        foreach (var character in reference)
-        {
-            if (!char.IsAsciiLetter(character))
-            {
-                break;
-            }
-
-            column = (column * 26) + (char.ToUpperInvariant(character) - 'A' + 1);
-            letters++;
-            if (letters > 3)
-            {
-                return null;
-            }
-        }
-
-        return letters == 0 ? null : column - 1;
     }
 }

@@ -205,6 +205,75 @@ public static class IssueCodes
     /// </summary>
     public const string ContentLeftOut = "FCH6009";
 
+    /// <summary>FCH8001: an error: the storyboard still has an OPEN ITEMS list from the AI assistant's draft (M13.1) (runs only).</summary>
+    public const string StoryboardOpenItems = "FCH8001";
+
+    /// <summary>FCH8002: an error: a storyboard line can't be read: a SLIDE, SCENE, BEAT, DATA, ON, IMAGE, SOURCES or IMAGES line in the wrong form (the message gives the line) (runs only).</summary>
+    public const string StoryboardSyntax = "FCH8002";
+
+    /// <summary>FCH8003: an error: Presentation has no storyboard, or both a storyboard file and linked storyboard text (runs only).</summary>
+    public const string StoryboardMissing = "FCH8003";
+
+    /// <summary>FCH8004: a warning: a storyboard label NeuRail doesn't know, or text outside any label; it is kept as context (runs only).</summary>
+    public const string StoryboardUnknownLabel = "FCH8004";
+
+    /// <summary>FCH8005: a warning: slide numbers with gaps or duplicates; document order is kept (runs only).</summary>
+    public const string StoryboardNumbering = "FCH8005";
+
+    /// <summary>FCH8006: a warning: the header's Slides differs from the number of slide blocks (runs only).</summary>
+    public const string StoryboardSlideCount = "FCH8006";
+
+    /// <summary>FCH8101: an error: a DATA line uses a source short name that isn't under SOURCES (runs only).</summary>
+    public const string SourceMissing = "FCH8101";
+
+    /// <summary>FCH8102: an error: a SOURCES file, or an IMAGES file, isn't in the widget's folder (runs only).</summary>
+    public const string SourceFileMissing = "FCH8102";
+
+    /// <summary>FCH8103: an error: no reasonable column match for a DATA column; the message lists the sheet's real headers (runs only).</summary>
+    public const string ColumnMissing = "FCH8103";
+
+    /// <summary>FCH8104: an error: a formula cell has no calculated value (typically a link to another workbook); the message names the sheet and cell (runs only).</summary>
+    public const string FormulaUncached = "FCH8104";
+
+    /// <summary>FCH8105: a warning: a DATA column was matched to a header by similarity (runs only).</summary>
+    public const string ColumnFuzzy = "FCH8105";
+
+    /// <summary>FCH8106: a warning: two sources were joined on their one shared column without MATCH ON (runs only).</summary>
+    public const string JoinInferred = "FCH8106";
+
+    /// <summary>FCH8107: a warning: join keys found in one source only (runs only).</summary>
+    public const string JoinUnmatched = "FCH8107";
+
+    /// <summary>FCH8108: a warning: Total, Subtotal or Grand total rows were left out of a table (runs only).</summary>
+    public const string TotalsExcluded = "FCH8108";
+
+    /// <summary>FCH8109: a warning: a rate or percentage was averaged with weights, because its numerator and denominator weren't both there (runs only).</summary>
+    public const string RateWeighted = "FCH8109";
+
+    /// <summary>FCH8201: an error: an ON line names nothing on its slide (runs only).</summary>
+    public const string ElementMissing = "FCH8201";
+
+    /// <summary>FCH8202: a warning: slide text over the limits (headline 12 words, 5 bullets of 12 words) was shortened; the original is in the warning and the manifest (runs only).</summary>
+    public const string TextShortened = "FCH8202";
+
+    /// <summary>FCH8203: a warning: a number in the speaker notes isn't in the slide's data (runs only).</summary>
+    public const string NumberMismatch = "FCH8203";
+
+    /// <summary>FCH8204: information: speaker notes were written for a slide without NOTES (runs only).</summary>
+    public const string NotesGenerated = "FCH8204";
+
+    /// <summary>FCH8205: a warning: the handout PDF wasn't written (runs only).</summary>
+    public const string HandoutSkipped = "FCH8205";
+
+    /// <summary>FCH8206: a warning: no template layout has the LAYOUT's name; the closest one was used (runs only).</summary>
+    public const string LayoutClosest = "FCH8206";
+
+    /// <summary>FCH8207: a warning: a pivot table was cut to 8 rows and 6 columns on its slide; the full table is on an appendix slide (runs only).</summary>
+    public const string PivotCut = "FCH8207";
+
+    /// <summary>FCH8208: a warning: a Redraw picture couldn't be read as a diagram, so it is kept as a picture (runs only).</summary>
+    public const string DiagramNotRead = "FCH8208";
+
     /// <summary>FCH7001: an ontology can't be read as YAML or JSON (the message gives the line and column).</summary>
     public const string OntologyUnreadable = "FCH7001";
 

@@ -28,6 +28,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.http-request", "HTTP Request", "Tools"),
                 ("flowchemy.if-else", "If / Else", "Flow"),
                 ("flowchemy.llm-chat", "LLM Chat", "Models"),
+                ("flowchemy.presentation", "Presentation", "Media"),
                 ("flowchemy.prompt-template", "Prompt Template", "Prompts"),
                 ("flowchemy.repeat-until", "Repeat Until", "Flow"),
                 ("flowchemy.run-tool", "Run Tool", "Tools"),

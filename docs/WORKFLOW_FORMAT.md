@@ -238,6 +238,22 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7504 | warning | A cross product: `CROSS JOIN`, `FROM a, b` without `WHERE`, or `ON 1 = 1` | Join on a column both tables share. |
 | FCH7505 | warning | A number written as text and compared with a value (`amount = '42'`) | Write the number without quotes. |
 | FCH7506 | warning | A date filter with only one bound | Give both bounds, or use `BETWEEN`. |
+| FCH8001 | error | Presentation: the storyboard still has an OPEN ITEMS list (runs only, DEC-095) | Answer the open items, delete the list and run again. |
+| FCH8002 | error | A storyboard line can't be read: a SLIDE, SCENE, BEAT, DATA, ON, IMAGE, SOURCES or IMAGES line in the wrong form; the message starts with its line number (runs only) | Fix the line as the recommendation shows, such as `DATA: Sales › Orders: Quarter, Revenue › Actual`. |
+| FCH8003 | error | Presentation has no storyboard, or both a storyboard file and linked storyboard text, or the file isn't in the folder (runs only) | Set the Storyboard file or link storyboard text, not both. |
+| FCH8004 | warning | A storyboard label NeuRail doesn't know, or text outside any label; kept as context (runs only) | Check the spelling, or leave it: it is passed on as context. |
+| FCH8005 | warning | Presentation: slide numbers with gaps or duplicates; document order is kept (runs only) | Renumber the slides. |
+| FCH8006 | warning | Presentation: the header's Slides differs from the number of SLIDE blocks (runs only) | Fix the count, or add or remove slides. |
+| FCH8101 | error | A DATA line uses a short name that isn't under SOURCES (runs only) | Add it under SOURCES, such as `Sales = Sales_Ops_2026.xlsx`. |
+| FCH8102 | error | A SOURCES file isn't in the widget's folder, isn't a plain file name there, or isn't a workbook (.xlsx, .xlsm, .csv) (runs only) | Copy the file into the folder, or fix its name. |
+| FCH8103 | error | No sheet, Excel Table or named range by that name, no reasonable column match (the message lists the real headers and a close spelling), or MATCH ON names a missing column (runs only) | Write the name as it is in the workbook; sub-columns are written `Revenue › Actual`. |
+| FCH8104 | error | A formula cell in a column used has no calculated value (often a link to another workbook); the message names the sheet and cell (runs only) | Open the workbook in Excel, recalculate and save it. |
+| FCH8105 | warning | A DATA column was matched to a header by its words (`Region` → `Region Name`); a decision in the Decisions tab (runs only) | Write the header as it is, or confirm the match. |
+| FCH8106 | warning or error | Two sources joined on their one shared column without MATCH ON (warning, a decision), or with no single shared column (error) (runs only) | Add `MATCH ON: Quarter`, or `MATCH ON: Quarter = Period`. |
+| FCH8107 | warning | Join keys found in one source only, counted each way (runs only) | Check that both sources write the key the same way. |
+| FCH8108 | warning | Total, Subtotal or Grand total rows were left out (runs only) | Nothing to do: totals are computed from the rows. |
+| FCH8109 | warning | A rate or percentage was averaged with weights to join, not summed (runs only) | Add its numerator and denominator if it should be recomputed. |
+| FCH8201–FCH8208 | — | Reserved for the deck (M13.1b, M13.1c): ON target missing, text shortened, number mismatch, notes generated, handout skipped, closest layout, pivot cut, diagram not read | — |
 
 On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH5013 and the FCH74xx query errors stop a run before it starts (FCH75xx warnings show on Check only), and FCH5008 fails the one step that needs the component. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
