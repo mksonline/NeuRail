@@ -63,6 +63,12 @@ public static class IssueCodes
     /// <summary>FCH3004: a required property is missing or empty.</summary>
     public const string RequiredPropertyMissing = "FCH3004";
 
+    /// <summary>
+    /// FCH3005: information when a workflow is read: a widget of an older version was migrated, such as a file widget
+    /// whose Store and Save as became a Save to Store step (DEC-099); export again to save the new version.
+    /// </summary>
+    public const string WidgetMigrated = "FCH3005";
+
     /// <summary>FCH3006: a template placeholder has no value.</summary>
     public const string PlaceholderWithoutValue = "FCH3006";
 
@@ -160,6 +166,12 @@ public static class IssueCodes
     /// <summary>FCH5014: an ontology the workflow refers to (<c>$onto:</c>) doesn't exist in this workspace (an error on a run).</summary>
     public const string OntologyNotFound = "FCH5014";
 
+    /// <summary>
+    /// FCH5015: Save to Store was asked to put a file into a store whose label is lower than the file's (runs only,
+    /// DEC-099): a Confidential deck into an Internal store, or an Internal one into a Public store.
+    /// </summary>
+    public const string FileAboveStoreLabel = "FCH5015";
+
     /// <summary>FCH6001: a recommendation after a step: it took long.</summary>
     public const string SlowStep = "FCH6001";
 
@@ -204,6 +216,18 @@ public static class IssueCodes
     /// that isn't http, https or mailto; or text the PDF's standard fonts can't show (runs only, DEC-094).
     /// </summary>
     public const string ContentLeftOut = "FCH6009";
+
+    /// <summary>
+    /// FCH6010: a linked file is gone (cleared or swept from the workspace) or wasn't made in this project's workflow, so
+    /// Save to Store can't read it (runs only, DEC-099).
+    /// </summary>
+    public const string FileLinkBroken = "FCH6010";
+
+    /// <summary>
+    /// FCH6011: a widget made a file but the workspace couldn't keep it: it is over the artifact size cap or the run's
+    /// budget, or it looked like a secret (runs only, DEC-099).
+    /// </summary>
+    public const string FileNotKept = "FCH6011";
 
     /// <summary>FCH8001: an error: the storyboard still has an OPEN ITEMS list from the AI assistant's draft (M13.1) (runs only).</summary>
     public const string StoryboardOpenItems = "FCH8001";

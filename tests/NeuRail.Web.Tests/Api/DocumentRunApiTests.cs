@@ -12,8 +12,8 @@ using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
 namespace NeuRail.Web.Tests.Api;
 
 /// <summary>
-/// Demo step 4 through the API (R3.3, R3.20): Document Writer saves the Word, PDF and Markdown family in a final run and
-/// only a <c>.draft.md</c> in a draft; the run request's mode and sample are checked; Check estimates a draft's cost.
+/// Demo step 4 through the API (R3.3, R3.20, DEC-099): Document Writer keeps the Word, PDF and Markdown family in the
+/// workspace and Save to Store puts it in the store in a final run, and only a <c>.draft.md</c> in a draft; the run request's mode and sample are checked; Check estimates a draft's cost.
 /// </summary>
 public sealed class DocumentRunApiTests : IAsyncLifetime
 {
@@ -30,9 +30,10 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
         Widgets =
         [
             Node("text", "flowchemy.text-input", new JsonObject { ["value"] = "# Renewal risks\n\nTwo **clients** renew in March.\n\n| client | value |\n|---|---:|\n| Acme | 12000 |" }),
-            Node("doc", "flowchemy.document-writer", new JsonObject { ["store"] = "$store:Reports", ["saveAs"] = "renewal-risks", ["title"] = "Q3 risks" }),
+            Node("doc", "flowchemy.document-writer", new JsonObject { ["fileName"] = "renewal-risks", ["title"] = "Q3 risks" }, version: 2),
+            Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Reports" }),
         ],
-        Links = [new Link("text.text", "doc.text")],
+        Links = [new Link("text.text", "doc.text"), new Link("doc.wordFile", "save.files"), new Link("doc.pdfFile", "save.files"), new Link("doc.markdownFile", "save.files")],
     };
 
     /// <inheritdoc />
@@ -62,6 +63,22 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_Version1Workflow_IsUpgradedAndStillSavesToItsStore()
+    {
+        var old = Report with
+        {
+            Widgets = [Report.Widgets[0], Node("doc", "flowchemy.document-writer", new JsonObject { ["store"] = "$store:Reports", ["saveAs"] = "renewal-risks", ["title"] = "Q3 risks" })],
+            Links = [new Link("text.text", "doc.text")],
+        };
+
+        var events = await RunAsync(new RunRequestDto(old));
+
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.Contains(events, runEvent => runEvent is WidgetSucceeded { WidgetId: "doc-save" });
+        Assert.True(File.Exists(Path.Join(_factory.DocumentsDirectory, "Reports", "renewal-risks.docx")));
+    }
+
+    [Fact]
     public async Task Run_Draft_SavesOnlyMarkdownUnderADraftName()
     {
         var events = await RunAsync(new RunRequestDto(Report) { Mode = RunMode.Draft });
@@ -78,7 +95,8 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
         var events = await RunAsync(new RunRequestDto(Report) { Mode = RunMode.PlanPreview });
 
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
-        Assert.Contains(events, runEvent => runEvent is ResultPublished { Title: "Plan preview: nothing saved" });
+        Assert.Contains(events, runEvent => runEvent is ResultPublished { Title: "Plan preview: no file made" });
+        Assert.Contains(events, runEvent => runEvent is ResultPublished { Title: "Plan preview: nothing to save" });
         Assert.Empty(Directory.GetFiles(Path.Join(_factory.DocumentsDirectory, "Reports")));
     }
 
@@ -137,8 +155,8 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
         Assert.Equal(1, estimate.Draft?.ModelCalls);
     }
 
-    private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
-        new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
+    private static WidgetNode Node(string id, string type, JsonObject? properties = null, int version = 1) =>
+        new() { Id = id, Type = type, Version = version, Position = new Position(0, 0), Properties = properties };
 
     private static async Task AssertProblemAsync(HttpResponseMessage response, string field)
     {

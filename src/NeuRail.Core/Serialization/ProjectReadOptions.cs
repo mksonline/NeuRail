@@ -51,6 +51,12 @@ public sealed record ProjectReadOptions
     public int MaxIssues { get; init; } = DefaultMaxIssues;
 
     /// <summary>
+    /// The widget migrations applied after a successful read (DEC-099): older widget nodes are upgraded and each gets an
+    /// FCH3005 Info. Empty by default; the server passes its registered migrations.
+    /// </summary>
+    public IReadOnlyList<IWidgetMigration> Migrations { get; init; } = [];
+
+    /// <summary>
     /// Keeps the first <see cref="MaxIssues"/> issues and sums up the rest in one last issue (FCH1004), an error when any
     /// of them is. The readers apply it to their own issues; a caller that adds more checks applies it to the final list.
     /// </summary>

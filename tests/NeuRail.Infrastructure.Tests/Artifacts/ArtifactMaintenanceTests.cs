@@ -100,6 +100,30 @@ public sealed class ArtifactMaintenanceTests
     }
 
     [Fact]
+    public async Task Sweep_OverTheQuota_EvictsFilesLast()
+    {
+        await using var bed = await ArtifactTestBed.StartAsync(options =>
+        {
+            options.QuotaGigabytes = 0.001;
+            options.KeepRuns = 5;
+        });
+        var deck = await KeepBinaryAsync(bed, ArtifactFolder.Files, "deck");
+        var parsed = await KeepBinaryAsync(bed, ArtifactFolder.Sources, "parsed");
+        var preview = await KeepBinaryAsync(bed, ArtifactFolder.Renders, "preview");
+        foreach (var artifact in new[] { deck, parsed, preview })
+        {
+            await bed.UseAsync(artifact, "run-1");
+        }
+
+        bed.Host.Time.Advance(TimeSpan.FromHours(2));
+
+        var result = await bed.Maintenance.SweepAsync(bed.Host.WorkspaceId, Ct);
+
+        Assert.Equal(2, result.Evicted);
+        Assert.Equal(deck.Id, Assert.Single(await bed.Store.ListAsync(bed.At(), new ArtifactQuery(), Ct)).Id);
+    }
+
+    [Fact]
     public async Task Sweep_PinnedArtifact_IsKept()
     {
         await using var bed = await ArtifactTestBed.StartAsync();

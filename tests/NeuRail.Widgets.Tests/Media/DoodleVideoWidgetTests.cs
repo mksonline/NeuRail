@@ -11,7 +11,6 @@ using NeuRail.TestKit.Media;
 using NeuRail.Widgets.Media;
 using NeuRail.Widgets.Media.Doodle;
 using NeuRail.Widgets.Media.Shared;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Media;
@@ -49,7 +48,7 @@ public sealed class DoodleVideoWidgetTests
     private FakeSpeechEngine Local => (FakeSpeechEngine)_engines.Local!;
 
     [Fact]
-    public async Task Execute_Final_SaysEachBeatOnceAndSavesCaptionsAndThePlan()
+    public async Task Execute_Final_SaysEachBeatOnceAndKeepsTheVideoCaptionsAndPlan()
     {
         var harness = await HarnessAsync();
 
@@ -57,17 +56,19 @@ public sealed class DoodleVideoWidgetTests
 
         Assert.Equal(8, Local.Requests.Count);
         Assert.All(Local.Requests, request => Assert.Equal(("f-en", "en-CA", 1.0), (request.VoiceId, request.Language, request.Rate)));
-        Assert.Equal(("Decks/steering-q3.doodle.mp4", "Decks/steering-q3.doodle.srt", "Decks/steering-q3.doodle.plan.json"), (harness.Output(w => w.SavedPath), harness.Output(w => w.CaptionsPath), harness.Output(w => w.RenderPlanPath)));
-        Assert.Equal("segment:1|segment:2|segment:3|segment:4|segment:5", _stores.Added[0].Text);
+        var (video, captions, renderPlan) = (harness.Output(w => w.Video)!, harness.Output(w => w.CaptionsFile)!, harness.Output(w => w.RenderPlan)!);
+        Assert.Equal(("steering-q3.doodle.mp4", "steering-q3.doodle.srt", "steering-q3.doodle.plan.json"), (video.Name, captions.Name, renderPlan.Name));
+        Assert.All([video, captions, renderPlan], file => Assert.Equal(("steering-q3.doodle", ArtifactFolder.Files), (file.Family, file.Artifact.Folder)));
+        Assert.Equal("segment:1|segment:2|segment:3|segment:4|segment:5", _artifacts.Text(video));
         Assert.All(_encoder.Segments, segment => Assert.Equal((VideoFormat.Final, false), (segment.Request.Format, segment.Request.Draft)));
         Assert.Equal(_encoder.Segments.Select(segment => (int)Math.Round(segment.Request.Duration.TotalSeconds * 30)), _encoder.Segments.Select(segment => segment.Frames));
         Assert.StartsWith("1\n", Assert.Single(_encoder.Joins).CaptionsSrt, StringComparison.Ordinal);
         Assert.All(_renderer.Scenes, scene => Assert.Equal((true, (string?)null, "Calibri"), (scene.Style.Hand, scene.Style.Badge, scene.Style.Font)));
         Assert.Equal(["title", "point1"], _renderer.Scenes[1].Scene.Reveals.Select(reveal => reveal.Element).Take(2));
-        var srt = _stores.Added.Single(file => file.Path.EndsWith(".srt", StringComparison.Ordinal)).Text;
+        var srt = FileText(".srt");
         Assert.StartsWith("1\n00:00:00,000 --> ", srt, StringComparison.Ordinal);
         Assert.Contains("twelve percent", srt, StringComparison.Ordinal);
-        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        var plan = RenderPlan.Read(FileText(".plan.json"));
         Assert.Equal(("final", 5, "fake", "estimated", "female"), (plan.Quality, plan.Scenes.Count, plan.Voice!.Engine, plan.Voice.Timings, plan.Voice.Gender));
         Assert.Equal(["audio/s01-b1.wav"], plan.Scenes[0].Beats.Select(beat => beat.Audio));
         Assert.Equal("segments/scene-01.mp4", plan.Scenes[0].Segment);
@@ -98,11 +99,11 @@ public sealed class DoodleVideoWidgetTests
         Assert.Equal(8, Local.Requests.Count);
         Assert.Equal(5, _encoder.Segments.Count);
         Assert.Equal(2, _encoder.Joins.Count);
-        Assert.Contains(_stores.Added, file => file.Path == "Decks/steering-q3.doodle (2).srt");
+        Assert.Equal((first.Output(w => w.Video)!.Name, first.Output(w => w.Video)!.Artifact.Hash), (second.Output(w => w.Video)!.Name, second.Output(w => w.Video)!.Artifact.Hash));
     }
 
     [Fact]
-    public async Task Execute_PlanPreview_ShowsTheStripAndScriptWithoutVoiceOrSaving()
+    public async Task Execute_PlanPreview_ShowsTheStripAndScriptWithoutVoiceOrAFile()
     {
         var harness = await HarnessAsync();
         harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
@@ -110,16 +111,16 @@ public sealed class DoodleVideoWidgetTests
         await harness.RunAsync(Token);
 
         Assert.Empty(_engines.Asked);
-        Assert.Empty(_stores.Added);
-        Assert.Equal("Plan preview (5 scenes): nothing saved", Assert.Single(harness.Published).Title);
+        Assert.Empty(_artifacts.Files);
+        Assert.Equal("Plan preview (5 scenes): no file made", Assert.Single(harness.Published).Title);
         Assert.Contains("estimated at 150 words a minute", (string)harness.Published[0].Value!, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, harness.Output(w => w.RenderPlanPath));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.RenderPlan, out _));
         var plan = RenderPlan.Read(Encoding.UTF8.GetString(_artifacts.Puts.Single(draft => draft.Kind == "render-plan").Content.Span));
         Assert.Equal(("plan", null), (plan.Quality, plan.Scenes[0].Beats[0].Audio));
     }
 
     [Fact]
-    public async Task Execute_Draft_SamplesScenesWithTheLocalVoiceAndSavesDraftNames()
+    public async Task Execute_Draft_SamplesScenesWithTheLocalVoiceAndKeepsDraftFiles()
     {
         var hosted = new FakeSpeechEngine("Hosted", isLocal: false);
         _engines.Hosted = hosted;
@@ -130,11 +131,11 @@ public sealed class DoodleVideoWidgetTests
 
         Assert.Empty(hosted.Requests);
         Assert.NotEmpty(Local.Requests);
-        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        var plan = RenderPlan.Read(FileText(".plan.json"));
         Assert.Equal("draft-540p15", plan.Quality);
         Assert.InRange(plan.Scenes.Count, 1, 4);
         Assert.Equal((960, 15), (plan.Output!.Width, plan.Output.Fps));
-        Assert.All(_stores.Added, file => Assert.Contains(".doodle.draft.", file.Path, StringComparison.Ordinal));
+        Assert.All(_artifacts.Files, file => Assert.Equal("draft", file.Qualifier));
         Assert.Equal(5, _encoder.Segments.Count);
         Assert.All(_encoder.Segments, segment => Assert.True(segment.Request.Draft));
         var cards = _renderer.Scenes.Where(scene => scene.Scene.Card is not null).ToList();
@@ -179,7 +180,7 @@ public sealed class DoodleVideoWidgetTests
         Assert.Contains("can't go to the hosted voice", error.Message, StringComparison.Ordinal);
         Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HostedVoiceConfidential);
         Assert.Empty(hosted.Requests);
-        Assert.Empty(_stores.Added);
+        Assert.Empty(_artifacts.Files);
     }
 
     [Fact]
@@ -250,11 +251,11 @@ public sealed class DoodleVideoWidgetTests
 
         await harness.RunAsync(Token);
 
-        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        var plan = RenderPlan.Read(FileText(".plan.json"));
         Assert.Equal(["scene-intro", "scene-01", "scene-02", "scene-03", "scene-04", "scene-outro"], plan.Scenes.Select(scene => scene.Id));
         Assert.Equal(TimingPlanner.MinRate, plan.Voice!.Rate); // the storyboard's 4 minutes win over the property's 1
         Assert.Contains(Local.Requests, request => request.Text == "Welcome to the queue three update.");
-        Assert.Contains("Q3 update", _stores.Added.Single(file => file.Path.EndsWith(".srt", StringComparison.Ordinal)).Text, StringComparison.Ordinal);
+        Assert.Contains("Q3 update", FileText(".srt"), StringComparison.Ordinal);
         Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.LengthFromStoryboard);
         Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.LengthMissed);
     }
@@ -270,6 +271,20 @@ public sealed class DoodleVideoWidgetTests
 
         Assert.Contains(Local.Requests, request => request.Text.StartsWith("What if every order", StringComparison.Ordinal));
         Assert.Equal("video.docx", reader.FileName);
+    }
+
+    [Fact]
+    public async Task Execute_NoOutputLinked_StillReadsTheLinkedVideoStoryboardText()
+    {
+        // Regression (M13.4): the input was checked with IsLinked, which answers for outputs only, so with no output
+        // linked the linked storyboard text was ignored.
+        var harness = (await HarnessAsync()).WithInput(w => w.VideoStoryboardText, VideoStoryboard);
+        harness.Context.LinkedOutputs = new HashSet<string>();
+
+        await harness.RunAsync(Token);
+
+        var plan = RenderPlan.Read(FileText(".plan.json"));
+        Assert.Equal("scene-intro", plan.Scenes[0].Id);
     }
 
     [Fact]
@@ -343,7 +358,7 @@ public sealed class DoodleVideoWidgetTests
         var music = join.Music!;
         Assert.Equal((".mp3", DoodleVideoWidget.MusicDuckDb), (music.Extension, music.DuckDb));
         Assert.Equal([1, 2, 3], music.Content.ToArray());
-        var plan = RenderPlan.Read(_stores.Added.Single(file => file.Path.EndsWith(".plan.json", StringComparison.Ordinal)).Text);
+        var plan = RenderPlan.Read(FileText(".plan.json"));
         var muted = Assert.Single(music.Muted);
         var scene = plan.Scenes.Single(scene => Math.Abs((scene.StartSec ?? 0) - muted.From.TotalSeconds) < 0.001);
         Assert.Equal(scene.DurationSec ?? 0, (muted.To - muted.From).TotalSeconds, 3);
@@ -364,7 +379,7 @@ public sealed class DoodleVideoWidgetTests
     }
 
     [Fact]
-    public async Task Execute_MusicMissingTooLargeOrRefused_SavesTheVideoWithoutIt()
+    public async Task Execute_MusicMissingTooLargeOrRefused_KeepsTheVideoWithoutIt()
     {
         _stores.AddBytes("big.mp3", new byte[DoodleVideoWidget.MaxMusicBytes + 1]);
         _stores.AddBytes("odd.wav", [9]);
@@ -380,26 +395,26 @@ public sealed class DoodleVideoWidgetTests
         Assert.Contains(big.Context.Reported, issue => issue.Code == IssueCodes.MusicUnreadable && issue.Message.Contains("larger than 50 MB", StringComparison.Ordinal));
         Assert.Contains(refused.Context.Reported, issue => issue.Code == IssueCodes.MusicUnreadable && issue.Message.Contains("FFmpeg", StringComparison.Ordinal));
         Assert.Equal([null, null, ".wav", null], _encoder.Joins.Select(join => join.Music?.Extension));
-        Assert.Equal("Decks/steering-q3.doodle (3).mp4", refused.Output(w => w.SavedPath));
+        Assert.Equal("steering-q3.doodle.mp4", refused.Output(w => w.Video)!.Name);
     }
 
     [Fact]
-    public async Task Execute_EngineTimingsAndCaptionsOff_SavesOnlyThePlan()
+    public async Task Execute_EngineTimingsAndCaptionsOff_KeepsTheVideoAndPlanOnly()
     {
         Local.GivesTimings = true;
         var harness = await HarnessAsync(w =>
         {
             w.Captions = false;
-            w.SaveAs = "Decks/video";
+            w.FileName = "Decks/video";
         });
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(string.Empty, harness.Output(w => w.CaptionsPath));
-        Assert.Equal(["Decks/video.mp4", "Decks/video.plan.json"], _stores.Added.Select(file => file.Path));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.CaptionsFile, out _));
+        Assert.Equal(["video.mp4", "video.plan.json"], _artifacts.Files.Select(FileLink.NameOf));
         Assert.Null(Assert.Single(_encoder.Joins).CaptionsSrt);
         Assert.DoesNotContain(harness.Context.Reported, issue => issue.Code == IssueCodes.TimingsEstimated);
-        Assert.Equal("engine", RenderPlan.Read(_stores.Added[1].Text).Voice!.Timings);
+        Assert.Equal("engine", RenderPlan.Read(FileText(".plan.json")).Voice!.Timings);
     }
 
     [Theory]
@@ -447,7 +462,7 @@ public sealed class DoodleVideoWidgetTests
 
         Assert.Equal(code, Assert.Single(harness.Context.Reported, issue => issue.Severity == IssueSeverity.Error).Code);
         Assert.Empty(Local.Requests);
-        Assert.Empty(_stores.Added);
+        Assert.Empty(_artifacts.Files);
     }
 
     [Fact]
@@ -492,13 +507,15 @@ public sealed class DoodleVideoWidgetTests
     }
 
     [Fact]
-    public void Family_SaveAsOrDeck_GivesTheStem()
+    public void Family_FileNameOrDeck_GivesTheName()
     {
         var deck = new DeckPackage("S", "Decks/q3.pptx", "q3", DoodleDeck.Manifest());
+        var linked = deck with { DeckPath = string.Empty, File = new FileLink("steering.pptx", new ArtifactRef("1", "n", "h", ArtifactFolder.Files, "steering", "deck", "x", 1)) };
 
-        Assert.Equal("Out/v", new DoodleVideoWidget { SaveAs = "Out/v.mp4" }.Family(deck));
-        Assert.Equal("Out/v", new DoodleVideoWidget { SaveAs = "\\Out\\v" }.Family(deck));
-        Assert.Equal("Decks/q3.doodle", new DoodleVideoWidget().Family(deck));
+        Assert.Equal("v", new DoodleVideoWidget { FileName = "Out/v.mp4" }.Family(deck));
+        Assert.Equal("v", new DoodleVideoWidget { FileName = "\\Out\\v" }.Family(deck));
+        Assert.Equal("q3.doodle", new DoodleVideoWidget().Family(deck));
+        Assert.Equal("steering.doodle", new DoodleVideoWidget().Family(linked));
         Assert.Equal("q3.doodle", new DoodleVideoWidget().Family(deck with { DeckPath = string.Empty }));
     }
 
@@ -511,10 +528,10 @@ public sealed class DoodleVideoWidgetTests
     [Fact]
     public void Validate_BadSettings_NamesEachProperty()
     {
-        var issues = new DoodleVideoWidget { Store = "Steering", VideoStoryboard = "v.pdf", Music = "m.ogg", TargetMinutes = 90, SaveAs = "v.mov" }.Validate().ToList();
+        var issues = new DoodleVideoWidget { Store = "Steering", VideoStoryboard = "v.pdf", Music = "m.ogg", TargetMinutes = 90, FileName = "v.mp3" }.Validate().ToList();
 
-        Assert.Equal(["store", "videoStoryboard", "music", "targetMinutes", "saveAs"], issues.Select(issue => issue.Path));
-        Assert.Empty(new DoodleVideoWidget { Store = "$store:Steering", VideoStoryboard = "v.docx", Music = "m.mp3", TargetMinutes = 4, SaveAs = "v" }.Validate());
+        Assert.Equal(["store", "videoStoryboard", "music", "targetMinutes", "fileName"], issues.Select(issue => issue.Path));
+        Assert.Empty(new DoodleVideoWidget { Store = "$store:Steering", VideoStoryboard = "v.docx", Music = "m.mp3", TargetMinutes = 4, FileName = "v.mp4" }.Validate());
     }
 
     [Fact]
@@ -526,7 +543,8 @@ public sealed class DoodleVideoWidgetTests
         Assert.Equal([("ffmpeg", false), ("flite", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
         Assert.NotNull(descriptor.DraftProfile);
         Assert.Equal(["deck", "videoStoryboardText"], descriptor.Inputs.Select(port => port.Id));
-        Assert.Equal(["savedPath", "captionsPath", "renderPlanPath"], descriptor.Outputs.Select(port => port.Id));
+        Assert.Equal(["video", "captionsFile", "renderPlan"], descriptor.Outputs.Select(port => port.Id));
+        Assert.All(descriptor.Outputs, port => Assert.Equal("file", port.DataType));
     }
 
     [Fact]
@@ -540,8 +558,7 @@ public sealed class DoodleVideoWidgetTests
             w.VoiceSource = new CredentialRef("Speech");
             w.Captions = false;
             w.TargetMinutes = 4.5;
-            w.SaveAs = "Decks/steering.doodle.mp4";
-            w.IfExists = ExistingFile.Stop;
+            w.FileName = "steering.doodle";
             w.Floor = Sensitivity.Confidential;
             w.Overrides = [new Override("scene-02.beat-1", ScenePlanner.MatchKind, OverrideAction.Choose, ArtifactHash.OfText("x")) { Value = "point2" }];
         });
@@ -560,6 +577,13 @@ public sealed class DoodleVideoWidgetTests
             });
         harness.Context.Artifacts = _artifacts;
         return harness.WithInput(w => w.Deck, deck);
+    }
+
+    // The text of the last kept file whose name ends in the suffix.
+    private string FileText(string suffix)
+    {
+        var kept = _artifacts.Files.Last(file => FileLink.NameOf(file).EndsWith(suffix, StringComparison.Ordinal));
+        return _artifacts.Text(new FileLink(FileLink.NameOf(kept), kept));
     }
 
     private sealed class FakeReader : IStoryboardFileReader

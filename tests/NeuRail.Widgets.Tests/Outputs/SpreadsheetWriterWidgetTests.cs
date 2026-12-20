@@ -1,16 +1,17 @@
 using System.Text;
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Outputs;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Outputs;
 
-/// <summary>Spreadsheet Writer (R2.14): .xlsx through the writer service, CSV in the widget, CSV-injection escaping, Save to Store's rules.</summary>
+/// <summary>Spreadsheet Writer (R2.14): .xlsx through the writer service, CSV in the widget, CSV-injection escaping, files kept in the workspace (DEC-099).</summary>
 public sealed class SpreadsheetWriterWidgetTests
 {
     private static readonly Table Summary = new(
@@ -18,32 +19,31 @@ public sealed class SpreadsheetWriterWidgetTests
         [new("client", ColumnType.Text), new("Remaining", ColumnType.Number), new("ends", ColumnType.Date), new("late", ColumnType.YesNo)],
         [["Acme, Inc.", -20m, new DateTimeOffset(2027, 3, 31, 0, 0, 0, TimeSpan.Zero), true], ["=HYPERLINK(\"http://x\")", 1.5m, null, false], ["@SUM(A1)", null, null, null]]);
 
-    private readonly FakeDocumentStores _stores = new();
+    private readonly MemoryArtifactStore _artifacts = new();
     private readonly RecordingWriter _writer = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Execute_Csv_WritesEscapedRfc4180Text()
+    public async Task Execute_Csv_KeepsEscapedRfc4180TextAndLinksIt()
     {
         var harness = Harness(w =>
         {
             w.Format = SpreadsheetFormat.Csv;
-            w.Path = "reports/summary";
+            w.FileName = "reports/summary";
         }).WithInput(w => w.Tables, Summary);
 
         await harness.RunAsync(Token);
 
-        var (store, path, text) = Assert.Single(_stores.Added);
-        Assert.Equal(("Reports", "reports/summary.csv"), (store, path));
+        var file = harness.Output(w => w.File)!;
+        Assert.Equal(("summary.csv", "summary", ArtifactFolder.Files, (string?)null), (file.Name, file.Family, file.Artifact.Folder, file.Artifact.Qualifier));
         Assert.Equal(
             "\"client\",\"Remaining\",\"ends\",\"late\"\r\n\"Acme, Inc.\",\"-20\",\"2027-03-31\",\"yes\"\r\n\"'=HYPERLINK(\"\"http://x\"\")\",\"1.5\",\"\",\"no\"\r\n\"'@SUM(A1)\",\"\",\"\",\"\"\r\n",
-            text);
-        Assert.Equal("reports/summary.csv", harness.Output(w => w.SavedPath));
+            Text(file));
     }
 
     [Fact]
-    public async Task Execute_ConfidentialColumns_AreMasked()
+    public async Task Execute_ConfidentialColumns_AreMaskedAndTheFileIsConfidential()
     {
         var people = new Table(
             "People",
@@ -52,13 +52,14 @@ public sealed class SpreadsheetWriterWidgetTests
         var harness = Harness(w =>
         {
             w.Format = SpreadsheetFormat.Csv;
-            w.Path = "people";
+            w.FileName = "people";
         }).WithInput(w => w.Tables, people);
 
         await harness.RunAsync(Token);
 
-        var (_, _, text) = Assert.Single(_stores.Added);
-        Assert.Equal($"\"name\",\"email\",\"salary\"\r\n\"Ana\",\"{SensitivityHints.Mask}\",\"{SensitivityHints.Mask}\"\r\n\"Bo\",\"\",\"\"\r\n", text);
+        var file = harness.Output(w => w.File)!;
+        Assert.Equal($"\"name\",\"email\",\"salary\"\r\n\"Ana\",\"{SensitivityHints.Mask}\",\"{SensitivityHints.Mask}\"\r\n\"Bo\",\"\",\"\"\r\n", Text(file));
+        Assert.Equal(Sensitivity.Confidential, file.Sensitivity);
     }
 
     [Fact]
@@ -68,12 +69,12 @@ public sealed class SpreadsheetWriterWidgetTests
         var harness = Harness(w =>
         {
             w.Format = SpreadsheetFormat.Csv;
-            w.Path = "t";
+            w.FileName = "t";
         }).WithInput(w => w.Tables, table);
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("\"name\"\r\n\"ACME;=cmd|' /C calc'!A0\"\r\n", _stores.Added.Single().Text);
+        Assert.Equal("\"name\"\r\n\"ACME;=cmd|' /C calc'!A0\"\r\n", Text(harness.Output(w => w.File)!));
     }
 
     [Fact]
@@ -109,26 +110,19 @@ public sealed class SpreadsheetWriterWidgetTests
     [Fact]
     public async Task Execute_Csv_StartsWithAByteOrderMarkForExcel()
     {
-        var raw = new RawStores();
-        var harness = new WidgetTestHarness<SpreadsheetWriterWidget>(
-            w =>
-            {
-                w.Store = "$store:Reports";
-                w.Path = "s.csv";
-                w.Format = SpreadsheetFormat.Csv;
-            },
-            services => services.AddSingleton<IDocumentStores>(raw)).WithInput(w => w.Tables, Summary);
+        var harness = Harness(w => w.Format = SpreadsheetFormat.Csv).WithInput(w => w.Tables, Summary);
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(Encoding.UTF8.GetPreamble(), raw.Bytes![..3]);
+        Assert.Equal(Encoding.UTF8.GetPreamble(), _artifacts.Bytes(harness.Output(w => w.File)!)[..3]);
     }
 
     [Fact]
     public async Task Execute_Xlsx_WritesEveryTableEscapedThroughTheService()
     {
         var invoices = new Table("Invoices", [new("+client", ColumnType.Text)], [["-x"]]);
-        var harness = Harness(w => w.Path = "summary.xlsx").WithInput(w => w.Tables, Summary).WithInput(w => w.Tables, invoices);
+        var harness = Harness(w => w.FileName = "summary.xlsx").WithInput(w => w.Tables, Summary).WithInput(w => w.Tables, invoices);
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.Draft };
 
         await harness.RunAsync(Token);
 
@@ -136,44 +130,48 @@ public sealed class SpreadsheetWriterWidgetTests
         Assert.Equal("'=HYPERLINK(\"http://x\")", _writer.Tables[0].Rows[1][0]);
         Assert.Equal(-20m, _writer.Tables[0].Rows[0][1]); // a negative number isn't text
         Assert.Equal(("'+client", "'-x"), (_writer.Tables[1].Columns[0].Name, (string?)_writer.Tables[1].Rows[0][0]));
-        Assert.Equal(("summary.xlsx", "XLSX"), (_stores.Added.Single().Path, _stores.Added.Single().Text));
+        var file = harness.Output(w => w.File)!;
+        Assert.Equal(("summary.xlsx", MediaTypes.Xlsx, "draft", "XLSX"), (file.Name, file.MediaType, file.Artifact.Qualifier, Text(file)));
     }
 
     [Fact]
-    public async Task Execute_FileExists_AddsANumberWithSaveToStoresRules()
+    public async Task Execute_NoFileName_NamesTheFileAfterTheFirstTable()
     {
-        _stores.Files["summary.xlsx"] = "old";
-        var harness = Harness(w => w.Path = "summary.xlsx").WithInput(w => w.Tables, Summary);
+        var harness = Harness().WithInput(w => w.Tables, Summary);
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("summary (2).xlsx", harness.Output(w => w.SavedPath));
-        Assert.Equal("old", _stores.Files["summary.xlsx"]);
+        Assert.Equal("summary.xlsx", harness.Output(w => w.File)!.Name);
     }
 
     [Fact]
-    public async Task Execute_FileExistsAndStop_Fails()
+    public async Task Execute_PlanPreview_KeepsNoFile()
     {
-        _stores.Files["summary.xlsx"] = "old";
-        var harness = Harness(w =>
-        {
-            w.Path = "summary.xlsx";
-            w.IfExists = ExistingFile.Stop;
-        }).WithInput(w => w.Tables, Summary);
+        var harness = Harness().WithInput(w => w.Tables, Summary);
+        harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
+
+        await harness.RunAsync(Token);
+
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.File, out _));
+        Assert.Empty(_artifacts.Files);
+    }
+
+    [Fact]
+    public async Task Execute_WorkspaceDeclinesTheFile_FailsWithFch6011()
+    {
+        var harness = Harness().WithInput(w => w.Tables, Summary);
+        harness.Context.Artifacts = ArtifactStore.None;
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
-        Assert.Contains("already exists", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("couldn't keep it", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(IssueCodes.FileNotKept, Assert.Single(harness.Context.Reported).Code);
     }
 
     [Fact]
     public async Task Execute_CsvWithTwoTables_Fails()
     {
-        var harness = Harness(w =>
-        {
-            w.Format = SpreadsheetFormat.Csv;
-            w.Path = "summary";
-        }).WithInput(w => w.Tables, Summary).WithInput(w => w.Tables, Summary);
+        var harness = Harness(w => w.Format = SpreadsheetFormat.Csv).WithInput(w => w.Tables, Summary).WithInput(w => w.Tables, Summary);
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
@@ -199,34 +197,34 @@ public sealed class SpreadsheetWriterWidgetTests
     [Fact]
     public void Validate_WrongExtension_IsAnError()
     {
-        var issue = Assert.Single(new SpreadsheetWriterWidget { Store = "$store:Reports", Path = "summary.csv" }.Validate());
+        var issue = Assert.Single(new SpreadsheetWriterWidget { FileName = "summary.csv" }.Validate());
 
-        Assert.Equal((IssueCodes.InvalidPropertyValue, "path"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.InvalidPropertyValue, "fileName"), (issue.Code, issue.Path));
     }
 
     [Fact]
-    public void Validate_StoreAndPathRight_IsFine() =>
-        Assert.Empty(new SpreadsheetWriterWidget { Store = "$store:Reports", Path = "out/summary.xlsx" }.Validate());
+    public void Validate_FileNameRightOrEmpty_IsFine()
+    {
+        Assert.Empty(new SpreadsheetWriterWidget { FileName = "summary.xlsx" }.Validate());
+        Assert.Empty(new SpreadsheetWriterWidget().Validate());
+    }
 
     [Fact]
     public void Widget_WithSettings_RoundTripsThroughJson() =>
         WidgetAssert.RoundTrips<SpreadsheetWriterWidget>(w =>
         {
             w.Format = SpreadsheetFormat.Csv;
-            w.Store = "$store:Reports";
-            w.Path = "summary.csv";
-            w.IfExists = ExistingFile.Stop;
+            w.FileName = "summary";
         });
 
-    private WidgetTestHarness<SpreadsheetWriterWidget> Harness(Action<SpreadsheetWriterWidget>? configure = null) =>
-        new(
-            w =>
-            {
-                w.Store = "$store:Reports";
-                w.Path = "summary.xlsx";
-                configure?.Invoke(w);
-            },
-            services => services.AddSingleton<IDocumentStores>(_stores).AddSingleton<ISpreadsheetWriter>(_writer));
+    private string Text(FileLink file) => _artifacts.Text(file).TrimStart('\uFEFF');
+
+    private WidgetTestHarness<SpreadsheetWriterWidget> Harness(Action<SpreadsheetWriterWidget>? configure = null)
+    {
+        var harness = new WidgetTestHarness<SpreadsheetWriterWidget>(configure, services => services.AddSingleton<ISpreadsheetWriter>(_writer));
+        harness.Context.Artifacts = _artifacts;
+        return harness;
+    }
 
     private sealed class RecordingWriter : ISpreadsheetWriter
     {
@@ -236,22 +234,6 @@ public sealed class SpreadsheetWriterWidgetTests
         {
             Tables.AddRange(tables);
             await output.WriteAsync("XLSX"u8.ToArray(), cancellationToken);
-        }
-    }
-
-    private sealed class RawStores : IDocumentStores
-    {
-        public byte[]? Bytes { get; private set; }
-
-        public Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<StoreItem>>([]);
-
-        public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public async Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken)
-        {
-            using var copy = new MemoryStream();
-            await content.CopyToAsync(copy, cancellationToken);
-            Bytes = copy.ToArray();
         }
     }
 }

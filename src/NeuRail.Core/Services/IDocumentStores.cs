@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Services;
@@ -32,6 +33,16 @@ public interface IDocumentStores
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <exception cref="WidgetException">The store only reads, the file exists, or the path breaks a store rule.</exception>
     Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The store's privacy label (DEC-099), so what a widget reads carries it and a file never goes to a store labelled
+    /// lower than the file. The default implementation doesn't know and returns <see langword="null"/>.
+    /// </summary>
+    /// <param name="store">The store's name, with or without <c>$store:</c>.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The store's label; <see langword="null"/> when unknown.</returns>
+    /// <exception cref="WidgetException">The store doesn't exist.</exception>
+    Task<Sensitivity?> SensitivityAsync(string store, CancellationToken cancellationToken) => Task.FromResult<Sensitivity?>(null);
 }
 
 /// <summary>A file or folder in a document store.</summary>

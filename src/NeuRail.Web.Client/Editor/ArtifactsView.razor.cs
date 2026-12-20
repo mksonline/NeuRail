@@ -335,6 +335,7 @@ public sealed partial class ArtifactsView : IDisposable
         "sources" => Icons.Material.Filled.Description,
         "inferences" => Icons.Material.Filled.Psychology,
         "renders" => Icons.Material.Filled.Image,
+        "files" => Icons.Material.Filled.InsertDriveFile,
         _ => Icons.Material.Filled.Inventory2,
     };
 

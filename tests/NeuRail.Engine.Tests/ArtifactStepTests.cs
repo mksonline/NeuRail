@@ -39,6 +39,25 @@ public sealed class ArtifactStepTests
     private static WorkflowDocument Reader { get; } = Workflow([Node("r", "test.file-reader")]);
 
     [Fact]
+    public async Task RunAsync_FileOutput_NamesItsArtifactOnTheStep()
+    {
+        var events = await _harness.RunAsync(Workflow([Node("f", "test.file-maker")]), Cached, Token);
+
+        var output = Assert.Single(Assert.Single(events.OfType<WidgetSucceeded>()).Outputs);
+        Assert.Equal(("file", "q3.pptx (2 bytes)"), (output.DataType, output.Text));
+        Assert.True(Guid.TryParse(output.FileId, out _));
+        Assert.Equal("Reports/f/", Assert.Single(_artifacts.Puts)[..10]);
+    }
+
+    [Fact]
+    public async Task RunAsync_TextOutput_HasNoFileId()
+    {
+        var events = await _harness.RunAsync(Reader, Cached, Token);
+
+        Assert.Null(Assert.Single(Assert.Single(events.OfType<WidgetSucceeded>()).Outputs).FileId);
+    }
+
+    [Fact]
     public async Task RunAsync_FileUnchanged_ReusesTheStep()
     {
         await _harness.RunAsync(Reader, Cached, Token);

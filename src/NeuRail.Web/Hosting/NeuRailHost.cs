@@ -73,6 +73,7 @@ internal static class NeuRailHost
         services.AddScoped<IWorkspaceContext, HttpWorkspaceContext>();
         services.AddNeuRailInfrastructure();
         services.AddNeuRailWidgets(typeof(TextInputWidget).Assembly);
+        services.AddSingleton<WorkflowReading>();
         services.AddNeuRailEngine(new EngineOptions
         {
             MaxWidgetsPerRun = limits.MaxWidgetsPerRun,

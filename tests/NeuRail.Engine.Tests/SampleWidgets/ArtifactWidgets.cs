@@ -127,3 +127,18 @@ public sealed class FailingReporterWidget : WidgetBase
         throw new WidgetException("You rejected a guess.", "Fix the input or drop the correction.");
     }
 }
+
+/// <summary>Keeps a file in the workspace and outputs its link (DEC-099), so the step event can name the file.</summary>
+[Widget("test.file-maker", "File Maker", "Testing")]
+public sealed class FileMakerWidget : WidgetBase
+{
+    [Output("File")]
+    public Output<NeuRail.Core.Data.FileLink> File { get; } = new();
+
+    protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        var kept = await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Files, "q3", "deck", NeuRail.Core.Artifacts.MediaTypes.Pptx, "PK"u8.ToArray()), cancellationToken)
+            ?? throw new WidgetException("Not kept.", "Give the run a project.");
+        context.Set(File, new NeuRail.Core.Data.FileLink(NeuRail.Core.Data.FileLink.NameOf(kept), kept));
+    }
+}

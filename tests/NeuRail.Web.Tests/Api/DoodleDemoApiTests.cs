@@ -14,7 +14,7 @@ namespace NeuRail.Web.Tests.Api;
 /// <summary>
 /// Iteration 3 demo through the real app (M13.2 plan §10, with fakes for the voice, the frames and FFmpeg): Presentation
 /// writes the steering deck, Doodle Video turns it into a video with the guide's video storyboard (intro, slide 5 skipped,
-/// a scene after slide 8), captions and a render plan; a rerun reuses every clip and segment; a draft samples scenes with
+/// a scene after slide 8), captions and a render plan, and Save to Store puts them in the store (DEC-099); a rerun reuses every clip and segment; a draft samples scenes with
 /// cards; a plan preview saves nothing.
 /// </summary>
 public sealed class DoodleDemoApiTests : IAsyncLifetime
@@ -88,7 +88,8 @@ public sealed class DoodleDemoApiTests : IAsyncLifetime
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
         Assert.DoesNotContain(events.OfType<IssueRaised>(), raised => raised.Issue.Severity == IssueSeverity.Error);
         var summary = Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "video");
-        Assert.StartsWith("Decks/steering-q3.doodle.mp4, Decks/steering-q3.doodle.srt, Decks/steering-q3.doodle.plan.json (12 scenes", summary.Title, StringComparison.Ordinal);
+        Assert.StartsWith("steering-q3.doodle.mp4, steering-q3.doodle.srt, steering-q3.doodle.plan.json (12 scenes", summary.Title, StringComparison.Ordinal);
+        Assert.Equal("Decks/steering-q3.doodle.mp4, Decks/steering-q3.doodle.srt, Decks/steering-q3.doodle.plan.json", Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "save-video").Title);
         Assert.Equal(12, _encoder.Segments.Count); // 10 slides, slide 5 skipped, plus the intro, the extra scene and the outro
         Assert.Contains("--> ", await File.ReadAllTextAsync(Path.Join(Decks, "steering-q3.doodle.srt"), Ct), StringComparison.Ordinal);
         Assert.StartsWith("segment:1|segment:2|", await File.ReadAllTextAsync(Path.Join(Decks, "steering-q3.doodle.mp4"), Ct), StringComparison.Ordinal);
@@ -132,20 +133,29 @@ public sealed class DoodleDemoApiTests : IAsyncLifetime
     private async Task<List<RunEvent>> RunAsync(Guid projectId, RunMode mode, bool useCache = true, bool deckOnly = false)
     {
         var video = deckOnly ? string.Empty : """
-            ,{ "id": "video", "type": "flowchemy.doodle-video", "version": 1, "position": { "x": 300, "y": 0 }, "properties": {
-                "voice": "Female", "store": "$store:Steering", "videoStoryboard": "Q3/video-storyboard.txt", "saveAs": "Decks/steering-q3.doodle.mp4" } }
+            ,{ "id": "video", "type": "flowchemy.doodle-video", "version": 2, "position": { "x": 300, "y": 0 }, "properties": {
+                "voice": "Female", "store": "$store:Steering", "videoStoryboard": "Q3/video-storyboard.txt" } }
+            ,{ "id": "save-video", "type": "flowchemy.save-to-store", "version": 1, "position": { "x": 600, "y": 0 }, "properties": {
+                "store": "$store:Steering", "path": "Decks" } }
             """;
-        var links = deckOnly ? string.Empty : """{ "from": "deck.deck", "to": "video.deck" }""";
+        var links = deckOnly ? string.Empty : """
+            ,{ "from": "deck.deck", "to": "video.deck" }
+            ,{ "from": "video.video", "to": "save-video.files" }
+            ,{ "from": "video.captionsFile", "to": "save-video.files" }
+            ,{ "from": "video.renderPlan", "to": "save-video.files" }
+            """;
         var workflow = ProjectSerializer.Read($$"""
             {
               "format": "flowchemy.project",
               "formatVersion": 1,
               "name": "Demo",
               "workflows": [ { "id": "main", "name": "Main", "widgets": [
-                { "id": "deck", "type": "flowchemy.presentation", "version": 1, "position": { "x": 0, "y": 0 }, "properties": {
-                    "store": "$store:Steering", "folder": "Q3", "storyboard": "storyboard.txt", "saveAs": "Decks/steering-q3.pptx" } }
+                { "id": "deck", "type": "flowchemy.presentation", "version": 2, "position": { "x": 0, "y": 0 }, "properties": {
+                    "store": "$store:Steering", "folder": "Q3", "storyboard": "storyboard.txt", "fileName": "steering-q3" } },
+                { "id": "save-deck", "type": "flowchemy.save-to-store", "version": 1, "position": { "x": 0, "y": 200 }, "properties": {
+                    "store": "$store:Steering", "path": "Decks" } }
                 {{video}}
-              ], "links": [ {{links}} ] } ]
+              ], "links": [ { "from": "deck.deckFile", "to": "save-deck.files" }, { "from": "deck.handoutFile", "to": "save-deck.files" } {{links}} ] } ]
             }
             """).Project!.Workflows[0];
         var response = await _client.PostAsJsonAsync($"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(workflow, UseCache: useCache) { Mode = mode }, Ct);

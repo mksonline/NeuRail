@@ -1084,7 +1084,7 @@ public sealed class WorkflowRunner
             .ToList();
         var succeeded = new WidgetSucceeded(
             widget.Id,
-            [.. outputTexts.Select(output => new OutputPreview(output.Id, output.DataType, Preview(output.Text)))],
+            [.. outputTexts.Select(output => new OutputPreview(output.Id, output.DataType, Preview(output.Text)) { FileId = FileIdOf(outputs[(widget.Id, output.Id)]) })],
             elapsed)
         {
             Inputs = [.. step.Inputs.Select((input, i) => new InputPreview(
@@ -1119,6 +1119,9 @@ public sealed class WorkflowRunner
         return new WidgetOutcome(RunStatus.Succeeded, null, succeeded, result.Outcome.Published, advice);
     }
 
+    // A file output's artifact id, for the run panel's download (DEC-099).
+    private static string? FileIdOf(object value) => value is FileLink file ? file.Id : null;
+
     /// <summary>A pinned widget's step (DEC-091): its outputs are the pins, it reports them as previews, and it didn't run.</summary>
     private WidgetOutcome PinnedOutcome(AnalyzedWidget widget, RunState state, Dictionary<string, object> pins)
     {
@@ -1131,7 +1134,7 @@ public sealed class WorkflowRunner
         var succeeded = new WidgetSucceeded(
             widget.Id,
             [.. widget.Descriptor.Outputs.Where(port => pins.ContainsKey(port.Id))
-                .Select(port => new OutputPreview(port.Id, port.DataType, Preview(SecretText.Redact(Text(pins[port.Id], port.DataType), secrets))))],
+                .Select(port => new OutputPreview(port.Id, port.DataType, Preview(SecretText.Redact(Text(pins[port.Id], port.DataType), secrets))) { FileId = FileIdOf(pins[port.Id]) })],
             0)
         {
             Why = new StepWhy(StepWhyKind.Pinned),

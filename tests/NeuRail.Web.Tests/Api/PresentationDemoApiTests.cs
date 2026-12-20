@@ -13,7 +13,8 @@ namespace NeuRail.Web.Tests.Api;
 
 /// <summary>
 /// Iteration 3 demo through the real app with the steering example (M13.1a part): Presentation reads the storyboard and
-/// both workbooks from a store folder, resolves each slide's table and shows its guesses as warnings; a misspelled
+/// both workbooks from a store folder, resolves each slide's table and shows its guesses as warnings, and Save to Store
+/// puts the deck and its handout in the store (DEC-099); a misspelled
 /// column and OPEN ITEMS stop the run.
 /// </summary>
 public sealed class PresentationDemoApiTests : IAsyncLifetime
@@ -28,7 +29,7 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         var folder = Path.Join(_factory.DocumentsDirectory, "Steering", "Q3");
         Directory.CreateDirectory(folder);
-        Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Steering", "Decks")); // Save as is from the store's root; stores never make folders
+        Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Steering", "Decks")); // Save to Store's Path is from the store's root; stores never make folders
         foreach (var (name, bytes) in SteeringFixture.Files())
         {
             await File.WriteAllBytesAsync(Path.Join(folder, name), bytes, Ct);
@@ -54,7 +55,8 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
         Assert.Contains(issues, issue => issue.Code == IssueCodes.TotalsExcluded && issue.Message.Contains("Grand total", StringComparison.Ordinal));
         Assert.DoesNotContain(issues, issue => issue.Severity == IssueSeverity.Error);
         var summary = Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "deck");
-        Assert.Equal("Decks/steering-q3.pptx (10 slides)", summary.Title);
+        Assert.Equal("steering-q3.pptx (10 slides)", summary.Title);
+        Assert.Equal("Decks/steering-q3.pptx, Decks/steering-q3.handout.pdf", Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "save").Title);
         var folder = Path.Join(_factory.DocumentsDirectory, "Steering", "Decks");
         Assert.Equal(["steering-q3.handout.pdf", "steering-q3.pptx"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName).Order()); // the package is kept as artifacts (DEC-088)
         Assert.StartsWith("%PDF", await File.ReadAllTextAsync(Path.Join(folder, "steering-q3.handout.pdf"), Ct), StringComparison.Ordinal);
@@ -108,9 +110,11 @@ public sealed class PresentationDemoApiTests : IAsyncLifetime
               "formatVersion": 1,
               "name": "Demo",
               "workflows": [ { "id": "main", "name": "Main", "widgets": [
-                { "id": "deck", "type": "flowchemy.presentation", "version": 1, "position": { "x": 0, "y": 0 }, "properties": {
-                    "store": "$store:Steering", "folder": "Q3", "storyboard": "{{storyboard}}", "saveAs": "Decks/steering-q3.pptx" } }
-              ], "links": [] } ]
+                { "id": "deck", "type": "flowchemy.presentation", "version": 2, "position": { "x": 0, "y": 0 }, "properties": {
+                    "store": "$store:Steering", "folder": "Q3", "storyboard": "{{storyboard}}", "fileName": "steering-q3" } },
+                { "id": "save", "type": "flowchemy.save-to-store", "version": 1, "position": { "x": 320, "y": 0 }, "properties": {
+                    "store": "$store:Steering", "path": "Decks" } }
+              ], "links": [ { "from": "deck.deckFile", "to": "save.files" }, { "from": "deck.handoutFile", "to": "save.files" } ] } ]
             }
             """).Project!.Workflows[0];
         var response = await _client.PostAsJsonAsync($"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(workflow), Ct);

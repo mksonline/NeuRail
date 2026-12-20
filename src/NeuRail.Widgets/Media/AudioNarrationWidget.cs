@@ -9,7 +9,6 @@ using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Narration;
 using NeuRail.Widgets.Media.Shared;
 using NeuRail.Widgets.Shared;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Media;
@@ -21,7 +20,7 @@ namespace NeuRail.Widgets.Media;
 /// changed (R3.25); ID3 title, author and chapter markers; an optional transcript. Rules by default; an optional
 /// assistant rewrites or condenses documents, and its answers are frozen.
 /// </summary>
-[Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
+[Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
 [Requires("flite", Optional = true, Purpose = "The local voice.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -40,31 +39,27 @@ public sealed class AudioNarrationWidget : WidgetBase
     public static readonly IReadOnlyList<string> DocumentTypes = [".pdf", ".docx", ".pptx", ".txt", ".md", ".html", ".htm"];
 
     private const string AudioExtension = ".mp3";
-    private const string TranscriptExtension = ".transcript.md";
+    private const string TranscriptRole = ".transcript";
 
     /// <summary>The deck package from Presentation; leave it unlinked to narrate a Document instead.</summary>
     [Input("Deck", Required = false, Description = "The deck package from Presentation's Deck output; or leave it unlinked and set a Document.")]
     public Input<DeckPackage> Deck { get; } = new();
 
-    /// <summary>The saved MP3's path.</summary>
-    [Output("Path", Description = "The path of the saved .mp3 inside the store.")]
-    public Output<string> SavedPath { get; } = new();
+    /// <summary>The MP3, kept in the workspace (DEC-099).</summary>
+    [Output("Audio", Description = "The .mp3 with chapters, kept in the workspace: link Save to Store to deliver it, or download it from the Step Inspector.")]
+    public Output<FileLink> Audio { get; } = new();
 
     /// <summary>The transcript as Markdown.</summary>
     [Output("Transcript", Description = "The transcript as Markdown: each chapter with its start time and text.")]
     public Output<string> TranscriptText { get; } = new();
 
-    /// <summary>The MP3 kept in the workspace: its artifact id (the owner's 2026-12-20 direction: outputs live in the workspace first).</summary>
-    [Output("Audio link", Description = "The MP3 kept in the workspace (see the Artifacts view): its artifact id. Empty when it couldn't be kept.")]
-    public Output<string> AudioLink { get; } = new();
-
-    /// <summary>The transcript kept in the workspace: its artifact id.</summary>
-    [Output("Transcript link", Description = "The transcript kept in the workspace (see the Artifacts view): its artifact id. Empty when it couldn't be kept.")]
-    public Output<string> TranscriptLink { get; } = new();
+    /// <summary>The transcript as a Markdown file, kept in the workspace; unset when Transcript is off.</summary>
+    [Output("Transcript file", Description = "The transcript (.transcript.md), kept in the workspace; none when Transcript is off.")]
+    public Output<FileLink> TranscriptFile { get; } = new();
 
     /// <summary>The document store, as <c>$store:Name</c>; empty for the deck's store.</summary>
     [Property("Store", Editor = Editors.Store, Placeholder = "The deck's store",
-        Description = "The store with the document, notes and music; the MP3 is saved here. Empty: the deck's store.")]
+        Description = "The store with the document, notes and music. Empty: the deck's store. The MP3 is kept in the workspace; link Save to Store to save it.")]
     public string? Store { get; set; }
 
     /// <summary>The document to narrate when no deck is linked.</summary>
@@ -99,7 +94,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     public double? TargetMinutes { get; set; }
 
     /// <summary>Whether to save a transcript beside the MP3.</summary>
-    [Property("Transcript", Description = "Saves a .transcript.md beside the MP3.")]
+    [Property("Transcript", Description = "Keeps a .transcript.md beside the MP3, in the workspace.")]
     public bool Transcript { get; set; }
 
     /// <summary>Background music in the store: .mp3, .wav or .m4a.</summary>
@@ -110,14 +105,10 @@ public sealed class AudioNarrationWidget : WidgetBase
     [Property("Assistant", Description = "Optional: a saved assistant that rewrites a document for listening (Narrated) or condenses it (Summary). Empty: rules only, offline. Decks don't use it.")]
     public AssistantRef Assistant { get; set; }
 
-    /// <summary>The MP3's path in the store; empty for the input's name with <c>.narration.mp3</c>.</summary>
-    [Property("Save as", Editor = Editors.Path, Placeholder = "e.g. Decks/steering-q3.narration.mp3",
-        Description = "The MP3's name; the transcript shares it. Empty: the deck's or document's name with .narration.mp3.")]
-    public string? SaveAs { get; set; }
-
-    /// <summary>What to do when the MP3's name is taken.</summary>
-    [Property("If the file exists", Description = "A file is never overwritten: add a number to the names, or stop with an error.")]
-    public ExistingFile IfExists { get; set; } = ExistingFile.AddNumber;
+    /// <summary>The MP3's file name, without a folder; empty for the input's name with <c>.narration</c>.</summary>
+    [Property("File name", Placeholder = "e.g. steering-q3.narration",
+        Description = "The MP3's file name, without a folder; the transcript shares it. Empty: the deck's or document's name with .narration.")]
+    public string? FileName { get; set; }
 
     /// <summary>The least sensitive the narration and everything kept for it can be; Confidential keeps the words local.</summary>
     [Property("Sensitivity floor", Group = PropertyGroup.Advanced,
@@ -155,10 +146,9 @@ public sealed class AudioNarrationWidget : WidgetBase
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Target minutes is between 0.5 and 60.", "Set a length between 0.5 and 60 minutes, or leave it empty for the natural pace.").AtPath("targetMinutes");
         }
 
-        var saveAs = StoreField.Normalize(SaveAs);
-        if (saveAs.Length > 0 && Path.GetExtension(saveAs).Length > 0 && !saveAs.EndsWith(AudioExtension, StringComparison.OrdinalIgnoreCase))
+        if (FileOutputs.Check(FileName, ".mp3") is { } name)
         {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "\"Save as\" names an .mp3 file.", "End the name in .mp3, or leave the extension out.").AtPath("saveAs");
+            yield return name;
         }
     }
 
@@ -211,11 +201,8 @@ public sealed class AudioNarrationWidget : WidgetBase
             var preview = TranscriptWriter.Write(script, chosen, Starts(chosen.Select((chapter, index) => ChapterAudio.Estimate(chapter, index == 0, rate)).ToList()), estimated: true, leftOut);
             var keptScript = await context.Artifacts.PutAsync(ArtifactDraft.Text(ArtifactFolder.Renders, "narration", "script", preview, "text/markdown") with { Sensitivity = sensitivity }, cancellationToken);
             findings.Report(context);
-            context.Set(SavedPath, string.Empty);
             context.Set(TranscriptText, preview);
-            context.Set(AudioLink, string.Empty);
-            context.Set(TranscriptLink, keptScript?.Id ?? string.Empty);
-            context.Publish(preview, $"Script preview ({chosen.Count} chapters): nothing saved");
+            context.Publish(preview, $"Script preview ({chosen.Count} chapters{(keptScript is null ? string.Empty : ", script kept")}): no file made");
             return;
         }
 
@@ -268,16 +255,7 @@ public sealed class AudioNarrationWidget : WidgetBase
         tag.CopyTo(file, 0);
         frames.Span.CopyTo(file.AsSpan(tag.Length));
 
-        // The MP3 and the transcript are kept in the workspace first, and their links are outputs; saving to a store
-        // stays in the one StoreFileSaver call below until a Save to Store for files replaces it (owner, 2026-12-20).
         var transcript = TranscriptWriter.Write(script, chosen, starts, estimated: false, leftOut);
-        var qualifier = mode == RunMode.Final ? null : "draft";
-        var keptAudio = await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, "narration", "audio", "audio/mpeg", file) { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
-        var keptTranscript = await context.Artifacts.PutAsync(ArtifactDraft.Text(ArtifactFolder.Renders, "narration", "transcript", transcript, "text/markdown") with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
-        if (keptAudio is null)
-        {
-            context.RaiseTrace(TraceEntry.Create(TraceKind.Warning, "The MP3 couldn't be kept in the workspace (over the artifact size limit or the run's budget), so Audio link is empty; the store copy is saved."));
-        }
         findings.Report(context);
         if (leftOut.Count > 0)
         {
@@ -286,40 +264,31 @@ public sealed class AudioNarrationWidget : WidgetBase
 
         context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, $"Voice ({voices.Engine?.Name}): {voices.CharactersSent} characters sent for {voices.ClipsMade} lines, {voices.ClipsReused} lines reused. Encoded {audio.Encoded} of {chosen.Count} chapters; the rest were reused."));
 
-        var files = new List<(string Extension, byte[] Content)> { (AudioExtension, file) };
+        // The MP3 and the transcript are kept in the workspace and linked (DEC-099); Save to Store delivers them.
+        var audioFile = await FileOutputs.KeepAsync(context, family, family, "audio", MediaTypes.Mp3, file, sensitivity, cancellationToken);
+        context.Set(Audio, audioFile);
+        var names = new List<string> { audioFile.Name };
         if (Transcript)
         {
-            files.Add((TranscriptExtension, Encoding.UTF8.GetBytes(transcript)));
+            var transcriptFile = await FileOutputs.KeepAsync(context, family + TranscriptRole, family, "transcript", MediaTypes.Markdown, Encoding.UTF8.GetBytes(transcript), sensitivity, cancellationToken);
+            context.Set(TranscriptFile, transcriptFile);
+            names.Add(transcriptFile.Name);
         }
 
-        var paths = await StoreFileSaver.SaveFamilyAsync(stores, store, family, files, IfExists, mode, cancellationToken);
-        context.Set(SavedPath, paths[0]);
         context.Set(TranscriptText, transcript);
-        context.Set(AudioLink, keptAudio?.Id ?? string.Empty);
-        context.Set(TranscriptLink, keptTranscript?.Id ?? string.Empty);
-        context.Publish(transcript, $"{string.Join(", ", paths)} ({chosen.Count} chapters, {TranscriptWriter.Clock(length)})");
+        context.Publish(transcript, $"{string.Join(", ", names)} ({chosen.Count} chapters, {TranscriptWriter.Clock(length)})");
     }
 
-    /// <summary>The family's path in the store: Save as without <c>.mp3</c>, or the input's name with <c>.narration</c>.</summary>
+    /// <summary>The family's file name: File name without <c>.mp3</c>, or the input's name with <c>.narration</c>.</summary>
     /// <param name="deck">The deck, or null for the Document.</param>
-    /// <returns>The family's stem.</returns>
-    internal string Family(DeckPackage? deck)
-    {
-        var saveAs = StoreField.Normalize(SaveAs);
-        if (saveAs.Length > 0)
-        {
-            var (stem, extension) = StoreFileSaver.Split(saveAs);
-            return extension.Equals(AudioExtension, StringComparison.OrdinalIgnoreCase) ? stem : saveAs;
-        }
-
-        if (deck is null)
-        {
-            return StoreFileSaver.Split(StoreField.Normalize(Document)).Stem + ".narration";
-        }
-
-        var deckPath = StoreField.Normalize(deck.DeckPath);
-        return (deckPath.Length > 0 ? StoreFileSaver.Split(deckPath).Stem : deck.Subject) + ".narration";
-    }
+    /// <returns>The family's name, a valid artifact subject.</returns>
+    internal string Family(DeckPackage? deck) => FileOutputs.Name(
+        FileName,
+        (deck is null ? System.IO.Path.GetFileNameWithoutExtension(StoreField.Normalize(Document))
+            : deck.File is { } file ? FileLink.Stem(file.Name)
+            : deck.DeckPath.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(deck.DeckPath)
+            : deck.Subject) + ".narration",
+        AudioExtension);
 
     // Each chapter's start: the sum of the lengths before it.
     private static List<double> Starts(IReadOnlyList<double> lengths)
@@ -341,8 +310,9 @@ public sealed class AudioNarrationWidget : WidgetBase
         Sensitivity? found = null;
         if (deck is not null)
         {
-            var known = deck.Pieces.Any(piece => piece.Kind == "manifest" && string.Equals(piece.Subject, deck.Subject, StringComparison.Ordinal));
-            found = known ? deck.Pieces.Select(piece => piece.Sensitivity).Max() : Core.Data.Sensitivity.Confidential;
+            var known = deck.Sensitivity is not null || deck.Pieces.Any(piece => piece.Kind == "manifest" && string.Equals(piece.Subject, deck.Subject, StringComparison.Ordinal));
+            var pieces = deck.Pieces.Select(piece => piece.Sensitivity).Max();
+            found = !known ? Core.Data.Sensitivity.Confidential : deck.Sensitivity is null || pieces > deck.Sensitivity ? pieces : deck.Sensitivity;
             if (!known)
             {
                 context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, "The deck package wasn't kept, so its label is unknown: the narration treats the deck as Confidential."));

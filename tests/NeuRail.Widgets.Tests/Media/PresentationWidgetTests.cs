@@ -7,7 +7,6 @@ using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Media;
 using NeuRail.Widgets.Media.Presentation;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Media;
@@ -61,9 +60,22 @@ public sealed class PresentationWidgetTests
         Assert.Equal(IssueCodes.TotalsExcluded, warning.Code);
         Assert.Equal([IssueCodes.NotesGenerated, IssueCodes.NotesGenerated], harness.Context.Reported.Where(issue => issue.Severity == IssueSeverity.Info).Select(issue => issue.Code));
         Assert.Contains("Grand total", warning.Message, StringComparison.Ordinal);
-        Assert.Equal("Decks/q3.pptx", harness.Output(w => w.SavedPath));
-        Assert.Equal("Decks/q3.pptx (2 slides)", Assert.Single(harness.Published).Title);
+        Assert.Equal("q3.pptx", harness.Output(w => w.DeckFile)!.Name);
+        Assert.Equal("q3.pptx (2 slides)", Assert.Single(harness.Published).Title);
         Assert.Equal(["Sales › Orders: Quarter, Revenue › Actual, revenue › target"], harness.Output(w => w.Deck)!.Manifest.Slides[1].Sources);
+    }
+
+    [Fact]
+    public async Task Execute_NoOutputLinked_StillReadsTheLinkedStoryboardText()
+    {
+        // Regression (M13.4): the input was checked with IsLinked, which answers for outputs only, so with no output
+        // linked the linked storyboard text was ignored and the widget looked for a storyboard file.
+        var harness = Run(Header + "SLIDE 1 – Opening\n");
+        harness.Context.LinkedOutputs = new HashSet<string>();
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Q3 update", harness.Output(w => w.Deck)!.Manifest.Deck.Title);
     }
 
     [Fact]
@@ -297,7 +309,7 @@ public sealed class PresentationWidgetTests
         var harness = Harness(w => w.Storyboard = "Storyboard.MD");
         await harness.RunAsync(Token);
 
-        Assert.Equal("Decks/q3.pptx (1 slide)", Assert.Single(harness.Published).Title);
+        Assert.Equal("q3.pptx (1 slide)", Assert.Single(harness.Published).Title);
     }
 
     [Fact]
@@ -386,7 +398,7 @@ public sealed class PresentationWidgetTests
         var widget = new PresentationWidget
         {
             Store = "Steering",
-            SaveAs = "deck.docx",
+            FileName = "deck.docx",
             Storyboard = "board.pdf",
             Template = "t.dotx",
             Logo = "logo.gif",
@@ -394,13 +406,13 @@ public sealed class PresentationWidgetTests
 
         var issues = widget.Validate().ToList();
 
-        Assert.Equal(["store", "storyboard", "template", "logo", "saveAs"], issues.Select(issue => issue.Path));
+        Assert.Equal(["store", "storyboard", "template", "logo", "fileName"], issues.Select(issue => issue.Path));
         Assert.All(issues, issue => Assert.Equal(IssueSeverity.Error, issue.Severity));
     }
 
     [Fact]
     public void Validate_GoodSettings_HasNoIssues() =>
-        Assert.Empty(new PresentationWidget { Store = "$store:Steering", SaveAs = "Decks/q3", Storyboard = "s.docx", Template = "c.potx", Logo = "l.png" }.Validate());
+        Assert.Empty(new PresentationWidget { Store = "$store:Steering", FileName = "q3", Storyboard = "s.docx", Template = "c.potx", Logo = "l.png" }.Validate());
 
     [Fact]
     public void Properties_RoundTrip() =>
@@ -411,8 +423,7 @@ public sealed class PresentationWidgetTests
             w.Storyboard = "storyboard.docx";
             w.Template = "corporate.potx";
             w.Logo = "company_logo.png";
-            w.SaveAs = "Decks/steering-q3.pptx";
-            w.IfExists = ExistingFile.Stop;
+            w.FileName = "steering-q3";
             w.Handout = false;
             w.Floor = Sensitivity.Confidential;
             w.Overrides = [new Override("slide-03.sales-region", "column-match", OverrideAction.Choose, ArtifactHash.OfText("x")) { Value = "Region Name" }];
@@ -464,7 +475,7 @@ public sealed class PresentationWidgetTests
             {
                 w.Store = "$store:Steering";
                 w.Folder = "Q3";
-                w.SaveAs = "Decks/q3.pptx";
+                w.FileName = "q3";
                 configure?.Invoke(w);
             },
             collection =>

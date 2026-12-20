@@ -31,6 +31,7 @@ internal static class ArtifactEndpoints
         api.MapGet("/projects/{id:guid}/artifacts", ListAsync);
         api.MapGet("/projects/{id:guid}/artifacts/{artifactId:guid}", DetailAsync);
         api.MapGet("/projects/{id:guid}/artifacts/{artifactId:guid}/content", ContentAsync);
+        api.MapGet("/projects/{id:guid}/artifacts/{artifactId:guid}/download", DownloadAsync);
         api.MapPost("/projects/{id:guid}/artifacts/{artifactId:guid}/pin", PinAsync);
         api.MapDelete("/projects/{id:guid}/artifacts/{artifactId:guid}", DeleteAsync);
         api.MapGet("/projects/{id:guid}/decisions", DecisionsAsync);
@@ -60,6 +61,7 @@ internal static class ArtifactEndpoints
             "inferences" => ArtifactFolder.Inferences,
             "renders" => ArtifactFolder.Renders,
             "packages" => ArtifactFolder.Packages,
+            "files" => ArtifactFolder.Files,
             _ => (ArtifactFolder)(-1),
         };
         if (folderKind == (ArtifactFolder)(-1))
@@ -142,6 +144,33 @@ internal static class ArtifactEndpoints
             "image/png" or "image/jpeg" => TypedResults.Bytes(bytes, artifact.MediaType),
             _ => TypedResults.Bytes(bytes, "application/octet-stream"),
         };
+    }
+
+    // A file a widget made (DEC-099): the whole file, as bytes to save, never as a page; only the Files folder, so a cached
+    // input or a step's working data isn't downloadable. Confidential files too, since they are the run's deliverables,
+    // and every download is audited.
+    private static async Task<IResult> DownloadAsync(
+        Guid id, Guid artifactId, HttpContext context, NeuRailDbContext db, ArtifactCatalog catalog, AuditLog audit, CancellationToken cancellationToken)
+    {
+        var workspace = db.CurrentWorkspaceId!.Value;
+        if (await catalog.OpenAsync(workspace, id, artifactId, cancellationToken) is not { } opened)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (opened.Artifact.Folder != ArtifactFolder.Files)
+        {
+            await opened.Content.DisposeAsync();
+            return TypedResults.NotFound();
+        }
+
+        var actor = ApiEndpoints.Actor(context);
+        var artifact = opened.Artifact;
+        await audit.WriteAsync(
+            new AuditEntry(AuditEventTypes.FileDownloaded, actor.UserId, workspace, $"{id:N} {artifactId:N}: {artifact.Size} {artifact.Sensitivity}", actor.IpAddress),
+            cancellationToken);
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.Stream(opened.Content, "application/octet-stream", FileLink.NameOf(artifact));
     }
 
     private static async Task<Results<NotFound, NoContent>> PinAsync(Guid id, Guid artifactId, ArtifactPinDto input, NeuRailDbContext db, ArtifactMaintenance maintenance, CancellationToken cancellationToken) =>

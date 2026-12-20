@@ -22,6 +22,8 @@ The agent and developer spec (`docs/superpowers/specs/2026-12-19-media-widgets-d
 
 You write the storyboard with an AI assistant. The Presentation widget builds the deck and a deck package, which the Doodle Video and Audio Narration widgets read. Audio Narration can also take any document on its own.
 
+**Where the files go.** Each widget keeps the files it makes in the project's workspace and gives you links to them as outputs: Presentation's **Deck file** and **Handout file**, Doodle Video's **Video**, **Captions file** and **Render plan**, Audio Narration's **Audio** and **Transcript file**. Download a file from the Step Inspector (the **Download** button beside the output) or from the Artifacts view. To put files in a document store, link them to a **Save to Store** widget: it saves every file linked to its **Files** input in the store and folder you pick, keeps a deck and its handout under one name, and never overwrites a file unless you say so. It refuses a file labelled higher than the store, such as a Confidential deck for an Internal store. Each widget's **File name** setting names its files; by default the name comes from the deck or document. Workflows from before this change open with a Save to Store added beside each widget, set to the old store and place.
+
 ## The example used in this guide
 
 Every example in this guide comes from one realistic job: a **quarterly steering committee update for an order-platform modernization program**. It needs a 10-slide deck, a 4-minute doodle video for staff who missed the meeting, and an MP3 of the same story.
@@ -393,7 +395,7 @@ Link the Presentation widget’s output to the Doodle Video widget, choose a voi
 | Video storyboard | Optional | A text or Word file that changes the video only (below) | None |
 | Captions | Optional | On or Off | On |
 | Length | Optional | A target in minutes | Natural pace |
-| Store, Save as | Optional | Where the video goes | The deck’s store, the deck’s name with `.doodle.mp4` |
+| File name | Optional | The video’s name, without a folder | The deck’s name with `.doodle.mp4` |
 
 The widget chooses the rest: the drawing style, the hand, colours taken from the deck’s theme, the exact voice, speaking pace, music volume under the voice, and transitions. Every video is 16:9, 1080p.
 
@@ -469,19 +471,19 @@ The Audio Narration widget makes an MP3 from either the Presentation widget’s 
 | Setting | Required? | Choices | Default |
 |---|---|---|---|
 | Deck (input) or Document | One of the two | Link the Presentation widget’s Deck output, or pick a PDF, Word, PowerPoint, text, Markdown or saved web page (.html) file | – |
-| Store | Optional | The store with the document, notes and music; the MP3 is saved there | The deck’s store |
+| Store | Optional | The store with the document, notes and music | The deck’s store |
 | Voice | Optional | Female or Male | Female |
 | Voice source | Optional | Empty for the voice on the server (Flite), or an OpenAI-compatible speech credential | The server’s voice |
 | Mode | Optional | As written, Narrated or Summary (below) | Narrated |
 | Part to narrate | Optional | Slides, pages or chapters, for example “pages 1–10”, “slides 3-6” or “chapters 2, 4” | Everything |
 | Target minutes | Optional | A length in minutes; Summary is sized to it, and every mode speaks up to 10 % faster or slower to come near it | Natural pace |
-| Transcript | Optional | On saves a `.transcript.md` beside the MP3 | Off |
+| Transcript | Optional | On keeps a `.transcript.md` beside the MP3, in the workspace | Off |
 | Narration notes | Optional | A NARRATION notes file (below) | None |
 | Music | Optional | An MP3, WAV or M4A file in the store, played quietly under the voice | None |
 | Assistant | Optional | A saved assistant that rewrites or condenses a document (below) | None: rules only, offline |
-| Save as | Optional | The MP3’s name | The deck’s or document’s name with `.narration.mp3` |
+| File name | Optional | The MP3’s name, without a folder | The deck’s or document’s name with `.narration.mp3` |
 
-The widget has four outputs: **Path**, the MP3 saved in the store; **Transcript**, the whole narration as text with each chapter’s start time, which you can link to another widget even when the Transcript setting is off; and **Audio link** and **Transcript link**, which point to the MP3 and the transcript kept in the workspace (open them in the Artifacts view).
+The widget has three outputs: **Audio**, a link to the MP3 kept in the workspace; **Transcript**, the whole narration as text with each chapter’s start time, which you can link to another widget even when the Transcript setting is off; and **Transcript file**, a link to the `.transcript.md` when the Transcript setting is on. Link Audio and Transcript file to Save to Store to put them in a store.
 
 **Modes**
 

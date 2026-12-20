@@ -58,9 +58,10 @@ internal static class RunEndpoints
         Artifacts.ArtifactSweeper sweeper,
         EngineOptions engineOptions,
         TimeProvider time,
+        WorkflowReading reading,
         CancellationToken cancellationToken)
     {
-        var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
+        var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
@@ -156,9 +157,10 @@ internal static class RunEndpoints
         NeuRailLimits limits,
         RunChecks checks,
         CostEstimator estimator,
+        WorkflowReading reading,
         CancellationToken cancellationToken)
     {
-        var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, cancellationToken);
+        var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
@@ -178,9 +180,10 @@ internal static class RunEndpoints
             upgrades));
     }
 
-    // The same checks as a save: what can't be saved can't run or be checked either.
+    // The same checks as a save: what can't be saved can't run or be checked either. Older widgets are upgraded first
+    // (DEC-099), as when a stored workflow opens, so a document from before a widget's new version still runs.
     private static async Task<(WorkflowDocument? Workflow, ProjectConfiguration? Configuration, Failure? Failure)> ReadAsync(
-        Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, CancellationToken cancellationToken)
+        Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, WorkflowReading reading, CancellationToken cancellationToken)
     {
         if (workflowId.Length > MaxIdLength
             || !await db.Workflows.AsNoTracking().AnyAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken))
@@ -198,7 +201,7 @@ internal static class RunEndpoints
             return (null, null, new Failure(Problem("document.id", $"The workflow's id must be \"{workflowId}\", as in the address.")));
         }
 
-        var read = WorkflowSerializer.Read(WorkflowSerializer.Write(document), new ProjectReadOptions { MaxBytes = limits.ImportBytes });
+        var read = WorkflowSerializer.Read(WorkflowSerializer.Write(document), reading.Options(limits.ImportBytes));
         if (read.Workflow is not { } workflow)
         {
             var error = read.Issues.First(issue => issue.Severity == IssueSeverity.Error);

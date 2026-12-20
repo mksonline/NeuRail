@@ -473,6 +473,7 @@ public sealed partial class FileArtifactStore
             "inferences" => ArtifactFolder.Inferences,
             "renders" => ArtifactFolder.Renders,
             "packages" => ArtifactFolder.Packages,
+            "files" => ArtifactFolder.Files,
             _ => (ArtifactFolder?)null,
         };
         var opKey = Text("opKey");

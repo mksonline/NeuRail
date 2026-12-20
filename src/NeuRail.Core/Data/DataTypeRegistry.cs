@@ -43,8 +43,8 @@ public sealed class DataTypeRegistry
     /// <summary>A registry with the built-in data types and converters (<see cref="BuiltInDataTypes"/>).</summary>
     public static DataTypeRegistry Default { get; } =
         new(
-            [BuiltInDataTypes.Text, BuiltInDataTypes.Documents, BuiltInDataTypes.Knowledge, BuiltInDataTypes.Answer, BuiltInDataTypes.Table, BuiltInDataTypes.Chart, BuiltInDataTypes.Ontology, BuiltInDataTypes.TableSource, BuiltInDataTypes.Deck],
-            [BuiltInDataTypes.DocumentsToText, BuiltInDataTypes.AnswerToText, BuiltInDataTypes.TableToText, BuiltInDataTypes.ChartToText, BuiltInDataTypes.OntologyToText, BuiltInDataTypes.DeckToText]);
+            [BuiltInDataTypes.Text, BuiltInDataTypes.Documents, BuiltInDataTypes.Knowledge, BuiltInDataTypes.Answer, BuiltInDataTypes.Table, BuiltInDataTypes.Chart, BuiltInDataTypes.Ontology, BuiltInDataTypes.TableSource, BuiltInDataTypes.Deck, BuiltInDataTypes.File],
+            [BuiltInDataTypes.DocumentsToText, BuiltInDataTypes.AnswerToText, BuiltInDataTypes.TableToText, BuiltInDataTypes.ChartToText, BuiltInDataTypes.OntologyToText, BuiltInDataTypes.DeckToText, BuiltInDataTypes.FileToText]);
 
     /// <summary>The registered data types.</summary>
     public IReadOnlyList<DataType> DataTypes { get; }

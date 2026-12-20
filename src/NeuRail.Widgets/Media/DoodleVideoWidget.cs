@@ -10,7 +10,6 @@ using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Doodle;
 using NeuRail.Widgets.Media.Shared;
 using NeuRail.Widgets.Shared;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Media;
@@ -21,7 +20,7 @@ namespace NeuRail.Widgets.Media;
 /// storyboard adds an intro, an outro, extra scenes and SPECIAL instructions. Every choice is rule-based (no model): which
 /// part a sentence talks about is a decision the user can correct in the Decisions tab.
 /// </summary>
-[Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
+[Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
     Description = "Makes a whiteboard video with a voice and captions from a deck package, drawing each point as it is said.")]
 [Requires("ffmpeg", Purpose = "Encodes the video.", Alternative = "Install FFmpeg on the server and put it on the PATH.")]
 [Requires("flite", Optional = true, Purpose = "The local voice.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -43,8 +42,7 @@ public sealed class DoodleVideoWidget : WidgetBase
     public const int PlanVersion = 1;
 
     private const string VideoExtension = ".mp4";
-    private const string CaptionsExtension = ".srt";
-    private const string PlanExtension = ".plan.json";
+    private const string PlanRole = ".plan";
 
     /// <summary>The deck package from Presentation.</summary>
     [Input("Deck", Description = "The deck package from Presentation's Deck output.")]
@@ -54,21 +52,21 @@ public sealed class DoodleVideoWidget : WidgetBase
     [Input("Video storyboard text", Required = false, Description = "A VIDEO storyboard as text; leave the Video storyboard file empty then.")]
     public Input<string> VideoStoryboardText { get; } = new();
 
-    /// <summary>The saved video's path.</summary>
-    [Output("Path", Description = "The path of the saved .mp4 inside the store.")]
-    public Output<string> SavedPath { get; } = new();
+    /// <summary>The video, kept in the workspace (DEC-099).</summary>
+    [Output("Video", Description = "The .mp4, kept in the workspace: link Save to Store to deliver it, or download it from the Step Inspector.")]
+    public Output<FileLink> Video { get; } = new();
 
-    /// <summary>The saved captions' path.</summary>
-    [Output("Captions path", Description = "The path of the saved .srt captions; empty when Captions is off.")]
-    public Output<string> CaptionsPath { get; } = new();
+    /// <summary>The captions, kept in the workspace; unset when Captions is off.</summary>
+    [Output("Captions", Description = "The .srt captions, kept in the workspace; none when Captions is off.")]
+    public Output<FileLink> CaptionsFile { get; } = new();
 
-    /// <summary>The saved render plan's path.</summary>
-    [Output("Render plan path", Description = "The path of the saved render plan (.plan.json).")]
-    public Output<string> RenderPlanPath { get; } = new();
+    /// <summary>The render plan, kept in the workspace.</summary>
+    [Output("Render plan", Description = "The render plan (.plan.json), kept in the workspace.")]
+    public Output<FileLink> RenderPlan { get; } = new();
 
     /// <summary>The document store, as <c>$store:Name</c>; empty for the deck's store.</summary>
     [Property("Store", Editor = Editors.Store, Placeholder = "The deck's store",
-        Description = "The store with the video storyboard and music; the video is saved here. Empty: the deck's store.")]
+        Description = "The store with the video storyboard and music. Empty: the deck's store. The video is kept in the workspace; link Save to Store to save it.")]
     public string? Store { get; set; }
 
     /// <summary>The video storyboard file in the store: .docx, .txt or .md.</summary>
@@ -97,14 +95,10 @@ public sealed class DoodleVideoWidget : WidgetBase
         Description = "The speaking rate changes within ±10 % to come near it; the text is never cut. A video storyboard's Length wins.")]
     public double? TargetMinutes { get; set; }
 
-    /// <summary>The video's path in the store; empty for the deck's name with <c>.doodle.mp4</c>.</summary>
-    [Property("Save as", Editor = Editors.Path, Placeholder = "e.g. Decks/steering-q3.doodle.mp4",
-        Description = "The video's name; its captions and render plan share it. Empty: the deck's name with .doodle.mp4.")]
-    public string? SaveAs { get; set; }
-
-    /// <summary>What to do when the video's name is taken.</summary>
-    [Property("If the file exists", Description = "A file is never overwritten: add a number to the names, or stop with an error.")]
-    public ExistingFile IfExists { get; set; } = ExistingFile.AddNumber;
+    /// <summary>The video's file name, without a folder; empty for the deck's name with <c>.doodle</c>.</summary>
+    [Property("File name", Placeholder = "e.g. steering-q3.doodle",
+        Description = "The video's file name, without a folder; its captions and render plan share it. Empty: the deck's name with .doodle.")]
+    public string? FileName { get; set; }
 
     /// <summary>
     /// The least sensitive the video and everything kept for it can be: a deck labelled Confidential (or this floor) never
@@ -143,10 +137,9 @@ public sealed class DoodleVideoWidget : WidgetBase
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Target minutes is between 0.5 and 60.", "Set a length between 0.5 and 60 minutes, or leave it empty for the natural pace.").AtPath("targetMinutes");
         }
 
-        var saveAs = StoreField.Normalize(SaveAs);
-        if (saveAs.Length > 0 && Path.GetExtension(saveAs).Length > 0 && !saveAs.EndsWith(VideoExtension, StringComparison.OrdinalIgnoreCase))
+        if (FileOutputs.Check(FileName, VideoExtension) is { } name)
         {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "\"Save as\" names an .mp4 file.", "End the name in .mp4, or leave the extension out.").AtPath("saveAs");
+            yield return name;
         }
     }
 
@@ -160,8 +153,8 @@ public sealed class DoodleVideoWidget : WidgetBase
         var findings = new DeckFindings(Overrides);
         // The deck's label comes from its kept pieces; when Presentation couldn't keep its manifest, the label is unknown and
         // the deck counts as Confidential, so its words never reach a hosted voice by mistake (FCH8311 fails closed).
-        var labelKnown = deck.Pieces.Any(piece => piece.Kind == "manifest" && string.Equals(piece.Subject, deck.Subject, StringComparison.Ordinal));
-        var sensitivity = Label(labelKnown ? deck.Pieces.Select(piece => piece.Sensitivity).Max() : Sensitivity.Confidential);
+        var labelKnown = deck.Sensitivity is not null || deck.Pieces.Any(piece => piece.Kind == "manifest" && string.Equals(piece.Subject, deck.Subject, StringComparison.Ordinal));
+        var sensitivity = Label(labelKnown ? Highest(deck.Sensitivity, deck.Pieces.Select(piece => piece.Sensitivity).Max()) : Sensitivity.Confidential);
         if (!labelKnown)
         {
             context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, "The deck package wasn't kept, so its label is unknown: the video treats the deck as Confidential."));
@@ -195,10 +188,7 @@ public sealed class DoodleVideoWidget : WidgetBase
             await KeepPlanAsync(context, estimated, Plan(estimated, TimingPlanner.Length(estimated), "plan", rate, null, null, null), accent, sensitivity, cancellationToken);
             await KeepInferencesAsync(context, findings, sensitivity, cancellationToken);
             findings.Report(context);
-            context.Set(SavedPath, string.Empty);
-            context.Set(CaptionsPath, string.Empty);
-            context.Set(RenderPlanPath, string.Empty);
-            context.Publish(ScenePreview.Script(estimated, estimated: true), $"Plan preview ({estimated.Count} scenes): nothing saved");
+            context.Publish(ScenePreview.Script(estimated, estimated: true), $"Plan preview ({estimated.Count} scenes): no file made");
             return;
         }
 
@@ -253,11 +243,6 @@ public sealed class DoodleVideoWidget : WidgetBase
         var timings = voices.Estimated ? "estimated" : "engine";
         var plan = Plan(timed, length, mode == RunMode.Final ? "final" : $"draft-{VideoFormat.Draft.Name}", rate, voices, timings, null);
         await KeepPlanAsync(context, timed, plan, accent, sensitivity, cancellationToken);
-        if (srt is not null)
-        {
-            await context.Artifacts.PutAsync(ArtifactDraft.Text(ArtifactFolder.Renders, "video", "captions", srt, "application/x-subrip") with { Sensitivity = sensitivity }, cancellationToken);
-        }
-
         await KeepInferencesAsync(context, findings, sensitivity, cancellationToken);
         findings.Report(context);
 
@@ -294,36 +279,30 @@ public sealed class DoodleVideoWidget : WidgetBase
 
         context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, $"Voice ({voices.Engine?.Name}): {voices.CharactersSent} characters sent for {voices.ClipsMade} beats, {voices.ClipsReused} beats reused. Rendered {render.Rendered} of {segments.Count} segments; the rest were reused."));
 
-        // Save the family: the video, its captions and its render plan.
-        var files = new List<(string Extension, byte[] Content)> { (VideoExtension, videoBytes) };
+        // Keep the family in the workspace and link it (DEC-099): the video, its captions and its render plan.
+        var videoFile = await FileOutputs.KeepAsync(context, family, family, "video", MediaTypes.Mp4, videoBytes, sensitivity, cancellationToken);
+        context.Set(Video, videoFile);
+        var names = new List<string> { videoFile.Name };
         if (srt is not null)
         {
-            files.Add((CaptionsExtension, Encoding.UTF8.GetBytes(srt)));
+            var captions = await FileOutputs.KeepAsync(context, family, family, "captions", MediaTypes.Srt, Encoding.UTF8.GetBytes(srt), sensitivity, cancellationToken);
+            context.Set(CaptionsFile, captions);
+            names.Add(captions.Name);
         }
 
-        files.Add((PlanExtension, Encoding.UTF8.GetBytes(plan.ToJson())));
-        var paths = await StoreFileSaver.SaveFamilyAsync(stores, store, family, files, IfExists, mode, cancellationToken);
-        context.Set(SavedPath, paths[0]);
-        context.Set(CaptionsPath, srt is null ? string.Empty : paths[1]);
-        context.Set(RenderPlanPath, paths[^1]);
-        context.Publish(ScenePreview.Script(timed, estimated: false), $"{string.Join(", ", paths)} ({timed.Count} scenes, {ScenePreview.Clock(length)})");
+        var planFile = await FileOutputs.KeepAsync(context, family + PlanRole, family, "render-plan", MediaTypes.Json, Encoding.UTF8.GetBytes(plan.ToJson()), sensitivity, cancellationToken);
+        context.Set(RenderPlan, planFile);
+        names.Add(planFile.Name);
+        context.Publish(ScenePreview.Script(timed, estimated: false), $"{string.Join(", ", names)} ({timed.Count} scenes, {ScenePreview.Clock(length)})");
     }
 
-    /// <summary>The family's path in the store: Save as without <c>.mp4</c>, or the deck's name with <c>.doodle</c>.</summary>
+    /// <summary>The family's file name: File name without <c>.mp4</c>, or the deck's name with <c>.doodle</c>.</summary>
     /// <param name="deck">The deck.</param>
-    /// <returns>The family's stem.</returns>
-    internal string Family(DeckPackage deck)
-    {
-        var saveAs = StoreField.Normalize(SaveAs);
-        if (saveAs.Length > 0)
-        {
-            var (stem, extension) = StoreFileSaver.Split(saveAs);
-            return extension.Equals(VideoExtension, StringComparison.OrdinalIgnoreCase) ? stem : saveAs;
-        }
+    /// <returns>The family's name, a valid artifact subject.</returns>
+    internal string Family(DeckPackage deck) =>
+        FileOutputs.Name(FileName, (deck.File is { } file ? FileLink.Stem(file.Name) : deck.DeckPath.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(deck.DeckPath) : deck.Subject) + ".doodle", VideoExtension);
 
-        var deckPath = StoreField.Normalize(deck.DeckPath);
-        return (deckPath.Length > 0 ? StoreFileSaver.Split(deckPath).Stem : deck.Subject) + ".doodle";
-    }
+    private static Sensitivity? Highest(Sensitivity? a, Sensitivity? b) => a is null ? b : b is null ? a : a > b ? a : b;
 
     // A draft's video: each sampled scene starts after the cards of the scenes before it that the draft leaves out.
     private static List<TimedScene> WithCards(IReadOnlyList<SceneDraft> drafts, IReadOnlyList<TimedScene> timed)
@@ -486,7 +465,7 @@ public sealed class DoodleVideoWidget : WidgetBase
     // The video storyboard from the Video storyboard file or the linked text, or null for none; both is an error (FCH8003).
     private async Task<StoryboardDocument?> ReadVideoStoryboardAsync(IWidgetContext context, IDocumentStores stores, string store, DeckFindings findings, CancellationToken cancellationToken)
     {
-        var linked = context.IsLinked(VideoStoryboardText) ? context.Get(VideoStoryboardText) : null;
+        var linked = context.Get(VideoStoryboardText); // null when unlinked: IsLinked is for outputs only
         var hasFile = !string.IsNullOrWhiteSpace(VideoStoryboard);
         if (hasFile && linked is not null)
         {

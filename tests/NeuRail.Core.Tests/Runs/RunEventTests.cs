@@ -16,6 +16,10 @@ public sealed class RunEventTests
             """{"type":"widgetSucceeded","widgetId":"llm","outputs":[{"portId":"response","dataType":"text","text":"ECHO: Hi"}],"elapsedMilliseconds":12,"inputs":[],"parameters":[],"fromCache":false}"""
         },
         {
+            new WidgetSucceeded("deck", [new OutputPreview("deckFile", "file", "q3.pptx (2 KB)") { FileId = "a1" }], 3),
+            """{"type":"widgetSucceeded","widgetId":"deck","outputs":[{"portId":"deckFile","dataType":"file","text":"q3.pptx (2 KB)","fileId":"a1"}],"elapsedMilliseconds":3,"inputs":[],"parameters":[],"fromCache":false}"""
+        },
+        {
             new WidgetSucceeded("llm", [], 0) { Inputs = [new InputPreview("prompt", "tone", "greeting", "prompt", "text", 2, "Hi")], FromCache = true },
             """{"type":"widgetSucceeded","widgetId":"llm","outputs":[],"elapsedMilliseconds":0,"inputs":[{"portId":"prompt","name":"tone","fromWidgetId":"greeting","fromPortId":"prompt","dataType":"text","size":2,"text":"Hi"}],"parameters":[],"fromCache":true}"""
         },

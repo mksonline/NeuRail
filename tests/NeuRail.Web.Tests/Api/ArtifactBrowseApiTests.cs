@@ -191,6 +191,7 @@ public sealed class ArtifactBrowseApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Base}/artifacts/{unknown}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Base}/artifacts/{unknown}/content", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Base}/artifacts/{unknown}/download", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync($"{Base}/artifacts/{unknown}/pin", new ArtifactPinDto(true), Ct)).StatusCode);
     }
 
@@ -199,17 +200,68 @@ public sealed class ArtifactBrowseApiTests : IAsyncLifetime
     {
         var facts = await KeepAsync("extract", ArtifactDraft.Text(ArtifactFolder.Inferences, "acme", "facts", "{}", "application/json"));
         await KeepAsync("extract", Inferences.Draft("acme-md", [Guess()]));
+        var deck = await KeepAsync("deck", new ArtifactDraft(ArtifactFolder.Files, "q3", "deck", MediaTypes.Pptx, "PK"u8.ToArray()));
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
 
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Base}/artifacts", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Base}/artifacts/{facts.Id}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Base}/artifacts/{facts.Id}/content", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Base}/artifacts/{deck.Id}/download", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"{Base}/artifacts/{facts.Id}/pin", new ArtifactPinDto(true), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"{Base}/artifacts/{facts.Id}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Base}/decisions", Ct)).StatusCode);
         var mine = (await _client.GetFromJsonAsync<ArtifactListDto>($"{Base}/artifacts", Ct))!;
-        Assert.Equal(2, mine.Items.Count);
+        Assert.Equal(3, mine.Items.Count);
         Assert.DoesNotContain(mine.Items, item => item.Pinned);
+    }
+
+    [Fact]
+    public async Task Download_File_IsTheWholeFileAsAnAttachmentNamedForIt()
+    {
+        var content = new byte[3 * 1024 * 1024]; // past the 2 MB preview cap
+        content[0] = 0x50;
+        var deck = await KeepAsync("deck", new ArtifactDraft(ArtifactFolder.Files, "steering-q3", "deck", MediaTypes.Pptx, content));
+
+        using var response = await _client.GetAsync($"{Base}/artifacts/{deck.Id}/download", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/octet-stream", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(("attachment", "steering-q3.pptx"), (response.Content.Headers.ContentDisposition!.DispositionType, response.Content.Headers.ContentDisposition.FileNameStar ?? response.Content.Headers.ContentDisposition.FileName?.Trim('"')));
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal(content, await response.Content.ReadAsByteArrayAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Download_ConfidentialFile_IsAllowedAndAudited()
+    {
+        var deck = await KeepAsync("deck", new ArtifactDraft(ArtifactFolder.Files, "q3", "deck", MediaTypes.Pptx, "PK"u8.ToArray()) { Sensitivity = Sensitivity.Confidential });
+
+        using var response = await _client.GetAsync($"{Base}/artifacts/{deck.Id}/download", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+            .Where(row => row.Type == AuditEventTypes.FileDownloaded).Select(row => row.Subject).ToListAsync(Ct);
+        Assert.Contains($"{_projectId:N} {Guid.Parse(deck.Id):N}: 2 Confidential", Assert.Single(audit), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Download_ArtifactOutsideFiles_Is404()
+    {
+        var facts = await KeepAsync("extract", ArtifactDraft.Text(ArtifactFolder.Inferences, "acme", "facts", "{}", "application/json"));
+        var preview = await KeepAsync("chart", ArtifactDraft.Text(ArtifactFolder.Renders, "summary", "preview", "<svg/>", "image/svg+xml"));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Base}/artifacts/{facts.Id}/download", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Base}/artifacts/{preview.Id}/download", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Download_FileOfAnotherProject_Is404()
+    {
+        var deck = await KeepAsync("deck", new ArtifactDraft(ArtifactFolder.Files, "q3", "deck", MediaTypes.Pptx, "PK"u8.ToArray()));
+        var otherProject = await NeuRailAppFactory.CreateProjectAsync(_client, "Other");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"api/v1/projects/{otherProject}/artifacts/{deck.Id}/download", Ct)).StatusCode);
     }
 
     private static Inference Guess() => new("acme-md.client", "value", "What is the client in acme.md?", "Acme Corp", "model:default")

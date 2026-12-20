@@ -13,7 +13,7 @@ namespace NeuRail.Web.Tests.Api;
 
 /// <summary>
 /// Iteration 2 demo steps 8–10 through the real app: Data Source over a contracts folder → Extract → Calculate with
-/// Data Table on <c>invoices.db</c> → Chart → Spreadsheet Writer to a Reports store; and Calculate over two Data Tables
+/// Data Table on <c>invoices.db</c> → Chart → Spreadsheet Writer → Save to Store in a Reports store; and Calculate over two Data Tables
 /// (<c>invoices.db</c> and a <c>sales.csv</c> with a client column).
 /// </summary>
 public sealed class AnalysisDemoApiTests : IAsyncLifetime
@@ -126,7 +126,8 @@ public sealed class AnalysisDemoApiTests : IAsyncLifetime
             "matches": "Contracts.client = Invoices.client", "groupBy": "Contracts.client",
             "formulas": { "Billed": "sum(Invoices.amount)", "Remaining": "if(valueCad == null, null, valueCad - Billed)" }, "name": "Summary" } },
         { "id": "chart", "type": "flowchemy.chart", "version": 1, "position": { "x": 900, "y": 0 }, "properties": { "values": "Remaining" } },
-        { "id": "sheet", "type": "flowchemy.spreadsheet-writer", "version": 1, "position": { "x": 900, "y": 200 }, "properties": { "store": "$store:Reports", "path": "summary" } }
+        { "id": "sheet", "type": "flowchemy.spreadsheet-writer", "version": 2, "position": { "x": 900, "y": 200 }, "properties": { "fileName": "summary" } },
+        { "id": "save", "type": "flowchemy.save-to-store", "version": 1, "position": { "x": 1200, "y": 200 }, "properties": { "store": "$store:Reports" } }
         """,
         """
         { "from": "source.documents", "to": "extract.documents" },
@@ -134,7 +135,8 @@ public sealed class AnalysisDemoApiTests : IAsyncLifetime
         { "from": "invoices.table", "to": "calc.tables" },
         { "from": "calc.result", "to": "chart.table" },
         { "from": "calc.result", "to": "sheet.tables" },
-        { "from": "extract.table", "to": "sheet.tables" }
+        { "from": "extract.table", "to": "sheet.tables" },
+        { "from": "sheet.file", "to": "save.files" }
         """);
 
     private static WorkflowDocument SalesWorkflow { get; } = Workflow(

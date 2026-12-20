@@ -22,6 +22,12 @@ public static class Fixtures
     public static IReadOnlyList<string> Ontologies { get; } =
         ["sales.ontology.yaml", "invoices.ontology.yaml", "kitchen-sink.ontology.yaml", "minimal.ontology.json"];
 
+    /// <summary>
+    /// The Iteration 3 file widgets at version 1, which saved to stores (M13.4): reading it with the widget migrations
+    /// upgrades them to version 2 with Save to Store widgets (DEC-099).
+    /// </summary>
+    public const string StoreOutputsV1 = "Migrations.store-outputs-v1";
+
     private const string Extension = ".flowchemy.json";
 
     /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>

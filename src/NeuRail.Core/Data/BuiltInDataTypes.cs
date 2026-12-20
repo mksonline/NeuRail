@@ -30,6 +30,9 @@ public static class BuiltInDataTypes
     /// <summary><c>deck</c>: a <see cref="DeckPackage"/>, a saved .pptx with its package folder and manifest (DEC-086, DEC-096).</summary>
     public static DataType Deck { get; } = new("deck", typeof(DeckPackage), "Deck");
 
+    /// <summary><c>file</c>: a <see cref="FileLink"/>, a file a widget made and kept in the workspace (DEC-099).</summary>
+    public static DataType File { get; } = new("file", typeof(FileLink), "File");
+
     /// <summary>
     /// Converts <c>ontology</c> to <c>text</c>: each thing with its words, details and source, then the confirmed links
     /// only (a compact description for a model or a preview).
@@ -50,4 +53,7 @@ public static class BuiltInDataTypes
 
     /// <summary>Converts <c>deck</c> to <c>text</c>: the deck's title and path, then each slide's title and spoken notes.</summary>
     public static IDataConverter DeckToText { get; } = new DeckToTextConverter();
+
+    /// <summary>Converts <c>file</c> to <c>text</c>: the file's name and size.</summary>
+    public static IDataConverter FileToText { get; } = new FileToTextConverter();
 }

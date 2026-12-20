@@ -46,8 +46,14 @@ public static class WorkflowSerializer
 
         ProjectStructureValidator.ValidateWorkflowDocument(root, issues, options);
         options.CapIssues(issues);
-        return issues.Exists(issue => issue.Severity == IssueSeverity.Error)
-            ? new WorkflowReadResult(null, issues)
-            : new WorkflowReadResult(root!.Deserialize(NeuRailJsonContext.Default.WorkflowDocument), issues);
+        if (issues.Exists(issue => issue.Severity == IssueSeverity.Error))
+        {
+            return new WorkflowReadResult(null, issues);
+        }
+
+        var workflow = root!.Deserialize(NeuRailJsonContext.Default.WorkflowDocument)!;
+        workflow = WidgetMigrations.Apply(workflow, options.Migrations, issues, options.MaxWidgetsPerWorkflow);
+        options.CapIssues(issues);
+        return new WorkflowReadResult(workflow, issues);
     }
 }

@@ -33,6 +33,9 @@ public static class AuditEventTypes
     /// <summary>A user moved one artifact to the trash from the Artifacts view (DEC-093).</summary>
     public const string ArtifactDeleted = "artifacts.deleted";
 
+    /// <summary>A user downloaded a file a widget made (DEC-099), such as a deck or a video.</summary>
+    public const string FileDownloaded = "artifacts.downloaded";
+
     /// <summary>A project was imported from a project file (R1.11, R1.32).</summary>
     public const string ProjectImported = "project.imported";
 

@@ -13,8 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace NeuRail.Widgets.Tests.Media;
 
 /// <summary>
-/// Presentation, M13.1b (R3.4, R3.6–R3.11, DEC-095): the planned deck (layouts, charts, notes, beats), the .pptx and its
-/// package saved as one family, the Deck output and its manifest, drafts and plan previews, templates, logos and pictures.
+/// Presentation, M13.1b (R3.4, R3.6–R3.11, DEC-095): the planned deck (layouts, charts, notes, beats), the .pptx, its
+/// handout and package kept as one family and linked (DEC-099), the Deck output and its manifest, drafts and plan previews, templates, logos and pictures.
 /// </summary>
 public sealed class PresentationDeckTests
 {
@@ -82,7 +82,7 @@ public sealed class PresentationDeckTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Execute_Storyboard_PlansTheDeckAndSavesItWithItsPackage()
+    public async Task Execute_Storyboard_PlansTheDeckAndKeepsItWithItsPackage()
     {
         var harness = Run(Storyboard);
 
@@ -99,22 +99,24 @@ public sealed class PresentationDeckTests
         Assert.True(plan.Slides[2].PictureRight);
         Assert.Equal(["warehouse", "flow", "point1"], plan.Slides[2].Elements.Select(element => element.Id));
         Assert.Null(_writer.Template);
-        Assert.Equal(["Decks/q3.pptx", "Decks/q3.handout.pdf"], _stores.Added.Select(file => file.Path));
+        Assert.Equal(["q3.pptx", "q3.handout.pdf"], _artifacts.Files.Select(FileLink.NameOf));
         var handout = Assert.Single(_pdf.Plans);
         Assert.Equal("Q3 update", handout.Title);
         Assert.Equal(["1. Q3 update", "2. Q2 beat target by 5%", "3. The new site"], handout.Blocks.OfType<HeadingBlock>().Select(heading => heading.Runs[0].Text));
         Assert.Contains(handout.Blocks, block => block is ChartBlock);
         Assert.Contains(handout.Blocks, block => block is ParagraphBlock { Runs: [{ Text: "Notes: Revenue by quarter. Q2 is the standout." }] });
-        Assert.Equal("Decks/q3.pptx", harness.Output(w => w.SavedPath));
+        var (deckFile, handoutFile) = (harness.Output(w => w.DeckFile)!, harness.Output(w => w.HandoutFile)!);
+        Assert.Equal(("q3.pptx", "q3.handout.pdf", "q3", "q3"), (deckFile.Name, handoutFile.Name, deckFile.Family, handoutFile.Family));
         var deck = harness.Output(w => w.Deck)!;
-        Assert.Equal(("Steering", "Decks/q3.pptx", "q3"), (deck.Store, deck.DeckPath, deck.Subject));
+        Assert.Equal(("Steering", string.Empty, "q3", deckFile.Id), (deck.Store, deck.DeckPath, deck.Subject, deck.File?.Id));
         Assert.Equal(("Q3 update", "en-CA", "Steering committee"), (deck.Manifest.Deck.Title, deck.Manifest.Deck.Language, deck.Manifest.Deck.Audience));
         Assert.Equal(new DeckBounds(0.1, 0.2, 0.5, 0.6), deck.Manifest.Slides[1].Elements.Single(element => element.Id == "chart1").Bounds);
         Assert.Contains(deck.Manifest.Warnings, warning => warning.Code == IssueCodes.DiagramNotRead && warning.Slide == 3);
         Assert.Equal("Revenue by quarter. Q two is the standout.", deck.Manifest.Slides[1].Notes.Spoken);
         var published = Assert.Single(harness.Published);
         Assert.StartsWith("# Q3 update", (string)published.Value!, StringComparison.Ordinal);
-        Assert.Contains(_artifacts.Puts, draft => draft.Folder == ArtifactFolder.Renders && draft.Kind == "pptx" && draft.Qualifier is null);
+        Assert.Contains(_artifacts.Puts, draft => draft.Folder == ArtifactFolder.Files && draft.Kind == "deck" && draft.Qualifier is null);
+        Assert.DoesNotContain(_artifacts.Puts, draft => draft.Folder == ArtifactFolder.Renders);
         Assert.Contains(_artifacts.Puts, draft => draft.Folder == ArtifactFolder.Packages && draft.Kind == "manifest");
         Assert.Equal(
             [("q3", "manifest"), ("q3.flow", "asset"), ("q3.s02-chart1", "data"), ("q3.warehouse", "asset")],
@@ -126,45 +128,55 @@ public sealed class PresentationDeckTests
     }
 
     [Fact]
-    public async Task Execute_Draft_SavesADraftFamily()
+    public async Task Execute_Draft_KeepsADraftDeck()
     {
         var harness = Run(Storyboard);
         harness.Context.Run = harness.Context.Run with { Mode = RunMode.Draft };
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Decks/q3.draft.pptx", harness.Output(w => w.SavedPath));
-        Assert.Equal("q3-draft", harness.Output(w => w.Deck)!.Subject);
+        var deckFile = harness.Output(w => w.DeckFile)!;
+        Assert.Equal(("q3.pptx", "draft"), (deckFile.Name, deckFile.Artifact.Qualifier));
+        Assert.Equal("q3", harness.Output(w => w.Deck)!.Subject);
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.HandoutFile, out _));
         Assert.Empty(_pdf.Plans);
         Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.HandoutSkipped && issue.Severity == IssueSeverity.Info);
-        Assert.All(_artifacts.Puts.Where(draft => draft.Folder is ArtifactFolder.Packages or ArtifactFolder.Renders), draft => Assert.Equal("draft", draft.Qualifier));
+        Assert.All(_artifacts.Puts.Where(draft => draft.Folder is ArtifactFolder.Packages or ArtifactFolder.Files), draft => Assert.Equal("draft", draft.Qualifier));
     }
 
     [Fact]
-    public async Task Execute_PlanPreview_SavesNothing()
+    public async Task Execute_PlanPreview_MakesNoFile()
     {
         var harness = Run(Storyboard);
         harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
 
         await harness.RunAsync(Token);
 
-        Assert.Empty(_stores.Added);
-        Assert.Equal(string.Empty, harness.Output(w => w.SavedPath));
-        Assert.Equal("Plan preview (3 slides): nothing saved", Assert.Single(harness.Published).Title);
+        Assert.Empty(_artifacts.Files);
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.DeckFile, out _));
+        Assert.Null(harness.Output(w => w.Deck)!.File);
+        Assert.Equal("Plan preview (3 slides): no file made", Assert.Single(harness.Published).Title);
         Assert.Equal("q3", harness.Output(w => w.Deck)!.Subject);
         Assert.Equal(3, harness.Output(w => w.Deck)!.Manifest.Slides.Count);
     }
 
     [Fact]
-    public async Task Execute_NameTaken_AddsANumberToTheWholeFamily()
+    public async Task Execute_FileName_NamesTheWholeFamilyWithoutAFolder()
     {
-        _stores.Files["Decks/q3.pptx"] = "old";
-
-        var harness = Run(Storyboard);
+        var harness = Run(Storyboard, w => w.FileName = "Decks/Steering Q3.pptx");
         await harness.RunAsync(Token);
 
-        Assert.Equal("Decks/q3 (2).pptx", harness.Output(w => w.SavedPath));
-        Assert.Equal("q3-2", harness.Output(w => w.Deck)!.Subject);
+        Assert.Equal(["steering-q3.pptx", "steering-q3.handout.pdf"], _artifacts.Files.Select(FileLink.NameOf));
+        Assert.Equal("steering-q3", harness.Output(w => w.Deck)!.Subject);
+    }
+
+    [Fact]
+    public async Task Execute_NoFileName_NamesTheDeckAfterTheStoryboardTitle()
+    {
+        var harness = Run(Storyboard, w => w.FileName = null);
+        await harness.RunAsync(Token);
+
+        Assert.Equal("q3-update.pptx", harness.Output(w => w.DeckFile)!.Name);
     }
 
     [Fact]
@@ -188,7 +200,7 @@ public sealed class PresentationDeckTests
         var failure = await Assert.ThrowsAsync<WidgetException>(() => Run(Storyboard, w => w.Template = "nope.potx").RunAsync(Token));
 
         Assert.Contains("no template \"nope.potx\"", failure.Message, StringComparison.Ordinal);
-        Assert.Empty(_stores.Added);
+        Assert.Empty(_artifacts.Files);
     }
 
     [Theory]
@@ -254,22 +266,22 @@ public sealed class PresentationDeckTests
     }
 
     [Fact]
-    public async Task Execute_HandoutOff_SavesOnlyTheDeck()
+    public async Task Execute_HandoutOff_KeepsOnlyTheDeck()
     {
         await Run(Storyboard, w => w.Handout = false).RunAsync(Token);
 
-        Assert.Equal(["Decks/q3.pptx"], _stores.Added.Select(file => file.Path));
+        Assert.Equal(["q3.pptx"], _artifacts.Files.Select(FileLink.NameOf));
     }
 
     [Fact]
-    public async Task Execute_StoreRefusesTheHandout_KeepsTheDeckAndWarns()
+    public async Task Execute_WorkspaceDeclinesTheHandout_KeepsTheDeckAndWarns()
     {
-        _stores.Files["Decks/q3.handout.pdf"] = "taken";
-
         var harness = Run(Storyboard);
+        harness.Context.Artifacts = new DecliningArtifacts(_artifacts, "handout");
         await harness.RunAsync(Token);
 
-        Assert.Equal(["Decks/q3.pptx"], _stores.Added.Select(file => file.Path));
+        Assert.Equal(["q3.pptx"], _artifacts.Files.Select(FileLink.NameOf));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.HandoutFile, out _));
         var warning = Assert.Single(harness.Context.Reported, issue => issue.Code == IssueCodes.HandoutSkipped);
         Assert.Equal(IssueSeverity.Warning, warning.Severity);
         Assert.DoesNotContain(_artifacts.Puts, draft => draft.Kind == "handout");
@@ -328,7 +340,7 @@ public sealed class PresentationDeckTests
         }).RunAsync(Token));
 
         Assert.Contains(message, failure.Message, StringComparison.Ordinal);
-        Assert.Empty(_stores.Added);
+        Assert.Empty(_artifacts.Files);
     }
 
     [Fact]
@@ -348,20 +360,6 @@ public sealed class PresentationDeckTests
     public void IsPicture_ChecksTheSignature(string mediaType, byte[] content, bool expected) =>
         Assert.Equal(expected, PresentationWidget.IsPicture(mediaType, content));
 
-    [Theory]
-    [InlineData("Decks/q3.pptx", "Decks/q3")]
-    [InlineData("Decks/q3.PPTX", "Decks/q3")]
-    [InlineData("Decks/q3", "Decks/q3")]
-    [InlineData("Decks/q3.v2", "Decks/q3.v2")]
-    public void Family_DropsOnlyPptx(string saveAs, string family) => Assert.Equal(family, PresentationWidget.Family(saveAs));
-
-    [Theory]
-    [InlineData("Decks/q3.pptx", "q3")]
-    [InlineData("Decks/Q3 (2).pptx", "q3-2")]
-    [InlineData("Decks/q3.draft.pptx", "q3-draft")]
-    [InlineData("q3", "q3")]
-    public void PackageSubject_IsTheDeckFileName(string path, string subject) => Assert.Equal(subject, PresentationWidget.PackageSubject(path));
-
     private WidgetTestHarness<PresentationWidget> Run(string storyboard, Action<PresentationWidget>? configure = null, EchoChatClientProvider? chat = null)
     {
         var harness = new WidgetTestHarness<PresentationWidget>(
@@ -369,7 +367,7 @@ public sealed class PresentationDeckTests
             {
                 w.Store = "$store:Steering";
                 w.Folder = "Q3";
-                w.SaveAs = "Decks/q3.pptx";
+                w.FileName = "q3";
                 configure?.Invoke(w);
             },
             collection =>
@@ -382,6 +380,19 @@ public sealed class PresentationDeckTests
             });
         harness.Context.Artifacts = _artifacts;
         return harness.WithInput(w => w.StoryboardText, storyboard);
+    }
+
+    // Declines the files of one kind, as a full run budget would.
+    private sealed class DecliningArtifacts(IArtifactStore inner, string kind) : IArtifactStore
+    {
+        public Task<ArtifactRef?> TryGetAsync(ArtifactKey key, CancellationToken cancellationToken) => inner.TryGetAsync(key, cancellationToken);
+
+        public Task<ArtifactRef?> PutAsync(ArtifactDraft draft, CancellationToken cancellationToken) =>
+            draft.Kind == kind ? Task.FromResult<ArtifactRef?>(null) : inner.PutAsync(draft, cancellationToken);
+
+        public Task<Stream> OpenReadAsync(ArtifactRef artifact, CancellationToken cancellationToken) => inner.OpenReadAsync(artifact, cancellationToken);
+
+        public Task<IReadOnlyList<ArtifactRef>> ListAsync(ArtifactQuery query, CancellationToken cancellationToken) => inner.ListAsync(query, cancellationToken);
     }
 
     private sealed class Assistants : IAssistantProvider

@@ -15,7 +15,8 @@ namespace NeuRail.Web.Tests.Api;
 
 /// <summary>
 /// Iteration 3 demo steps 9–10 through the real app (M13.3 plan §10, with fakes for the voice and FFmpeg): Presentation
-/// writes the steering deck and Audio Narration narrates it to an MP3 with a chapter per slide; a rerun voices and encodes
+/// writes the steering deck and Audio Narration narrates it to an MP3 with a chapter per slide, which Save to Store puts
+/// in the store (DEC-099); a rerun voices and encodes
 /// nothing; a PDF report becomes a 6-minute Summary with a transcript; a script preview saves nothing; a draft samples
 /// chapters.
 /// </summary>
@@ -77,7 +78,8 @@ public sealed class NarrationDemoApiTests : IAsyncLifetime
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
         Assert.DoesNotContain(events.OfType<IssueRaised>(), raised => raised.Issue.Severity == IssueSeverity.Error);
         var summary = Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "audio");
-        Assert.StartsWith("Decks/steering-q3.narration.mp3 (10 chapters, ", summary.Title, StringComparison.Ordinal);
+        Assert.StartsWith("steering-q3.narration.mp3 (10 chapters, ", summary.Title, StringComparison.Ordinal);
+        Assert.Equal("Decks/steering-q3.narration.mp3", Assert.Single(events.OfType<ResultPublished>(), published => published.WidgetId == "save").Title);
         Assert.Equal(10, _encoder.Requests.Count);
         var mp3 = await File.ReadAllBytesAsync(Path.Join(Decks, "steering-q3.narration.mp3"), Ct);
         Assert.Equal("ID3"u8.ToArray(), mp3[..3]);
@@ -145,7 +147,7 @@ public sealed class NarrationDemoApiTests : IAsyncLifetime
     }
 
     private static string Narration(string properties) =>
-        $$"""{ "id": "audio", "type": "flowchemy.audio-narration", "version": 1, "position": { "x": 300, "y": 0 }, "properties": {{properties}} }""";
+        $$"""{ "id": "audio", "type": "flowchemy.audio-narration", "version": 2, "position": { "x": 300, "y": 0 }, "properties": {{properties}} }""";
 
     // A 10-section report of about 2,000 words, written as a PDF by the app's own document writer.
     private async Task WriteReportAsync()
@@ -170,14 +172,19 @@ public sealed class NarrationDemoApiTests : IAsyncLifetime
         await File.WriteAllBytesAsync(Path.Join(Reports, "field-report.pdf"), pdf.ToArray(), Ct);
     }
 
-    // Runs Audio Narration, after Presentation when deck is true; linked feeds the deck package to it.
+    // Runs Audio Narration, after Presentation when deck is true, then Save to Store into Decks (or Reports without the
+    // deck); linked feeds the deck package to it.
     private async Task<List<RunEvent>> RunAsync(Guid projectId, RunMode mode, string narration, bool linked, bool useCache = true, bool deck = true)
     {
         var deckWidget = deck ? """
-            { "id": "deck", "type": "flowchemy.presentation", "version": 1, "position": { "x": 0, "y": 0 }, "properties": {
-                "store": "$store:Steering", "folder": "Q3", "storyboard": "storyboard.txt", "saveAs": "Decks/steering-q3.pptx" } },
+            { "id": "deck", "type": "flowchemy.presentation", "version": 2, "position": { "x": 0, "y": 0 }, "properties": {
+                "store": "$store:Steering", "folder": "Q3", "storyboard": "storyboard.txt", "fileName": "steering-q3" } },
             """ : string.Empty;
-        var links = linked ? """{ "from": "deck.deck", "to": "audio.deck" }""" : string.Empty;
+        var links = linked ? """{ "from": "deck.deck", "to": "audio.deck" },""" : string.Empty;
+        var save = $$"""
+            ,{ "id": "save", "type": "flowchemy.save-to-store", "version": 1, "position": { "x": 600, "y": 0 }, "properties": {
+                "store": "$store:Steering", "path": "{{(deck ? "Decks" : "Reports")}}" } }
+            """;
         var workflow = ProjectSerializer.Read($$"""
             {
               "format": "flowchemy.project",
@@ -186,7 +193,8 @@ public sealed class NarrationDemoApiTests : IAsyncLifetime
               "workflows": [ { "id": "main", "name": "Main", "widgets": [
                 {{deckWidget}}
                 {{narration}}
-              ], "links": [ {{links}} ] } ]
+                {{save}}
+              ], "links": [ {{links}} { "from": "audio.audio", "to": "save.files" }, { "from": "audio.transcriptFile", "to": "save.files" } ] } ]
             }
             """).Project!.Workflows[0];
         var response = await _client.PostAsJsonAsync($"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(workflow, UseCache: useCache) { Mode = mode }, Ct);

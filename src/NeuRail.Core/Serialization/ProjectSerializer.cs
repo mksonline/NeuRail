@@ -45,8 +45,22 @@ public static class ProjectSerializer
 
         ProjectStructureValidator.Validate(root, issues, options);
         options.CapIssues(issues);
-        return issues.Exists(issue => issue.Severity == IssueSeverity.Error)
-            ? new ProjectReadResult(null, issues)
-            : new ProjectReadResult(root!.Deserialize(NeuRailJsonContext.Default.ProjectDocument), issues);
+        if (issues.Exists(issue => issue.Severity == IssueSeverity.Error))
+        {
+            return new ProjectReadResult(null, issues);
+        }
+
+        var project = root!.Deserialize(NeuRailJsonContext.Default.ProjectDocument)!;
+        if (options.Migrations.Count > 0)
+        {
+            project = project with
+            {
+                Workflows = [.. project.Workflows.Select((workflow, index) =>
+                    WidgetMigrations.Apply(workflow, options.Migrations, issues, options.MaxWidgetsPerWorkflow, $"workflows[{index}]."))],
+            };
+            options.CapIssues(issues);
+        }
+
+        return new ProjectReadResult(project, issues);
     }
 }

@@ -449,6 +449,23 @@ public sealed class ArtifactViewsTests : ClientTestContext
     }
 
     [Fact]
+    public void Artifacts_File_OffersItsDownloadOthersDont()
+    {
+        // DEC-099: files widgets make are downloaded whole; other artifacts only preview.
+        Api.Artifacts.AddRange([Artifact("d1", "steering-q3", "files", "deck") with { MediaType = "application/vnd.openxmlformats-officedocument.presentationml.presentation" }, Artifact("r1", "summary", "renders", "preview")]);
+        Api.ArtifactContents["d1"] = new ArtifactContentDto("application/octet-stream", Bytes: [0x50, 0x4b]);
+        Api.ArtifactContents["r1"] = new ArtifactContentDto("application/json", Text: "{}");
+        var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".artifact-row").Count));
+
+        cut.Find(".artifact-row[data-id$='@d1']").Click();
+        cut.WaitForAssertion(() => Assert.Equal($"api/v1/projects/{_session.ProjectId}/artifacts/d1/download", cut.Find("#artifact-detail a.download").GetAttribute("href")));
+        cut.Find(".artifact-row[data-id$='@r1']").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#artifact-detail .download")));
+    }
+
+    [Fact]
     public void Artifacts_PlainTextAndBadJson_ShowAsText()
     {
         Api.Artifacts.AddRange([Artifact("t1", "notes", "renders", "notes") with { MediaType = "text/plain" }, Artifact("j1", "broken", "inferences", "facts")]);

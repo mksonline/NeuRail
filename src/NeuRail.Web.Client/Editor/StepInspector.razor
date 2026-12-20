@@ -191,7 +191,12 @@
                     @foreach (var output in step.Outputs)
                     {
                         <div class="value" data-kind="output">
-                            <div class="value-head"><strong>@output.PortId</strong> · @output.DataType</div>
+                            <div class="value-head"><strong>@output.PortId</strong> · @output.DataType
+                                @if (output.FileId is { } fileId)
+                                {
+                                    <a class="download" href="@NeuRailApi.DownloadUri(Session.ProjectId, fileId)" download>Download</a>
+                                }
+                            </div>
                             <pre class="preview">@output.Text</pre>
                         </div>
                     }

@@ -131,6 +131,28 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
+    public void RunThisStep_FileOutput_OffersItsDownload()
+    {
+        // DEC-099: a file output links to the file kept in the workspace.
+        var index = Api.RunEvents.FindIndex(runEvent => runEvent is WidgetSucceeded { WidgetId: "llm" });
+        Api.RunEvents[index] = ((WidgetSucceeded)Api.RunEvents[index]) with
+        {
+            Outputs = [new OutputPreview("deckFile", "file", "steering-q3.pptx (2 KB)") { FileId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301" }],
+        };
+        var cut = RenderPage();
+        cut.Find("#run").Click();
+        cut.Find("[data-node=llm]").Click();
+        StepTab(cut).Click();
+
+        cut.Find("#run-step").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            $"api/v1/projects/{_project.Id}/artifacts/3f2504e0-4f89-11d3-9a0c-0305e82c3301/download",
+            cut.Find("[data-kind=output] a.download").GetAttribute("href")));
+        Assert.True(cut.Find("[data-kind=output] a.download").HasAttribute("download"));
+    }
+
+    [Fact]
     public void RunToHere_OnACard_RunsUpToItsWidgetAndMayReuseIt()
     {
         var cut = RenderPage();

@@ -1,22 +1,23 @@
 using System.Text;
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Outputs;
 
 /// <summary>
-/// Saves tables as a spreadsheet in a document store (R2.14): an Excel workbook with one sheet per table (through
+/// Makes a spreadsheet of tables, kept in the workspace and linked (R2.14, DEC-099): an Excel workbook with one sheet per table (through
 /// <see cref="ISpreadsheetWriter"/>), or a CSV file of one table. Text cells that a spreadsheet app would read as a
 /// formula (starting with <c>=</c>, <c>+</c>, <c>-</c>, <c>@</c>, a tab or a carriage return) get a leading <c>'</c>
-/// (CSV injection). The file is added with Save to Store's rules: never overwritten.
+/// (CSV injection). Save to Store delivers the file to a store.
 /// </summary>
-[Widget(TypeId, "Spreadsheet Writer", "Outputs", Icon = "GridOn",
-    Description = "Saves tables as an Excel workbook (a sheet per table) or a CSV file in a document store. It never overwrites a file.")]
+[Widget(TypeId, "Spreadsheet Writer", "Outputs", Icon = "GridOn", Version = 2,
+    Description = "Makes an Excel workbook (a sheet per table) or a CSV file of tables, kept in the workspace. Link Save to Store to deliver it.")]
 public sealed class SpreadsheetWriterWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -32,26 +33,18 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
     [Input("Tables", Multiple = true, Description = "One or more tables; each becomes a sheet of the workbook.")]
     public Input<Table> Tables { get; } = new();
 
-    /// <summary>The added file's path inside the store.</summary>
-    [Output("Path", Description = "The path of the file that was added, inside the store.")]
-    public Output<string> SavedPath { get; } = new();
+    /// <summary>The spreadsheet, kept in the workspace.</summary>
+    [Output("File", Description = "The .xlsx or .csv, kept in the workspace: link Save to Store to deliver it.")]
+    public Output<FileLink> File { get; } = new();
 
     /// <summary>The file format.</summary>
     [Property("Format", Description = "An Excel workbook with a sheet per table, or a CSV file of one table.")]
     public SpreadsheetFormat Format { get; set; } = SpreadsheetFormat.Xlsx;
 
-    /// <summary>The document store, as <c>$store:Name</c>.</summary>
-    [Property("Store", Required = true, Editor = Editors.Store, Placeholder = "e.g. $store:Reports")]
-    public string Store { get; set; } = string.Empty;
-
-    /// <summary>The new file's path inside <see cref="Store"/>; the format's extension is added when it has none.</summary>
-    [Property("Path", Required = true, Editor = Editors.Path, Placeholder = "e.g. summary.xlsx",
-        Description = "The new file's path inside the store. Without an extension, .xlsx or .csv is added.")]
-    public string Path { get; set; } = string.Empty;
-
-    /// <summary>What to do when the file exists.</summary>
-    [Property("If the file exists", Description = "A file is never overwritten: add a number to the name, or stop with an error.")]
-    public ExistingFile IfExists { get; set; } = ExistingFile.AddNumber;
+    /// <summary>The file's name, without a folder; the format's extension is added.</summary>
+    [Property("File name", Placeholder = "e.g. summary",
+        Description = "The file's name without a folder; .xlsx or .csv is added. Empty: the first table's name.")]
+    public string? FileName { get; set; }
 
     /// <summary>The format's file extension.</summary>
     public string Extension => Format == SpreadsheetFormat.Csv ? ".csv" : ".xlsx";
@@ -59,20 +52,15 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
-        if (StoreField.Check(Store, "store") is { } issue)
-        {
-            yield return issue;
-        }
-
-        var name = StoreField.Normalize(Path);
+        var name = (FileName ?? string.Empty).Trim();
         var dot = name.LastIndexOf('.');
-        if (dot > name.LastIndexOf('/') + 1 && !string.Equals(name[dot..], Extension, StringComparison.OrdinalIgnoreCase))
+        if (dot > 0 && name[dot..].ToLowerInvariant() is ".xlsx" or ".csv" && !string.Equals(name[dot..], Extension, StringComparison.OrdinalIgnoreCase))
         {
             yield return ValidationIssue.Error(
                     IssueCodes.InvalidPropertyValue,
                     $"\"{name}\" doesn't end in {Extension}, the format's extension.",
-                    $"End the path in {Extension}, leave the extension out, or change the format.")
-                .AtPath("path");
+                    $"Leave the extension out, or change the format.")
+                .AtPath("fileName");
         }
     }
 
@@ -120,10 +108,15 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
             throw new WidgetException($"The file would be {bytes.Length / (1024 * 1024)} MB; Spreadsheet Writer saves at most {MaxFileBytes / (1024 * 1024)} MB.", "Group or filter the rows with Calculate first.");
         }
 
-        var path = StoreField.Normalize(Path);
-        path = path.LastIndexOf('.') > path.LastIndexOf('/') + 1 ? path : path + Extension;
-        var stores = context.Services.GetRequiredService<IDocumentStores>();
-        context.Set(SavedPath, await StoreFileSaver.SaveAsync(stores, StoreField.NameOf(Store)!, path, IfExists, bytes, context.Run.Mode, cancellationToken));
+        if (context.Run.Mode == RunMode.PlanPreview)
+        {
+            return; // a plan preview links no file (DEC-089)
+        }
+
+        var subject = FileOutputs.Name(FileName, linked[0].Name is { Length: > 0 } first ? first : "table", ".xlsx", ".csv");
+        var sensitivity = linked.SelectMany(table => table.Columns).Select(column => (Sensitivity?)column.Sensitivity).Max();
+        var file = await FileOutputs.KeepAsync(context, subject, subject, Format == SpreadsheetFormat.Csv ? "csv" : "xlsx", Format == SpreadsheetFormat.Csv ? MediaTypes.Csv : MediaTypes.Xlsx, bytes, sensitivity, cancellationToken);
+        context.Set(File, file);
     }
 
     /// <summary>

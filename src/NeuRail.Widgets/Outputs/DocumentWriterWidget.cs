@@ -8,7 +8,6 @@ using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Outputs;
@@ -16,13 +15,13 @@ namespace NeuRail.Widgets.Outputs;
 /// <summary>
 /// Writes a report (R3.3, DEC-094): Markdown text, tables, charts and answers with their sources, in the order they are
 /// linked, become one <see cref="DocumentPlan"/>, written as Word (native charts with their data, through
-/// <see cref="IDocumentWriter"/>), PDF (standard fonts, vector charts) and Markdown, saved as one family in a document
-/// store (<c>renewal-risks.docx</c>, <c>.pdf</c>, <c>.md</c>) and never overwriting. Raw HTML, images and links other than
-/// http, https and mailto are left out (FCH6009). Each file is kept as an artifact keyed by the plan, so an unchanged
-/// report isn't written again. A draft writes Markdown only, saved as <c>…draft.md</c>; a plan preview saves nothing.
+/// <see cref="IDocumentWriter"/>), PDF (standard fonts, vector charts) and Markdown, one family of files kept in the
+/// workspace and linked (<c>renewal-risks.docx</c>, <c>.pdf</c>, <c>.md</c>; DEC-099): Save to Store delivers them. Raw
+/// HTML, images and links other than http, https and mailto are left out (FCH6009). Each file is keyed by the plan, so an
+/// unchanged report isn't written again. A draft writes Markdown only; a plan preview links no file.
 /// </summary>
-[Widget(TypeId, "Document Writer", "Outputs", Icon = "Description", DraftProfile = "Markdown only",
-    Description = "Writes text, tables, charts and answers as a Word document, a PDF and Markdown in a document store. It never overwrites a file.")]
+[Widget(TypeId, "Document Writer", "Outputs", Icon = "Description", Version = 2, DraftProfile = "Markdown only",
+    Description = "Writes text, tables, charts and answers as a Word document, a PDF and Markdown, kept in the workspace. Link Save to Store to deliver them.")]
 public sealed class DocumentWriterWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -35,7 +34,7 @@ public sealed class DocumentWriterWidget : WidgetBase
     public const int MaxParts = 50;
 
     /// <summary>The version of the rendering: raise it when the writers render the same plan differently.</summary>
-    public const int RenderVersion = 1;
+    public const int RenderVersion = 2;
 
     /// <summary>Markdown text: headings, paragraphs, lists, bold and italic, links and tables.</summary>
     [Input("Text", Required = false, Multiple = true, Description = "Markdown text, such as a model's report.")]
@@ -53,9 +52,17 @@ public sealed class DocumentWriterWidget : WidgetBase
     [Input("Answers", Required = false, Multiple = true, Description = "Answers from Chat, with their sources.")]
     public Input<Answer> Answers { get; } = new();
 
-    /// <summary>The path of the first file saved.</summary>
-    [Output("Path", Description = "The path of the first file saved, inside the store.")]
-    public Output<string> SavedPath { get; } = new();
+    /// <summary>The Word document, kept in the workspace (DEC-099); unset when Word is off or in drafts.</summary>
+    [Output("Word file", Description = "The .docx, kept in the workspace: link Save to Store to deliver it.")]
+    public Output<FileLink> WordFile { get; } = new();
+
+    /// <summary>The PDF, kept in the workspace; unset when PDF is off or in drafts.</summary>
+    [Output("PDF file", Description = "The .pdf, kept in the workspace: link Save to Store to deliver it.")]
+    public Output<FileLink> PdfFile { get; } = new();
+
+    /// <summary>The Markdown file, kept in the workspace; unset when Markdown is off (drafts always write it).</summary>
+    [Output("Markdown file", Description = "The .md, kept in the workspace: link Save to Store to deliver it.")]
+    public Output<FileLink> MarkdownFile { get; } = new();
 
     /// <summary>Whether it writes a Word document.</summary>
     [Property("Word (.docx)", Description = "A Word document with native charts.")]
@@ -77,27 +84,14 @@ public sealed class DocumentWriterWidget : WidgetBase
     [Property("Include citations", Description = "List each answer's sources under it.")]
     public bool IncludeCitations { get; set; } = true;
 
-    /// <summary>The document store, as <c>$store:Name</c>.</summary>
-    [Property("Store", Required = true, Editor = Editors.Store, Placeholder = "e.g. $store:Reports")]
-    public string Store { get; set; } = string.Empty;
-
-    /// <summary>The files' name inside <see cref="Store"/>, without an extension: each format adds its own.</summary>
-    [Property("Save as", Required = true, Editor = Editors.Path, Placeholder = "e.g. renewal-risks",
-        Description = "The files' name without an extension; each format adds its own (.docx, .pdf, .md).")]
-    public string SaveAs { get; set; } = string.Empty;
-
-    /// <summary>What to do when a file of the family exists.</summary>
-    [Property("If the file exists", Description = "A file is never overwritten: add a number to the names, or stop with an error.")]
-    public ExistingFile IfExists { get; set; } = ExistingFile.AddNumber;
+    /// <summary>The files' name, without a folder or an extension: each format adds its own.</summary>
+    [Property("File name", Placeholder = "e.g. renewal-risks",
+        Description = "The files' name without a folder or an extension; each format adds its own (.docx, .pdf, .md). Empty: the title.")]
+    public string? FileName { get; set; }
 
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
-        if (StoreField.Check(Store, "store") is { } issue)
-        {
-            yield return issue;
-        }
-
         if (!Word && !Pdf && !Markdown)
         {
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Choose at least one format.", "Turn on Word, PDF or Markdown.").AtPath("word");
@@ -108,9 +102,9 @@ public sealed class DocumentWriterWidget : WidgetBase
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Keep the title to 200 characters.", "Shorten the title.").AtPath("title");
         }
 
-        if (StoreField.Normalize(SaveAs).EndsWith('.'))
+        if (FileOutputs.Check(FileName, ".docx", ".pdf", ".md") is { } name)
         {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "\"Save as\" can't end in a dot.", "Write the name without an extension, such as renewal-risks.").AtPath("saveAs");
+            yield return name;
         }
     }
 
@@ -120,11 +114,12 @@ public sealed class DocumentWriterWidget : WidgetBase
         var notes = new SortedSet<string>(StringComparer.Ordinal);
         var (plan, sensitivity) = Plan(context, notes);
         var formats = new QualityProfile<IReadOnlyList<DocumentFormatKind>>([DocumentFormatKind.Markdown], Formats()).For(context.Run.Mode);
-        var family = Family(StoreField.Normalize(SaveAs));
-        var files = new List<(string Extension, byte[] Content)>(formats.Count);
+        var family = FileOutputs.Name(FileName, string.IsNullOrWhiteSpace(Title) ? "document" : Title, ".docx", ".pdf", ".md");
+        var files = new List<(DocumentFormatKind Format, byte[] Content, ArtifactRef? Kept)>(formats.Count);
         foreach (var format in formats)
         {
-            files.Add((Extension(format), await RenderAsync(context, plan, format, family, sensitivity, notes, cancellationToken)));
+            var (content, kept) = await RenderAsync(context, plan, format, family, sensitivity, notes, cancellationToken);
+            files.Add((format, content, kept));
         }
 
         if (notes.Count > 0)
@@ -137,16 +132,30 @@ public sealed class DocumentWriterWidget : WidgetBase
 
         if (context.Run.Mode == RunMode.PlanPreview)
         {
-            // A plan preview shows what would be written and saves nothing (DEC-089).
-            context.Publish(Encoding.UTF8.GetString(files[0].Content), "Plan preview: nothing saved");
+            // A plan preview shows what would be written and links no file (DEC-089).
+            context.Publish(Encoding.UTF8.GetString(files[0].Content), "Plan preview: no file made");
             return;
         }
 
-        var stores = context.Services.GetRequiredService<IDocumentStores>();
-        var paths = await StoreFileSaver.SaveFamilyAsync(stores, StoreField.NameOf(Store)!, family, files, IfExists, context.Run.Mode, cancellationToken);
-        context.Set(SavedPath, paths[0]);
-        var markdown = files.FirstOrDefault(file => file.Extension == ".md").Content ?? Encoding.UTF8.GetBytes(MarkdownWriter.Write(plan));
-        context.Publish(Encoding.UTF8.GetString(markdown), string.Join(", ", paths));
+        // Each format's file is kept in the workspace and linked (DEC-099); Save to Store delivers them.
+        var names = new List<string>(files.Count);
+        foreach (var (format, _, kept) in files)
+        {
+            if (kept is null)
+            {
+                var message = $"\"{family}{Extension(format)}\" was made but the workspace couldn't keep it: it may be over the artifact size cap or the run's budget.";
+                const string recommendation = "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or link less content.";
+                context.ReportIssue(ValidationIssue.Error(IssueCodes.FileNotKept, message, recommendation));
+                throw new WidgetException(message, recommendation);
+            }
+
+            var link = new FileLink(FileLink.NameOf(kept), kept) { Family = family };
+            context.Set(format switch { DocumentFormatKind.Word => WordFile, DocumentFormatKind.Pdf => PdfFile, _ => MarkdownFile }, link);
+            names.Add(link.Name);
+        }
+
+        var markdown = files.FirstOrDefault(file => file.Format == DocumentFormatKind.Markdown).Content ?? Encoding.UTF8.GetBytes(MarkdownWriter.Write(plan));
+        context.Publish(Encoding.UTF8.GetString(markdown), string.Join(", ", names));
     }
 
     // The formats chosen, in the order their files are saved.
@@ -230,16 +239,18 @@ public sealed class DocumentWriterWidget : WidgetBase
         return (new DocumentPlan(Title?.Trim() ?? string.Empty, blocks), sensitivity);
     }
 
-    // One format's bytes: the artifact kept for this plan when there is one, else rendered and kept (DEC-092).
-    private static async Task<byte[]> RenderAsync(
+    // One format's bytes and kept file: the one kept for this plan when there is one, else rendered and kept as a Files
+    // artifact (DEC-092, DEC-099); the kept file is null when the workspace declined it.
+    private static async Task<(byte[] Content, ArtifactRef? Kept)> RenderAsync(
         IWidgetContext context, DocumentPlan plan, DocumentFormatKind format, string family, Sensitivity? sensitivity, ISet<string> notes, CancellationToken cancellationToken)
     {
         var draft = context.Run.Mode != RunMode.Final;
-        var key = ArtifactKey.Create("document", RenderVersion, new JsonObject { ["format"] = Extension(format)[1..], ["draft"] = draft }, [plan.Hash()]);
+        // The name is part of the key: a reused file keeps the name it was kept under.
+        var key = ArtifactKey.Create("document", RenderVersion, new JsonObject { ["format"] = Extension(format)[1..], ["draft"] = draft, ["name"] = family }, [plan.Hash()]);
         if (await context.Artifacts.TryGetAsync(key, cancellationToken) is { } kept
             && await BoundedRead.ReadKeptAsync(context.Artifacts, kept, Array.MaxLength, cancellationToken) is { } reused)
         {
-            return reused; // a file gone with a sweep is rendered again
+            return (reused, kept); // a file gone with a sweep is rendered again
         }
 
         byte[] bytes;
@@ -265,21 +276,18 @@ public sealed class DocumentWriterWidget : WidgetBase
                 "Link fewer or smaller tables, or group their rows with Calculate first.");
         }
 
-        var artifact = new ArtifactDraft(ArtifactFolder.Renders, ArtifactNames.Subject(family[(family.LastIndexOf('/') + 1)..], "document"), Extension(format)[1..], MediaType(format), bytes)
+        if (context.Run.Mode == RunMode.PlanPreview)
+        {
+            return (bytes, null); // a plan preview makes no file (DEC-089)
+        }
+
+        var artifact = new ArtifactDraft(ArtifactFolder.Files, family, Extension(format)[1..], MediaType(format), bytes)
         {
             Key = key,
             Qualifier = draft ? "draft" : null,
             Sensitivity = sensitivity,
         };
-        await context.Artifacts.PutAsync(artifact, cancellationToken);
-        return bytes;
-    }
-
-    // The family's name: Save as without an extension a format writes, so "report.docx" and "report" name the same family.
-    internal static string Family(string saveAs)
-    {
-        var (stem, extension) = StoreFileSaver.Split(saveAs);
-        return extension.ToLowerInvariant() is ".docx" or ".pdf" or ".md" ? stem : saveAs;
+        return (bytes, await context.Artifacts.PutAsync(artifact, cancellationToken));
     }
 
     private static string Extension(DocumentFormatKind format) => format switch
@@ -291,9 +299,9 @@ public sealed class DocumentWriterWidget : WidgetBase
 
     private static string MediaType(DocumentFormatKind format) => format switch
     {
-        DocumentFormatKind.Word => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        DocumentFormatKind.Pdf => "application/pdf",
-        _ => "text/markdown",
+        DocumentFormatKind.Word => MediaTypes.Docx,
+        DocumentFormatKind.Pdf => MediaTypes.Pdf,
+        _ => MediaTypes.Markdown,
     };
 
     private static Sensitivity? Max(Sensitivity? a, Sensitivity? b) => a is null ? b : b is null ? a : a > b ? a : b;

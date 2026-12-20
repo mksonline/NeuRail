@@ -224,7 +224,7 @@ public sealed partial class StepInspector : IDisposable
             .. check.Upgrades.Select(upgrade => new RunIssue(upgrade.WidgetId, ValidationIssue.Info(
                 "version",
                 $"This widget is version {upgrade.From}; this server has version {upgrade.To}.",
-                "It still runs as it is. Upgrading arrives with widget migrations."))),
+                "Runs upgrade it on the server; open the workflow again to see and save the new version."))),
         ];
     }
 

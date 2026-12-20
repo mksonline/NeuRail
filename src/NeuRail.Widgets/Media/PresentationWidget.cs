@@ -11,7 +11,6 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Presentation;
 using NeuRail.Widgets.Shared;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Media;
@@ -22,8 +21,8 @@ namespace NeuRail.Widgets.Media;
 /// from the Storyboard text input; SOURCES and IMAGES name files in the folder. Every inference (a column guessed, a join
 /// assumed) is a warning in the Issues tab and a decision in the Decisions tab; errors stop the run.
 /// </summary>
-[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow", DraftProfile = "No handout; Redraw pictures kept as pictures",
-    Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder.")]
+[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow", Version = 2, DraftProfile = "No handout; Redraw pictures kept as pictures",
+    Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder, kept in the workspace.")]
 public sealed class PresentationWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -44,9 +43,7 @@ public sealed class PresentationWidget : WidgetBase
     /// <summary>The largest deck saved, in bytes.</summary>
     public const int MaxDeckBytes = 200 * 1024 * 1024;
 
-    private const string HandoutExtension = ".handout.pdf";
-
-    private const string PptxMediaType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    private const string HandoutRole = ".handout";
 
     /// <summary>Storyboard text from another widget, instead of a storyboard file.</summary>
     [Input("Storyboard text", Required = false, Description = "The storyboard as text, such as a Text Input's; leave the Storyboard file empty then.")]
@@ -57,12 +54,16 @@ public sealed class PresentationWidget : WidgetBase
     public Output<DeckPackage> Deck { get; } = new();
 
     /// <summary>The saved deck's path.</summary>
-    [Output("Path", Description = "The path of the saved .pptx inside the store.")]
-    public Output<string> SavedPath { get; } = new();
+    [Output("Deck file", Description = "The .pptx, kept in the workspace: link Save to Store to deliver it, or download it from the Step Inspector.")]
+    public Output<FileLink> DeckFile { get; } = new();
+
+    /// <summary>The handout PDF, kept in the workspace; unset in drafts and when Handout PDF is off.</summary>
+    [Output("Handout", Description = "The handout PDF, kept in the workspace (final runs with Handout PDF on).")]
+    public Output<FileLink> HandoutFile { get; } = new();
 
     /// <summary>The document store, as <c>$store:Name</c>.</summary>
     [Property("Store", Required = true, Editor = Editors.Store, Placeholder = "e.g. $store:Steering",
-        Description = "The store with the workbooks, pictures and storyboard; the deck is saved here too.")]
+        Description = "The store with the workbooks, pictures and storyboard. The deck is kept in the workspace; link Save to Store to save it to a store.")]
     public string Store { get; set; } = string.Empty;
 
     /// <summary>The folder inside the store where SOURCES and IMAGES files are; empty for the top folder.</summary>
@@ -81,14 +82,10 @@ public sealed class PresentationWidget : WidgetBase
     [Property("Logo", Editor = Editors.Path, Placeholder = "e.g. company_logo.png")]
     public string? Logo { get; set; }
 
-    /// <summary>The deck's path inside <see cref="Store"/>.</summary>
-    [Property("Save as", Required = true, Editor = Editors.Path, Placeholder = "e.g. Decks/steering-q3.pptx",
-        Description = "The deck's name; the package folder and the handout PDF share it.")]
-    public string SaveAs { get; set; } = string.Empty;
-
-    /// <summary>What to do when the deck's name is taken.</summary>
-    [Property("If the file exists", Description = "A file is never overwritten: add a number to the names, or stop with an error.")]
-    public ExistingFile IfExists { get; set; } = ExistingFile.AddNumber;
+    /// <summary>The deck's file name, without a folder: the handout shares it (<c>steering-q3.pptx</c>, <c>steering-q3.handout.pdf</c>).</summary>
+    [Property("File name", Placeholder = "e.g. steering-q3",
+        Description = "The deck's file name, without a folder; the handout shares it. Empty: the storyboard's name, else the deck title.")]
+    public string? FileName { get; set; }
 
     /// <summary>Whether to write a handout PDF of the slides with their notes.</summary>
     [Property("Handout PDF", Description = "A PDF with each slide's text and notes. Not in drafts.")]
@@ -132,10 +129,9 @@ public sealed class PresentationWidget : WidgetBase
             }
         }
 
-        var saveAs = StoreField.Normalize(SaveAs);
-        if (saveAs.Length > 0 && !saveAs.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) && Path.GetExtension(saveAs).Length > 0)
+        if (FileOutputs.Check(FileName, ".pptx") is { } name)
         {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "\"Save as\" names a .pptx file.", "End the name in .pptx, or leave the extension out.").AtPath("saveAs");
+            yield return name;
         }
     }
 
@@ -197,30 +193,41 @@ public sealed class PresentationWidget : WidgetBase
         await KeepAsync(context, tables, findings, loader, cancellationToken);
         findings.Report(context);
         var manifest = Manifest(read.Document, planned, written, findings);
-        var family = Family(StoreField.Normalize(SaveAs));
+        var subject = FileOutputs.Name(FileName, DefaultName(read.Document, title), ".pptx");
+        var sensitivity = Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max());
 
-        // Only the deck goes to the user's store; its package lives in the artifact area (DEC-088, SECURITY: stores never make folders).
-        var deckPath = string.Empty;
+        // The deck and its handout are kept in the workspace and linked (DEC-099); Save to Store delivers them. A plan
+        // preview keeps the package only.
+        FileLink? deckFile = null;
         if (context.Run.Mode != RunMode.PlanPreview)
         {
-            var handout = Handout && context.Run.Mode == RunMode.Final ? await HandoutAsync(context, title, planned, cancellationToken) : null;
-            deckPath = (await StoreFileSaver.SaveFamilyAsync(stores, store, family, [(".pptx", deck)], IfExists, context.Run.Mode, cancellationToken))[0];
-            if (handout is not null)
+            deckFile = await FileOutputs.KeepAsync(context, subject, subject, "deck", MediaTypes.Pptx, deck, sensitivity, cancellationToken);
+            context.Set(DeckFile, deckFile);
+            if (Handout && context.Run.Mode == RunMode.Final)
             {
-                await SaveHandoutAsync(context, stores, store, deckPath, handout, Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max()), cancellationToken);
+                var handout = await HandoutAsync(context, title, planned, cancellationToken);
+                if (await FileOutputs.TryKeepAsync(context, subject + HandoutRole, subject, "handout", MediaTypes.Pdf, handout, sensitivity, cancellationToken) is { } handoutFile)
+                {
+                    context.Set(HandoutFile, handoutFile);
+                }
+                else
+                {
+                    // The handout is extra: the deck stands without it.
+                    context.ReportIssue(ValidationIssue.Warning(
+                        IssueCodes.HandoutSkipped,
+                        "The handout PDF was made but the workspace couldn't keep it, so the deck has no handout.",
+                        "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or turn Handout PDF off."));
+                }
             }
         }
 
-        var subject = PackageSubject(deckPath.Length > 0 ? deckPath : family);
-        var sensitivity = Label(tables.Select(entry => ArtifactJson.Highest(entry.Table.Table)).Max());
-        var pieces = await KeepDeckAsync(context, subject, deck, manifest, planned, pictures, sensitivity, cancellationToken);
-        var package = new DeckPackage(store, deckPath, subject, manifest) { Pieces = pieces };
+        var pieces = await KeepDeckAsync(context, subject, manifest, planned, pictures, sensitivity, cancellationToken);
+        var package = new DeckPackage(store, string.Empty, subject, manifest) { Pieces = pieces, File = deckFile, Sensitivity = sensitivity };
         context.Set(Deck, package);
-        context.Set(SavedPath, deckPath);
         var count = $"{manifest.Slides.Count} slide{(manifest.Slides.Count == 1 ? string.Empty : "s")}";
 
         // A plan preview shows what would be built and saves nothing in the store (DEC-089).
-        context.Publish((string)BuiltInDataTypes.DeckToText.Convert(package), deckPath.Length == 0 ? $"Plan preview ({count}): nothing saved" : $"{deckPath} ({count})");
+        context.Publish((string)BuiltInDataTypes.DeckToText.Convert(package), deckFile is null ? $"Plan preview ({count}): no file made" : $"{deckFile.Name} ({count})");
     }
 
     // The handout (R3.10, plan §12 G8): each slide's title, text, chart and table, then its notes, through the PDF writer
@@ -248,23 +255,6 @@ public sealed class PresentationWidget : WidgetBase
         return output.ToArray();
     }
 
-    // The handout beside the saved deck, under its name. A store that refuses it (no .pdf files offered, or the name taken)
-    // costs the handout, not the deck: FCH8205 says why.
-    private static async Task SaveHandoutAsync(
-        IWidgetContext context, IDocumentStores stores, string store, string deckPath, byte[] handout, Sensitivity? sensitivity, CancellationToken cancellationToken)
-    {
-        var stem = StoreFileSaver.Split(deckPath).Stem;
-        try
-        {
-            await StoreFileSaver.SaveFamilyAsync(stores, store, stem, [(HandoutExtension, handout)], ExistingFile.Stop, RunMode.Final, cancellationToken);
-            await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, PackageSubject(deckPath), "handout", "application/pdf", handout) { Sensitivity = sensitivity }, cancellationToken);
-        }
-        catch (WidgetException exception)
-        {
-            context.ReportIssue(ValidationIssue.Warning(IssueCodes.HandoutSkipped, $"The deck was saved, but not its handout: {exception.Message}", "Let the store offer .pdf files, or turn Handout PDF off."));
-        }
-    }
-
     // Keeps what was found and reports the issues; the first error stops the run (Report throws).
     private async Task StopOnErrorsAsync(
         IWidgetContext context, List<(StoryboardSlide Slide, SlideTable Table)> tables, DeckFindings findings, WorkbookLoader loader, CancellationToken cancellationToken)
@@ -280,20 +270,9 @@ public sealed class PresentationWidget : WidgetBase
     private Sensitivity? Label(Sensitivity? found) =>
         Floor == Sensitivity.Public ? found : found is null || found < Floor ? Floor : found;
 
-    // The package's artifact subject: the saved deck's file name, so two decks in one folder never share one.
-    internal static string PackageSubject(string path)
-    {
-        var name = path[(path.LastIndexOf('/') + 1)..];
-        var (stem, extension) = StoreFileSaver.Split(name);
-        return ArtifactNames.Slug(extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase) ? stem : name, 40, "deck");
-    }
-
-    // The deck's family name: Save as without .pptx.
-    internal static string Family(string saveAs)
-    {
-        var (stem, extension) = StoreFileSaver.Split(saveAs);
-        return extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase) ? stem : saveAs;
-    }
+    // The deck's default file name: the storyboard file's name, else the deck's title.
+    private string DefaultName(StoryboardDocument storyboard, string title) =>
+        !string.IsNullOrWhiteSpace(Storyboard) ? System.IO.Path.GetFileNameWithoutExtension(Storyboard.Trim()) : storyboard.Title ?? title;
 
     // The pictures the slides' IMAGE lines name: an IMAGES file in the folder, else a picture pasted in the storyboard with that caption.
     private static async Task<Dictionary<string, DeckPicture>> PicturesAsync(
@@ -428,10 +407,10 @@ public sealed class PresentationWidget : WidgetBase
         return new DeckManifest(DeckManifest.CurrentVersion, info, slides, warnings);
     }
 
-    // The deck and its package are kept as artifacts (DEC-086, DEC-088): the .pptx under Renders; the manifest, each
-    // chart's and table's rows and each picture under Packages, named <subject>, <subject>.<data> and <subject>.<file>.
+    // The package is kept as artifacts (DEC-086, DEC-088): the manifest, each chart's and table's rows and each picture
+    // under Packages, named <subject>, <subject>.<data> and <subject>.<file>; the .pptx is the Deck file (DEC-099).
     private static async Task<IReadOnlyList<ArtifactRef>> KeepDeckAsync(
-        IWidgetContext context, string subject, byte[] deck, DeckManifest manifest, List<PlannedSlide> planned, Dictionary<string, DeckPicture> pictures,
+        IWidgetContext context, string subject, DeckManifest manifest, List<PlannedSlide> planned, Dictionary<string, DeckPicture> pictures,
         Sensitivity? sensitivity, CancellationToken cancellationToken)
     {
         var qualifier = context.Run.Mode == RunMode.Final ? null : "draft";
@@ -444,7 +423,6 @@ public sealed class PresentationWidget : WidgetBase
             }
         }
 
-        await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, subject, "pptx", PptxMediaType, deck) { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken);
         Add(await context.Artifacts.PutAsync(ArtifactDraft.Json(ArtifactFolder.Packages, subject, "manifest", JsonNode.Parse(DeckManifestSerializer.Write(manifest))) with { Qualifier = qualifier, Sensitivity = sensitivity }, cancellationToken));
         foreach (var entry in planned)
         {
@@ -480,7 +458,7 @@ public sealed class PresentationWidget : WidgetBase
     // The storyboard's text: from the input or the file, exactly one (FCH8003).
     private async Task<(string Text, IReadOnlyList<StoryboardPicture> Pictures)> ReadStoryboardAsync(IWidgetContext context, WorkbookLoader loader, CancellationToken cancellationToken)
     {
-        var linked = context.IsLinked(StoryboardText) ? context.Get(StoryboardText) : null;
+        var linked = context.Get(StoryboardText); // null when unlinked: IsLinked is for outputs only
         var hasFile = !string.IsNullOrWhiteSpace(Storyboard);
         if (hasFile == linked is not null)
         {

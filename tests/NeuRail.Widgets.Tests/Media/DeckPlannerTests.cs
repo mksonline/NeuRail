@@ -163,7 +163,7 @@ public sealed class DeckPlannerTests
             {
                 w.Store = "$store:Shop";
                 w.Folder = "Q3";
-                w.SaveAs = "deck.pptx";
+                w.FileName = "deck";
             },
             collection => collection.AddSingleton<IDocumentStores>(_stores).AddSingleton<IWorkbookReader>(_reader).AddSingleton<IDeckWriter>(_writer).AddSingleton<IDocumentWriter>(_pdf));
         harness.Context.Artifacts = new MemoryArtifactStore();

@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
@@ -43,6 +44,10 @@ public sealed class WorkspaceDocumentStores(NeuRailDbContext db, DocumentStorePr
             return true;
         }).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public async Task<Sensitivity?> SensitivityAsync(string store, CancellationToken cancellationToken) =>
+        (await FindAsync(store, cancellationToken).ConfigureAwait(false)).Sensitivity;
 
     private async Task<DocumentStore> FindAsync(string store, CancellationToken cancellationToken)
     {

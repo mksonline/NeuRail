@@ -64,7 +64,7 @@ public sealed class ArtifactMaintenance(FileArtifactStore store, TimeProvider ti
             Trash(workspaceId, row, kept, now);
         }
 
-        // Quota: least recently used first, renders, then sources and packages; inferences are never evicted.
+        // Quota: least recently used first, renders, then sources and packages, files last (links point at them); inferences are never evicted.
         var evicted = 0;
         var used = kept.Where(row => row.Status == ArtifactStatus.Kept).GroupBy(row => row.RelativePath).Sum(group => group.First().Size);
         foreach (var row in kept
@@ -221,6 +221,7 @@ public sealed class ArtifactMaintenance(FileArtifactStore store, TimeProvider ti
     {
         ArtifactFolder.Renders => 0,
         ArtifactFolder.Sources => 1,
+        ArtifactFolder.Files => 3,
         _ => 2,
     };
 

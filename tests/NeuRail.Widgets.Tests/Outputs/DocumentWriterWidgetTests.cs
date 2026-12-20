@@ -7,14 +7,13 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Outputs;
-using NeuRail.Widgets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Outputs;
 
 /// <summary>
-/// Document Writer (R3.3): one plan from the linked values in link order, one family name for the chosen formats, never
-/// overwriting, Markdown only in a draft, nothing saved in a plan preview, and renders kept and reused as artifacts.
+/// Document Writer (R3.3): one plan from the linked values in link order, one family name for the chosen formats, each file
+/// kept in the workspace and linked (DEC-099), Markdown only in a draft, no file in a plan preview, and files reused.
 /// </summary>
 public sealed class DocumentWriterWidgetTests
 {
@@ -22,13 +21,13 @@ public sealed class DocumentWriterWidgetTests
 
     private static readonly Chart Bars = new(new ChartSpec(ChartKind.Bar, "Value", "client", "value", ["Acme", "Bolt"], [new ChartSeries("value", [12000m, 500m])]), "<svg/>");
 
-    private readonly FakeDocumentStores _stores = new();
+    private readonly MemoryArtifactStore _artifacts = new();
     private readonly RecordingDocumentWriter _writer = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Execute_AllFormats_SavesOneFamilyAndRendersOnePlanInLinkOrder()
+    public async Task Execute_AllFormats_KeepsOneFamilyAndRendersOnePlanInLinkOrder()
     {
         var harness = Harness()
             .WithInput(w => w.Text, "# Renewal risks\n\nTwo **clients** renew.")
@@ -38,42 +37,43 @@ public sealed class DocumentWriterWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(["reports/renewal-risks.docx", "reports/renewal-risks.pdf", "reports/renewal-risks.md"], _stores.Added.Select(added => added.Path));
-        Assert.Equal("reports/renewal-risks.docx", harness.Output(w => w.SavedPath));
+        Assert.Equal(["renewal-risks.docx", "renewal-risks.pdf", "renewal-risks.md"], _artifacts.Files.Select(FileLink.NameOf));
+        Assert.Equal(
+            ("renewal-risks.docx", "renewal-risks.pdf", "renewal-risks.md"),
+            (harness.Output(w => w.WordFile)!.Name, harness.Output(w => w.PdfFile)!.Name, harness.Output(w => w.MarkdownFile)!.Name));
+        Assert.All([harness.Output(w => w.WordFile)!, harness.Output(w => w.PdfFile)!], file => Assert.Equal("renewal-risks", file.Family));
         var plan = Assert.Single(_writer.Plans.Distinct());
         Assert.Equal("Q3 risks", plan.Title);
         Assert.Equal(
             [typeof(HeadingBlock), typeof(ParagraphBlock), typeof(TableBlock), typeof(ParagraphBlock), typeof(ChartBlock)],
             plan.Blocks.Select(block => block.GetType()));
-        var markdown = _stores.Files["reports/renewal-risks.md"];
+        var markdown = Markdown(harness);
         Assert.StartsWith("# Q3 risks\n", markdown, StringComparison.Ordinal);
         Assert.Contains("[the policy](https://example.com/p)", markdown, StringComparison.Ordinal);
         Assert.Contains("| Acme | 12000 |", markdown, StringComparison.Ordinal);
-        Assert.Equal("reports/renewal-risks.docx, reports/renewal-risks.pdf, reports/renewal-risks.md", Assert.Single(harness.Published).Title);
+        Assert.Equal("renewal-risks.docx, renewal-risks.pdf, renewal-risks.md", Assert.Single(harness.Published).Title);
     }
 
     [Fact]
-    public async Task Execute_AFileOfTheFamilyExists_NumbersTheWholeFamily()
+    public async Task Execute_NoFileName_NamesTheFilesAfterTheTitle()
     {
-        _stores.Files["reports/renewal-risks.pdf"] = "old";
-        var harness = Harness().WithInput(w => w.Text, "Hello");
+        var harness = Harness(w => w.FileName = null).WithInput(w => w.Text, "Hello");
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(["reports/renewal-risks (2).docx", "reports/renewal-risks (2).pdf", "reports/renewal-risks (2).md"], _stores.Added.Select(added => added.Path));
-        Assert.Equal("old", _stores.Files["reports/renewal-risks.pdf"]);
+        Assert.Equal("q3-risks.docx", harness.Output(w => w.WordFile)!.Name);
     }
 
     [Fact]
-    public async Task Execute_ExistsAndStop_Fails()
+    public async Task Execute_WorkspaceDeclinesTheFile_FailsWithFch6011()
     {
-        _stores.Files["reports/renewal-risks.md"] = "old";
-        var harness = Harness(w => w.IfExists = ExistingFile.Stop).WithInput(w => w.Text, "Hello");
+        var harness = Harness().WithInput(w => w.Text, "Hello");
+        harness.Context.Artifacts = ArtifactStore.None;
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
-        Assert.Contains("or another file of its family already exists", failure.Message, StringComparison.Ordinal);
-        Assert.Empty(_stores.Added);
+        Assert.Contains("couldn't keep it", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.FileNotKept);
     }
 
     [Fact]
@@ -84,44 +84,54 @@ public sealed class DocumentWriterWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(["reports/renewal-risks.draft.md"], _stores.Added.Select(added => added.Path));
+        var file = harness.Output(w => w.MarkdownFile)!;
+        Assert.Equal(("renewal-risks.md", "draft"), (file.Name, file.Artifact.Qualifier));
+        Assert.Single(_artifacts.Files);
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.WordFile, out _));
         Assert.Empty(_writer.Plans);
     }
 
     [Fact]
-    public async Task PlanPreview_PublishesTheMarkdownAndSavesNothing()
+    public async Task PlanPreview_PublishesTheMarkdownAndMakesNoFile()
     {
         var harness = Harness().WithInput(w => w.Text, "Hello");
         harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
 
         await harness.RunAsync(Token);
 
-        Assert.Empty(_stores.Added);
+        Assert.Empty(_artifacts.Files);
         var published = Assert.Single(harness.Published);
-        Assert.Equal("Plan preview: nothing saved", published.Title);
+        Assert.Equal("Plan preview: no file made", published.Title);
         Assert.Contains("Hello", (string)published.Value!, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Execute_SamePlanAgain_ReusesTheKeptRenders()
+    public async Task Execute_SamePlanAgain_ReusesTheKeptFiles()
     {
-        var store = new MemoryArtifactStore();
-        var first = Harness();
-        first.Context.Artifacts = store;
-        first.WithInput(w => w.Text, "Hello");
+        var first = Harness().WithInput(w => w.Text, "Hello");
         await first.RunAsync(Token);
-        var renders = store.Puts.Count;
+        var renders = _artifacts.Puts.Count;
 
-        var second = Harness();
-        second.Context.Artifacts = store;
-        second.WithInput(w => w.Text, "Hello");
+        var second = Harness().WithInput(w => w.Text, "Hello");
         await second.RunAsync(Token);
 
         Assert.Equal(3, renders);
-        Assert.Equal(3, store.Puts.Count);
+        Assert.Equal(3, _artifacts.Puts.Count);
         Assert.Equal(2, _writer.Plans.Count); // the second run rendered nothing
-        Assert.All(store.Puts, put => Assert.Equal((ArtifactFolder.Renders, "renewal-risks"), (put.Folder, put.Subject)));
-        Assert.Equal(6, _stores.Added.Count);
+        Assert.All(_artifacts.Puts, put => Assert.Equal((ArtifactFolder.Files, "renewal-risks"), (put.Folder, put.Subject)));
+        Assert.Equal(first.Output(w => w.PdfFile)!.Id, second.Output(w => w.PdfFile)!.Id);
+    }
+
+    [Fact]
+    public async Task Execute_SamePlanUnderAnotherName_KeepsNewFiles()
+    {
+        await Harness().WithInput(w => w.Text, "Hello").RunAsync(Token);
+
+        var renamed = Harness(w => w.FileName = "other").WithInput(w => w.Text, "Hello");
+        await renamed.RunAsync(Token);
+
+        Assert.Equal("other.pdf", renamed.Output(w => w.PdfFile)!.Name);
+        Assert.Equal(6, _artifacts.Puts.Count);
     }
 
     [Fact]
@@ -132,7 +142,7 @@ public sealed class DocumentWriterWidgetTests
 
         await harness.RunAsync(Token);
 
-        var markdown = _stores.Files["reports/renewal-risks.md"];
+        var markdown = Markdown(harness);
         Assert.Contains("**Sources**", markdown, StringComparison.Ordinal);
         Assert.Contains("- \\[1\\] Contracts/acme.pdf, Page 3", markdown, StringComparison.Ordinal);
     }
@@ -145,7 +155,7 @@ public sealed class DocumentWriterWidgetTests
 
         await harness.RunAsync(Token);
 
-        var markdown = _stores.Files["reports/renewal-risks.md"];
+        var markdown = Markdown(harness);
         Assert.DoesNotContain("script", markdown, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("javascript", markdown, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://x.io", markdown, StringComparison.Ordinal);
@@ -183,49 +193,43 @@ public sealed class DocumentWriterWidgetTests
         Assert.Contains($"at most {DocumentWriterWidget.MaxParts}", failure.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("report.docx", "report")]
-    [InlineData("a/report.PDF", "a/report")]
-    [InlineData("report.md", "report")]
-    [InlineData("report.v2", "report.v2")]
-    [InlineData("report", "report")]
-    public void Family_StripsAnExtensionItWrites(string saveAs, string family) =>
-        Assert.Equal(family, DocumentWriterWidget.Family(saveAs));
-
     [Fact]
-    public void Validate_NoFormatOrBadName_IsAnError()
+    public void Validate_NoFormatOrLongTitle_IsAnError()
     {
-        var widget = new DocumentWriterWidget { Store = "$store:Reports", SaveAs = "x.", Word = false, Pdf = false, Markdown = false, Title = new string('t', 201) };
+        var widget = new DocumentWriterWidget { Word = false, Pdf = false, Markdown = false, Title = new string('t', 201) };
 
-        Assert.Equal(["word", "title", "saveAs"], widget.Validate().Select(issue => issue.Path));
+        Assert.Equal(["word", "title"], widget.Validate().Select(issue => issue.Path));
     }
 
     [Fact]
     public void RoundTrips() =>
         WidgetAssert.RoundTrips<DocumentWriterWidget>(w =>
         {
-            w.Store = "$store:Reports";
-            w.SaveAs = "reports/renewal-risks";
+            w.FileName = "renewal-risks";
             w.Title = "Q3 risks";
             w.Word = false;
             w.Pdf = true;
             w.Markdown = false;
             w.IncludeCitations = false;
-            w.IfExists = ExistingFile.Stop;
         });
 
     [Fact]
     public void Descriptor_HasADraftProfile() =>
         Assert.Equal("Markdown only", Core.Descriptors.WidgetDescriptor.Create(typeof(DocumentWriterWidget)).DraftProfile);
 
-    private WidgetTestHarness<DocumentWriterWidget> Harness(Action<DocumentWriterWidget>? configure = null) =>
-        new(
+    private string Markdown(WidgetTestHarness<DocumentWriterWidget> harness) => _artifacts.Text(harness.Output(w => w.MarkdownFile)!);
+
+    private WidgetTestHarness<DocumentWriterWidget> Harness(Action<DocumentWriterWidget>? configure = null)
+    {
+        var harness = new WidgetTestHarness<DocumentWriterWidget>(
             w =>
             {
-                w.Store = "$store:Reports";
-                w.SaveAs = "reports/renewal-risks";
+                w.FileName = "reports/renewal-risks";
                 w.Title = "Q3 risks";
                 configure?.Invoke(w);
             },
-            services => services.AddSingleton<IDocumentStores>(_stores).AddSingleton<IDocumentWriter>(_writer));
+            services => services.AddSingleton<IDocumentWriter>(_writer));
+        harness.Context.Artifacts = _artifacts;
+        return harness;
+    }
 }

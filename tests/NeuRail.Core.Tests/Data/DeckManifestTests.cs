@@ -1,4 +1,5 @@
 using System.Text;
+using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.Widgets;
 
@@ -92,6 +93,8 @@ public sealed class DeckManifestTests
 
         Assert.Equal("# Q3 steering\n\nDecks/q3.pptx\n\n## 3. Q3 beat target by 12%\n\nRevenue by quarter. Q three is twelve percent above.\n", text);
         Assert.True(registry.CanLink("deck", "text"));
-        Assert.StartsWith("# Q3 steering\n\nNot saved (plan preview)\n", (string)registry.FindConverter("deck", "text")!.Convert(new DeckPackage("Steering", string.Empty, "q3", Sample())), StringComparison.Ordinal);
+        Assert.StartsWith("# Q3 steering\n\nNo file (plan preview)\n", (string)registry.FindConverter("deck", "text")!.Convert(new DeckPackage("Steering", string.Empty, "q3", Sample())), StringComparison.Ordinal);
+        var file = new FileLink("q3.pptx", new ArtifactRef("1", "q3--deck--00000000.pptx", "h", ArtifactFolder.Files, "q3", "deck", MediaTypes.Pptx, 10));
+        Assert.StartsWith("# Q3 steering\n\nq3.pptx\n", (string)registry.FindConverter("deck", "text")!.Convert(new DeckPackage("Steering", string.Empty, "q3", Sample()) { File = file }), StringComparison.Ordinal);
     }
 }

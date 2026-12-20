@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
@@ -73,6 +74,28 @@ public sealed class WorkspaceDocumentStoresTests : IDisposable
         await using var db = _database.CreateContext(_database.AddWorkspace("Other"));
 
         await Assert.ThrowsAsync<WidgetException>(() => new WorkspaceDocumentStores(db, _providers).ListAsync("Notes", string.Empty, Ct));
+    }
+
+    [Fact]
+    public async Task Sensitivity_OwnStore_IsItsLabel()
+    {
+        await using (var setup = _database.CreateContext(_workspace))
+        {
+            setup.DocumentStores.Single().Sensitivity = Sensitivity.Confidential;
+            await setup.SaveChangesAsync(Ct);
+        }
+
+        await using var db = _database.CreateContext(_workspace);
+
+        Assert.Equal(Sensitivity.Confidential, await new WorkspaceDocumentStores(db, _providers).SensitivityAsync("$store:Notes", Ct));
+    }
+
+    [Fact]
+    public async Task Sensitivity_StoreOfAnotherWorkspace_IsUnknown()
+    {
+        await using var db = _database.CreateContext(_database.AddWorkspace("Other"));
+
+        await Assert.ThrowsAsync<WidgetException>(() => new WorkspaceDocumentStores(db, _providers).SensitivityAsync("Notes", Ct));
     }
 
     [Theory]

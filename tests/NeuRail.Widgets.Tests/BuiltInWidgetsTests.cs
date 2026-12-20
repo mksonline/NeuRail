@@ -1,5 +1,7 @@
 using NeuRail.Core.Catalog;
+using NeuRail.Core.Serialization;
 using NeuRail.Widgets.Inputs;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests;
 
@@ -42,11 +44,18 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.text-output", "Text Output", "Outputs"),
             ],
             catalog.Descriptors.Select(descriptor => (descriptor.TypeId, descriptor.Name, descriptor.Category)).OrderBy(widget => widget.TypeId, StringComparer.Ordinal));
+        var migrations = new ServiceCollection().AddNeuRailWidgets(typeof(TextInputWidget).Assembly).BuildServiceProvider().GetServices<IWidgetMigration>().ToList();
         Assert.All(catalog.Descriptors, descriptor =>
         {
-            Assert.Equal(1, descriptor.Version);
+            // A widget past version 1 upgrades from every earlier version (DEC-099).
+            Assert.Equal(
+                Enumerable.Range(1, descriptor.Version - 1),
+                migrations.Where(migration => migration.WidgetType == descriptor.TypeId).Select(migration => migration.FromVersion).Order());
             Assert.False(string.IsNullOrWhiteSpace(descriptor.Icon));
             Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
         });
+        Assert.Equal(
+            ["flowchemy.audio-narration", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.presentation", "flowchemy.spreadsheet-writer"],
+            catalog.Descriptors.Where(descriptor => descriptor.Version == 2).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
     }
 }

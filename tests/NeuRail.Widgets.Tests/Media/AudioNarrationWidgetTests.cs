@@ -12,7 +12,6 @@ using NeuRail.TestKit.Media;
 using NeuRail.Widgets.Media;
 using NeuRail.Widgets.Media.Narration;
 using NeuRail.Widgets.Media.Shared;
-using NeuRail.Widgets.Stores;
 using NeuRail.Widgets.Tests.Models;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -65,14 +64,15 @@ public sealed class AudioNarrationWidgetTests
     private FakeSpeechEngine Local => (FakeSpeechEngine)_engines.Local!;
 
     [Fact]
-    public async Task Execute_DeckNarrated_SavesAnMp3WithAChapterPerSlideAndATranscript()
+    public async Task Execute_DeckNarrated_KeepsAnMp3WithAChapterPerSlideAndATranscript()
     {
         var harness = await DeckHarnessAsync();
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Decks/steering-q3.narration.mp3", harness.Output(w => w.SavedPath));
-        var mp3 = _stores.Saved["Decks/steering-q3.narration.mp3"];
+        var audioFile = harness.Output(w => w.Audio)!;
+        Assert.Equal(("steering-q3.narration.mp3", "steering-q3.narration"), (audioFile.Name, audioFile.Family));
+        var mp3 = _artifacts.Bytes(audioFile);
         var tag = Id3(mp3);
         Assert.Contains("CTOC", tag, StringComparison.Ordinal);
         Assert.Equal(5, CountOf(tag, "CHAP"));
@@ -88,7 +88,8 @@ public sealed class AudioNarrationWidgetTests
         Assert.StartsWith("# Q3 update", transcript, StringComparison.Ordinal);
         Assert.Contains("## 00:00 · Order Platform Modernization", transcript, StringComparison.Ordinal);
         Assert.Contains("Revenue vs target", transcript, StringComparison.Ordinal);
-        Assert.DoesNotContain(_stores.Saved.Keys, path => path.EndsWith(".transcript.md", StringComparison.Ordinal));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.TranscriptFile, out _)); // Transcript is off
+        Assert.Single(_artifacts.Files);
         Assert.Equal(5, _artifacts.Puts.Count(draft => draft.Kind == ChapterAudio.Kind && draft.MediaType == "audio/mpeg"));
     }
 
@@ -100,7 +101,7 @@ public sealed class AudioNarrationWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Decks/steering-q3.narration.mp3", harness.Output(w => w.SavedPath));
+        Assert.Equal("steering-q3.narration.mp3", harness.Output(w => w.Audio)!.Name);
     }
 
     [Fact]
@@ -139,7 +140,7 @@ public sealed class AudioNarrationWidgetTests
         Assert.Equal(lines, Local.Requests.Count);
         Assert.Equal(5, _encoder.Requests.Count);
         Assert.Contains(second.Traces, trace => trace.Message == $"Voice (fake): 0 characters sent for 0 lines, {lines} lines reused. Encoded 0 of 5 chapters; the rest were reused.");
-        Assert.Contains("Decks/steering-q3.narration (2).mp3", _stores.Saved.Keys);
+        Assert.Equal(2, _artifacts.Files.Count(file => FileLink.NameOf(file) == "steering-q3.narration.mp3"));
     }
 
     [Fact]
@@ -155,25 +156,23 @@ public sealed class AudioNarrationWidgetTests
     }
 
     [Fact]
-    public async Task Execute_DeckNarrated_KeepsTheMp3AndTranscriptInTheWorkspaceAndOutputsTheirLinks()
+    public async Task Execute_TranscriptOn_KeepsTheMp3AndTranscriptInTheWorkspaceAndOutputsTheirLinks()
     {
-        var harness = await DeckHarnessAsync();
+        var harness = await DeckHarnessAsync(w => w.Transcript = true);
 
         await harness.RunAsync(Token);
 
-        var audio = Assert.Single(await _artifacts.ListAsync(new ArtifactQuery { Kind = "audio", Subject = "narration" }, Token));
-        var transcript = Assert.Single(await _artifacts.ListAsync(new ArtifactQuery { Kind = "transcript", Subject = "narration" }, Token));
-        Assert.Equal(audio.Id, harness.Output(w => w.AudioLink));
-        Assert.Equal(transcript.Id, harness.Output(w => w.TranscriptLink));
-        Assert.Equal(("audio/mpeg", ArtifactFolder.Renders, (string?)null), (audio.MediaType, audio.Folder, audio.Qualifier));
-        await using var kept = await _artifacts.OpenReadAsync(audio, Token);
-        using var copy = new MemoryStream();
-        await kept.CopyToAsync(copy, Token);
-        Assert.Equal(_stores.Saved["Decks/steering-q3.narration.mp3"], copy.ToArray());
+        var audio = Assert.Single(await _artifacts.ListAsync(new ArtifactQuery { Kind = "audio", Folder = ArtifactFolder.Files }, Token));
+        var transcript = Assert.Single(await _artifacts.ListAsync(new ArtifactQuery { Kind = "transcript", Folder = ArtifactFolder.Files }, Token));
+        var (audioFile, transcriptFile) = (harness.Output(w => w.Audio)!, harness.Output(w => w.TranscriptFile)!);
+        Assert.Equal((audio.Id, transcript.Id), (audioFile.Id, transcriptFile.Id));
+        Assert.Equal(("steering-q3.narration.transcript.md", "steering-q3.narration"), (transcriptFile.Name, transcriptFile.Family));
+        Assert.Equal(("audio/mpeg", (string?)null), (audio.MediaType, audio.Qualifier));
+        Assert.Equal(harness.Output(w => w.TranscriptText), _artifacts.Text(transcriptFile));
     }
 
     [Fact]
-    public async Task Execute_PlanPreview_ShowsTheScriptWithoutVoiceOrSaving()
+    public async Task Execute_PlanPreview_ShowsTheScriptWithoutVoiceOrAFile()
     {
         var harness = await DeckHarnessAsync();
         harness.Context.Run = harness.Context.Run with { Mode = RunMode.PlanPreview };
@@ -182,13 +181,12 @@ public sealed class AudioNarrationWidgetTests
 
         Assert.Empty(_engines.Asked);
         Assert.Empty(_encoder.Requests);
-        Assert.Empty(_stores.Saved);
-        Assert.Equal("Script preview (5 chapters): nothing saved", Assert.Single(harness.Published).Title);
+        Assert.Empty(_artifacts.Files);
+        Assert.Equal("Script preview (5 chapters, script kept): no file made", Assert.Single(harness.Published).Title);
         Assert.Contains("## ~00:00 · Order Platform Modernization", harness.Output(w => w.TranscriptText), StringComparison.Ordinal);
-        Assert.Equal(string.Empty, harness.Output(w => w.SavedPath));
         Assert.Contains(_artifacts.Puts, draft => draft.Kind == "script");
-        Assert.Equal(string.Empty, harness.Output(w => w.AudioLink));
-        Assert.NotEqual(string.Empty, harness.Output(w => w.TranscriptLink));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.Audio, out _));
+        Assert.False(harness.Context.TryGetOutput(harness.Widget.TranscriptFile, out _));
     }
 
     [Fact]
@@ -203,9 +201,9 @@ public sealed class AudioNarrationWidgetTests
         Assert.Empty(((FakeSpeechEngine)_engines.Hosted).Requests);
         Assert.NotEmpty(Local.Requests);
         Assert.All(_encoder.Requests, request => Assert.Equal(Mp3Format.Draft, request.Format));
-        var path = harness.Output(w => w.SavedPath);
-        Assert.Equal("Decks/steering-q3.narration.draft.mp3", path);
-        Assert.Equal(22050, Mp3File.Read(_stores.Saved[path!]).SampleRate);
+        var audioFile = harness.Output(w => w.Audio)!;
+        Assert.Equal(("steering-q3.narration.mp3", "draft"), (audioFile.Name, audioFile.Artifact.Qualifier));
+        Assert.Equal(22050, Mp3File.Read(_artifacts.Bytes(audioFile)).SampleRate);
         Assert.InRange(_encoder.Requests.Count, 1, 4);
         Assert.Contains("Not in this draft:", harness.Output(w => w.TranscriptText), StringComparison.Ordinal);
         Assert.All(_artifacts.Puts.Where(draft => draft.Kind == ChapterAudio.Kind), draft => Assert.Equal("draft-22k48", draft.Qualifier));
@@ -329,7 +327,7 @@ public sealed class AudioNarrationWidgetTests
         await harness.RunAsync(Token);
 
         Assert.Contains(harness.Context.Reported, issue => issue.Code == IssueCodes.MusicUnreadable);
-        Assert.Equal("Decks/steering-q3.narration.mp3", harness.Output(w => w.SavedPath));
+        Assert.Equal("steering-q3.narration.mp3", harness.Output(w => w.Audio)!.Name);
     }
 
     [Fact]
@@ -340,7 +338,7 @@ public sealed class AudioNarrationWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Reports/report.narration.mp3", harness.Output(w => w.SavedPath));
+        Assert.Equal("report.narration.mp3", harness.Output(w => w.Audio)!.Name);
         var said = string.Join(" ", Local.Requests.Select(request => request.Text));
         Assert.DoesNotContain("..........", said, StringComparison.Ordinal);
         Assert.DoesNotContain("| North |", said, StringComparison.Ordinal);
@@ -375,12 +373,12 @@ public sealed class AudioNarrationWidgetTests
         Assert.DoesNotContain("Appendix B", transcript, StringComparison.Ordinal);
         Assert.Contains("By Field Operations", transcript, StringComparison.Ordinal);
         Assert.Equal("Thanks for listening.", Local.Requests[^1].Text);
-        Assert.Contains(Utf16("Field Operations"), Id3(_stores.Saved["Reports/report.narration.mp3"]), StringComparison.Ordinal);
+        Assert.Contains(Utf16("Field Operations"), Id3(_artifacts.Bytes(harness.Output(w => w.Audio)!)), StringComparison.Ordinal);
         Assert.Equal(2, harness.Context.Reported.Count(issue => issue.Code == IssueCodes.NarrationNoteUnmatched));
     }
 
     [Fact]
-    public async Task Execute_DocumentSummary_FitsTheTargetAndSavesTheTranscript()
+    public async Task Execute_DocumentSummary_FitsTheTargetAndKeepsTheTranscript()
     {
         _stores.Files["Reports/report.md"] = Report;
         var harness = DocumentHarness(w =>
@@ -394,8 +392,9 @@ public sealed class AudioNarrationWidgetTests
 
         var words = Local.Requests.Sum(request => NarrationSpeech.WordCount(request.Text));
         Assert.InRange(words, 10, 75);
-        Assert.Contains("Reports/report.narration.transcript.md", _stores.Saved.Keys);
-        Assert.Equal(harness.Output(w => w.TranscriptText), Encoding.UTF8.GetString(_stores.Saved["Reports/report.narration.transcript.md"]));
+        var transcriptFile = harness.Output(w => w.TranscriptFile)!;
+        Assert.Equal("report.narration.transcript.md", transcriptFile.Name);
+        Assert.Equal(harness.Output(w => w.TranscriptText), _artifacts.Text(transcriptFile));
     }
 
     [Fact]
@@ -554,17 +553,18 @@ public sealed class AudioNarrationWidgetTests
     [Fact]
     public void Validate_RejectsBadValues()
     {
-        var issues = new AudioNarrationWidget { Store = "Steering", Document = "a.rtf", NarrationNotes = "n.pdf", Music = "m.ogg", Range = "verses 1-2", TargetMinutes = 90, SaveAs = "a.wav" }.Validate().ToList();
+        var issues = new AudioNarrationWidget { Store = "Steering", Document = "a.rtf", NarrationNotes = "n.pdf", Music = "m.ogg", Range = "verses 1-2", TargetMinutes = 90, FileName = "a.mp4" }.Validate().ToList();
 
-        Assert.Equal(["store", "document", "narrationNotes", "music", "range", "targetMinutes", "saveAs"], issues.Select(issue => issue.Path));
-        Assert.Empty(new AudioNarrationWidget { Store = "$store:Steering", Document = "r.pdf", NarrationNotes = "n.docx", Music = "m.mp3", Range = "pages 1–10", TargetMinutes = 6, SaveAs = "r" }.Validate());
+        Assert.Equal(["store", "document", "narrationNotes", "music", "range", "targetMinutes", "fileName"], issues.Select(issue => issue.Path));
+        Assert.Empty(new AudioNarrationWidget { Store = "$store:Steering", Document = "r.pdf", NarrationNotes = "n.docx", Music = "m.mp3", Range = "pages 1–10", TargetMinutes = 6, FileName = "r.mp3" }.Validate());
     }
 
     [Fact]
-    public void Family_NamesTheFileFromSaveAsTheDocumentOrTheDeck()
+    public void Family_NamesTheFileFromFileNameTheDocumentOrTheDeck()
     {
-        Assert.Equal("Out/x", new AudioNarrationWidget { SaveAs = "Out/x.mp3" }.Family(null));
-        Assert.Equal("Reports/r.narration", new AudioNarrationWidget { Document = "Reports/r.pdf" }.Family(null));
+        Assert.Equal("x", new AudioNarrationWidget { FileName = "Out/x.mp3" }.Family(null));
+        Assert.Equal("r.narration", new AudioNarrationWidget { Document = "Reports/r.pdf" }.Family(null));
+        Assert.Equal("q3.narration", new AudioNarrationWidget().Family(new DeckPackage("S", string.Empty, "q3", DoodleDeck.Manifest())));
     }
 
     [Fact]
@@ -577,7 +577,7 @@ public sealed class AudioNarrationWidgetTests
         Assert.NotNull(descriptor.DraftProfile);
         Assert.Equal(["deck"], descriptor.Inputs.Select(port => port.Id));
         Assert.False(descriptor.Inputs[0].Required);
-        Assert.Equal(["savedPath", "transcriptText", "audioLink", "transcriptLink"], descriptor.Outputs.Select(port => port.Id));
+        Assert.Equal(["audio", "transcriptText", "transcriptFile"], descriptor.Outputs.Select(port => port.Id));
     }
 
     [Fact]
@@ -595,8 +595,7 @@ public sealed class AudioNarrationWidgetTests
             w.Transcript = true;
             w.Music = "Music/calm.mp3";
             w.Assistant = new AssistantRef("Writer");
-            w.SaveAs = "Reports/report.audio.mp3";
-            w.IfExists = ExistingFile.Stop;
+            w.FileName = "report.audio";
             w.Floor = Sensitivity.Internal;
         });
 

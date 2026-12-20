@@ -1,0 +1,93 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Store outputs v1",
+  "description": "Iteration 3 file widgets as they were before DEC-099: each saved its files to a store.",
+  "exportedAt": "2026-12-19T12:00:00Z",
+  "exportedBy": "Flowchemy 0.3.0",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "storyboard",
+          "type": "flowchemy.text-input",
+          "version": 1,
+          "position": { "x": 0, "y": 0 },
+          "properties": { "value": "PRESENTATION\nTitle: Q3 update\n\nSLIDE 1 – Opening\n" }
+        },
+        {
+          "id": "deck",
+          "type": "flowchemy.presentation",
+          "version": 1,
+          "label": "Steering deck",
+          "position": { "x": 300, "y": 0 },
+          "properties": {
+            "store": "$store:Steering",
+            "folder": "Q3",
+            "saveAs": "Decks/steering-q3.pptx",
+            "ifExists": "stop",
+            "handout": true
+          }
+        },
+        {
+          "id": "video",
+          "type": "flowchemy.doodle-video",
+          "version": 1,
+          "position": { "x": 600, "y": 0 },
+          "properties": { "captions": true }
+        },
+        {
+          "id": "narration",
+          "type": "flowchemy.audio-narration",
+          "version": 1,
+          "position": { "x": 600, "y": 200 },
+          "properties": { "saveAs": "Audio/steering-q3.narration.mp3", "transcript": true }
+        },
+        {
+          "id": "report",
+          "type": "flowchemy.document-writer",
+          "version": 1,
+          "position": { "x": 300, "y": 400 },
+          "properties": { "title": "Q3 risks", "store": "$store:Reports", "saveAs": "reports/renewal-risks" }
+        },
+        {
+          "id": "sheet",
+          "type": "flowchemy.spreadsheet-writer",
+          "version": 1,
+          "position": { "x": 300, "y": 600 },
+          "properties": { "store": "$store:Reports", "path": "tables/summary.xlsx" }
+        },
+        {
+          "id": "save",
+          "type": "flowchemy.save-to-store",
+          "version": 1,
+          "position": { "x": 0, "y": 800 },
+          "properties": { "store": "$store:Reports", "path": "notes.md" }
+        },
+        {
+          "id": "deck-path",
+          "type": "flowchemy.text-output",
+          "version": 1,
+          "position": { "x": 900, "y": 0 }
+        },
+        {
+          "id": "captions",
+          "type": "flowchemy.text-output",
+          "version": 1,
+          "position": { "x": 900, "y": 200 }
+        }
+      ],
+      "links": [
+        { "from": "storyboard.text", "to": "deck.storyboardText" },
+        { "from": "storyboard.text", "to": "save.text" },
+        { "from": "deck.deck", "to": "video.deck" },
+        { "from": "deck.deck", "to": "narration.deck" },
+        { "from": "deck.savedPath", "to": "deck-path.text" },
+        { "from": "video.captionsPath", "to": "captions.text" }
+      ]
+    }
+  ]
+}

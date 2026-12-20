@@ -127,6 +127,9 @@ internal sealed class RecordingDocumentStores(IDocumentStores inner, StepReads r
         reads.Wrote();
         return inner.AddAsync(store, path, content, cancellationToken);
     }
+
+    /// <inheritdoc />
+    public Task<Sensitivity?> SensitivityAsync(string store, CancellationToken cancellationToken) => inner.SensitivityAsync(store, cancellationToken);
 }
 
 /// <summary>

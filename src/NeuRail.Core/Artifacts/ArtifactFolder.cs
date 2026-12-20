@@ -14,4 +14,10 @@ public enum ArtifactFolder
 
     /// <summary>Hand-offs to other widgets: kinds such as <c>package</c>, <c>render-plan</c>.</summary>
     Packages,
+
+    /// <summary>
+    /// Files a widget made for people (DEC-099): a deck, a video, a document. Each is the target of a <c>FileLink</c>
+    /// output, delivered to a store only by Save to Store; evicted last over the quota.
+    /// </summary>
+    Files,
 }

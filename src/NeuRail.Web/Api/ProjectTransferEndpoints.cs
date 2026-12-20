@@ -170,7 +170,7 @@ internal static class ProjectTransferEndpoints
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        var options = new ProjectReadOptions { MaxBytes = limits.ImportBytes };
+        var options = context.RequestServices.GetRequiredService<WorkflowReading>().Options(limits.ImportBytes);
         var read = ProjectSerializer.Read(text, options);
         var issues = read.Issues.ToList();
         var widgetIssues = new List<ValidationIssue>();

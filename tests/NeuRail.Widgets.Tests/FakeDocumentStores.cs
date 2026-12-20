@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 
@@ -36,6 +37,11 @@ internal sealed class FakeDocumentStores : IDocumentStores
 
         return Task.FromResult<IReadOnlyList<StoreItem>>(items);
     }
+
+    /// <summary>The store's label, as <see cref="SensitivityAsync"/> gives it; <see langword="null"/> when unknown.</summary>
+    public Sensitivity? Label { get; set; }
+
+    public Task<Sensitivity?> SensitivityAsync(string store, CancellationToken cancellationToken) => Task.FromResult(Label);
 
     public int Reads { get; private set; }
 

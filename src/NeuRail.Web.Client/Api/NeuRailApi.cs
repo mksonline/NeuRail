@@ -509,6 +509,12 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
     public Task<DecisionsDto> GetDecisionsAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
         SendAsync<DecisionsDto>(HttpMethod.Get, $"projects/{projectId}/decisions?workflowId={Uri.EscapeDataString(workflowId)}", null, cancellationToken);
 
+    /// <summary>The address that downloads a file a widget made (DEC-099), relative to the app's base, for a link.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="artifactId">The file's artifact id.</param>
+    /// <returns>The relative address.</returns>
+    public static string DownloadUri(Guid projectId, string artifactId) => Root + ArtifactPath(projectId, artifactId) + "/download";
+
     private static string ArtifactPath(Guid projectId, string artifactId) => $"projects/{projectId}/artifacts/{Uri.EscapeDataString(artifactId)}";
 
     /// <inheritdoc />

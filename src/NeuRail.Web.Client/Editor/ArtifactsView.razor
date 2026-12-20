@@ -74,6 +74,10 @@
                         <code class="artifact-id">@selected.Name</code>
                         <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" aria-label="Copy id" Class="copy-id" OnClick="@(() => CopyAsync(selected.Name))" />
                         <span class="spacer"></span>
+                        @if (selected.Folder == "files")
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Class="download" Href="@NeuRailApi.DownloadUri(Session.ProjectId, selected.Id)" download="@true">Download</MudButton>
+                        }
                         <MudButton Size="Size.Small" Variant="Variant.Text" Class="pin" OnClick="@(() => PinAsync(selected))">@(selected.Pinned ? "Unpin" : "Pin")</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Class="delete" OnClick="@(() => DeleteAsync(selected))">Delete</MudButton>
                     </div>

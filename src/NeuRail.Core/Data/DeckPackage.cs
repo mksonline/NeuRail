@@ -7,15 +7,15 @@ using NeuRail.Core.Widgets;
 namespace NeuRail.Core.Data;
 
 /// <summary>
-/// A deck package (DEC-086), the value of the <c>deck</c> data type: where Presentation saved the deck, the package's
-/// artifact subject and the manifest. Only the .pptx goes to the user's store; the package lives in the artifact area
+/// A deck package (DEC-086), the value of the <c>deck</c> data type: the deck's file, the package's artifact subject and
+/// the manifest. The .pptx is a Files artifact linked by <see cref="File"/> (DEC-099); the package lives in the artifact area
 /// (DEC-088) as Packages artifacts of the producing step: the manifest (kind <c>manifest</c>, subject
 /// <see cref="Subject"/>), the rows behind each chart and table (kind <c>data</c>, subject <c>&lt;subject&gt;.s03-chart1</c>,
 /// the name in <see cref="DeckElement.Data"/>) and each picture (kind <c>asset</c>, subject <c>&lt;subject&gt;.warehouse</c>,
 /// the name in <see cref="DeckElement.File"/>).
 /// </summary>
-/// <param name="Store">The store's name, without <c>$store:</c>.</param>
-/// <param name="DeckPath">The .pptx's path inside the store; empty after a plan preview, which saves nothing.</param>
+/// <param name="Store">The store the deck's inputs were read from, without <c>$store:</c>; media widgets read from it by default.</param>
+/// <param name="DeckPath">The .pptx's path inside a store, from decks saved before DEC-099; empty now (see <see cref="File"/>).</param>
 /// <param name="Subject">The package's artifact subject, such as <c>steering-q3</c>.</param>
 /// <param name="Manifest">The manifest.</param>
 public sealed record DeckPackage(string Store, string DeckPath, string Subject, DeckManifest Manifest)
@@ -25,6 +25,19 @@ public sealed record DeckPackage(string Store, string DeckPath, string Subject, 
     /// project can open them through its own artifact store (DEC-097); empty when the store kept nothing.
     /// </summary>
     public IReadOnlyList<ArtifactRef> Pieces { get; init; } = [];
+
+    /// <summary>
+    /// The deck's .pptx, kept in the workspace (DEC-099); <see langword="null"/> after a plan preview, which keeps no file.
+    /// Save to Store delivers it; <see cref="DeckPath"/> stays empty since Presentation no longer saves to a store.
+    /// </summary>
+    public FileLink? File { get; init; }
+
+    /// <summary>
+    /// The deck's label (DEC-099): the highest of the stores and data it was made from and Presentation's floor;
+    /// <see langword="null"/> when unknown (a deck from an older run), which media widgets treat as Confidential when
+    /// nothing else is known.
+    /// </summary>
+    public Sensitivity? Sensitivity { get; init; }
 
     /// <summary>The artifact subject of one piece of a package: <c>steering-q3</c> and <c>s03-chart1</c> → <c>steering-q3.s03-chart1</c>.</summary>
     /// <param name="subject">The package's subject.</param>

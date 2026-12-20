@@ -29,7 +29,7 @@ internal static class WorkflowEndpoints
     }
 
     private static async Task<Results<NotFound, ProblemHttpResult, Ok<WorkflowDto>>> GetAsync(
-        Guid id, string workflowId, NeuRailDbContext db, CancellationToken cancellationToken)
+        Guid id, string workflowId, NeuRailDbContext db, WorkflowReading reading, CancellationToken cancellationToken)
     {
         if (workflowId.Length > MaxIdLength
             || await db.Workflows.AsNoTracking().FirstOrDefaultAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken) is not { } row)
@@ -38,7 +38,7 @@ internal static class WorkflowEndpoints
         }
 
         // Saves are validated, so only a document changed outside NeuRail can fail here; say so instead of a 500.
-        var read = WorkflowSerializer.Read(row.Document);
+        var read = WorkflowSerializer.Read(row.Document, reading.Options());
         return read.Workflow is { } document
             ? TypedResults.Ok(new WorkflowDto(row.Version, ApiEndpoints.Utc(row.UpdatedAt), document))
             : TypedResults.Problem(

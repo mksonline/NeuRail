@@ -388,6 +388,35 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Equal(IssueCodes.CredentialNotFound, Assert.Single(result.Issues).Code);
     }
 
+    [Fact]
+    public async Task Import_Version1FileWidgets_UpgradesThemWithASaveToStoreEach()
+    {
+        var result = await ImportAsync(Fixtures.Read(Fixtures.StoreOutputsV1), importAnyway: true);
+
+        Assert.Equal(5, result.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated));
+        var workflow = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{result.Project!.Id}/workflows/main", Ct))!.Document;
+        var deck = workflow.Widgets.Single(node => node.Id == "deck");
+        Assert.Equal((2, "steering-q3.pptx"), (deck.Version, deck.Properties!["fileName"]!.GetValue<string>()));
+        Assert.False(deck.Properties.ContainsKey("saveAs"));
+        Assert.Equal("Decks/steering-q3.pptx", workflow.Widgets.Single(node => node.Id == "deck-save").Properties!["path"]!.GetValue<string>());
+        Assert.Contains(new Link("deck.deckFile", "deck-save.files"), workflow.Links);
+        Assert.Contains(new Link("deck-save.savedPath", "deck-path.text"), workflow.Links);
+    }
+
+    [Fact]
+    public async Task GetWorkflow_StoredAtVersion1_IsUpgradedWhenOpened()
+    {
+        var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
+        var old = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1)).Project!.Workflows[0];
+        var saved = await _client.PutAsJsonAsync($"api/v1/projects/{id}/workflows/main", new WorkflowSaveDto(1, old), Ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        var workflow = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", Ct))!.Document;
+
+        Assert.All(workflow.Widgets.Where(node => node.Type != "flowchemy.text-input" && node.Type != "flowchemy.text-output" && node.Type != "flowchemy.save-to-store"), node => Assert.Equal(2, node.Version));
+        Assert.Equal(5, workflow.Widgets.Count(node => node.Id.EndsWith("-save", StringComparison.Ordinal)));
+    }
+
     private static string WithoutExportTime(string text) =>
         string.Join('\n', text.Split('\n').Where(line => !line.TrimStart().StartsWith("\"exportedAt\"", StringComparison.Ordinal)));
 

@@ -1,4 +1,6 @@
+using System.Text;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Data;
 
 namespace NeuRail.TestKit;
 
@@ -10,6 +12,23 @@ public sealed class MemoryArtifactStore : IArtifactStore
 
     /// <summary>The drafts kept, in order.</summary>
     public List<ArtifactDraft> Puts { get; } = [];
+
+    /// <summary>The files kept in the Files folder (DEC-099), in order.</summary>
+    public IReadOnlyList<ArtifactRef> Files => [.. _all.Select(kept => kept.Artifact).Where(artifact => artifact.Folder == ArtifactFolder.Files)];
+
+    /// <summary>A kept file's bytes.</summary>
+    /// <param name="file">The file link a widget output.</param>
+    /// <returns>Its content.</returns>
+    public byte[] Bytes(FileLink file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return _all.FindLast(kept => kept.Artifact.Id == file.Id).Content ?? throw new InvalidOperationException($"No file {file.Name}.");
+    }
+
+    /// <summary>A kept file's content as UTF-8 text (a byte-order mark kept as U+FEFF).</summary>
+    /// <param name="file">The file link a widget output.</param>
+    /// <returns>Its text.</returns>
+    public string Text(FileLink file) => Encoding.UTF8.GetString(Bytes(file));
 
     /// <inheritdoc />
     public Task<ArtifactRef?> TryGetAsync(ArtifactKey key, CancellationToken cancellationToken)
@@ -28,6 +47,7 @@ public sealed class MemoryArtifactStore : IArtifactStore
             Guid.NewGuid().ToString(), ArtifactNames.FileName(draft.Subject, draft.Kind, draft.Qualifier, hash, draft.MediaType), hash, draft.Folder, draft.Subject, draft.Kind, draft.MediaType, content.Length)
         {
             Qualifier = draft.Qualifier,
+            Sensitivity = draft.Sensitivity,
         };
         Puts.Add(draft);
         _all.Add((artifact, content));
@@ -43,7 +63,10 @@ public sealed class MemoryArtifactStore : IArtifactStore
     public Task<Stream> OpenReadAsync(ArtifactRef artifact, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(artifact);
-        return Task.FromResult<Stream>(new MemoryStream(_all.Last(kept => kept.Artifact.Id == artifact.Id).Content, writable: false));
+        var found = _all.FindLast(kept => kept.Artifact.Id == artifact.Id);
+        return found.Content is null
+            ? throw new FileNotFoundException("This store has no such artifact.")
+            : Task.FromResult<Stream>(new MemoryStream(found.Content, writable: false));
     }
 
     /// <inheritdoc />

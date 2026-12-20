@@ -91,6 +91,9 @@ public static class ArtifactNames
         "audio/wav" => "wav",
         "application/x-subrip" => "srt",
         "video/mp4" => "mp4",
+        MediaTypes.Pptx => "pptx",
+        MediaTypes.Docx => "docx",
+        MediaTypes.Xlsx => "xlsx",
         _ => "bin",
     };
 
@@ -130,13 +133,14 @@ public static class ArtifactNames
 
     /// <summary>The folder name of an artifact folder kind (spec §2).</summary>
     /// <param name="folder">The folder.</param>
-    /// <returns><c>sources</c>, <c>inferences</c>, <c>renders</c> or <c>packages</c>.</returns>
+    /// <returns><c>sources</c>, <c>inferences</c>, <c>renders</c>, <c>packages</c> or <c>files</c>.</returns>
     public static string FolderName(ArtifactFolder folder) => folder switch
     {
         ArtifactFolder.Sources => "sources",
         ArtifactFolder.Inferences => "inferences",
         ArtifactFolder.Renders => "renders",
         ArtifactFolder.Packages => "packages",
+        ArtifactFolder.Files => "files",
         _ => throw new ArgumentOutOfRangeException(nameof(folder), folder, "Not an artifact folder."),
     };
 
