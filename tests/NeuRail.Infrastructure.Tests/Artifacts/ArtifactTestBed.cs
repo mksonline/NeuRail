@@ -47,9 +47,10 @@ internal sealed class ArtifactTestBed : IAsyncDisposable
     public ArtifactLocation At(string nodeId = "extract", Guid? workspaceId = null, Guid? projectId = null) =>
         new(workspaceId ?? Host.WorkspaceId, projectId ?? ProjectId, "Quarterly Reports", "main", nodeId, "Extract " + nodeId, "flowchemy.extract", 1, ArtifactHash.OfText(nodeId));
 
-    public async Task<ArtifactRef> KeepAsync(string text, ArtifactFolder folder = ArtifactFolder.Inferences, string nodeId = "extract", string? key = null, string kind = "facts")
+    public async Task<ArtifactRef> KeepAsync(string text, ArtifactFolder folder = ArtifactFolder.Inferences, string nodeId = "extract", string? key = null, string kind = "facts", NeuRail.Core.Data.Sensitivity? sensitivity = null)
     {
-        var kept = await Store.PutAsync(At(nodeId), ArtifactDraft.Text(folder, "acme", kind, text, "application/json"), key is null ? null : ArtifactHash.OfText(key), Ct);
+        var draft = ArtifactDraft.Text(folder, "acme", kind, text, "application/json");
+        var kept = await Store.PutAsync(At(nodeId), sensitivity is { } label ? draft with { Sensitivity = label } : draft, key is null ? null : ArtifactHash.OfText(key), Ct);
         return Assert.IsType<ArtifactRef>(kept);
     }
 

@@ -135,7 +135,7 @@ internal static class RunEndpoints
         if (control is not null)
         {
             // Held for the run control endpoints while the stream is open; the run still belongs to this request.
-            events = runs.TrackAsync(lease!, control, events, context.RequestAborted);
+            events = runs.TrackAsync(lease!, control, events, context.RequestAborted, new RunSubject(workflow!, id, configuration));
         }
         if (input.Chat is { ConversationId: { } conversationId })
         {

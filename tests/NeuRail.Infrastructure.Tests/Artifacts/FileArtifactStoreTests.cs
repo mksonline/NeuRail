@@ -53,6 +53,21 @@ public sealed class FileArtifactStoreTests
     }
 
     [Fact]
+    public async Task Put_SameContentUnderAHigherLabel_RaisesTheLabelAndNeverLowersIt()
+    {
+        // Security review, Iteration 3 close: a store made Confidential later must not leave its earlier files Internal.
+        await using var bed = await ArtifactTestBed.StartAsync();
+        await bed.KeepAsync("{}", key: "k", sensitivity: NeuRail.Core.Data.Sensitivity.Internal);
+
+        await bed.KeepAsync("{}", key: "k", sensitivity: NeuRail.Core.Data.Sensitivity.Confidential);
+        await bed.KeepAsync("{}", key: "k", sensitivity: NeuRail.Core.Data.Sensitivity.Public);
+
+        await using var scope = bed.Host.CreateScope();
+        var row = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Artifacts.SingleAsync(Ct);
+        Assert.Equal(NeuRail.Core.Data.Sensitivity.Confidential, row.Sensitivity);
+    }
+
+    [Fact]
     public async Task Find_ByOperationKey_FindsItAndReadsItBack()
     {
         await using var bed = await ArtifactTestBed.StartAsync();

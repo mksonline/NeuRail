@@ -17,6 +17,7 @@ internal sealed class RunRegistry(NeuRailLimits limits)
 {
     private readonly ConcurrentDictionary<(Guid Workspace, string User, string RunId), RunControl> _runs = new();
     private readonly ConcurrentDictionary<(Guid Workspace, string User), int> _leases = new();
+    private readonly ConcurrentDictionary<(Guid Workspace, string User, string RunId), RunSubject> _subjects = new();
 
     /// <summary>Holds a place for one more controlled run of the user, or refuses when they have the most allowed.</summary>
     /// <param name="workspaceId">The caller's workspace.</param>
@@ -48,14 +49,23 @@ internal sealed class RunRegistry(NeuRailLimits limits)
     public RunControl? Find(Guid workspaceId, string userId, string runId) =>
         _runs.TryGetValue((workspaceId, userId, runId), out var control) ? control : null;
 
+    /// <summary>What a tracked run was started with, so an edit at a pause gets the checks the run got before it started.</summary>
+    /// <param name="workspaceId">The caller's workspace.</param>
+    /// <param name="userId">The caller.</param>
+    /// <param name="runId">The run.</param>
+    /// <returns>The workflow, project and Configuration; null when the run isn't tracked with them.</returns>
+    public RunSubject? FindSubject(Guid workspaceId, string userId, string runId) =>
+        _subjects.TryGetValue((workspaceId, userId, runId), out var subject) ? subject : null;
+
     /// <summary>Passes a run's events on, holding its control under its id from <see cref="RunStarted"/> until the stream ends.</summary>
     /// <param name="lease">The place reserved for the run; released, with the control, when the stream ends.</param>
     /// <param name="control">The run's control.</param>
     /// <param name="events">The run's events.</param>
     /// <param name="cancellationToken">Stops passing events on.</param>
+    /// <param name="subject">What the run was started with, kept for edits at a pause.</param>
     /// <returns>The same events.</returns>
     public async IAsyncEnumerable<RunEvent> TrackAsync(
-        Lease lease, RunControl control, IAsyncEnumerable<RunEvent> events, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        Lease lease, RunControl control, IAsyncEnumerable<RunEvent> events, [EnumeratorCancellation] CancellationToken cancellationToken = default, RunSubject? subject = null)
     {
         try
         {
@@ -63,7 +73,7 @@ internal sealed class RunRegistry(NeuRailLimits limits)
             {
                 if (runEvent is RunStarted started)
                 {
-                    lease.Attach(started.RunId, control);
+                    lease.Attach(started.RunId, control, subject);
                 }
 
                 yield return runEvent;
@@ -84,6 +94,7 @@ internal sealed class RunRegistry(NeuRailLimits limits)
         if (runId is not null)
         {
             _runs.TryRemove((workspaceId, userId, runId), out _);
+            _subjects.TryRemove((workspaceId, userId, runId), out _);
         }
 
         _leases.AddOrUpdate((workspaceId, userId), 0, (_, held) => Math.Max(0, held - 1));
@@ -109,9 +120,15 @@ internal sealed class RunRegistry(NeuRailLimits limits)
         /// <summary>Holds the run's control under its id.</summary>
         /// <param name="runId">The run's id.</param>
         /// <param name="control">The run's control.</param>
-        public void Attach(string runId, RunControl control)
+        /// <param name="subject">What the run was started with; null when it takes no edits.</param>
+        public void Attach(string runId, RunControl control, RunSubject? subject = null)
         {
             _runId = runId;
+            if (subject is not null)
+            {
+                _registry._subjects[(_workspaceId, _userId, runId)] = subject;
+            }
+
             _registry._runs[(_workspaceId, _userId, runId)] = control;
         }
 
@@ -125,3 +142,9 @@ internal sealed class RunRegistry(NeuRailLimits limits)
         }
     }
 }
+
+/// <summary>What a run that stops at breakpoints was started with (security review, Iteration 3 close).</summary>
+/// <param name="Workflow">The workflow as it was checked before the run.</param>
+/// <param name="ProjectId">The project that runs it.</param>
+/// <param name="Configuration">The project's Configuration.</param>
+internal sealed record RunSubject(NeuRail.Core.Model.WorkflowDocument Workflow, Guid ProjectId, NeuRail.Core.Model.ProjectConfiguration? Configuration);
