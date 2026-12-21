@@ -50,7 +50,8 @@ public sealed class ToolRunnerTests : IDisposable
 
         Assert.False(result.Succeeded);
         Assert.Contains("turned off", result.Message, StringComparison.Ordinal);
-        Assert.Contains("Flowchemy:Tools:Enabled", result.Recommendation, StringComparison.Ordinal);
+        // Advice for the person at the canvas names no setting key (R4.14): it says who to ask; the key is in the docs.
+        Assert.Equal("Ask an administrator to turn tools on.", result.Recommendation);
     }
 
     [Fact]
@@ -109,7 +110,8 @@ public sealed class ToolRunnerTests : IDisposable
         var result = await RunAsync();
 
         Assert.Contains("can't keep it off the network", result.Message, StringComparison.Ordinal);
-        Assert.Contains("AllowWithoutNetworkIsolation", result.Recommendation, StringComparison.Ordinal);
+        Assert.Contains("Ask an administrator to allow tools without network isolation", result.Recommendation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Flowchemy:", result.Recommendation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -137,7 +139,7 @@ public sealed class ToolRunnerTests : IDisposable
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal($"3 {ToolRunner.Hidden}", result.Outputs["result"]);
         await using var db = _database.CreateContext(null);
-        var audit = await db.AuditEvents.SingleAsync(row => row.Type == AuditEventTypes.ToolRun, Token);
+        var audit = await db.AuditEvents.IgnoreQueryFilters().SingleAsync(row => row.Type == AuditEventTypes.ToolRun, Token);
         Assert.Contains("Count", audit.Subject, StringComparison.Ordinal);
         Assert.Contains("succeeded", audit.Subject, StringComparison.Ordinal);
         Assert.DoesNotContain("one two three", audit.Subject, StringComparison.Ordinal);

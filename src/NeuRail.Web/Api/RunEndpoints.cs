@@ -37,7 +37,7 @@ internal static class RunEndpoints
             .RequireRateLimiting(RateLimits.Runs)
             .WithMetadata(new RequestSizeLimitAttribute(limits.ImportBytes));
         api.MapPost("/projects/{id:guid}/workflows/{workflowId}/check", CheckAsync)
-            .RequireRateLimiting(RateLimits.Runs)
+            .RequireRateLimiting(RateLimits.Check)
             .WithMetadata(new RequestSizeLimitAttribute(limits.ImportBytes));
     }
 
@@ -145,7 +145,20 @@ internal static class RunEndpoints
 
         // Once the run's events are out, its workspace's artifacts are cleaned up when due (DEC-092).
         events = sweeper.AfterRunAsync(workspace, events, context.RequestAborted);
-        return TypedResults.ServerSentEvents(history.RecordAsync(id, workflow!, input.TargetWidgetId, events, context.RequestAborted));
+        var caller = ApiEndpoints.Actor(context);
+
+        // If the run's start can't be recorded the events are never read, so the place a paused run holds is freed here.
+        void Abandon()
+        {
+            if (control is not null)
+            {
+                lease?.Dispose();
+                control.Dispose();
+            }
+        }
+
+        var actor = new RunActor(caller.UserId, ApiEndpoints.IsAdministrator(context.User), caller.IpAddress, Infrastructure.Audit.RunTriggers.Editor);
+        return TypedResults.ServerSentEvents(history.RecordAsync(id, workflow!, input.TargetWidgetId, events, actor, Abandon, context.RequestAborted));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<CheckResultDto>>> CheckAsync(
@@ -175,7 +188,7 @@ internal static class RunEndpoints
             .Select(node => new WidgetUpgradeDto(node.Id, node.Version, catalog.TryGetDescriptor(node.Type, out var descriptor) ? descriptor.Version : node.Version))
             .ToList();
         return TypedResults.Ok(new CheckResultDto(
-            [.. issues.Select(issue => new CheckIssueDto(RunChecks.WidgetOf(workflow!, issue.Path).WidgetId, issue))],
+            [.. issues.Select(issue => CheckIssueDto.Of(workflow!, issue))],
             estimate,
             upgrades));
     }

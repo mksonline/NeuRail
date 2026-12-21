@@ -152,7 +152,7 @@ public sealed class ArtifactBrowseApiTests : IAsyncLifetime
         Assert.Empty((await _client.GetFromJsonAsync<ArtifactListDto>($"{Base}/artifacts", Ct))!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.DeleteAsync($"{Base}/artifacts/{facts.Id}", Ct)).StatusCode);
         await using var scope = _factory.Services.CreateAsyncScope();
-        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(row => row.Type == AuditEventTypes.ArtifactDeleted).Select(row => row.Subject).ToListAsync(Ct);
         Assert.StartsWith($"{_projectId:N} {Guid.Parse(facts.Id):N}", Assert.Single(audit), StringComparison.Ordinal);
     }
@@ -240,7 +240,7 @@ public sealed class ArtifactBrowseApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await using var scope = _factory.Services.CreateAsyncScope();
-        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(row => row.Type == AuditEventTypes.FileDownloaded).Select(row => row.Subject).ToListAsync(Ct);
         Assert.Contains($"{_projectId:N} {Guid.Parse(deck.Id):N}: 2 Confidential", Assert.Single(audit), StringComparison.Ordinal);
     }

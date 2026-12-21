@@ -24,6 +24,9 @@ internal static class RunControlEndpoints
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapRunControlEndpoints(this RouteGroupBuilder api)
     {
+        // One budget for every command of a paused run, continue with edits included (R4.7): that one runs the checks
+        // of a run's start each time.
+        api = api.MapGroup(string.Empty).RequireRateLimiting(Hosting.RateLimits.RunControl);
         api.MapPost("/runs/{runId}/step", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
             Command(runId, user, db, runs, control => control.StepOver()));
         api.MapPost("/runs/{runId}/step-into", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>

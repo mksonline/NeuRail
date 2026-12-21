@@ -37,6 +37,16 @@
     {
         <RunTimeline Entries="Timeline" LabelOf="LabelOf" />
     }
+    @if (ShowProblems)
+    {
+        @* With nothing running, the open problems (R4.14): what the cards and fields show, in one list. *@
+        <ol class="console problems" aria-label="Open problems" id="open-problems">
+            @foreach (var entry in ProblemLines(Problems, LabelOf))
+            {
+                <TerminalLine @key="@($"{entry.Number}:{entry.Text}")" Entry="entry" Developer="Developer" OnShowStep="OnShowStep" />
+            }
+        </ol>
+    }
     @* column-reverse keeps the view at the newest line while it is scrolled to the bottom, without script. *@
     <div class="terminal-scroll">
         <ol class="console" aria-label="Console" aria-live="polite" aria-relevant="additions" id="console">

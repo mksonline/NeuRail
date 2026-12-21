@@ -76,7 +76,7 @@ internal sealed class RunChecks(
             issues.Add(ValidationIssue.Error(
                     IssueCodes.TooManyWidgets,
                     $"The workflow has {workflow.Widgets.Count} widgets, but a run can have at most {limits.MaxWidgetsPerRun}.",
-                    "Split it into smaller workflows, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxWidgetsPerRun.")
+                    "Split it into smaller workflows, or ask an administrator to raise the limit on a run's widgets.")
                 .AtPath("widgets"));
         }
 

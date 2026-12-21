@@ -171,7 +171,7 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.True(File.Exists(Path.Join(_factory.DocumentsDirectory, "top.md")));
         await using var scope = _factory.Services.CreateAsyncScope();
-        var types = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var types = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(entry => entry.Type.StartsWith("document-store.")).OrderBy(entry => entry.Id).Select(entry => entry.Type).ToListAsync(Ct);
         Assert.Equal([AuditEventTypes.DocumentStoreCreated, AuditEventTypes.DocumentStoreDeleted], types);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.DeleteAsync($"api/v1/document-stores/{store.Id}", Ct)).StatusCode);
@@ -361,7 +361,7 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
         Assert.Contains("brief.md", listed.ToString(), StringComparison.Ordinal);
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NotFound), (deleted.StatusCode, missing.StatusCode));
         await using var scope = _factory.Services.CreateAsyncScope();
-        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(entry => entry.Type == AuditEventTypes.DocumentStoreFileAdded || entry.Type == AuditEventTypes.DocumentStoreFileDeleted).ToListAsync(Ct);
         Assert.Equal(["Uploads: brief.md", "Uploads: brief.md"], audit.Select(entry => entry.Subject));
     }

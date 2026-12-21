@@ -156,7 +156,7 @@ public sealed class CredentialKindsTests : IAsyncLifetime
 
         Assert.False(result.Succeeded);
         Assert.Contains("evil.test", result.Message, StringComparison.Ordinal);
-        Assert.Contains("AllowPrivateNetworks", result.Recommendation, StringComparison.Ordinal);
+        Assert.Equal("Use another address in the credential, or ask an administrator whether this server may reach private network addresses.", result.Recommendation);
     }
 
     [Fact]

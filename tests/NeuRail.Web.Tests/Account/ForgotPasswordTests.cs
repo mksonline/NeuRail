@@ -165,7 +165,7 @@ public sealed class ForgotPasswordTests : IAsyncLifetime
 
         Assert.Contains("Wrong email, username or password.", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         await using var scope = _factory.Services.CreateAsyncScope();
-        var subjects = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Select(row => row.Subject).ToListAsync(Ct);
+        var subjects = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().Select(row => row.Subject).ToListAsync(Ct);
         Assert.Equal(["unknown account"], subjects);
     }
 
@@ -204,7 +204,7 @@ public sealed class ForgotPasswordTests : IAsyncLifetime
         for (var attempt = 0; attempt < 100; attempt++)
         {
             await using var scope = _factory.Services.CreateAsyncScope();
-            if (await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.AnyAsync(row => row.Type == type && row.Subject == subject, Ct))
+            if (await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == type && row.Subject == subject, Ct))
             {
                 return;
             }
@@ -220,7 +220,7 @@ public sealed class ForgotPasswordTests : IAsyncLifetime
         for (var attempt = 0; attempt < 100; attempt++)
         {
             await using var scope = _factory.Services.CreateAsyncScope();
-            if (await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.CountAsync(row => row.Type == type, Ct) >= count)
+            if (await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().CountAsync(row => row.Type == type, Ct) >= count)
             {
                 return;
             }

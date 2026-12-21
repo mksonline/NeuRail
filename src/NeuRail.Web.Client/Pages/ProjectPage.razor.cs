@@ -36,6 +36,7 @@ public sealed partial class ProjectPage : IDisposable
     private bool _stopAtBreakpoints = true;
     private int _inspectorTab;
     private CancellationTokenSource? _run;
+    private LiveCheck? _liveCheck;
     private bool _checking;
     private IReadOnlyList<RunSummaryDto> _history = [];
 
@@ -66,6 +67,9 @@ public sealed partial class ProjectPage : IDisposable
     [Inject]
     private UserPreferencesState Preferences { get; set; } = default!;
 
+    [Inject]
+    private LiveCheckSettings LiveCheckSettings { get; set; } = default!;
+
     private ProjectDto? Project { get; set; }
 
     private EditorSession? Session { get; set; }
@@ -85,9 +89,6 @@ public sealed partial class ProjectPage : IDisposable
 
     private string ExportUrl => $"api/v1/projects/{Id}/export";
 
-    // A link with "download" is left to the browser, which saves the file the server names; Blazor doesn't route it.
-    private static Dictionary<string, object?> ExportAttributes { get; } = new() { ["download"] = string.Empty, ["id"] = "export-menu" };
-
     private string SaveStateClass => Session?.Model.IsDirty == true ? "save-state dirty" : "save-state mud-text-secondary";
 
     /// <summary>Stops listening to the editor and cancels pending calls.</summary>
@@ -99,6 +100,7 @@ public sealed partial class ProjectPage : IDisposable
             Session.RunToHere = null;
         }
 
+        _liveCheck?.Dispose();
         _run?.Cancel();
         _run?.Dispose();
         base.Dispose();
@@ -129,6 +131,13 @@ public sealed partial class ProjectPage : IDisposable
         Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
         Session.RunToHere = target => RunWorkflowAsync(target, null, runToHere: true);
         model.Changed += OnEdited;
+
+        // The live check (R4.12): the server's issues reach the cards a moment after each edit, and once on opening.
+        _liveCheck?.Dispose();
+        var checkedSession = Session;
+        _liveCheck = new LiveCheck(checkedSession, (document, token) => Editor.CheckWorkflowAsync(checkedSession.ProjectId, new CheckRequestDto(document), token), LiveCheckSettings);
+        _liveCheck.Checked += OnEdited;
+        _liveCheck.Schedule();
         _panelOpen = model.Nodes.Count == 0 || PanelMode == WidgetPanelMode.Docked;
         _ = LoadResourcesAsync(Session);
         _ = LoadPinsAsync(Session);
@@ -740,13 +749,52 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
-    private void ExportStarted()
+    /// <summary>
+    /// Export (R4.13): the editor first asks the server whether the saved project can be exported. A refusal, such as a
+    /// secret typed into a property (FCH3011), shows here with its advice, and the Issues tab opens on what Check says
+    /// about the canvas; otherwise the browser downloads the file the server names.
+    /// </summary>
+    private async Task ExportAsync()
     {
+        await CloseSettingsMenuAsync();
+        try
+        {
+            await Editor.CheckExportAsync(Id, PageToken);
+        }
+        catch (ApiException exception) when (exception.Status == ApiException.Unauthorized)
+        {
+            Navigation.NavigateToSignIn();
+            return;
+        }
+        catch (ApiException exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error, options => options.RequireInteraction = true);
+            if (exception.Status == 422)
+            {
+                await CheckAsync();
+            }
+
+            return;
+        }
+
         if (Session?.Model.IsDirty == true)
         {
             Snackbar.Add("The export has the last saved version. Save first to include your latest changes.", Severity.Info);
         }
+
+        // A download: the browser saves the file the server names and stays on this page. The "unsaved changes" prompt
+        // of the browser is lifted for the moment it takes, or it would ask whether to leave.
+        _downloading = true;
+        StateHasChanged();
+        await Task.Delay(50, PageToken);
+        Navigation.NavigateTo(ExportUrl, forceLoad: true);
+        await Task.Delay(500, PageToken);
+        _downloading = false;
     }
+
+    private bool _downloading;
+
+    private bool ConfirmExternalNavigation => Session?.Model.IsDirty == true && !_downloading;
 
     private async Task DuplicateAsync()
     {

@@ -144,7 +144,7 @@ public sealed class DocumentWriterWidget : WidgetBase
             if (kept is null)
             {
                 var message = $"\"{family}{Extension(format)}\" was made but the workspace couldn't keep it: it may be over the artifact size cap or the run's budget.";
-                const string recommendation = "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or link less content.";
+                const string recommendation = "Ask an administrator to raise the limit on a file's size, or link less content.";
                 context.ReportIssue(ValidationIssue.Error(IssueCodes.FileNotKept, message, recommendation));
                 throw new WidgetException(message, recommendation);
             }

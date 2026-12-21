@@ -227,6 +227,6 @@ public sealed class ApiKeyUsageTests : IDisposable
     private async Task<AuditEvent> SingleAuditAsync()
     {
         await using var db = _database.CreateContext(null);
-        return await db.AuditEvents.SingleAsync(Token);
+        return await db.AuditEvents.IgnoreQueryFilters().SingleAsync(Token);
     }
 }

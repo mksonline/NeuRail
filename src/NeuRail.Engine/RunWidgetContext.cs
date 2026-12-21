@@ -246,7 +246,7 @@ internal sealed class RunWidgetContext(
         {
             throw new WidgetException(
                 $"{widget.Label} produced {size:N0} characters on \"{port.Id}\", but a step may send at most {maxOutputCharacters:N0}.",
-                "Give it a smaller input, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxOutputCharacters.");
+                "Give it a smaller input, or ask an administrator to raise the limit on a widget's output.");
         }
 
         _outputs[(widget.Id, port.Id)] = value;

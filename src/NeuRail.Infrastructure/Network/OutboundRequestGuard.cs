@@ -229,7 +229,7 @@ public sealed class OutboundRequestGuard
 
     private string BlockedMessage(string host) => _options.Value.AllowPrivateNetworks
         ? $"NeuRail doesn't connect to \"{host}\": cloud metadata and link-local addresses are blocked."
-        : $"NeuRail doesn't connect to \"{host}\": this server blocks cloud metadata, link-local, private and local network addresses (Flowchemy:Network:AllowPrivateNetworks is false).";
+        : $"NeuRail doesn't connect to \"{host}\": this server blocks cloud metadata, link-local, private and local network addresses. An administrator can allow private network addresses.";
 
     /// <summary>
     /// Returns the IPv4 address an IPv6 address carries (IPv4-mapped, IPv4-compatible <c>::a.b.c.d</c>, NAT64

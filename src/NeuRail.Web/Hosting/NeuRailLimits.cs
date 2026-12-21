@@ -58,8 +58,15 @@ public sealed class NeuRailLimits
     public int MaxRunBytes { get; set; } = 2 * 1024 * 1024;
 
     /// <summary>
-    /// How many sensitive requests (sign-in, setup, credential tests, imports, runs) one client address may make per
-    /// minute and policy; 20 by default.
+    /// How many sensitive requests (sign-in, setup, credential tests, imports, exports, runs) one signed-in user, or one
+    /// client address when nobody is signed in, may make per minute and policy; 20 by default.
     /// </summary>
     public int SensitiveRequestsPerMinute { get; set; } = 20;
+
+    /// <summary>
+    /// How many editing requests one user may make per minute and policy (R4.7, R4.12): Check, which the editor also
+    /// sends a moment after each edit, the run-control commands of a paused run, and saves; 120 by default. The editor sends at
+    /// most one live check a second, so typing never meets it.
+    /// </summary>
+    public int EditingRequestsPerMinute { get; set; } = 120;
 }

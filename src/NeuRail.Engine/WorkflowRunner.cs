@@ -649,7 +649,7 @@ public sealed class WorkflowRunner
                 frame.Owner,
                 IssueCodes.TooManyItems,
                 problem,
-                "Give it a shorter list, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxItemsPerFrame or MaxWidgetRunsPerRun."));
+                "Give it a shorter list, or ask an administrator to raise the limit on a loop's items or on a run's widget runs."));
     }
 
     // Each item starts clean: no outputs, failures or not-taken marks from the item before.
@@ -684,7 +684,7 @@ public sealed class WorkflowRunner
             var issue = ValidationIssue.Error(
                 IssueCodes.TooManyWidgets,
                 $"The workflow has {workflow.Widgets.Count} widgets, but a run can have at most {_options.MaxWidgetsPerRun}.",
-                "Split it into smaller workflows, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxWidgetsPerRun.");
+                "Split it into smaller workflows, or ask an administrator to raise the limit on a run's widgets.");
             return ([], [issue.AtPath("widgets")]);
         }
 
@@ -1012,7 +1012,7 @@ public sealed class WorkflowRunner
                 $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
                 timeoutSeconds < _options.WidgetTimeoutSeconds
                     ? "Try again, or allow more time per widget in the project's Configuration."
-                    : "Try again. If it keeps happening, ask whoever runs this NeuRail server to raise Flowchemy:Limits:WidgetTimeoutSeconds."), timeout.Paused, context.Usage.Total);
+                    : "Try again. If it keeps happening, ask an administrator to raise the time limit of a widget."), timeout.Paused, context.Usage.Total);
         }
         finally
         {

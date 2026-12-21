@@ -26,4 +26,7 @@ public sealed class ProjectWorkflow : IWorkspaceOwned
 
     /// <summary>When the workflow was last saved (UTC).</summary>
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>The id of the user who last saved the workflow (R4.9); none when unknown.</summary>
+    public string? UpdatedBy { get; set; }
 }

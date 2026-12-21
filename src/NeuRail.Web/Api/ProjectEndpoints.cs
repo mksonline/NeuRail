@@ -23,10 +23,10 @@ internal static class ProjectEndpoints
     {
         api.MapGet("/projects", ListAsync);
         api.MapGet("/projects/categories", CategoriesAsync);
-        api.MapPut("/projects/{id:guid}/configuration", ConfigureAsync);
+        api.MapPut("/projects/{id:guid}/configuration", ConfigureAsync).RequireRateLimiting(Hosting.RateLimits.Save);
         api.MapPost("/projects", CreateAsync);
         api.MapGet("/projects/{id:guid}", GetAsync);
-        api.MapPut("/projects/{id:guid}", UpdateAsync);
+        api.MapPut("/projects/{id:guid}", UpdateAsync).RequireRateLimiting(Hosting.RateLimits.Save);
         api.MapDelete("/projects/{id:guid}", DeleteAsync);
     }
 
@@ -34,8 +34,9 @@ internal static class ProjectEndpoints
     /// <param name="project">The project.</param>
     /// <param name="workflows">Its workflows, to list the widgets it uses.</param>
     /// <param name="catalog">The widget catalog.</param>
+    /// <param name="names">The workspace's user names by user id, for who last updated it (R4.11); without them it is unknown.</param>
     /// <returns>The project for the browser.</returns>
-    public static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog) => new(
+    public static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, IReadOnlyDictionary<string, string>? names = null) => new(
         project.Id,
         project.Name,
         project.Description,
@@ -43,7 +44,20 @@ internal static class ProjectEndpoints
         ApiEndpoints.Utc(project.UpdatedAt),
         ProjectWidgets.Of(workflows, catalog),
         project.Category,
-        ProjectConfigurations.Read(project.Configuration));
+        ProjectConfigurations.Read(project.Configuration))
+    {
+        UpdatedBy = project.UpdatedBy is { } userId ? names?.GetValueOrDefault(userId) : null,
+    };
+
+    /// <summary>The API form of one project, with the name of who last updated it.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="workflows">Its workflows.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The project for the browser.</returns>
+    public static async Task<ProjectDto> ToDtoAsync(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, NeuRailDbContext db, CancellationToken cancellationToken) =>
+        ToDto(project, workflows, catalog, await UserNames.OfAsync(db, [project.UpdatedBy], cancellationToken));
 
     // The categories already in use, for the project dialog's suggestions (R1.13).
     private static async Task<Ok<IReadOnlyList<string>>> CategoriesAsync(NeuRailDbContext db, CancellationToken cancellationToken)
@@ -53,8 +67,8 @@ internal static class ProjectEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> ConfigureAsync(
-        Guid id, ProjectConfiguration input, NeuRailDbContext db, IWidgetCatalog catalog, Engine.EngineOptions engine, TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+        Guid id, ProjectConfiguration input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, Engine.EngineOptions engine, AuditLog audit,
+        TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (project is null)
@@ -69,8 +83,11 @@ internal static class ProjectEndpoints
 
         project.Configuration = ProjectConfigurations.Write(input);
         project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(cancellationToken);
-        return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
+        project.UpdatedBy = ApiEndpoints.Actor(context).UserId;
+
+        // The event is saved with the change it describes (R4.10).
+        await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectUpdated, context, db, project.Id.ToString(), new() { ["change"] = "configuration" }), cancellationToken);
+        return TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
     }
 
     // Only the served page's workflows are loaded, to list the widgets each project uses.
@@ -93,16 +110,17 @@ internal static class ProjectEndpoints
         var ids = items.Select(project => project.Id).ToList();
         var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
             .ToLookup(workflow => workflow.ProjectId);
-        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog))], total, served, size));
+        var names = await UserNames.OfAsync(db, items.Select(project => project.UpdatedBy), cancellationToken);
+        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog, names))], total, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken) =>
         await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is { } project
-            ? TypedResults.Ok(ToDto(project, project.Workflows, catalog))
+            ? TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken))
             : TypedResults.NotFound();
 
     private static async Task<Results<ValidationProblem, Created<ProjectDto>>> CreateAsync(
-        ProjectInputDto input, NeuRailDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
+        ProjectInputDto input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var errors = Validate(input);
         await ApiEndpoints.CheckCapAsync(db.Projects, MaxPerWorkspace, "projects", errors, cancellationToken);
@@ -112,6 +130,7 @@ internal static class ProjectEndpoints
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var userId = ApiEndpoints.Actor(context).UserId;
         var project = new Project
         {
             Id = Guid.NewGuid(),
@@ -120,6 +139,8 @@ internal static class ProjectEndpoints
             Category = ApiEndpoints.Optional(input.Category),
             CreatedAt = now,
             UpdatedAt = now,
+            CreatedBy = userId,
+            UpdatedBy = userId,
         };
         project.Workflows.Add(new ProjectWorkflow
         {
@@ -129,14 +150,15 @@ internal static class ProjectEndpoints
             Document = WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }),
             Version = 1,
             UpdatedAt = now,
+            UpdatedBy = userId,
         });
         db.Projects.Add(project);
-        await db.SaveChangesAsync(cancellationToken);
-        return TypedResults.Created($"/api/v1/projects/{project.Id}", ToDto(project, project.Workflows, catalog));
+        await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectCreated, context, db, project.Id.ToString(), new() { ["via"] = "new" }), cancellationToken);
+        return TypedResults.Created($"/api/v1/projects/{project.Id}", await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> UpdateAsync(
-        Guid id, ProjectInputDto input, NeuRailDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, ProjectInputDto input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (project is null)
@@ -153,8 +175,9 @@ internal static class ProjectEndpoints
         project.Description = ApiEndpoints.Optional(input.Description);
         project.Category = ApiEndpoints.Optional(input.Category);
         project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(cancellationToken);
-        return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
+        project.UpdatedBy = ApiEndpoints.Actor(context).UserId;
+        await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectUpdated, context, db, project.Id.ToString(), new() { ["change"] = "details" }), cancellationToken);
+        return TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(

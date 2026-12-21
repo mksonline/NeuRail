@@ -19,6 +19,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     private readonly Dictionary<string, StepState> _steps = new(StringComparer.Ordinal);
     private readonly List<ConsoleEntry> _console = [];
     private readonly List<RunIssue> _issues = [];
+    private readonly List<RunIssue> _refused = [];
     private readonly List<RunResult> _results = [];
     private readonly List<IterationState> _iterations = [];
     private readonly List<TimelineEntry> _timeline = [];
@@ -50,6 +51,41 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
 
     /// <summary>The Issues: the checks' issues, failures and the recommendations after each step.</summary>
     public IReadOnlyList<RunIssue> Issues => _issues;
+
+    /// <summary>The issues that ended the last run before or as it started and that name a widget (R4.13): its card shows them.</summary>
+    public IReadOnlyList<RunIssue> Refused => _refused;
+
+    /// <summary>
+    /// Takes the refused run's issues off the cards: a Check made since says what holds now. The Issues tab keeps the run's list.
+    /// </summary>
+    public void ClearRefused() => _refused.Clear();
+
+    /// <summary>
+    /// Reads the widget and property an issue's path points into, in the workflow the run was sent with; without it a
+    /// refused run's issues stay on the workflow as a whole, as for a stored run.
+    /// </summary>
+    public Func<string?, Api.IssueTarget>? TargetOf { get; init; }
+
+    /// <summary>An issue as one terminal line (R4.14): its code, what happened and what to do.</summary>
+    /// <param name="issue">The issue.</param>
+    /// <returns>Such as <c>FCH5001: The credential "x" doesn't exist. Pick another.</c></returns>
+    public static string IssueLine(ValidationIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        return $"{issue.Code}: {issue.Message}{Advice(issue.Recommendation)}";
+    }
+
+    /// <summary>The terminal level of an issue's severity: an error is logged as an error (R4.14).</summary>
+    /// <param name="severity">The severity.</param>
+    /// <returns>The level.</returns>
+    public static RunLevel LevelOf(IssueSeverity severity) => severity switch
+    {
+        IssueSeverity.Error => RunLevel.Error,
+        IssueSeverity.Warning => RunLevel.Warning,
+        _ => RunLevel.Info,
+    };
+
+    private static string Advice(string? recommendation) => string.IsNullOrWhiteSpace(recommendation) ? string.Empty : " " + recommendation.Trim();
 
     /// <summary>The results published by output widgets, in order.</summary>
     public IReadOnlyList<RunResult> Results => _results;
@@ -185,6 +221,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         _steps.Clear();
         _console.Clear();
         _issues.Clear();
+        _refused.Clear();
         _results.Clear();
         _iterations.Clear();
         _timeline.Clear();
@@ -242,7 +279,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed) };
                 _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
                 _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)));
-                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}" + TokensSuffix(failed.Usage), LineKind.Fail);
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail);
                 LogWhy(failed.WidgetId, failed.Why, fromCache: false);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
@@ -270,7 +307,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 break;
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
-                Log(raised.WidgetId, raised.Issue.Severity == IssueSeverity.Warning ? RunLevel.Warning : RunLevel.Info, $"{raised.Issue.Code}: {raised.Issue.Message}", LineKind.Issue);
+                Log(raised.WidgetId, LevelOf(raised.Issue.Severity), IssueLine(raised.Issue), LineKind.Issue);
                 break;
             case ResultPublished { DataType: "answer" } published when AnswerOf(published.Value) is { } answer:
                 LastAnswer = (published.WidgetId, answer);
@@ -384,10 +421,16 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         Paused = null;
         Status = completed.Status;
         ElapsedMilliseconds = completed.ElapsedMilliseconds;
-        _issues.InsertRange(0, completed.Issues.Select(issue => new RunIssue(null, issue)));
-        foreach (var issue in completed.Issues.Where(issue => issue.Severity == IssueSeverity.Error))
+        // The issues of a run the server refused keep their widget and property (R4.13), so each shows on its card and
+        // under its field, and its terminal line opens that widget; one line per problem, with its advice (R4.14).
+        var placed = completed.Issues.Select(issue => TargetOf?.Invoke(issue.Path) is { WidgetId: not null } target
+            ? new RunIssue(target.WidgetId, issue) { Property = target.Property }
+            : new RunIssue(null, issue)).ToList();
+        _issues.InsertRange(0, placed);
+        _refused.AddRange(placed.Where(item => item.WidgetId is not null));
+        foreach (var item in placed)
         {
-            Log(null, RunLevel.Error, $"{issue.Code}: {issue.Message}", LineKind.Issue);
+            Log(item.WidgetId, LevelOf(item.Issue.Severity), IssueLine(item.Issue), LineKind.Issue);
         }
 
         Log(null, completed.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Error, completed.Status switch
@@ -722,7 +765,11 @@ public sealed record StepMetrics(long? ElapsedMilliseconds, bool FromCache, Mode
 /// <summary>An entry of the Issues tab.</summary>
 /// <param name="WidgetId">The widget it is about, or <see langword="null"/> for the workflow.</param>
 /// <param name="Issue">The issue.</param>
-public sealed record RunIssue(string? WidgetId, ValidationIssue Issue);
+public sealed record RunIssue(string? WidgetId, ValidationIssue Issue)
+{
+    /// <summary>The widget's property the issue is about, when its path points into one (R4.13).</summary>
+    public string? Property { get; init; }
+}
 
 /// <summary>A result an output widget published.</summary>
 /// <param name="WidgetId">The widget.</param>

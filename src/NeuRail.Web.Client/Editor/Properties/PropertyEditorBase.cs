@@ -31,8 +31,12 @@ public abstract class PropertyEditorBase : ComponentBase
     /// <summary>Gets the value as text, or empty.</summary>
     protected string Text => Value is JsonValue value && value.TryGetValue<string>(out var text) ? text : string.Empty;
 
-    /// <summary>Gets the field's problems, joined for its helper line, or <see langword="null"/>.</summary>
-    protected string? ErrorText => Session.Model.IssuesOf(Property, Value) is { Count: > 0 } issues ? string.Join(" ", issues.Select(issue => issue.Message)) : null;
+    /// <summary>
+    /// Gets the field's errors for its helper line (R4.13), or <see langword="null"/>: the browser's own checks and the
+    /// server's issues on this property, each with its advice and code. Warnings and advice show under the field
+    /// (<c>PropertyField</c>), so every editor has the three levels without code of its own.
+    /// </summary>
+    protected string? ErrorText => EditorIssues.Text(Session.IssuesOf(Node, Property.Id), NeuRail.Core.Validation.IssueSeverity.Error);
 
     /// <summary>Gets an id for the field, unique on the canvas.</summary>
     protected string FieldId => $"{Node.Id}-{Property.Id}";

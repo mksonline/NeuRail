@@ -1,4 +1,6 @@
 using NeuRail.Core.Descriptors;
+using NeuRail.Core.Validation;
+using NeuRail.Web.Client.Api;
 using NeuRail.Core.Widgets;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -85,7 +87,34 @@ public sealed partial class NodeCard
     private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
 
 
-    private IReadOnlyList<string> Problems => [.. Session.Model.IssuesOf(Node).Select(issue => issue.Message)];
+    // The card's issues (R4.13): the browser's checks, the server's Check and a refused run's, each problem once.
+    private IReadOnlyList<CheckIssueDto> Issues => Session.IssuesOf(Node);
+
+    private IssueSeverity? Level => EditorIssues.Highest(Issues);
+
+    // One line per problem, with its advice and code, in Check's words.
+    private string IssuesText => string.Join(" ", Issues.Select(item => EditorIssues.Text(item.Issue)));
+
+    private string IssuesIcon => Level switch
+    {
+        IssueSeverity.Error => MudBlazor.Icons.Material.Filled.Error,
+        IssueSeverity.Warning => MudBlazor.Icons.Material.Filled.Warning,
+        _ => MudBlazor.Icons.Material.Filled.Info,
+    };
+
+    private MudBlazor.Color IssuesColor => Level switch
+    {
+        IssueSeverity.Error => MudBlazor.Color.Error,
+        IssueSeverity.Warning => MudBlazor.Color.Warning,
+        _ => MudBlazor.Color.Info,
+    };
+
+    private string IssuesLabel => Level switch
+    {
+        IssueSeverity.Error => "Errors",
+        IssueSeverity.Warning => "Warnings",
+        _ => "Advice",
+    };
 
     // Corrections (the overrides editor) are made in the Decisions tab, not on the card (R3.18).
     private IReadOnlyList<PropertyDescriptor> BasicProperties =>

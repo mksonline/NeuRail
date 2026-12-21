@@ -22,6 +22,7 @@ public static class ClientServiceCollectionExtensions
         services.AddScoped<Ontologies.OntologyMapLaunch>();
         services.AddSingleton<Editor.Properties.PropertyEditorRegistry>();
         services.AddScoped<UserPreferencesState>();
+        services.AddSingleton(Editor.LiveCheckSettings.Default);
         return services;
     }
 }

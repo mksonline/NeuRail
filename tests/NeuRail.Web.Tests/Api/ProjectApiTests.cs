@@ -305,7 +305,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
         Assert.False(await db.Files.IgnoreQueryFilters().AnyAsync(ct));
-        Assert.True(await db.AuditEvents.AnyAsync(row => row.Type == AuditEventTypes.ProjectDeleted && row.Subject == "Doomed", ct));
+        Assert.True(await db.AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == AuditEventTypes.ProjectDeleted && row.Subject == "Doomed", ct));
     }
 
     [Fact]

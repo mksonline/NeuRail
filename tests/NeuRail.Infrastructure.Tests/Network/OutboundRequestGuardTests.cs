@@ -99,11 +99,13 @@ public sealed class OutboundRequestGuardTests
     }
 
     [Fact]
-    public void TryCheckUrl_PrivateAddressWhenNotAllowed_NamesTheSetting()
+    public void TryCheckUrl_PrivateAddressWhenNotAllowed_SaysAnAdministratorCanAllowIt()
     {
         Assert.False(Guard(allowPrivateNetworks: false).TryCheckUrl("http://192.168.1.10:11434", out _, out var problem));
 
-        Assert.Contains("Flowchemy:Network:AllowPrivateNetworks", problem, StringComparison.Ordinal);
+        // R4.14: advice names no setting key; the key is in the docs.
+        Assert.Contains("An administrator can allow private network addresses.", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("Flowchemy:", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,7 +127,7 @@ public sealed class OutboundRequestGuardTests
 
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://ollama.test:11434/"), Token));
 
-        Assert.Contains("AllowPrivateNetworks", Messages(exception), StringComparison.Ordinal);
+        Assert.Contains("An administrator can allow private network addresses.", Messages(exception), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -158,7 +160,7 @@ public sealed class OutboundRequestGuardTests
 
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://host.docker.internal:5432/"), Token));
 
-        Assert.Contains("AllowPrivateNetworks", Messages(exception), StringComparison.Ordinal);
+        Assert.Contains("An administrator can allow private network addresses.", Messages(exception), StringComparison.Ordinal);
     }
 
     [Theory]

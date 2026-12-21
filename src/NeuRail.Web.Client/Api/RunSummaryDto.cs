@@ -21,4 +21,17 @@ public sealed record RunSummaryDto(
     string? TargetWidgetId,
     DateTime StartedAt,
     long ElapsedMilliseconds,
-    string? Message);
+    string? Message)
+{
+    /// <summary>The user name of who started it (R4.11), or <see langword="null"/> when unknown, as for a run from before actors were recorded.</summary>
+    public string? StartedBy { get; init; }
+
+    /// <summary>Whether that user was an administrator when the run started, or <see langword="null"/> when unknown.</summary>
+    public bool? StartedByAdministrator { get; init; }
+
+    /// <summary>The SHA-256 of the workflow that ran, in hex (R4.9), or <see langword="null"/> when unknown.</summary>
+    public string? WorkflowHash { get; init; }
+
+    /// <summary>What started it, such as <c>editor</c>, or <see langword="null"/> when unknown.</summary>
+    public string? Trigger { get; init; }
+}

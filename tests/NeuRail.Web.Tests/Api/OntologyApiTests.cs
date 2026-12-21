@@ -266,7 +266,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.True(await AuditedAsync(AuditEventTypes.OntologySensitivityLowered, "Sales: Customer.email confidential → public (shared inbox)"));
         await using var scope = _factory.Services.CreateAsyncScope();
-        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.CountAsync(row => row.Type == AuditEventTypes.OntologySensitivityLowered, Ct));
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().CountAsync(row => row.Type == AuditEventTypes.OntologySensitivityLowered, Ct));
     }
 
     [Fact]
@@ -551,7 +551,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-        return await db.AuditEvents.AnyAsync(row => row.Type == type && row.Subject == subject, Ct);
+        return await db.AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == type && row.Subject == subject, Ct);
     }
 
     private async Task<Guid> WorkspaceAsync()

@@ -1,4 +1,3 @@
-using System.Threading.RateLimiting;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Services;
 using NeuRail.Engine;
@@ -165,9 +164,7 @@ internal static class NeuRailHost
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             foreach (var policy in RateLimits.All)
             {
-                options.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
-                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.SensitiveRequestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+                options.AddPolicy(policy, context => RateLimits.Partition(policy, context, limits));
             }
         });
 

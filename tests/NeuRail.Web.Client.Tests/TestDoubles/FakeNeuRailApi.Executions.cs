@@ -84,6 +84,13 @@ public sealed partial class FakeNeuRailApi
     }
 
     /// <inheritdoc />
+    public Task CheckExportAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        Record($"CheckExport {projectId}", cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<TemplateDto>> GetTemplatesAsync(string? search, string? category, CancellationToken cancellationToken)
     {
         Record($"GetTemplates {search}|{category}", cancellationToken);

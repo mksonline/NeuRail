@@ -216,7 +216,7 @@ public sealed class PresentationWidget : WidgetBase
                     context.ReportIssue(ValidationIssue.Warning(
                         IssueCodes.HandoutSkipped,
                         "The handout PDF was made but the workspace couldn't keep it, so the deck has no handout.",
-                        "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or turn Handout PDF off."));
+                        "Ask an administrator to raise the limit on a file's size, or turn Handout PDF off."));
                 }
             }
         }

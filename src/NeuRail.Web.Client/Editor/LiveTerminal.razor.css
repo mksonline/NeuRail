@@ -111,3 +111,11 @@
     font-size: 0.8125rem;
     color: var(--mud-palette-warning-text, var(--mud-palette-warning));
 }
+
+/* The open problems, listed while nothing runs (R4.14): the same lines as a run's, above its last console. */
+.console.problems {
+    flex: 0 0 auto;
+    max-height: 40%;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}

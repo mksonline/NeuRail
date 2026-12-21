@@ -371,4 +371,61 @@ public sealed class RunMonitorTests
         Assert.All(_monitor.Iterations, item => Assert.False(item.Steps.ContainsKey("each")));
         Assert.Equal(StepStatus.Succeeded, _monitor.StepOf("each")!.Status);
     }
+
+    [Fact]
+    public void Apply_RefusedRun_KeepsEachIssuesWidgetAndPrintsOneLineWithItsAdvice()
+    {
+        // R4.13, R4.14: an issue of a refused run shows on its card and under its field, and the terminal prints every
+        // problem once with what to do, errors as errors.
+        var document = new NeuRail.Core.Model.WorkflowDocument
+        {
+            Id = "main",
+            Name = "Main",
+            Widgets = [new NeuRail.Core.Model.WidgetNode { Id = "llm", Type = "t", Version = 1, Position = new NeuRail.Core.Model.Position(0, 0) }],
+        };
+        var monitor = new RunMonitor(id => id.ToUpperInvariant()) { TargetOf = path => NeuRail.Web.Client.Api.IssueTarget.Of(document, path) };
+        monitor.Start(null);
+
+        monitor.Apply(new RunCompleted(
+            RunStatus.Failed,
+            [
+                ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.", "Pick another.").AtPath("widgets[0].properties.credential"),
+                ValidationIssue.Warning(IssueCodes.TooManyWidgets, "Too many widgets.").AtPath("widgets"),
+            ],
+            0));
+
+        var refused = Assert.Single(monitor.Refused);
+        Assert.Equal(("llm", "credential"), (refused.WidgetId, refused.Property));
+        Assert.Equal(["llm", null], monitor.Issues.Select(issue => issue.WidgetId));
+        var lines = monitor.Console.Where(entry => entry.Kind == LineKind.Issue).ToList();
+        Assert.Equal(
+            [("llm", RunLevel.Error, "FCH5001: The credential \"x\" doesn't exist. Pick another."), (null, RunLevel.Warning, "FCH4007: Too many widgets.")],
+            lines.Select(line => (line.WidgetId, line.Level, line.Text)));
+        monitor.ClearRefused();
+        Assert.Empty(monitor.Refused);
+        Assert.Equal(2, monitor.Issues.Count);
+    }
+
+    [Fact]
+    public void Apply_IssueAndFailure_PrintTheAdviceAndLogAnErrorAsAnError()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new IssueRaised("a", ValidationIssue.Error(IssueCodes.FileNotKept, "The file wasn't kept.", "Free some space.")));
+        _monitor.Apply(new WidgetFailed("a", "It broke.", "Try again."));
+
+        Assert.Equal((RunLevel.Error, "FCH6011: The file wasn't kept. Free some space."), (_monitor.Console[^2].Level, _monitor.Console[^2].Text));
+        Assert.Equal("A failed: It broke. Try again.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_RefusedRunWithoutTheWorkflow_LeavesTheIssueOnTheWorkflow()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunCompleted(RunStatus.Failed, [ValidationIssue.Error(IssueCodes.CredentialNotFound, "Gone.").AtPath("widgets[0].properties.credential")], 0));
+
+        Assert.Empty(_monitor.Refused);
+        Assert.Null(Assert.Single(_monitor.Issues).WidgetId);
+    }
 }

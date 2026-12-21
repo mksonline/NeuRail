@@ -172,4 +172,26 @@ public sealed partial class Executions
             await ReloadAsync();
         });
     }
+
+    /// <summary>More on who started a run (R4.11), for the cell's tooltip: whether they were an administrator, and what triggered it.</summary>
+    /// <param name="run">The run.</param>
+    /// <returns>Such as <c>An administrator, from the editor.</c>, or <see langword="null"/> when nothing is known.</returns>
+    public static string? StartedByTitle(RunSummaryDto run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var who = run.StartedByAdministrator switch
+        {
+            true => "An administrator",
+            false => "A user",
+            _ => null,
+        };
+        var how = run.Trigger is { Length: > 0 } trigger ? $"from the {trigger}" : null;
+        return (who, how) switch
+        {
+            (null, null) => null,
+            (null, _) => $"Started {how}.",
+            (_, null) => who + ".",
+            _ => $"{who}, {how}.",
+        };
+    }
 }

@@ -4,7 +4,7 @@
 @inherits ApiPageBase
 
 <PageTitle>@(Project?.Name ?? "Project") · NeuRail</PageTitle>
-<NavigationLock ConfirmExternalNavigation="@(Session?.Model.IsDirty == true)" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
+<NavigationLock ConfirmExternalNavigation="ConfirmExternalNavigation" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
 <header class="editor-bar">
     <MudIconButton Href="projects" Icon="@Icons.Material.Filled.ArrowBack" aria-label="Back to projects" id="back" />
@@ -18,7 +18,7 @@
                    id="save" title="Save (Ctrl+S)">Save</MudButton>
         <MudMenu @ref="_settingsMenu" Icon="@Icons.Material.Filled.Settings" AriaLabel="Project settings" Disabled="Busy" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" id="project-settings">
             <MudMenuItem Icon="@Icons.Material.Filled.FileUpload" OnClick="ImportAsync" id="import-menu">Import</MudMenuItem>
-            <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" Href="@ExportUrl" UserAttributes="ExportAttributes" OnClick="ExportStarted">Export</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" OnClick="ExportAsync" id="export-menu">Export</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.Tune" OnClick="ConfigureAsync" id="project-configuration">Configuration</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.Description" OnClick="FilesAsync">Files</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicateAsync" id="duplicate-menu">Duplicate</MudMenuItem>

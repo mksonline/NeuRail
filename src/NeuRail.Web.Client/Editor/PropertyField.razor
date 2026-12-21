@@ -1,4 +1,5 @@
-<div class="field">
+@using NeuRail.Core.Validation
+<div class="@FieldClass">
     <div class="field-label">
         <label for="@($"{Node.Id}-{Property.Id}")">@Property.Label@(Property.Required ? " *" : string.Empty)</label>
         @if (Property.Description is { } description)
@@ -7,6 +8,21 @@
         }
     </div>
     <DynamicComponent Type="@Registry.Find(Property.Editor)" Parameters="@Parameters" />
+    @* The editor shows errors itself; warnings and advice show here, so every editor has the three levels (R4.13). *@
+    @if (WarningText is { } warning)
+    {
+        <div class="field-note warning" role="status" id="@($"{Node.Id}-{Property.Id}-warning")">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" aria-label="Warning" role="img" />
+            <span>@warning</span>
+        </div>
+    }
+    @if (InfoText is { } info)
+    {
+        <div class="field-note info" role="status" id="@($"{Node.Id}-{Property.Id}-info")">
+            <MudIcon Icon="@Icons.Material.Filled.Info" Color="Color.Info" Size="Size.Small" aria-label="Advice" role="img" />
+            <span>@info</span>
+        </div>
+    }
 </div>
 
 @code {
@@ -20,8 +36,26 @@
     [EditorRequired]
     public PropertyDescriptor Property { get; set; } = default!;
 
+    /// <summary>The editor's shared state.</summary>
+    [CascadingParameter]
+    public EditorSession Session { get; set; } = default!;
+
     [Inject]
     private PropertyEditorRegistry Registry { get; set; } = default!;
+
+    private IReadOnlyList<CheckIssueDto> Issues => Session.IssuesOf(Node, Property.Id);
+
+    private string? WarningText => EditorIssues.Text(Issues, IssueSeverity.Warning);
+
+    private string? InfoText => EditorIssues.Text(Issues, IssueSeverity.Info);
+
+    private string FieldClass => EditorIssues.Highest(Issues) switch
+    {
+        IssueSeverity.Error => "field has-error",
+        IssueSeverity.Warning => "field has-warning",
+        IssueSeverity.Info => "field has-info",
+        _ => "field",
+    };
 
     private Dictionary<string, object> Parameters => new()
     {

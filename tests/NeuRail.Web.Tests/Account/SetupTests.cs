@@ -92,7 +92,7 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.False(user.EmailConfirmed);
         Assert.True(await db.Workspaces.AnyAsync(workspace => workspace.Id == user.WorkspaceId, TestContext.Current.CancellationToken));
         Assert.True(await db.Credentials.IgnoreQueryFilters().AnyAsync(row => row.WorkspaceId == user.WorkspaceId && row.Kind == "echo", TestContext.Current.CancellationToken));
-        Assert.True(await db.AuditEvents.AnyAsync(row => row.Type == AuditEventTypes.SetupCompleted, TestContext.Current.CancellationToken));
+        Assert.True(await db.AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == AuditEventTypes.SetupCompleted, TestContext.Current.CancellationToken));
 
         var projects = await client.GetAsync(new Uri("/api/v1/projects", UriKind.Relative), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, projects.StatusCode);

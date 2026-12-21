@@ -98,6 +98,27 @@ internal static class ApiEndpoints
     public static AuditActor Actor(HttpContext context) =>
         new(context.User.FindFirstValue(ClaimTypes.NameIdentifier), context.Connection.RemoteIpAddress?.ToString());
 
+    /// <summary>Whether the request's user is an administrator.</summary>
+    /// <param name="user">The request's user.</param>
+    /// <returns><see langword="true"/> with the administrator claim.</returns>
+    public static bool IsAdministrator(ClaimsPrincipal user) => user.HasClaim(WorkspaceClaimsPrincipalFactory.AdministratorClaim, "true");
+
+    /// <summary>
+    /// A lifecycle event of a project, a workflow or a run (R4.10): who, in which workspace, about which ids. The subject
+    /// and the details hold ids, hashes, counts and statuses only.
+    /// </summary>
+    /// <param name="type">One of the <see cref="AuditEventTypes"/>.</param>
+    /// <param name="context">The request, for the actor.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="subject">The ids the event is about, such as a project id.</param>
+    /// <param name="details">Ids, hashes, counts and statuses.</param>
+    /// <returns>The entry to write.</returns>
+    public static AuditEntry Lifecycle(string type, HttpContext context, Infrastructure.Data.NeuRailDbContext db, string subject, Dictionary<string, object?>? details = null)
+    {
+        var actor = Actor(context);
+        return new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress) { Details = details };
+    }
+
     private static async ValueTask<object?> RequireAntiforgeryAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;

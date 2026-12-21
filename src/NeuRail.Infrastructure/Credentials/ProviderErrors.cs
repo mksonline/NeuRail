@@ -48,7 +48,7 @@ internal static class ProviderErrors
 {
     /// <summary>The recommendation shown when the outbound request guard refuses an address.</summary>
     public const string BlockedRecommendation =
-        "Use another address in the credential, or ask whoever runs this NeuRail server about Flowchemy:Network:AllowPrivateNetworks.";
+        "Use another address in the credential, or ask an administrator whether this server may reach private network addresses.";
 
     /// <summary>Turns a classified failure of a credential's model server into the message a widget shows.</summary>
     /// <param name="failure">The failure.</param>

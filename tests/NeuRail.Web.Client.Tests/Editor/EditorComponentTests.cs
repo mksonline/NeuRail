@@ -59,7 +59,9 @@ public sealed class EditorComponentTests : ClientTestContext
 
         var cut = RenderCard(node.Id);
 
-        Assert.Contains("Prompt needs a link", cut.Find(".badge").GetAttribute("aria-label"), StringComparison.Ordinal);
+        var label = cut.Find(".issues-badge.error").GetAttribute("aria-label");
+        Assert.StartsWith("Errors: ", label, StringComparison.Ordinal);
+        Assert.Contains($"The input \"Prompt\" of widget \"{node.Id}\" isn't linked. Link an upstream widget to it. (FCH4006)", label, StringComparison.Ordinal);
     }
 
     [Fact]

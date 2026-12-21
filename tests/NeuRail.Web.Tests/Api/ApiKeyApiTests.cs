@@ -246,7 +246,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(0, (await ListAsync()).Total);
         await using var scope = _factory.Services.CreateAsyncScope();
-        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(entry => entry.Type == AuditEventTypes.ApiKeyDeleted).SingleAsync(Ct);
         Assert.Equal("OpenAIKey", audit.Subject);
     }
@@ -264,7 +264,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
         await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, Secret + "2", Host), Ct);
 
         await using var scope = _factory.Services.CreateAsyncScope();
-        var entries = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var entries = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(entry => entry.Type.StartsWith("api-key.")).OrderBy(entry => entry.Id).ToListAsync(Ct);
         Assert.Equal(
             [(AuditEventTypes.ApiKeyCreated, "OpenAIKey"), (AuditEventTypes.ApiKeyUpdated, "OpenAIKey")],
@@ -291,7 +291,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
         Assert.All(bodies, body => Assert.DoesNotContain(Secret, body, StringComparison.Ordinal));
         Assert.DoesNotContain(_factory.Logs, line => line.Contains(Secret, StringComparison.Ordinal));
         await using var scope = _factory.Services.CreateAsyncScope();
-        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.ToListAsync(Ct);
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().ToListAsync(Ct);
         Assert.DoesNotContain(audit, entry => (entry.Subject ?? string.Empty).Contains(Secret, StringComparison.Ordinal));
     }
 

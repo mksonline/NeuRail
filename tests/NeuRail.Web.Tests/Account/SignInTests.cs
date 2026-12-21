@@ -210,6 +210,6 @@ public sealed class SignInTests : IAsyncLifetime
     private async Task<bool> AuditedAsync(string type)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.AnyAsync(row => row.Type == type, TestContext.Current.CancellationToken);
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == type, TestContext.Current.CancellationToken);
     }
 }

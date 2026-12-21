@@ -1,7 +1,9 @@
 using NeuRail.Core.Serialization;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
+using NeuRail.Web.Runs;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +27,7 @@ internal static class WorkflowEndpoints
     {
         api.MapGet("/projects/{id:guid}/workflows/{workflowId}", GetAsync);
         api.MapPut("/projects/{id:guid}/workflows/{workflowId}", SaveAsync)
+            .RequireRateLimiting(Hosting.RateLimits.Save)
             .WithMetadata(new RequestSizeLimitAttribute(limits.ImportBytes));
     }
 
@@ -48,7 +51,7 @@ internal static class WorkflowEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Ok<WorkflowSavedDto>>> SaveAsync(
-        Guid id, string workflowId, WorkflowSaveDto input, NeuRailDbContext db, NeuRailLimits limits, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, string workflowId, WorkflowSaveDto input, HttpContext context, NeuRailDbContext db, NeuRailLimits limits, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (workflowId.Length > MaxIdLength
             || await db.Workflows.FirstOrDefaultAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken) is not { } row
@@ -87,9 +90,13 @@ internal static class WorkflowEndpoints
         row.Version++;
         row.UpdatedAt = now;
         project.UpdatedAt = now;
+        row.UpdatedBy = project.UpdatedBy = ApiEndpoints.Actor(context).UserId;
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            // The event is saved with the workflow (R4.10): ids, the new version and the workflow's hash, never its content.
+            await audit.WriteAsync(
+                ApiEndpoints.Lifecycle(AuditEventTypes.WorkflowSaved, context, db, $"{id}/{workflowId}", new() { ["version"] = row.Version, ["hash"] = WorkflowHash.Of(text) }),
+                cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {

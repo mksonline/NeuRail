@@ -374,7 +374,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     private async Task<AuditEvent> AuditAsync(string type)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(entry => entry.Type == type).SingleAsync(Ct);
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().Where(entry => entry.Type == type).SingleAsync(Ct);
     }
 
     private async Task<List<RunEvent>> RunAsync(WorkflowDocument workflow)

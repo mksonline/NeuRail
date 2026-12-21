@@ -211,6 +211,6 @@ public sealed class TemplateApiTests : IAsyncLifetime
     private async Task<List<AuditEvent>> AuditsAsync(string type)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(entry => entry.Type == type).ToListAsync(Ct);
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().Where(entry => entry.Type == type).ToListAsync(Ct);
     }
 }

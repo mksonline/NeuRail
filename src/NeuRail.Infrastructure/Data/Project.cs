@@ -39,6 +39,12 @@ public sealed class Project : IWorkspaceOwned
     /// <summary>When the project or one of its workflows last changed (UTC); the project list sorts by it.</summary>
     public DateTime UpdatedAt { get; set; }
 
+    /// <summary>The id of the user who created the project (R4.9); none for a project from before actors were recorded.</summary>
+    public string? CreatedBy { get; set; }
+
+    /// <summary>The id of the user who last changed the project or one of its workflows (R4.9); none when unknown.</summary>
+    public string? UpdatedBy { get; set; }
+
     /// <summary>The project's workflows; every project has <c>main</c>.</summary>
     public ICollection<ProjectWorkflow> Workflows { get; } = [];
 

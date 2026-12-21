@@ -8,7 +8,12 @@ using NeuRail.Core.Widgets;
 
 namespace NeuRail.Web.Client.Editor;
 
-/// <summary>The checks behind a card's warning badge (R1.27): what a widget still needs before it can run.</summary>
+/// <summary>
+/// The browser's own checks behind a card's badge (R1.27): what a widget still needs before it can run, found at once,
+/// without the server. A required property, a number out of range and an unlinked required input use the server's code
+/// and words (R4.13; <c>WidgetValidator</c> and the engine's graph check), so the server's Check repeats them unseen;
+/// <c>ServerWordingTests</c> holds the two sides together until the rules themselves move to Core (AR-F13, M25).
+/// </summary>
 public sealed partial class EditorModel
 {
     /// <summary>
@@ -34,7 +39,7 @@ public sealed partial class EditorModel
         var issues = new List<ValidationIssue>();
         foreach (var input in descriptor.Inputs.Where(input => input.Required && LinksInto(node.Id, input.Id).Count == 0))
         {
-            issues.Add(ValidationIssue.Error(IssueCodes.RequiredInputNotLinked, $"{input.Label} needs a link from another widget's output."));
+            issues.Add(ValidationIssue.Error(IssueCodes.RequiredInputNotLinked, $"The input \"{input.Label}\" of widget \"{node.Id}\" isn't linked.", "Link an upstream widget to it."));
         }
 
         foreach (var property in descriptor.Properties)
@@ -55,17 +60,20 @@ public sealed partial class EditorModel
         var issues = new List<ValidationIssue>();
         if (property.Required && IsEmpty(value))
         {
-            issues.Add(ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, $"{property.Label} is required.").AtPath(property.Id));
+            issues.Add(ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, $"\"{property.Label}\" is required.", $"Set it in the widget, or under \"{property.Id}\" in the file.").AtPath(property.Id));
         }
 
         if (JsonNumbers.TryGetDouble(value, out var amount)
             && ((property.Min is { } min && amount < min) || (property.Max is { } max && amount > max)))
         {
-            issues.Add(ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"{property.Label} must be {Range(property)}.").AtPath(property.Id));
+            issues.Add(ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"\"{property.Label}\" must be {Range(property)}.", "Choose a value in that range.").AtPath(property.Id));
         }
 
         if (property.Editor == Editors.Expression)
         {
+            // An Expression field is read with Core's parser, the one the engine evaluates with (R1.49).
+            var expression = value is JsonValue text && text.TryGetValue<string>(out var typed) ? typed : null;
+            issues.AddRange(ExpressionCheck.Check(expression, Names, Nodes.Select(node => node.Label ?? node.Id)).Select(issue => issue.AtPath(property.Id)));
             return issues;
         }
 
@@ -160,9 +168,9 @@ public sealed partial class EditorModel
 
     private static string Range(PropertyDescriptor property) => (property.Min, property.Max) switch
     {
-        ({ } min, { } max) => string.Create(CultureInfo.CurrentCulture, $"from {min} to {max}"),
-        ({ } min, null) => string.Create(CultureInfo.CurrentCulture, $"at least {min}"),
-        _ => string.Create(CultureInfo.CurrentCulture, $"at most {property.Max}"),
+        ({ } min, { } max) => string.Create(CultureInfo.InvariantCulture, $"a number from {min} to {max}"),
+        ({ } min, null) => string.Create(CultureInfo.InvariantCulture, $"at least {min}"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"at most {property.Max}"),
     };
 }
 

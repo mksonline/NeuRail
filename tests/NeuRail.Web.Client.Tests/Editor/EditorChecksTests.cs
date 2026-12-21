@@ -22,7 +22,7 @@ public sealed class EditorChecksTests
         var node = _model.AddNode("flowchemy.llm-chat", 0, 0);
 
         Assert.Equal(
-            ["Prompt needs a link from another widget's output.", "Connection is required.", "Model is required."],
+            [$"The input \"Prompt\" of widget \"{node.Id}\" isn't linked.", "\"Connection\" is required.", "\"Model\" is required."],
             Messages(_model.IssuesOf(node)));
     }
 
@@ -35,8 +35,8 @@ public sealed class EditorChecksTests
 
         var problems = Messages(_model.IssuesOf(node));
 
-        Assert.Contains("Temperature must be from 0 to 2.", problems);
-        Assert.Contains("Max output tokens must be at least 1.", problems);
+        Assert.Contains("\"Temperature\" must be a number from 0 to 2.", problems);
+        Assert.Contains("\"Max output tokens\" must be at least 1.", problems);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class EditorChecksTests
         var node = _model.AddNode("flowchemy.document-loader", 0, 0);
         _model.SetProperty(node.Id, "file", new JsonObject());
 
-        Assert.Contains("File is required.", Messages(_model.IssuesOf(node)));
+        Assert.Contains("\"File\" is required.", Messages(_model.IssuesOf(node)));
     }
 
     [Theory]
@@ -53,7 +53,6 @@ public sealed class EditorChecksTests
     [InlineData("path", "$var:Audience.md")]
     [InlineData("store", "$store:Docs")]
     [InlineData("path", "plain text, $ alone and 4$")]
-    [InlineData("total", "$api:OpenAIKey")]
     public void IssuesOf_AllowedReference_IsFine(string property, string value)
     {
         Assert.Empty(_model.IssuesOf(FieldsProperty(property), JsonValue.Create(value)));
@@ -69,6 +68,17 @@ public sealed class EditorChecksTests
     public void IssuesOf_ReferenceProblem_SaysWhatToDo(string property, string value, string expected)
     {
         Assert.Contains(expected, Assert.Single(_model.IssuesOf(FieldsProperty(property), JsonValue.Create(value))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IssuesOf_ExpressionField_IsReadAsAnExpression()
+    {
+        // An Expression field's problems come from the model too (R4.13), so the card's badge and the field agree.
+        var issue = Assert.Single(_model.IssuesOf(FieldsProperty("total"), JsonValue.Create("$api:OpenAIKey")));
+
+        Assert.Equal((Core.Validation.IssueCodes.InvalidExpression, "total"), (issue.Code, issue.Path));
+        Assert.Contains("can't read API keys", issue.Message, StringComparison.Ordinal);
+        Assert.Empty(_model.IssuesOf(FieldsProperty("total"), JsonValue.Create("$var:Audience + 1")));
     }
 
     [Fact]

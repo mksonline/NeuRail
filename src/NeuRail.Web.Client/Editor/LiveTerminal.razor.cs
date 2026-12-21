@@ -35,6 +35,13 @@ public sealed partial class LiveTerminal
     [Parameter]
     public bool IsRunning { get; set; }
 
+    /// <summary>
+    /// Gets or sets the workflow's open problems (R4.14): listed while nothing runs, one line per problem with its code
+    /// and advice, each opening its widget.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<CheckIssueDto> Problems { get; set; } = [];
+
     /// <summary>Gets or sets the run's steps in order, for the timeline (R3.5).</summary>
     [Parameter]
     public IReadOnlyList<TimelineEntry> Timeline { get; set; } = [];
@@ -73,8 +80,38 @@ public sealed partial class LiveTerminal
     {
         { } paused => PausedText(paused, LabelOf),
         _ when IsRunning => "Running.",
-        _ => "Not running.",
+        _ => IdleText(Problems.Count),
     };
+
+    private bool ShowProblems => !IsRunning && !IsPaused && Problems.Count > 0;
+
+    /// <summary>What the terminal says while nothing runs: whether there are open problems, and how many.</summary>
+    /// <param name="problems">How many open problems the workflow has.</param>
+    /// <returns>Such as <c>Not running. 2 open problems.</c></returns>
+    public static string IdleText(int problems) => problems switch
+    {
+        0 => "Not running.",
+        1 => "Not running. 1 open problem.",
+        _ => $"Not running. {problems} open problems.",
+    };
+
+    /// <summary>The open problems as terminal lines: the level of each issue, its widget's name, its code, message and advice.</summary>
+    /// <param name="problems">The open problems.</param>
+    /// <param name="labelOf">A widget's label by id.</param>
+    /// <returns>One line per problem.</returns>
+    public static IReadOnlyList<ConsoleEntry> ProblemLines(IReadOnlyList<CheckIssueDto> problems, Func<string, string> labelOf)
+    {
+        ArgumentNullException.ThrowIfNull(problems);
+        ArgumentNullException.ThrowIfNull(labelOf);
+        return [.. problems.Select((item, index) => new ConsoleEntry(
+            index + 1,
+            item.WidgetId,
+            RunMonitor.LevelOf(item.Issue.Severity),
+            (item.WidgetId is { } widget ? labelOf(widget) + ": " : string.Empty) + RunMonitor.IssueLine(item.Issue))
+        {
+            Kind = LineKind.Issue,
+        })];
+    }
 
     /// <summary>Where a paused run waits, in words: before a widget or at one of its checkpoints, and in which item.</summary>
     /// <param name="paused">The pause.</param>

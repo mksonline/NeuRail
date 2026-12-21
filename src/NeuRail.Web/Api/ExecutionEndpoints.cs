@@ -63,7 +63,8 @@ internal static class ExecutionEndpoints
         var served = Math.Min(page ?? 1, Math.Max(1, (total + size - 1) / size));
         var items = await Summaries(rows.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id).Skip((served - 1) * size).Take(size), db)
             .ToListAsync(cancellationToken);
-        return TypedResults.Ok(new RunPageDto([.. items.Select(ToDto)], total, served, size));
+        var names = await UserNames.OfAsync(db, items.Select(item => item.StartedBy), cancellationToken);
+        return TypedResults.Ok(new RunPageDto([.. items.Select(item => ToDto(item, names))], total, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<RunDetailDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)
@@ -76,7 +77,9 @@ internal static class ExecutionEndpoints
 
         var projectName = await db.Projects.AsNoTracking().Where(project => project.Id == row.ProjectId).Select(project => project.Name).FirstOrDefaultAsync(cancellationToken);
         return TypedResults.Ok(new RunDetailDto(
-            ToDto(new Summary(row.Id, row.ProjectId, projectName, row.WorkflowId, row.Status, row.TargetWidgetId, row.StartedAt, row.ElapsedMilliseconds, row.Message)),
+            ToDto(
+                new Summary(row.Id, row.ProjectId, projectName, row.WorkflowId, row.Status, row.TargetWidgetId, row.StartedAt, row.ElapsedMilliseconds, row.Message, row.StartedBy, row.StartedByAdministrator, row.WorkflowHash, row.Trigger),
+                await UserNames.OfAsync(db, [row.StartedBy], cancellationToken)),
             Read<Dictionary<string, string>>(row.Labels) ?? [],
             Read<List<RunEvent>>(row.Events) ?? []));
     }
@@ -135,9 +138,13 @@ internal static class ExecutionEndpoints
             run.TargetWidgetId,
             run.StartedAt,
             run.ElapsedMilliseconds,
-            run.Message));
+            run.Message,
+            run.StartedBy,
+            run.StartedByAdministrator,
+            run.WorkflowHash,
+            run.Trigger));
 
-    private static RunSummaryDto ToDto(Summary run) => new(
+    private static RunSummaryDto ToDto(Summary run, IReadOnlyDictionary<string, string> names) => new(
         run.Id,
         run.ProjectId,
         run.ProjectName ?? string.Empty,
@@ -151,7 +158,14 @@ internal static class ExecutionEndpoints
         run.TargetWidgetId,
         ApiEndpoints.Utc(run.StartedAt),
         run.ElapsedMilliseconds,
-        run.Message);
+        run.Message)
+    {
+        // Who started it (R4.11): the name is read now, for a user of this workspace; the row keeps the id (Q8).
+        StartedBy = run.StartedBy is { } userId ? names.GetValueOrDefault(userId) : null,
+        StartedByAdministrator = run.StartedByAdministrator,
+        WorkflowHash = run.WorkflowHash,
+        Trigger = run.Trigger,
+    };
 
     private static RunRecordStatus ToRecord(RunStatus status) => status switch
     {
@@ -175,5 +189,6 @@ internal static class ExecutionEndpoints
     }
 
     private sealed record Summary(
-        Guid Id, Guid ProjectId, string? ProjectName, string WorkflowId, RunRecordStatus Status, string? TargetWidgetId, DateTime StartedAt, long ElapsedMilliseconds, string? Message);
+        Guid Id, Guid ProjectId, string? ProjectName, string WorkflowId, RunRecordStatus Status, string? TargetWidgetId, DateTime StartedAt, long ElapsedMilliseconds, string? Message,
+        string? StartedBy, bool? StartedByAdministrator, string? WorkflowHash, string? Trigger);
 }

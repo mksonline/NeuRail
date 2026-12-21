@@ -139,6 +139,8 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             project.Property(row => row.Description).HasMaxLength(Project.MaxDescriptionLength);
             project.Property(row => row.Category).HasMaxLength(Project.MaxCategoryLength);
             project.Property(row => row.Configuration).HasMaxLength(Project.MaxConfigurationLength);
+            project.Property(row => row.CreatedBy).HasMaxLength(AuditEvent.MaxUserIdLength);
+            project.Property(row => row.UpdatedBy).HasMaxLength(AuditEvent.MaxUserIdLength);
             project.HasIndex(row => new { row.WorkspaceId, row.UpdatedAt });
             project.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             project.HasMany(row => row.Workflows).WithOne().HasForeignKey(workflow => workflow.ProjectId).OnDelete(DeleteBehavior.Cascade);
@@ -150,6 +152,7 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             workflow.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
             workflow.HasIndex(row => new { row.ProjectId, row.WorkflowId }).IsUnique();
             workflow.Property(row => row.Version).IsConcurrencyToken();
+            workflow.Property(row => row.UpdatedBy).HasMaxLength(AuditEvent.MaxUserIdLength);
         });
 
         builder.Entity<Credential>(credential =>
@@ -260,6 +263,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             run.Property(row => row.WorkflowId).HasMaxLength(RunRecord.MaxWorkflowIdLength);
             run.Property(row => row.TargetWidgetId).HasMaxLength(RunRecord.MaxWorkflowIdLength);
             run.Property(row => row.Message).HasMaxLength(RunRecord.MaxMessageLength);
+            run.Property(row => row.StartedBy).HasMaxLength(AuditEvent.MaxUserIdLength);
+            run.Property(row => row.WorkflowHash).HasMaxLength(RunRecord.WorkflowHashLength);
+            run.Property(row => row.Trigger).HasMaxLength(RunRecord.MaxTriggerLength);
             run.HasIndex(row => new { row.WorkspaceId, row.StartedAt });
             run.HasIndex(row => new { row.ProjectId, row.StartedAt });
             run.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
@@ -363,7 +369,13 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
 
         builder.Entity<AuditEvent>(audit =>
         {
+            // A workspace reads only its own events (R4.10); events with no workspace, such as a failed sign-in, are read
+            // only where there is no current workspace. AuditEvent isn't IWorkspaceOwned: an event may have no workspace,
+            // and events are only ever added.
+            audit.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
             audit.Property(row => row.Type).HasMaxLength(AuditEvent.MaxTypeLength);
+            audit.Property(row => row.Details).HasMaxLength(AuditEvent.MaxDetailsLength);
+            audit.HasIndex(row => new { row.WorkspaceId, row.OccurredAt });
             audit.HasIndex(row => row.OccurredAt);
         });
     }
