@@ -151,6 +151,12 @@ public sealed partial class FileArtifactStore
             row.Status = ArtifactStatus.Kept;
             row.TrashedAt = null;
             row.LastUsedAt = now;
+            // The same bytes kept again under a higher label take it (security review, Iteration 3 close): a store made
+            // Confidential later must not leave its earlier files Internal. A label is never lowered here.
+            if (draft.Sensitivity > row.Sensitivity)
+            {
+                row.Sensitivity = draft.Sensitivity;
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);

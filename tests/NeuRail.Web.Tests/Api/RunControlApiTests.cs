@@ -4,8 +4,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Serialization;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Data;
+using NeuRail.TestKit;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Runs;
 using Microsoft.AspNetCore.Identity;
@@ -87,6 +89,27 @@ public sealed class RunControlApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(Ct);
         Assert.Contains("properties.title", problem!.Errors.Keys);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"api/v1/runs/{run.RunId}/continue", null, Ct)).StatusCode);
+        Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
+    }
+
+    [Fact]
+    public async Task ContinueWithEdits_ThatTheChecksBeforeARunRefuse_Is400AndTheRunStaysPaused()
+    {
+        // Security review, Iteration 3 close: an edit at a pause gets the checks the run got before it started, so it
+        // can't name a credential (or a store, tool or query) the start would have refused.
+        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        var hello = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
+        var chat = hello.Widgets.Single(node => node.Type == "flowchemy.llm-chat");
+        var workflow = hello with { Id = "main", Widgets = [.. hello.Widgets.Select(node => node == chat ? node with { Breakpoints = ["before"] } : node)] };
+        await using var run = await StartAsync(workflow);
+        Assert.Equal(chat.Id, (await run.NextAsync<RunPaused>()).WidgetId);
+        var properties = (JsonObject)chat.Properties!.DeepClone();
+        properties["credential"] = "Not there";
+
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(properties), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"api/v1/runs/{run.RunId}/continue", null, Ct)).StatusCode);
         Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
     }
@@ -273,9 +296,9 @@ public sealed class RunControlApiTests : IAsyncLifetime
     }
 
     // Starts a run that stops at breakpoints and reads its stream event by event while the test steps it.
-    private async Task<LiveRun> StartAsync()
+    private async Task<LiveRun> StartAsync(WorkflowDocument? workflow = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, RunPath()) { Content = JsonContent.Create(new RunRequestDto(Paused, StopAtBreakpoints: true)) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, RunPath()) { Content = JsonContent.Create(new RunRequestDto(workflow ?? Paused, StopAtBreakpoints: true)) };
         var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var run = new LiveRun(response, new StreamReader(await response.Content.ReadAsStreamAsync(Ct)));

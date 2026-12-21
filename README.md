@@ -4,7 +4,7 @@ Visual AI workflows on a pure .NET stack: drag widgets onto a canvas, link them,
 
 NeuRail is an open-source (Apache-2.0), Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It is designed to run on Windows, macOS, Linux or Docker, on your own machine or (in a later iteration) in the cloud, and to work with local models (Ollama) as well as hosted ones.
 
-**Status:** pre-alpha. Iterations 1 (foundation and "Hello World") and 2 (data: chat over your documents, tables, charts and ontologies) are done; see [docs/iteration](docs/iteration/README.md) for what comes next.
+**Status:** pre-alpha. Iterations 1 (foundation and "Hello World"), 2 (data: chat over your documents, tables, charts and ontologies) and 3 (creative: a live terminal with pause and step, kept and reusable artifacts, documents, presentations, doodle videos and narration) are done; see [docs/iteration](docs/iteration/README.md) for what comes next.
 
 ## Principles
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).

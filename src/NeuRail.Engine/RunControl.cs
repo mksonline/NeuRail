@@ -79,18 +79,19 @@ public sealed class RunControl : IDisposable
     /// </summary>
     /// <param name="properties">The paused widget's whole new properties.</param>
     /// <param name="errors">Why the properties were refused; empty when they were taken or the run wasn't waiting.</param>
+    /// <param name="at">The pause the properties were checked for; a run that has moved on to another pause refuses them. Null skips this.</param>
     /// <returns>
     /// <see langword="true"/> when the run goes on with them; <see langword="false"/> when they were refused (see
     /// <paramref name="errors"/>) or the run isn't paused before a widget.
     /// </returns>
-    public bool Continue(JsonObject properties, out IReadOnlyList<ValidationIssue> errors)
+    public bool Continue(JsonObject properties, out IReadOnlyList<ValidationIssue> errors, RunPaused? at = null)
     {
         ArgumentNullException.ThrowIfNull(properties);
         errors = [];
         Func<JsonObject, IReadOnlyList<ValidationIssue>>? check;
         lock (_lock)
         {
-            if (_waiter is null || _ended || _editCheck is null)
+            if (_waiter is null || _ended || _editCheck is null || (at is not null && !ReferenceEquals(Paused, at)))
             {
                 return false;
             }
@@ -109,7 +110,7 @@ public sealed class RunControl : IDisposable
         lock (_lock)
         {
             // The pause may have ended while the check ran.
-            if (_waiter is null || _ended || !ReferenceEquals(_editCheck, check))
+            if (_waiter is null || _ended || !ReferenceEquals(_editCheck, check) || (at is not null && !ReferenceEquals(Paused, at)))
             {
                 return false;
             }
@@ -120,7 +121,7 @@ public sealed class RunControl : IDisposable
         }
     }
 
-    /// <summary>The properties a <see cref="Continue(JsonObject, out IReadOnlyList{ValidationIssue})"/> gave, once; then <see langword="null"/>.</summary>
+    /// <summary>The properties a <see cref="Continue(JsonObject, out IReadOnlyList{ValidationIssue}, RunPaused?)"/> gave, once; then <see langword="null"/>.</summary>
     /// <returns>The edits, or <see langword="null"/> when the run went on without any.</returns>
     internal JsonObject? TakeEdits()
     {
