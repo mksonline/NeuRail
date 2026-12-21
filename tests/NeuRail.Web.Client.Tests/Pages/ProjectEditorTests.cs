@@ -385,13 +385,14 @@ public sealed class ProjectEditorTests : ClientTestContext
         var canvas = cut.FindComponent<WorkflowCanvas>();
         Task Open() => cut.InvokeAsync(() => canvas.Instance.LinkReleased("llm", "response", 600, 300, 40, 50));
 
+        // The picker's key and close handlers are async, so the picker can go after KeyDown or Click returns (Iteration 4 close).
         await Open();
         cut.Find("#link-picker").KeyDown("Escape");
-        Assert.Empty(cut.FindAll("#link-picker"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-picker")));
 
         await Open();
         cut.Find("#link-picker .picker-close").Click();
-        Assert.Empty(cut.FindAll("#link-picker"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-picker")));
 
         await Open();
         await cut.InvokeAsync(canvas.Instance.PickerDismissed);
