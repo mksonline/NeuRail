@@ -107,7 +107,8 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 | A custom node look (UI) | node renderer for a widget type | No |
 | An output viewer (UI) | output renderer for a data type | No |
 | A database provider | EF Core provider + migrations project, chosen by configuration | No |
-| A file-format upgrade | `IFormatMigration` or `IWidgetMigration` | No |
+| A widget upgrade (its stored properties change) | `IWidgetMigration`, with a fixture of the old version (`docs/WIDGET_GUIDE.md`) | No |
+| A file-format version | not built: `formatVersion` 1 is the only one; a version 2 brings the reader's migration and its fixture test | Yes |
 
 ## 10. Hosting
 - **Local:** `dotnet run --project src/NeuRail.Web`, then https://localhost:7080 with the .NET development certificate (`dotnet dev-certs https --trust` once per machine); http://localhost:5080 only redirects (DEC-027); zero configuration; the first visit opens the setup page; data in `src/NeuRail.Web/App_Data` (git-ignored).

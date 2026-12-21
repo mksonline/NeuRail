@@ -157,6 +157,13 @@ public static class AuditEventTypes
     /// <summary>A run ended (R4.10); the details hold the run's id, how it ended, how long it took, its steps and its tokens.</summary>
     public const string RunFinished = "run.finished";
 
+    /// <summary>
+    /// A paused run continued with edits (DEC-091, Iteration 4 close): the subject is the project's id and the workflow's,
+    /// and the details hold the run's id, the edited widget's id and the hash of the workflow as it now runs, so the audit
+    /// names what ran after the edit and not only what started.
+    /// </summary>
+    public const string RunEdited = "run.edited";
+
     /// <summary>A user deleted one remembered chat (R2.7); the subject is its title.</summary>
     public const string ConversationDeleted = "conversation.deleted";
 

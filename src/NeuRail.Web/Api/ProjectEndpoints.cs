@@ -24,7 +24,8 @@ internal static class ProjectEndpoints
         api.MapGet("/projects", ListAsync);
         api.MapGet("/projects/categories", CategoriesAsync);
         api.MapPut("/projects/{id:guid}/configuration", ConfigureAsync).RequireRateLimiting(Hosting.RateLimits.Save);
-        api.MapPost("/projects", CreateAsync);
+        // A new project writes an audit row that is never pruned, so creating counts like an import (security review, Iteration 4 close).
+        api.MapPost("/projects", CreateAsync).RequireRateLimiting(Hosting.RateLimits.Import);
         api.MapGet("/projects/{id:guid}", GetAsync);
         api.MapPut("/projects/{id:guid}", UpdateAsync).RequireRateLimiting(Hosting.RateLimits.Save);
         api.MapDelete("/projects/{id:guid}", DeleteAsync);

@@ -38,7 +38,8 @@ internal static class ProjectTransferEndpoints
         api.MapPost("/projects/import", ImportAsync)
             .RequireRateLimiting(RateLimits.Import)
             .WithMetadata(new RequestSizeLimitAttribute(2L * limits.ImportBytes + 1024));
-        api.MapPost("/projects/{id:guid}/duplicate", DuplicateAsync);
+        // A duplicate copies the project's files and writes an audit row that is never pruned (security review, Iteration 4 close).
+        api.MapPost("/projects/{id:guid}/duplicate", DuplicateAsync).RequireRateLimiting(RateLimits.Import);
     }
 
     /// <summary>The file name of an export: the project name in lowercase letters, digits and dashes.</summary>

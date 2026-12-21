@@ -108,12 +108,16 @@ if (gates.Count == 0)
 }
 
 // The size report: code files in src and scripts over LargeFileLines lines, largest first. EF Core migrations and build
-// output don't count. The summary shows the largest few; the whole list goes to TestResults/check/size-report.txt.
+// output don't count. The whole list goes to TestResults/check/size-report.txt; a passing run's summary also shows the
+// largest few, and a failing one leaves the room to the failures, so the summary stays within 20 lines.
 var large = LargeFiles(root);
 Directory.CreateDirectory(results);
 File.WriteAllLines(Path.Join(results, "size-report.txt"), large.Select(file => $"{file.Lines,6}  {file.Path}"));
 summary.Add($"  Size      {large.Count} source files over {LargeFileLines} lines (a report, not a gate; all in TestResults/check/size-report.txt)");
-summary.AddRange(large.Take(LargestFilesShown).Select(file => $"    {file.Lines,5}  {file.Path}"));
+if (testsPassed && gatesPassed)
+{
+    summary.AddRange(large.Take(LargestFilesShown).Select(file => $"    {file.Lines,5}  {file.Path}"));
+}
 
 return Finish(summary, testsPassed && gatesPassed);
 

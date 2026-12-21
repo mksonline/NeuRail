@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using NeuRail.TestKit;
 
 namespace NeuRail.Core.Tests.Architecture;
 
@@ -27,7 +28,7 @@ public sealed partial class DocsLinkTests
     public void DecisionIndex_ListsEveryDecisionFileOnceInOrder()
     {
         var rows = IndexRows();
-        var files = Directory.GetFiles(Path.Join(Repository.Root, "docs", "decisions"), "DEC-*.md")
+        var files = Directory.GetFiles(Path.Join(RepositoryFiles.Root, "docs", "decisions"), "DEC-*.md")
             .Select(Path.GetFileNameWithoutExtension)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -41,9 +42,10 @@ public sealed partial class DocsLinkTests
     public void DecisionFiles_StartWithTheirIdAndStatus()
     {
         var wrong = IndexRows()
-            .Select(row => (row, text: File.ReadAllText(Path.Join(Repository.Root, "docs", "decisions", row.Id + ".md"))))
+            .Select(row => (row, text: File.ReadAllText(Path.Join(RepositoryFiles.Root, "docs", "decisions", row.Id + ".md"))))
             .Where(pair => !pair.text.StartsWith($"# {pair.row.Id} · ", StringComparison.Ordinal)
-                || !pair.text.Contains($"- **Status:** {pair.row.Status}", StringComparison.Ordinal)
+                || StatusLine().Match(pair.text) is not { Success: true } status
+                || !IsTheIndexStatus(status.Groups["status"].Value, pair.row.Status)
                 || !pair.text.Contains("## Decision", StringComparison.Ordinal))
             .Select(pair => pair.row.Id);
 
@@ -66,7 +68,7 @@ public sealed partial class DocsLinkTests
     [Fact]
     public void ArchitectureSections_CitedInCode_Exist()
     {
-        var sections = SectionHeading().Matches(File.ReadAllText(Path.Join(Repository.Root, "docs", "ARCHITECTURE.md")))
+        var sections = SectionHeading().Matches(File.ReadAllText(Path.Join(RepositoryFiles.Root, "docs", "ARCHITECTURE.md")))
             .Select(match => match.Groups["number"].Value)
             .ToHashSet(StringComparer.Ordinal);
         var missing = CodeFiles()
@@ -81,27 +83,27 @@ public sealed partial class DocsLinkTests
     [Fact]
     public void Map_LinksEachDetailFileAndEachProjectHasANote()
     {
-        var map = File.ReadAllText(Path.Join(Repository.Root, "docs", "ARCHITECTURE.md"));
-        var details = Directory.GetFiles(Path.Join(Repository.Root, "docs", "architecture"), "*.md").Select(Path.GetFileName);
-        var projects = Directory.GetDirectories(Path.Join(Repository.Root, "src"), "NeuRail.*");
+        var map = File.ReadAllText(Path.Join(RepositoryFiles.Root, "docs", "ARCHITECTURE.md"));
+        var details = Directory.GetFiles(Path.Join(RepositoryFiles.Root, "docs", "architecture"), "*.md").Select(Path.GetFileName);
+        var projects = Directory.GetDirectories(Path.Join(RepositoryFiles.Root, "src"), "NeuRail.*");
 
         Assert.All(details, file => Assert.Contains($"(architecture/{file})", map, StringComparison.Ordinal));
         Assert.All(projects, project => Assert.True(File.Exists(Path.Join(project, "README.md")), $"{Path.GetFileName(project)} has no README.md"));
     }
 
     private static List<(string Id, string Link, string Status)> IndexRows() =>
-        [.. IndexRow().Matches(File.ReadAllText(Path.Join(Repository.Root, "docs", "DECISIONS.md")))
+        [.. IndexRow().Matches(File.ReadAllText(Path.Join(RepositoryFiles.Root, "docs", "DECISIONS.md")))
             .Select(match => (match.Groups["id"].Value, match.Groups["link"].Value, match.Groups["status"].Value.Trim()))];
 
     // The docs people and Claude read: the root's Markdown, docs/, the project notes and Claude's rules, skills and agents.
     private static IEnumerable<string> MarkdownFiles() =>
-        Directory.GetFiles(Repository.Root, "*.md")
-            .Concat(Walk(Path.Join(Repository.Root, "docs"), "*.md"))
-            .Concat(Directory.GetDirectories(Path.Join(Repository.Root, "src")).Select(project => Path.Join(project, "README.md")).Where(File.Exists))
-            .Concat(new[] { "rules", "skills", "agents" }.SelectMany(folder => Walk(Path.Join(Repository.Root, ".claude", folder), "*.md")));
+        Directory.GetFiles(RepositoryFiles.Root, "*.md")
+            .Concat(Walk(Path.Join(RepositoryFiles.Root, "docs"), "*.md"))
+            .Concat(Directory.GetDirectories(Path.Join(RepositoryFiles.Root, "src")).Select(project => Path.Join(project, "README.md")).Where(File.Exists))
+            .Concat(new[] { "rules", "skills", "agents" }.SelectMany(folder => Walk(Path.Join(RepositoryFiles.Root, ".claude", folder), "*.md")));
 
     private static IEnumerable<string> CodeFiles() =>
-        new[] { "src", "tests", "scripts" }.SelectMany(folder => Walk(Path.Join(Repository.Root, folder), "*.cs"))
+        new[] { "src", "tests", "scripts" }.SelectMany(folder => Walk(Path.Join(RepositoryFiles.Root, folder), "*.cs"))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
 
     private static IEnumerable<string> Walk(string folder, string pattern)
@@ -117,11 +119,15 @@ public sealed partial class DocsLinkTests
                 .SelectMany(child => Walk(child, pattern)));
     }
 
+    // The index shows the status up to its first note: "Accepted" for "Accepted (It 1 · M3)", or the whole line.
+    private static bool IsTheIndexStatus(string full, string shown) =>
+        full == shown || (full.StartsWith(shown, StringComparison.Ordinal) && full[shown.Length..] is [' ' or ';' or '.', ..]);
+
     private static bool IsExternal(string link) => link.StartsWith('#') || UriScheme().IsMatch(link);
 
     private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
 
-    private static string Relative(string file) => Path.GetRelativePath(Repository.Root, file).Replace('\\', '/');
+    private static string Relative(string file) => Path.GetRelativePath(RepositoryFiles.Root, file).Replace('\\', '/');
 
     [GeneratedRegex(@"\]\((?<target>[^)\s]+)\)")]
     private static partial Regex MarkdownLink();
@@ -134,6 +140,9 @@ public sealed partial class DocsLinkTests
 
     [GeneratedRegex(@"^\| \[(?<id>DEC-\d{3})\]\((?<link>[^)]+)\) \| [^|]+ \| (?<status>[^|]+) \|", RegexOptions.Multiline)]
     private static partial Regex IndexRow();
+
+    [GeneratedRegex(@"^- \*\*Status:\*\* (?<status>.+?)\r?$", RegexOptions.Multiline)]
+    private static partial Regex StatusLine();
 
     [GeneratedRegex(@"^## (?<number>\d+)\. ", RegexOptions.Multiline)]
     private static partial Regex SectionHeading();

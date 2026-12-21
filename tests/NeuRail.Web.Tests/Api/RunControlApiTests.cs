@@ -6,11 +6,13 @@ using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
 using NeuRail.Engine;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.TestKit;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Runs;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Web.Tests.Api;
@@ -76,6 +78,31 @@ public sealed class RunControlApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal("Edited", (await run.NextAsync<ResultPublished>()).Title);
         Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
+    }
+
+    [Fact]
+    public async Task ContinueWithEdits_Accepted_AuditsTheHashOfTheWorkflowAsItNowRuns()
+    {
+        // Security review, Iteration 4 close: run.started names the workflow the run started with; the edit gets its own
+        // row with the hash of the edited workflow, so the audit shows what ran after the pause.
+        await using var run = await StartAsync();
+        await run.NextAsync<RunPaused>();
+
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["title"] = "Edited" }), Ct);
+        await run.NextAsync<RunCompleted>();
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var edited = Paused with { Widgets = [.. Paused.Widgets.Select(node => node.Id == "result" ? node with { Properties = new JsonObject { ["title"] = "Edited" } } : node)] };
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var rows = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().AsNoTracking()
+            .Where(row => row.Type == AuditEventTypes.RunEdited || row.Type == AuditEventTypes.RunStarted).ToListAsync(Ct);
+        var row = Assert.Single(rows, row => row.Type == AuditEventTypes.RunEdited);
+        var details = JsonDocument.Parse(row.Details!).RootElement;
+        var startedHash = JsonDocument.Parse(Assert.Single(rows, row => row.Type == AuditEventTypes.RunStarted).Details!).RootElement.GetProperty("hash").GetString();
+        Assert.Equal((run.RunId, "result", WorkflowHash.Of(edited)), (details.GetProperty("run").GetString(), details.GetProperty("widget").GetString(), details.GetProperty("hash").GetString()));
+        Assert.Equal($"{_projectId}/main", row.Subject);
+        Assert.NotEqual(startedHash, details.GetProperty("hash").GetString());
+        Assert.DoesNotContain("Edited", row.Details, StringComparison.Ordinal);
     }
 
     [Fact]

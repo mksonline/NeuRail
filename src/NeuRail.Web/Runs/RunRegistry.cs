@@ -57,6 +57,20 @@ internal sealed class RunRegistry(NeuRailLimits limits)
     public RunSubject? FindSubject(Guid workspaceId, string userId, string runId) =>
         _subjects.TryGetValue((workspaceId, userId, runId), out var subject) ? subject : null;
 
+    /// <summary>Keeps a tracked run's workflow as edited at a pause, so the next edit builds on it and is checked with it.</summary>
+    /// <param name="workspaceId">The caller's workspace.</param>
+    /// <param name="userId">The caller.</param>
+    /// <param name="runId">The run.</param>
+    /// <param name="subject">The run's subject with the edited workflow.</param>
+    public void UpdateSubject(Guid workspaceId, string userId, string runId, RunSubject subject)
+    {
+        var key = (workspaceId, userId, runId);
+        if (_subjects.ContainsKey(key))
+        {
+            _subjects[key] = subject;
+        }
+    }
+
     /// <summary>Passes a run's events on, holding its control under its id from <see cref="RunStarted"/> until the stream ends.</summary>
     /// <param name="lease">The place reserved for the run; released, with the control, when the stream ends.</param>
     /// <param name="control">The run's control.</param>

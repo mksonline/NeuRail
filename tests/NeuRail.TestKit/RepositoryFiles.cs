@@ -1,9 +1,13 @@
-namespace NeuRail.Core.Tests.Architecture;
+namespace NeuRail.TestKit;
 
-/// <summary>Finds the repository's files from the test output folder, for the tests that read the source tree.</summary>
-internal static class Repository
+/// <summary>
+/// Finds the repository's own files from a test's output folder, for tests that read the source tree: the dependency
+/// rules, the docs link check and the analyzer's project file test.
+/// </summary>
+public static class RepositoryFiles
 {
     /// <summary>Gets the folder that holds <c>NeuRail.slnx</c>.</summary>
+    /// <exception cref="InvalidOperationException">No folder above the test's output folder holds <c>NeuRail.slnx</c>.</exception>
     public static string Root { get; } = FindRoot();
 
     private static string FindRoot()

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using NeuRail.Core.Runs;
 using NeuRail.Engine;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Runs;
@@ -46,15 +47,19 @@ internal static class RunControlEndpoints
     // properties give 400 with their issues, and the run stays paused. The API group limits the body's size.
     // The edited workflow gets the checks a run gets before it starts (security review, Iteration 3 close): without them
     // an edit at a pause could name a hosted credential for Confidential data, or a tool or query the start had refused.
+    // An accepted edit is kept as the run's workflow, so the next edit builds on it, and audited with the hash of the
+    // workflow as it now runs (security review, Iteration 4 close).
     private static async Task<Results<NotFound, ProblemHttpResult, ValidationProblem, NoContent>> ContinueWithEdits(
-        string runId, ContinueEditsDto input, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs, RunChecks checks, CancellationToken cancellationToken)
+        string runId, ContinueEditsDto input, HttpContext context, NeuRailDbContext db, RunRegistry runs, RunChecks checks, AuditLog audit, CancellationToken cancellationToken)
     {
         if (input?.Properties is null)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["properties"] = ["Send the widget's properties."] });
         }
 
+        var user = context.User;
         RunPaused? at = null;
+        (Guid Workspace, string User, RunSubject Subject)? kept = null;
         if (runId.Length <= MaxRunIdLength
             && db.CurrentWorkspaceId is { } workspaceId
             && user.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId
@@ -78,17 +83,36 @@ internal static class RunControlEndpoints
             {
                 return Refused(refused);
             }
+
+            kept = (workspaceId, userId, subject with { Workflow = edited });
         }
 
         IReadOnlyList<Core.Validation.ValidationIssue> errors = [];
         var result = Command(runId, user, db, runs, control => control.Continue(input.Properties, out errors, at));
-        return result.Result switch
+        switch (result.Result)
         {
-            ProblemHttpResult when errors.Count > 0 => Refused(errors),
-            NotFound notFound => notFound,
-            ProblemHttpResult problem => problem,
-            _ => TypedResults.NoContent(),
-        };
+            case ProblemHttpResult when errors.Count > 0:
+                return Refused(errors);
+            case NotFound notFound:
+                return notFound;
+            case ProblemHttpResult problem:
+                return problem;
+        }
+
+        if (kept is { } edit && at is not null)
+        {
+            runs.UpdateSubject(edit.Workspace, edit.User, runId, edit.Subject);
+            await audit.WriteAsync(
+                ApiEndpoints.Lifecycle(AuditEventTypes.RunEdited, context, db, $"{edit.Subject.ProjectId}/{edit.Subject.Workflow.Id}", new()
+                {
+                    ["run"] = runId,
+                    ["widget"] = at.WidgetId,
+                    ["hash"] = WorkflowHash.Of(edit.Subject.Workflow),
+                }),
+                CancellationToken.None);
+        }
+
+        return TypedResults.NoContent();
     }
 
     private static ValidationProblem Refused(IReadOnlyList<Core.Validation.ValidationIssue> issues) => TypedResults.ValidationProblem(

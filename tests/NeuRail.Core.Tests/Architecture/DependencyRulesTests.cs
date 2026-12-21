@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Xml.Linq;
+using NeuRail.TestKit;
 
 namespace NeuRail.Core.Tests.Architecture;
 
@@ -148,7 +149,7 @@ public sealed class DependencyRulesTests
 
     private static string ProjectFile(string project) =>
         new[] { "src", "tests" }
-            .Select(folder => Path.Join(Repository.Root, folder, project, project + ".csproj"))
+            .Select(folder => Path.Join(RepositoryFiles.Root, folder, project, project + ".csproj"))
             .Single(File.Exists);
 
     private static bool IsBaseClassLibrary(string name) =>

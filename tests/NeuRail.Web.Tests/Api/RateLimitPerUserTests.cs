@@ -245,6 +245,26 @@ public sealed class RateLimitPerUserTests
     }
 
     [Fact]
+    public async Task NewAndDuplicatedProjects_TooManyRequests_Are429()
+    {
+        // Each writes a project.created row that is never pruned, so they count like imports (security review, Iteration 4 close).
+        await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3 };
+        var client = await factory.SignedInClientAsync("ada@neurail.test");
+        var project = await NeuRailAppFactory.CreateProjectAsync(client, "Hello World");
+
+        var statuses = new List<HttpStatusCode>
+        {
+            (await client.PostAsync($"api/v1/projects/{project}/duplicate", null, Ct)).StatusCode,
+            (await client.PostAsJsonAsync("api/v1/projects", new { name = "Second" }, Ct)).StatusCode,
+            (await client.PostAsync($"api/v1/projects/{project}/duplicate", null, Ct)).StatusCode,
+            (await client.PostAsJsonAsync("api/v1/projects", new { name = "Third" }, Ct)).StatusCode,
+        };
+
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Created, HttpStatusCode.TooManyRequests, HttpStatusCode.TooManyRequests], statuses);
+        Assert.Equal(3, await AuditCountAsync(factory, AuditEventTypes.ProjectCreated));
+    }
+
+    [Fact]
     public void PermitsPerMinute_CheckRunControlAndSaves_UseTheEditingLimitAndTheRestTheSensitiveOne()
     {
         var limits = new NeuRailLimits { SensitiveRequestsPerMinute = 20, EditingRequestsPerMinute = 120 };
