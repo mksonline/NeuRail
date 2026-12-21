@@ -141,7 +141,7 @@ public sealed class HttpRequestWidget : WidgetBase
 - Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system: the build fails if you do (see below). `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them. Chat and embedding clients from `context.Services` count the tokens each call reports, so the Step Inspector shows them (DEC-091) with no code in the widget; a client made any other way isn't counted.
 - Only listed services resolve (DEC-106): `context.Services` gives the widget services the host lists (`src/NeuRail.Web/Hosting/WidgetServices.cs`) and `IRunInputs`; any other type is `null`. A widget that needs a new service gets a contract in Core, an implementation in Infrastructure and one line in that list. `context.Logger` redacts secrets and adds the run and widget ids; log ids and counts, never values.
 - Pass `cancellationToken` to every async call.
-- Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
+- Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");` A failure may carry an issue code (DEC-118), so the card, the terminal and the docs name the same problem: `throw new WidgetException(message, recommendation) { Code = IssueCodes.FileLinkBroken };`. Use a code from `IssueCodes` or your package's own prefix; without one the run reports FCH6012, a plain widget failure. Keep a code fixed and short: up to 32 letters, digits, dots, dashes and underscores; a code built from data reads as FCH6012 too.
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
 - The engine owns the rest of a run (DEC-044): caching a step by its inputs, properties and store reads (DEC-092), the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
 - A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
@@ -229,8 +229,10 @@ Issue paths are property ids; the engine places them under `widgets[i].propertie
 - Ship an `IWidgetMigration` that upgrades the node from the previous version (`FromVersion`), plus a test that imports a saved fixture of the old version (`tests/NeuRail.TestKit/Fixtures/Migrations`). A public, non-abstract migration with a parameterless constructor in a widget assembly is registered by `AddNeuRailWidgets`; the server applies it when it opens a stored workflow, on import and on a run or Check request (DEC-099). `Migrate` gets the whole workflow and may change it around the node, as `StoreOutputMigration` does for the file widgets (it adds a Save to Store and moves links); return a short message for the FCH3005 notice. A widget whose version is above 1 must have a migration from every earlier version (`BuiltInWidgetsTests` checks).
 - Files a widget makes go to the workspace (DEC-099): keep them with `FileOutputs.KeepAsync` (or `TryKeepAsync` for an optional extra) in the Files folder, output a `FileLink`, and let Save to Store deliver them. Give the widget a `fileName` property, checked with `FileOutputs.Check`, never an output store.
 
-## 8. Categories and icons
-- Built-in categories: Inputs, Loaders, Prompts, Models, Outputs, Tools, Logic, Data, Numbers, Flow, Media. More will follow. Any string works; new categories appear in the panel automatically.
+## 8. Categories, icons and search
+- Built-in categories, in panel order (`WidgetCategories`, DEC-121): Flow, Inputs, Loaders, Data, Prompts, Models, Numbers, Logic, Tools, Outputs, Media. Any string works; a new category appears in the panel after these, by name.
+- `Keywords = "excel, xlsx, csv"`: words people search for that the name doesn't hold, separated by commas. Only true ones: what the widget really reads, writes or does. The search matches every typed word against the name, the keywords, the category and the description, in that order of rank (DEC-122).
+- `Audience = WidgetAudience.Expert` offers the widget in Expert view only, for a widget a simpler one replaces in Designer view. A workflow that holds it shows and runs it in either view.
 - `Icon` is a Material icon name as used by MudBlazor (`TextFields`, `Description`, `Notes`, `SmartToy`, `Output`).
 
 ## 9. Front-end extensions (optional)
@@ -241,7 +243,7 @@ Issue paths are property ids; the engine places them under `widgets[i].propertie
 The UI registry names are finalized in Iteration 1 · M4.
 
 ## 10. Checklist
-- [ ] `[Widget]` with a stable type id, name, category, icon and description
+- [ ] `[Widget]` with a stable type id, name, category, icon, description and true keywords
 - [ ] XML docs on the class, ports and properties
 - [ ] No secrets in properties; services from the context, no NR10xx errors; cancellation passed through
 - [ ] Shared logic moved to the base class or a helper when another widget has it (rule of two)
