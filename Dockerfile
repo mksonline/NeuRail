@@ -2,7 +2,7 @@
 # Base images are pinned by digest; Dependabot proposes updates.
 
 # --- Build stage: restore and publish with the SDK ---
-FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:90e7fd8e883c907d946b623372587fbca8c4f89e10823881f38409610c907fde AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
 WORKDIR /source
 
 # Restore first, from the project files only, so the package layer is reused while the code changes.
