@@ -20,7 +20,7 @@ COPY src/ src/
 RUN dotnet publish src/NeuRail.Web/NeuRail.Web.csproj --no-restore -c Release -o /app -p:CI=true
 
 # --- Runtime stage: ASP.NET Core runtime only, as the image's non-root user ---
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:db6fcdd710c211641d62440426fc18c60a374901a3d50a9861efb033d09dfd5c AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60 AS runtime
 WORKDIR /app
 
 # /data holds the database, keys, files, mail and the HTTPS certificate. It belongs to the app user, so a new named
