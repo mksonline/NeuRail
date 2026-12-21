@@ -533,6 +533,8 @@ Still open: D2, D4 to D6, D8, D12 to D18, and the order in D1. Two readings of m
 
 ## 6. Roadmap
 
+**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17, Phase 1 M18–M38, Phase 2 M39–M66. The lists below are the source and keep their order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the database engines (M30).
+
 ### Phase 0: quick wins
 
 No public API breaks. Each is days of work.
