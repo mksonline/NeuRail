@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Ontologies;
@@ -213,6 +214,21 @@ public sealed class EditorSession
     }
 
     /// <summary>
+    /// What opening the workflow upgraded (R4.17): one FCH3005 note per widget, shown on its card and in the terminal's
+    /// open problems until the workflow is saved, which keeps the upgrade.
+    /// </summary>
+    public IReadOnlyList<CheckIssueDto> Upgrades { get; private set; } = [];
+
+    /// <summary>Keeps the upgrade notes of the workflow just opened, or forgets them after a save.</summary>
+    /// <param name="upgrades">The notes; empty to forget them.</param>
+    public void SetUpgrades(IReadOnlyList<CheckIssueDto> upgrades)
+    {
+        ArgumentNullException.ThrowIfNull(upgrades);
+        Upgrades = upgrades;
+        Raise();
+    }
+
+    /// <summary>
     /// Forgets what Check found when the workflow changed since (R4.12): a live check that couldn't be made leaves no
     /// server issue about an older workflow on a card.
     /// </summary>
@@ -238,7 +254,7 @@ public sealed class EditorSession
             return cached.Issues;
         }
 
-        var issues = EditorIssues.Merge(node.Id, Model.IssuesOf(node), Check?.Issues ?? [], Run.Refused);
+        var issues = EditorIssues.Merge(node.Id, Model.IssuesOf(node), [.. Check?.Issues ?? [], .. Upgrades], Run.Refused);
         _issues[node.Id] = (node.Revision, Revision, Model.Changes, issues);
         return issues;
     }
@@ -255,11 +271,18 @@ public sealed class EditorSession
     /// canvas order, then what Check found about the workflow as a whole.
     /// </summary>
     /// <returns>The issues.</returns>
-    public IReadOnlyList<CheckIssueDto> OpenIssues() =>
-    [
-        .. Model.Nodes.SelectMany(IssuesOf),
-        .. (Check?.Issues ?? []).Where(item => item.WidgetId is null || Model.Find(item.WidgetId) is null),
-    ];
+    public IReadOnlyList<CheckIssueDto> OpenIssues()
+    {
+        // A loop is one problem on several cards (R4.16): it is listed once, in the browser's words, which mark its
+        // route; the server's own FCH4005 about the same workflow isn't listed again.
+        var loops = new HashSet<string>(StringComparer.Ordinal);
+        var marked = Model.Loops().Routes.Count > 0;
+        return
+        [
+            .. Model.Nodes.SelectMany(IssuesOf).Where(item => item.Issue.Code != IssueCodes.Cycle || loops.Add(item.Issue.Message)),
+            .. (Check?.Issues ?? []).Where(item => (item.WidgetId is null || Model.Find(item.WidgetId) is null) && !(marked && item.Issue.Code == IssueCodes.Cycle)),
+        ];
+    }
 
     /// <summary>Gets the project's name, for things named after it, such as a new Data Map's ontology (Q-O6).</summary>
     public string? ProjectName { get; init; }

@@ -54,6 +54,18 @@
     stroke-width: 2px;
 }
 
+/* A loop of links (R4.16): in error until it is fixed; the route a refused link would close lights up. */
+.link.in-loop .line {
+    stroke: var(--mud-palette-error);
+    stroke-width: 3px;
+    stroke-dasharray: 8 4;
+}
+
+.link.loop-route .line {
+    stroke: var(--mud-palette-warning);
+    stroke-width: 4px;
+}
+
 .link:hover .line,
 .link.selected .line {
     stroke: var(--mud-palette-primary);

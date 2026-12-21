@@ -15,7 +15,7 @@ namespace NeuRail.Widgets.Stores;
 /// name. It never overwrites: when a name is taken it adds a number, or stops (<see cref="StoreFileSaver"/>). A file goes
 /// only to a store labelled at least as high as the file (FCH5015).
 /// </summary>
-[Widget("flowchemy.save-to-store", "Save to Store", "Outputs", Icon = "SaveAlt",
+[Widget("flowchemy.save-to-store", "Save to Store", "Outputs", Icon = "SaveAlt", Keywords = "save, deliver, file, write, document store",
     Description = "Adds text, or the files other widgets made, as new files to a document store that reads and adds. It never overwrites a file.")]
 public sealed class SaveToStoreWidget : WidgetBase
 {
@@ -138,7 +138,7 @@ public sealed class SaveToStoreWidget : WidgetBase
             var message = $"\"{file.Name}\" is {Name(highest)}, so it can't go into \"{store}\", which is labelled {Name(label)}.";
             const string recommendation = "Choose a store labelled at least as high as the file, or relabel the store if its content may be that sensitive.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.FileAboveStoreLabel, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.FileAboveStoreLabel };
         }
     }
 
@@ -160,7 +160,7 @@ public sealed class SaveToStoreWidget : WidgetBase
             var message = $"The file \"{file.Name}\" isn't in this project's workspace any more, or wasn't made in this workflow.";
             const string recommendation = "Run the widget that makes it again, in this workflow.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.FileLinkBroken, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.FileLinkBroken };
         }
     }
 

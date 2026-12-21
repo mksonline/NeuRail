@@ -20,7 +20,7 @@ namespace NeuRail.Widgets.Media;
 /// changed (R3.25); ID3 title, author and chapter markers; an optional transcript. Rules by default; an optional
 /// assistant rewrites or condenses documents, and its answers are frozen.
 /// </summary>
-[Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
+[Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, audio, narrate, chapters", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows and macOS, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -165,7 +165,7 @@ public sealed class AudioNarrationWidget : WidgetBase
                 ? ("Audio Narration has nothing to narrate: no deck is linked and no Document is set.", "Link Presentation's Deck output, or set a Document.")
                 : ("Audio Narration got both a deck and a Document.", "Unlink the deck, or clear the Document.");
             context.ReportIssue(ValidationIssue.Error(IssueCodes.NarrationInputMissing, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.NarrationInputMissing };
         }
 
         var store = StoreField.NameOf(Store) ?? deck?.Store
@@ -576,7 +576,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     private static void Fail(IWidgetContext context, string message, string recommendation)
     {
         context.ReportIssue(ValidationIssue.Error(IssueCodes.NarrationDocumentUnreadable, message, recommendation));
-        throw new WidgetException(message, recommendation);
+        throw new WidgetException(message, recommendation) { Code = IssueCodes.NarrationDocumentUnreadable };
     }
 
     private static Task StopOnErrorsAsync(DeckFindings findings, IWidgetContext context)

@@ -21,4 +21,12 @@ public sealed class WidgetException : Exception
 
     /// <summary>What the user can do about the failure, when there is something to do.</summary>
     public string? Recommendation { get; }
+
+    /// <summary>
+    /// The failure's issue code (R4.15, DEC-118), such as <c>FCH6010</c> from <c>IssueCodes</c> or a package's own
+    /// code, so the card, the terminal and the docs name the same problem; <see langword="null"/> for a failure without
+    /// one, which the run reports as a plain widget failure (<c>FCH6012</c>). Set it when you throw:
+    /// <c>throw new WidgetException(message, recommendation) { Code = IssueCodes.FileLinkBroken }</c>.
+    /// </summary>
+    public string? Code { get; init; }
 }

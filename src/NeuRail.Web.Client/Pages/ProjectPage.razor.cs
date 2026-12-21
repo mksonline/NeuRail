@@ -115,7 +115,7 @@ public sealed partial class ProjectPage : IDisposable
         Project = await project;
         var model = new EditorModel(await widgets) { DefaultAssistant = Project.Configuration?.DefaultAssistant };
         var loaded = await workflow;
-        model.Load(loaded.Document);
+        model.Load(loaded.Document, upgraded: loaded.Upgrades.Count > 0);
         _version = loaded.Version;
         _conflict = false;
         if (Session is not null)
@@ -131,6 +131,12 @@ public sealed partial class ProjectPage : IDisposable
         Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
         Session.RunToHere = target => RunWorkflowAsync(target, null, runToHere: true);
         model.Changed += OnEdited;
+        if (loaded.Upgrades.Count > 0)
+        {
+            // No version change is silent (R4.17): the cards and the terminal say what changed; Save keeps it.
+            Session.SetUpgrades(loaded.Upgrades);
+            Snackbar.Add(UpgradeNotice(loaded.Upgrades.Count), Severity.Info);
+        }
 
         // The live check (R4.12): the server's issues reach the cards a moment after each edit, and once on opening.
         _liveCheck?.Dispose();
@@ -382,6 +388,13 @@ public sealed partial class ProjectPage : IDisposable
 
     private void Hint(string message) => Snackbar.Add(message, Severity.Warning);
 
+    /// <summary>What the editor says when opening a workflow upgraded widgets (R4.17).</summary>
+    /// <param name="count">How many widgets were upgraded.</param>
+    /// <returns>The notice.</returns>
+    public static string UpgradeNotice(int count) =>
+        (count == 1 ? "1 widget was upgraded to its new version on opening." : $"{count} widgets were upgraded to their new versions on opening.")
+        + " Their cards say what changed. Save keeps the upgrade; until then the stored workflow is unchanged.";
+
     private async Task SaveAsync()
     {
         if (!CanSave || Session is not { } session)
@@ -402,6 +415,7 @@ public sealed partial class ProjectPage : IDisposable
                     var saved = await Editor.SaveWorkflowAsync(Id, new WorkflowSaveDto(_version, document), PageToken);
                     _version = saved.Version;
                     session.Model.MarkSaved(changes);
+                    session.SetUpgrades([]);
                 }
                 catch (ApiException exception) when (exception.Status == 409)
                 {

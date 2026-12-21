@@ -50,4 +50,20 @@ public sealed class CheckTextTests
         Assert.Throws<ArgumentNullException>(() => StepInspector.EstimateText(null!));
         Assert.Throws<ArgumentNullException>(() => StepInspector.CheckIssues(null!));
     }
+
+    [Fact]
+    public void CheckIssues_Upgrades_UseTheUpgradeCodeAndAreNotSaidTwice()
+    {
+        // R4.17: a widget Check upgraded says what changed in the migration's words; the plain version line is for the rest.
+        var check = new CheckResultDto(
+            [new CheckIssueDto("deck", NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"deck\" was version 1 and is now version 2. Its Store moved."))],
+            new CostEstimateDto(0, 0, 0, 0, null),
+            [new WidgetUpgradeDto("deck", 1, 2), new WidgetUpgradeDto("other", 1, 3)]);
+
+        var lines = StepInspector.CheckIssues(check);
+
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(("deck", "Widget \"deck\" was version 1 and is now version 2. Its Store moved."), (lines[0].WidgetId, lines[0].Issue.Message));
+        Assert.Equal(("other", NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "This widget is version 1; this server has version 3."), (lines[1].WidgetId, lines[1].Issue.Code, lines[1].Issue.Message));
+    }
 }

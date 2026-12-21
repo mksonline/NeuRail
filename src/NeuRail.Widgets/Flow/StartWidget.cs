@@ -11,7 +11,7 @@ namespace NeuRail.Widgets.Flow;
 /// as in <c>margin</c> = <c>number, required = 0.10</c> (<see cref="RunInput"/>). It has no inputs, so it runs first
 /// (DEC-074). Its Inputs output lists the values, one <c>name: value</c> line each, for a chain that starts here.
 /// </summary>
-[Widget(TypeId, "Start", "Flow", Icon = "PlayCircle", VariablesProperty = nameof(Inputs),
+[Widget(TypeId, "Start", "Flow", Icon = "PlayCircle", Keywords = "begin, run inputs, variables, parameters, form", VariablesProperty = nameof(Inputs),
     Description = "Asks for run inputs before a run and sets them as $var: variables.")]
 public sealed class StartWidget : WidgetBase
 {

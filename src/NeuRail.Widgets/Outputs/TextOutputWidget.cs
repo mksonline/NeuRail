@@ -3,7 +3,7 @@ using NeuRail.Core.Widgets;
 namespace NeuRail.Widgets.Outputs;
 
 /// <summary>Shows the linked text as a result of the run, in the run's output panel.</summary>
-[Widget("flowchemy.text-output", "Text Output", "Outputs", Icon = "Output",
+[Widget("flowchemy.text-output", "Text Output", "Outputs", Icon = "Output", Keywords = "result, show, display, print",
     Description = "Shows the text as a result of the run.")]
 public sealed class TextOutputWidget : WidgetBase
 {

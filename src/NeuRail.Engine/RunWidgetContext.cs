@@ -108,7 +108,13 @@ internal sealed class RunWidgetContext(
         string Mask(string text) => SecretText.Redact(text, _references.Secrets);
         // Named after the widget, like the engine's own advice, so the Issues tab reads the same for both.
         var message = issue.Message.StartsWith(widget.Label + ":", StringComparison.Ordinal) ? issue.Message : $"{widget.Label}: {issue.Message}";
-        var masked = issue with { Message = Mask(message), Recommendation = issue.Recommendation is null ? null : Mask(issue.Recommendation) };
+        var masked = issue with
+        {
+            // A code built from data never carries a secret on (DEC-118): it reads as a plain widget failure.
+            Code = FailureText.Code(issue.Code, _references.Secrets),
+            Message = Mask(message),
+            Recommendation = issue.Recommendation is null ? null : Mask(issue.Recommendation),
+        };
         lock (_reported)
         {
             if (_reported.Count < MaxReportedIssues)

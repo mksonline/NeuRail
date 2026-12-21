@@ -37,6 +37,11 @@ public sealed partial class EditorModel
         }
 
         var issues = new List<ValidationIssue>();
+        if (node.Version > descriptor.Version)
+        {
+            issues.Add(NewerVersion.Issue(node.Id, node.Version, descriptor));
+        }
+
         foreach (var input in descriptor.Inputs.Where(input => input.Required && LinksInto(node.Id, input.Id).Count == 0))
         {
             issues.Add(ValidationIssue.Error(IssueCodes.RequiredInputNotLinked, $"The input \"{input.Label}\" of widget \"{node.Id}\" isn't linked.", "Link an upstream widget to it."));
@@ -47,6 +52,7 @@ public sealed partial class EditorModel
             issues.AddRange(IssuesOf(property, node.ValueOf(property)));
         }
 
+        issues.AddRange(LoopIssues(node));
         return issues;
     }
 

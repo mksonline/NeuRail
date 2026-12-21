@@ -6,7 +6,7 @@ namespace NeuRail.Widgets.Prompts;
 /// Builds a prompt from a template (<see cref="TemplateWidgetBase"/>). Brief succeeds it (R1.52); workflows that use it
 /// keep working.
 /// </summary>
-[Widget("flowchemy.prompt-template", "Prompt Template", "Prompts", Icon = "Notes",
+[Widget("flowchemy.prompt-template", "Prompt Template", "Prompts", Icon = "Notes", Keywords = "prompt, placeholders, variables, fill",
     Description = "Fills a template with text and variables to build a prompt. Brief does the same and keeps versions.")]
 public sealed class PromptTemplateWidget : TemplateWidgetBase
 {

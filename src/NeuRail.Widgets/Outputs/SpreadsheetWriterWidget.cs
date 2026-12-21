@@ -16,7 +16,7 @@ namespace NeuRail.Widgets.Outputs;
 /// formula (starting with <c>=</c>, <c>+</c>, <c>-</c>, <c>@</c>, a tab or a carriage return) get a leading <c>'</c>
 /// (CSV injection). Save to Store delivers the file to a store.
 /// </summary>
-[Widget(TypeId, "Spreadsheet Writer", "Outputs", Icon = "GridOn", Version = 2,
+[Widget(TypeId, "Spreadsheet Writer", "Outputs", Icon = "GridOn", Keywords = "excel, xlsx, csv, workbook, sheet, export", Version = 2,
     Description = "Makes an Excel workbook (a sheet per table) or a CSV file of tables, kept in the workspace. Link Save to Store to deliver it.")]
 public sealed class SpreadsheetWriterWidget : WidgetBase
 {

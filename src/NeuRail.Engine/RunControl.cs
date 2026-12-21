@@ -275,6 +275,9 @@ public sealed class RunControl : IDisposable
         return new WidgetFailed(
             widgetId,
             $"The run waited at a breakpoint for {limit} and was stopped.",
-            "Run it again and step, continue or stop within that time, or turn off Stop at breakpoints.");
+            "Run it again and step, continue or stop within that time, or turn off Stop at breakpoints.")
+        {
+            Code = IssueCodes.WidgetFailure,
+        };
     }
 }

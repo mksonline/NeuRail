@@ -137,13 +137,13 @@ public abstract class WidgetBase
         var error = WidgetValidator.Validate(this).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error);
         if (error is not null)
         {
-            throw new WidgetException(error.Message, error.Recommendation);
+            throw new WidgetException(error.Message, error.Recommendation) { Code = error.Code };
         }
 
         var missing = metadata.Inputs.FirstOrDefault(input => input.Required && !input.HasValue(this, context));
         if (missing is not null)
         {
-            throw new WidgetException($"The input \"{missing.Label}\" has no value.", "Link an upstream widget to it.");
+            throw new WidgetException($"The input \"{missing.Label}\" has no value.", "Link an upstream widget to it.") { Code = IssueCodes.RequiredInputNotLinked };
         }
     }
 }

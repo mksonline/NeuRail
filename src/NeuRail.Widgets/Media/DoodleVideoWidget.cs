@@ -20,7 +20,7 @@ namespace NeuRail.Widgets.Media;
 /// storyboard adds an intro, an outro, extra scenes and SPECIAL instructions. Every choice is rule-based (no model): which
 /// part a sentence talks about is a decision the user can correct in the Decisions tab.
 /// </summary>
-[Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
+[Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", Keywords = "whiteboard, animation, video, captions, voice", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
     Description = "Makes a whiteboard video with a voice and captions from a deck package, drawing each point as it is said.")]
 [Requires("ffmpeg", Purpose = "Encodes the video.", Alternative = "Install FFmpeg on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows and macOS, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -478,7 +478,7 @@ public sealed class DoodleVideoWidget : WidgetBase
             const string message = "Doodle Video got both a video storyboard file and video storyboard text.";
             const string recommendation = "Clear the Video storyboard file, or unlink Video storyboard text.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.StoryboardMissing, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.StoryboardMissing };
         }
 
         var text = hasFile ? await MediaFiles.ReadStoryboardTextAsync(context, stores, store, StoreField.Normalize(VideoStoryboard), "video storyboard", cancellationToken) : linked;

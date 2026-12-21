@@ -23,6 +23,9 @@ public sealed class WidgetDescriptorTests
               "icon": "TextFields",
               "description": "Provides a fixed piece of text.",
               "version": 1,
+              "keywords": [],
+              "audience": "everyone",
+              "categoryOrder": 1,
               "inputs": [],
               "outputs": [
                 {
@@ -48,6 +51,55 @@ public sealed class WidgetDescriptorTests
             }
             """;
         Assert.Equal(expected.ReplaceLineEndings("\n"), json.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Create_KeywordsAndAudience_ComeFromTheAttribute()
+    {
+        var descriptor = WidgetDescriptor.Create<FindableWidget>();
+
+        // R4.18, R4.20: keywords are split and trimmed, each once; a category Core doesn't list comes after the built-in ones.
+        Assert.Equal(["excel", "xlsx", "sql server"], descriptor.Keywords);
+        Assert.Equal(WidgetAudience.Expert, descriptor.Audience);
+        Assert.Equal(WidgetCategories.Ordered.Count, descriptor.CategoryOrder);
+    }
+
+    [Fact]
+    public void Create_KeywordsAndAudience_RoundTripAsJson()
+    {
+        var descriptor = WidgetDescriptor.Create<FindableWidget>();
+
+        var json = JsonSerializer.Serialize(descriptor, NeuRailJsonContext.Default.WidgetDescriptor);
+        var read = JsonSerializer.Deserialize(json, NeuRailJsonContext.Default.WidgetDescriptor)!;
+
+        Assert.Contains("\"audience\": \"expert\"", json, StringComparison.Ordinal);
+        Assert.Equal(descriptor.Keywords, read.Keywords);
+        Assert.Equal(WidgetAudience.Expert, read.Audience);
+        Assert.Equal(descriptor.CategoryOrder, read.CategoryOrder);
+    }
+
+    [Fact]
+    public void Deserialize_DescriptorWithoutTheNewFields_ReadsDefaults()
+    {
+        // A descriptor from a server before R4.18 has no keywords, audience or order.
+        var read = JsonSerializer.Deserialize(
+            """{"typeId":"a.b","name":"B","category":"Inputs","version":1,"inputs":[],"outputs":[],"properties":[]}""",
+            NeuRailJsonContext.Default.WidgetDescriptor)!;
+
+        Assert.Empty(read.Keywords);
+        Assert.Equal(WidgetAudience.Everyone, read.Audience);
+    }
+
+    [Theory]
+    [InlineData("Flow", 0)]
+    [InlineData("flow", 0)]
+    [InlineData("Inputs", 1)]
+    [InlineData("Media", 10)]
+    [InlineData("My Package", 11)]
+    [InlineData(null, 11)]
+    public void OrderOf_Category_FollowsTheOrderAFlowIsBuilt(string? category, int expected)
+    {
+        Assert.Equal(expected, WidgetCategories.OrderOf(category));
     }
 
     [Fact]

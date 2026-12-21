@@ -61,7 +61,7 @@ internal static class RunEndpoints
         WorkflowReading reading,
         CancellationToken cancellationToken)
     {
-        var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
+        var (workflow, configuration, failure, _) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
@@ -173,13 +173,16 @@ internal static class RunEndpoints
         WorkflowReading reading,
         CancellationToken cancellationToken)
     {
-        var (workflow, configuration, failure) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
+        var (workflow, configuration, failure, upgraded) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
         }
 
-        var issues = await checks.CheckAsync(workflow!, id, configuration, cancellationToken);
+        // Check lists what the read upgraded, in the migration's words (R4.17), before its own findings.
+        // The answer keeps Check's cap on issues (docs/SECURITY.md, input and output).
+        List<ValidationIssue> issues = [.. upgraded, .. await checks.CheckAsync(workflow!, id, configuration, cancellationToken)];
+        ProjectReadOptions.Default.CapIssues(issues);
         var estimate = await estimator.EstimateAsync(id, workflow!, configuration, cancellationToken);
 
         // The canvas sends the versions it shows; a widget type with a newer version can be upgraded (R1.24).
@@ -195,35 +198,35 @@ internal static class RunEndpoints
 
     // The same checks as a save: what can't be saved can't run or be checked either. Older widgets are upgraded first
     // (DEC-099), as when a stored workflow opens, so a document from before a widget's new version still runs.
-    private static async Task<(WorkflowDocument? Workflow, ProjectConfiguration? Configuration, Failure? Failure)> ReadAsync(
+    private static async Task<(WorkflowDocument? Workflow, ProjectConfiguration? Configuration, Failure? Failure, IReadOnlyList<ValidationIssue> Upgraded)> ReadAsync(
         Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, WorkflowReading reading, CancellationToken cancellationToken)
     {
         if (workflowId.Length > MaxIdLength
             || !await db.Workflows.AsNoTracking().AnyAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken))
         {
-            return (null, null, new Failure(TypedResults.NotFound()));
+            return (null, null, new Failure(TypedResults.NotFound()), []);
         }
 
         if (document is null)
         {
-            return (null, null, new Failure(Problem("document", "Send the workflow.")));
+            return (null, null, new Failure(Problem("document", "Send the workflow.")), []);
         }
 
         if (document.Id != workflowId)
         {
-            return (null, null, new Failure(Problem("document.id", $"The workflow's id must be \"{workflowId}\", as in the address.")));
+            return (null, null, new Failure(Problem("document.id", $"The workflow's id must be \"{workflowId}\", as in the address.")), []);
         }
 
         var read = WorkflowSerializer.Read(WorkflowSerializer.Write(document), reading.Options(limits.ImportBytes));
         if (read.Workflow is not { } workflow)
         {
             var error = read.Issues.First(issue => issue.Severity == IssueSeverity.Error);
-            return (null, null, new Failure(Problem("document" + (error.Path is { Length: > 0 } path ? "." + path : string.Empty), $"{error.Message} {error.Recommendation}".Trim())));
+            return (null, null, new Failure(Problem("document" + (error.Path is { Length: > 0 } path ? "." + path : string.Empty), $"{error.Message} {error.Recommendation}".Trim())), []);
         }
 
         var configuration = ProjectConfigurations.Read(
             await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Configuration).FirstOrDefaultAsync(cancellationToken));
-        return (workflow, configuration, null);
+        return (workflow, configuration, null, [.. read.Issues.Where(issue => issue.Code == IssueCodes.WidgetMigrated)]);
     }
 
     // A run whose references are missing, whose tools aren't confirmed or that would send Confidential content outside

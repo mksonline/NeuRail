@@ -16,6 +16,9 @@ public sealed partial class FakeNeuRailApi
     /// <summary>The saves sent, in order.</summary>
     public List<WorkflowSaveDto> SavedWorkflows { get; } = [];
 
+    /// <summary>What opening a project's workflow upgraded (R4.17), by project; none unless set.</summary>
+    public Dictionary<Guid, IReadOnlyList<CheckIssueDto>> WorkflowUpgrades { get; } = [];
+
     /// <summary>Holds each save until it completes, to test the Saving state.</summary>
     public Task SaveWorkflowHold { get; set; } = Task.CompletedTask;
 
@@ -31,7 +34,7 @@ public sealed partial class FakeNeuRailApi
     {
         Record($"GetWorkflow {projectId}|{workflowId}", cancellationToken);
         var (version, document) = WorkflowOf(projectId);
-        return Task.FromResult(new WorkflowDto(version, Now, document));
+        return Task.FromResult(new WorkflowDto(version, Now, document) { Upgrades = WorkflowUpgrades.GetValueOrDefault(projectId) ?? [] });
     }
 
     /// <inheritdoc />

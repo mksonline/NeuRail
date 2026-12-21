@@ -43,7 +43,11 @@ internal static class WorkflowEndpoints
         // Saves are validated, so only a document changed outside NeuRail can fail here; say so instead of a 500.
         var read = WorkflowSerializer.Read(row.Document, reading.Options());
         return read.Workflow is { } document
-            ? TypedResults.Ok(new WorkflowDto(row.Version, ApiEndpoints.Utc(row.UpdatedAt), document))
+            ? TypedResults.Ok(new WorkflowDto(row.Version, ApiEndpoints.Utc(row.UpdatedAt), document)
+            {
+                // No version change is silent (R4.17): the editor lists what opening upgraded, until it is saved.
+                Upgrades = [.. read.Issues.Where(issue => issue.Code == Core.Validation.IssueCodes.WidgetMigrated).Select(issue => CheckIssueDto.Of(document, issue))],
+            })
             : TypedResults.Problem(
                 statusCode: StatusCodes.Status422UnprocessableEntity,
                 title: "The stored workflow can't be read.",

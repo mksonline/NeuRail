@@ -39,6 +39,11 @@ public sealed class RunEventTests
             """{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null,"usage":{"inputTokens":10,"outputTokens":null,"totalTokens":10},"why":{"kind":"runThisStep","changed":[]}}"""
         },
         {
+            // R4.15: a failure carries its code; runs stored before codes read back without (the cases above).
+            new WidgetFailed("save", "The file is gone.", "Run the widget that made it.") { Code = "FCH6010" },
+            """{"type":"widgetFailed","widgetId":"save","message":"The file is gone.","recommendation":"Run the widget that made it.","code":"FCH6010"}"""
+        },
+        {
             new ResultPublished("result", "Greeting", "text", "ECHO: Hi"),
             """{"type":"resultPublished","widgetId":"result","title":"Greeting","dataType":"text","value":"ECHO: Hi"}"""
         },
@@ -67,5 +72,23 @@ public sealed class RunEventTests
 
         Assert.IsType(runEvent.GetType(), restored);
         Assert.Equal(json, JsonSerializer.Serialize(restored, JsonSerializerOptions.Web));
+    }
+
+    [Fact]
+    public void Deserialize_WidgetFailedStoredBeforeCodes_HasNoCode()
+    {
+        var read = JsonSerializer.Deserialize<RunEvent>("""{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null}""", JsonSerializerOptions.Web);
+
+        var failed = Assert.IsType<WidgetFailed>(read);
+        Assert.Null(failed.Code);
+        Assert.Equal("Nope.", failed.Message);
+    }
+
+    [Fact]
+    public void Deserialize_WidgetFailedWithACode_KeepsIt()
+    {
+        var read = JsonSerializer.Deserialize<RunEvent>("""{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null,"code":"FCH6013"}""", JsonSerializerOptions.Web);
+
+        Assert.Equal(IssueCodes.WidgetTimedOut, Assert.IsType<WidgetFailed>(read).Code);
     }
 }

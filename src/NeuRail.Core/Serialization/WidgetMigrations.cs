@@ -13,6 +13,9 @@ public static class WidgetMigrations
     /// <summary>The most versions one node is upgraded through in one read.</summary>
     public const int MaxSteps = 20;
 
+    /// <summary>The most characters of a migration's message an FCH3005 note keeps; a longer one is cut.</summary>
+    public const int MaxMessageLength = 300;
+
     /// <summary>Upgrades the workflow's nodes.</summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="migrations">The migrations; nothing happens when empty.</param>
@@ -57,7 +60,7 @@ public static class WidgetMigrations
                 }
 
                 workflow = WithVersion(result.Workflow, id, migration.FromVersion + 1);
-                messages.Add(result.Message);
+                messages.Add(result.Message.Length <= MaxMessageLength ? result.Message : string.Concat(result.Message.AsSpan(0, MaxMessageLength - 1), "…"));
             }
 
             if (from is { } older && messages.Count > 0)

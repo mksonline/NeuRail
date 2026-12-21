@@ -602,7 +602,7 @@ public sealed class WorkflowRunner
         }
         catch (WidgetException exception)
         {
-            return WidgetOutcome.Failed(owner, SecretText.Redact(exception.Message, state.References.Secrets), exception.Recommendation);
+            return WidgetOutcome.Failed(owner, exception, state.References.Secrets);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -622,7 +622,7 @@ public sealed class WorkflowRunner
         }
         catch (WidgetException exception)
         {
-            return (null, WidgetOutcome.Failed(frame.Owner, SecretText.Redact(exception.Message, state.References.Secrets), exception.Recommendation));
+            return (null, WidgetOutcome.Failed(frame.Owner, exception, state.References.Secrets));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -898,7 +898,7 @@ public sealed class WorkflowRunner
         if (!ReferenceEquals(fill.Bound, widget.Node.Properties)
             && WidgetPropertyBinder.Bind(widget.Widget, fill.Bound).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } bindError)
         {
-            return (null, WidgetOutcome.Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation));
+            return (null, WidgetOutcome.Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation, bindError.Code));
         }
 
         // A query's fills are bound as parameters beside it (C4): the bound text has only @p1, @p2, ….
@@ -994,10 +994,7 @@ public sealed class WorkflowRunner
             // guess, FCH6007) are raised with the failure (DEC-093).
             await RecordUsesAsync(state, run, widget, context.ArtifactUses.Uses).ConfigureAwait(false);
             TraceArtifacts(state, widget, context.ArtifactUses.Uses);
-            var failed = new WidgetFailed(
-                widget.Id,
-                SecretText.Redact(exception.Message, references.Secrets),
-                exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, references.Secrets));
+            var failed = FailureText.Of(widget.Id, exception, references.Secrets);
             return new StepResult(false, new WidgetOutcome(RunStatus.Failed, failed, Advice: context.Reported), timeout.Paused, context.Usage.Total);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1012,7 +1009,8 @@ public sealed class WorkflowRunner
                 $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
                 timeoutSeconds < _options.WidgetTimeoutSeconds
                     ? "Try again, or allow more time per widget in the project's Configuration."
-                    : "Try again. If it keeps happening, ask an administrator to raise the time limit of a widget."), timeout.Paused, context.Usage.Total);
+                    : "Try again. If it keeps happening, ask an administrator to raise the time limit of a widget.",
+                IssueCodes.WidgetTimedOut), timeout.Paused, context.Usage.Total);
         }
         finally
         {

@@ -415,7 +415,7 @@ public sealed class RunMonitorTests
         _monitor.Apply(new WidgetFailed("a", "It broke.", "Try again."));
 
         Assert.Equal((RunLevel.Error, "FCH6011: The file wasn't kept. Free some space."), (_monitor.Console[^2].Level, _monitor.Console[^2].Text));
-        Assert.Equal("A failed: It broke. Try again.", _monitor.Console[^1].Text);
+        Assert.Equal("A failed (FCH6012): It broke. Try again.", _monitor.Console[^1].Text);
     }
 
     [Fact]
@@ -427,5 +427,54 @@ public sealed class RunMonitorTests
 
         Assert.Empty(_monitor.Refused);
         Assert.Null(Assert.Single(_monitor.Issues).WidgetId);
+    }
+
+    [Fact]
+    public void Apply_FailureWithACode_ShowsUnderThatCode()
+    {
+        // R4.15: the browser no longer invents a code for a failure.
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetFailed("a", "The file is gone.", "Make it again.") { Code = IssueCodes.FileLinkBroken });
+
+        var issue = Assert.Single(_monitor.Issues);
+        Assert.Equal(("a", IssueCodes.FileLinkBroken, IssueSeverity.Error), (issue.WidgetId, issue.Issue.Code, issue.Issue.Severity));
+        Assert.Equal("A failed (FCH6010): The file is gone. Make it again.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_FailureStoredBeforeCodes_ReadsAsAPlainWidgetFailure()
+    {
+        // A run stored before failures carried codes still replays (R4.15).
+        var stored = JsonSerializer.Deserialize<RunEvent>("""{"type":"widgetFailed","widgetId":"a","message":"It broke.","recommendation":null}""", JsonSerializerOptions.Web)!;
+        _monitor.Start(null);
+
+        _monitor.Apply(stored);
+
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(_monitor.Issues).Issue.Code);
+        Assert.Equal(StepStatus.Failed, _monitor.StepOf("a")!.Status);
+    }
+
+    [Fact]
+    public void Apply_RefusalRaisedAsAnIssueToo_ShowsOnce()
+    {
+        // The engine raises a refusal as an issue and as the failure; the card lists the problem once (R4.13).
+        _monitor.Start(null);
+
+        _monitor.Apply(new IssueRaised("a", ValidationIssue.Error(IssueCodes.RequirementMissing, "A: gpu is missing.", "Install gpu.")));
+        _monitor.Apply(new WidgetFailed("a", "A: gpu is missing.", "Install gpu.") { Code = IssueCodes.RequirementMissing });
+
+        Assert.Single(_monitor.Issues);
+    }
+
+    [Fact]
+    public void Apply_FailureWithAnotherIssueOfItsCode_KeepsBoth()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new IssueRaised("a", ValidationIssue.Error(IssueCodes.FileNotKept, "The deck wasn't kept.")));
+        _monitor.Apply(new WidgetFailed("a", "The handout wasn't kept.", null) { Code = IssueCodes.FileNotKept });
+
+        Assert.Equal(2, _monitor.Issues.Count);
     }
 }

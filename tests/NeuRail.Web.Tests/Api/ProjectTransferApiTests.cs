@@ -461,6 +461,115 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Equal(5, workflow.Widgets.Count(node => node.Id.EndsWith("-save", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task GetWorkflow_StoredAtVersion1_ListsEachUpgradeAndTheStoredCopyChangesOnlyOnSave()
+    {
+        // R4.17: no version change is silent. Opening says what changed per widget, in the migration's words; the
+        // stored copy is the version 1 document until the upgraded one is saved.
+        var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
+        var old = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1)).Project!.Workflows[0];
+        Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync($"api/v1/projects/{id}/workflows/main", new WorkflowSaveDto(1, old), Ct)).StatusCode);
+
+        var opened = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
+        var storedAfterOpen = await StoredWorkflowAsync(id);
+        var again = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
+
+        Assert.Equal(5, opened.Upgrades.Count);
+        Assert.All(opened.Upgrades, note =>
+        {
+            Assert.Equal(IssueCodes.WidgetMigrated, note.Issue.Code);
+            Assert.Equal(IssueSeverity.Info, note.Issue.Severity);
+            Assert.Contains("was version 1 and is now version 2.", note.Issue.Message, StringComparison.Ordinal);
+            Assert.Equal(2, opened.Document.Widgets.Single(node => node.Id == note.WidgetId).Version);
+        });
+        Assert.Contains(opened.Upgrades, note => note.WidgetId == "deck" && note.Issue.Message.Contains("Save to Store", StringComparison.Ordinal));
+        Assert.Equal(WorkflowSerializer.Write(old), storedAfterOpen);
+        Assert.Equal(5, again.Upgrades.Count);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync($"api/v1/projects/{id}/workflows/main", new WorkflowSaveDto(opened.Version, opened.Document), Ct)).StatusCode);
+        var saved = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
+
+        Assert.Empty(saved.Upgrades);
+        Assert.Equal(WorkflowSerializer.Write(opened.Document), await StoredWorkflowAsync(id));
+    }
+
+    [Fact]
+    public async Task GetWorkflow_NothingToUpgrade_HasNoUpgradeNotes()
+    {
+        var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
+
+        var opened = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
+
+        Assert.Empty(opened.Upgrades);
+    }
+
+    [Fact]
+    public async Task Check_DocumentWithVersion1FileWidgets_ListsEachUpgrade()
+    {
+        // R4.17: Check lists what it upgraded before checking, in the migration's words, on the widget.
+        var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
+        var old = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1)).Project!.Workflows[0];
+
+        var response = await _client.PostAsJsonAsync($"api/v1/projects/{id}/workflows/main/check", new CheckRequestDto(old), Ct);
+        var check = (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!;
+
+        var notes = check.Issues.Where(item => item.Issue.Code == IssueCodes.WidgetMigrated).ToList();
+        Assert.Equal(5, notes.Count);
+        Assert.Contains(notes, note => note.WidgetId == "deck");
+        Assert.Equal(5, check.Upgrades.Count);
+    }
+
+    [Fact]
+    public async Task Check_UpgradeNotesAndManyIssues_StayWithinTheIssueCap()
+    {
+        // The upgrade notes count toward the cap, so a Check never answers with more than the cap and its one summary.
+        var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
+        var old = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1)).Project!.Workflows[0];
+        var template = old.Widgets[0];
+        var crowded = old with
+        {
+            Widgets = [.. old.Widgets, .. Enumerable.Range(0, ProjectReadOptions.Default.MaxIssues + 10).Select(number => template with { Id = $"newer{number}", Version = 99, Inputs = null })],
+        };
+
+        var response = await _client.PostAsJsonAsync($"api/v1/projects/{id}/workflows/main/check", new CheckRequestDto(crowded), Ct);
+        var check = (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!;
+
+        Assert.Equal(ProjectReadOptions.Default.MaxIssues + 1, check.Issues.Count);
+        Assert.Equal(IssueCodes.TooLargeOrTooDeep, check.Issues[^1].Issue.Code);
+        Assert.Contains(check.Issues, item => item.Issue.Code == IssueCodes.WidgetMigrated);
+    }
+
+    [Fact]
+    public async Task ImportAndCheck_WidgetSavedByANewerVersion_WarnWithFch3012()
+    {
+        // R4.17: a widget of a version this server doesn't have yet is read as it is, with a warning at import and at Check.
+        var project = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!;
+        var workflow = project.Workflows[0];
+        var newer = workflow with { Widgets = [.. workflow.Widgets.Select((node, index) => index == 0 ? node with { Version = 7 } : node)] };
+        var first = newer.Widgets[0];
+
+        var imported = await ImportAsync(ProjectSerializer.Write(project with { Workflows = [newer] }), importAnyway: true);
+        var response = await _client.PostAsJsonAsync($"api/v1/projects/{imported.Project!.Id}/workflows/main/check", new CheckRequestDto(newer), Ct);
+        var check = (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!;
+        var stored = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{imported.Project.Id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
+
+        var atImport = Assert.Single(imported.Issues, issue => issue.Code == IssueCodes.WidgetNewerVersion);
+        Assert.Equal(IssueSeverity.Warning, atImport.Severity);
+        Assert.Equal("workflows[0].widgets[0]", atImport.Path);
+        Assert.StartsWith($"Widget \"{first.Id}\" was saved by version 7 of ", atImport.Message, StringComparison.Ordinal);
+        var atCheck = Assert.Single(check.Issues, item => item.Issue.Code == IssueCodes.WidgetNewerVersion);
+        Assert.Equal(first.Id, atCheck.WidgetId);
+        Assert.Equal(7, stored.Document.Widgets[0].Version);
+        Assert.Empty(stored.Upgrades);
+    }
+
+    private async Task<string> StoredWorkflowAsync(Guid projectId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Workflows.IgnoreQueryFilters()
+            .Where(row => row.ProjectId == projectId && row.WorkflowId == "main").Select(row => row.Document).SingleAsync(Ct);
+    }
+
     private static string WithoutExportTime(string text) =>
         string.Join('\n', text.Split('\n').Where(line => !line.TrimStart().StartsWith("\"exportedAt\"", StringComparison.Ordinal)));
 

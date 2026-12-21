@@ -93,6 +93,18 @@ public sealed class WidgetMigrationsTests
 
     private static WorkflowDocument Workflow(params WidgetNode[] nodes) => new() { Id = "main", Name = "Main", Widgets = nodes };
 
+    [Fact]
+    public void Apply_LongMigrationMessage_IsCut()
+    {
+        var issues = new List<ValidationIssue>();
+
+        WidgetMigrations.Apply(Workflow(Node("a", 1)), [new Wordy()], issues);
+
+        var message = Assert.Single(issues).Message;
+        Assert.StartsWith("Widget \"a\" was version 1 and is now version 2. xxxx", message, StringComparison.Ordinal);
+        Assert.InRange(message.Length, 100, 100 + WidgetMigrations.MaxMessageLength);
+    }
+
     // Appends "v<from>" to a property, so the order of the steps shows.
     private sealed class Rename(int from) : IWidgetMigration
     {
@@ -116,5 +128,14 @@ public sealed class WidgetMigrationsTests
 
         public WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node) =>
             new(workflow with { Widgets = [.. workflow.Widgets, node with { Id = node.Id + "-2" }] }, "Added one.");
+    }
+
+    private sealed class Wordy : IWidgetMigration
+    {
+        public string WidgetType => "test.renamed";
+
+        public int FromVersion => 1;
+
+        public WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node) => new(workflow, new string('x', 5000));
     }
 }

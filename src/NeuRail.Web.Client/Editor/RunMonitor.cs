@@ -277,9 +277,9 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 break;
             case WidgetFailed failed:
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed) };
-                _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error("failed", failed.Message, failed.Recommendation)));
+                AddFailure(failed);
                 _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)));
-                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed: {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail);
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed ({failed.Code ?? IssueCodes.WidgetFailure}): {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail);
                 LogWhy(failed.WidgetId, failed.Why, fromCache: false);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
@@ -413,6 +413,17 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
             _ => "Nobody answered in time at",
         };
         Log(resumed.WidgetId, resumed.How is ResumeKind.Stop or ResumeKind.TimedOut ? RunLevel.Warning : RunLevel.Info, $"{how} {LabelOf(resumed.WidgetId)}.", LineKind.Resume);
+    }
+
+    // A failure shows under its own code (R4.15); one from a run stored before codes existed reads as a plain widget
+    // failure. A refusal the engine also raised as an issue shows once (R4.13).
+    private void AddFailure(WidgetFailed failed)
+    {
+        var code = failed.Code ?? IssueCodes.WidgetFailure;
+        if (!_issues.Exists(item => item.WidgetId == failed.WidgetId && item.Issue.Code == code && item.Issue.Message == failed.Message))
+        {
+            _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error(code, failed.Message, failed.Recommendation)));
+        }
     }
 
     private void Complete(RunCompleted completed)

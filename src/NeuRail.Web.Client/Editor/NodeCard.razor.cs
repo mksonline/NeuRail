@@ -22,7 +22,7 @@ public sealed partial class NodeCard
     private string _labelDraft = string.Empty;
     private bool _focusLabel;
     private bool _showAdvanced;
-    private (int Node, int Session, bool Selected, int Local) _rendered = (-1, -1, false, 0);
+    private (int Node, int Session, bool Selected, int Local, string? Loop) _rendered = (-1, -1, false, 0, null);
     private int _local;
 
     /// <summary>The widget.</summary>
@@ -33,6 +33,13 @@ public sealed partial class NodeCard
     /// <summary>Whether the widget is selected.</summary>
     [Parameter]
     public bool Selected { get; set; }
+
+    /// <summary>
+    /// The widget's loop state (R4.16): <c>in-loop</c> while it is on a loop of links, <c>loop-route</c> while it is on
+    /// the route a refused link would close; <see langword="null"/> otherwise.
+    /// </summary>
+    [Parameter]
+    public string? Loop { get; set; }
 
     /// <summary>The editor's shared state.</summary>
     [CascadingParameter]
@@ -47,7 +54,7 @@ public sealed partial class NodeCard
         StepStatus.NotTaken => " run-not-taken",
         StepStatus.Paused => " run-paused",
         _ => string.Empty,
-    };
+    } + (Loop is null ? string.Empty : " " + Loop);
 
     private StepState? Step => Session.Run.StepOf(Node.Id);
 
@@ -146,7 +153,7 @@ public sealed partial class NodeCard
     /// <inheritdoc />
     protected override bool ShouldRender()
     {
-        var now = (Node.Revision, Session.Revision, Selected, _local);
+        var now = (Node.Revision, Session.Revision, Selected, _local, Loop);
         if (now == _rendered)
         {
             return false;

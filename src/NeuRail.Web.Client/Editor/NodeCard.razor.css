@@ -30,6 +30,15 @@
     box-shadow: 0 0 0 2px var(--mud-palette-error);
 }
 
+/* On a loop of links (R4.16): in error until it is fixed. On the route a refused link would close: lit up. */
+.card.in-loop {
+    box-shadow: 0 0 0 2px var(--mud-palette-error);
+}
+
+.card.loop-route {
+    box-shadow: 0 0 0 3px var(--mud-palette-warning);
+}
+
 .card.run-skipped {
     opacity: 0.7;
 }

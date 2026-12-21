@@ -20,7 +20,7 @@ namespace NeuRail.Widgets.Data;
 /// the fields, and asked for once more with the problems when it breaks a rule. A value the document doesn't state stays
 /// empty (never guessed), and each value cites the line it came from in the table's sources.
 /// </summary>
-[Widget(TypeId, "Extract", "Data", Icon = "DocumentScanner",
+[Widget(TypeId, "Extract", "Data", Icon = "DocumentScanner", Keywords = "ai, llm, fields, parse, entities, structured",
     Description = "Pulls the fields you name out of documents into a table, one row per document or per entity. Each value cites its line; a missing value stays empty.")]
 public sealed class ExtractWidget : ModelWidgetBase
 {
@@ -271,7 +271,7 @@ public sealed class ExtractWidget : ModelWidgetBase
             var message = $"You rejected {Count(decisions.Rejected.Count, "value")} Extract found ({string.Join(", ", decisions.Rejected.Take(5))}), and the documents haven't changed since.";
             const string recommendation = "Fix the documents so the values can be found, or drop the rejection in the Decisions tab.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.RejectedGuess, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.RejectedGuess };
         }
     }
 

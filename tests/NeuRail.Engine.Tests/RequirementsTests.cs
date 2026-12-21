@@ -27,6 +27,7 @@ public sealed class RequirementsTests
         Assert.Equal("Needy: gpu is missing.", failed.Message);
         Assert.Equal("Install gpu.", failed.Recommendation);
         Assert.Equal(IssueCodes.RequirementMissing, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
+        Assert.Equal(IssueCodes.RequirementMissing, Assert.Single(events.OfType<WidgetFailed>()).Code);
         Assert.Empty(events.OfType<WidgetSucceeded>());
         Assert.Equal(["gpu"], checker.Checked);
     }

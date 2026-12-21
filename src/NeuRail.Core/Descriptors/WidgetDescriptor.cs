@@ -31,6 +31,24 @@ public sealed record WidgetDescriptor
     /// <summary>The widget version.</summary>
     public required int Version { get; init; }
 
+    /// <summary>The words the widget is also found by (<see cref="WidgetAttribute.Keywords"/>, R4.18); empty for none.</summary>
+    public IReadOnlyList<string> Keywords
+    {
+        get;
+
+        // A descriptor written before keywords existed reads as having none, never as null.
+        init => field = value ?? [];
+    } = [];
+
+    /// <summary>Who the widget panel offers the widget to (<see cref="WidgetAttribute.Audience"/>, R4.20).</summary>
+    public WidgetAudience Audience { get; init; }
+
+    /// <summary>
+    /// The place of the widget's category in the panel (<see cref="WidgetCategories.OrderOf"/>, R4.20): lower comes
+    /// first; categories that share a place are listed by name.
+    /// </summary>
+    public int CategoryOrder { get; init; }
+
     /// <summary>The input ports, in declaration order.</summary>
     public required IReadOnlyList<PortDescriptor> Inputs { get; init; }
 
@@ -116,6 +134,9 @@ public sealed record WidgetDescriptor
             Icon = metadata.Widget.Icon,
             Description = metadata.Widget.Description,
             Version = metadata.Widget.Version,
+            Keywords = SplitKeywords(metadata.Widget.Keywords),
+            Audience = metadata.Widget.Audience,
+            CategoryOrder = WidgetCategories.OrderOf(metadata.Widget.Category),
             Inputs = [.. metadata.Inputs.Select(port => Describe(widgetType, port, dataTypes))],
             Outputs = [.. metadata.Outputs.Select(port => Describe(widgetType, port, dataTypes))],
             Properties = [.. metadata.Properties.Select(property => Describe(property, prototype))],
@@ -125,6 +146,9 @@ public sealed record WidgetDescriptor
             DraftProfile = metadata.Widget.DraftProfile,
         };
     }
+
+    private static string[] SplitKeywords(string? keywords) =>
+        keywords is null ? [] : [.. keywords.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private static FrameDescriptor? DescribeFrame(WidgetMetadata metadata, WidgetBase prototype)
     {

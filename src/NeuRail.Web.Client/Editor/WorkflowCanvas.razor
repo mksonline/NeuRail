@@ -12,7 +12,7 @@
         <svg class="links" width="1" height="1" aria-hidden="true">
             @foreach (var link in Session.Model.Links)
             {
-                <g @key="link.Key" class="@(link.Key == _selectedLink ? "link selected" : "link")" data-link="@link.Key"
+                <g @key="link.Key" class="@LinkClass(link)" data-link="@link.Key"
                    data-from="@link.From" data-to="@link.To" data-name="@link.Name" data-label="@LinkLabel(link)" @onclick="@(() => SelectLink(link))" @onclick:stopPropagation="true">
                     <path class="hit" />
                     <path class="line" />
@@ -21,7 +21,7 @@
         </svg>
         @foreach (var node in Session.Model.Nodes)
         {
-            <NodeCard @key="node.Id" Node="node" Selected="@(node.Id == Session.Selected)" />
+            <NodeCard @key="node.Id" Node="node" Selected="@(node.Id == Session.Selected)" Loop="@LoopOf(node)" />
         }
         @if (SelectedLink is { } selected)
         {

@@ -85,6 +85,12 @@ internal sealed class WorkflowAnalysis
             return;
         }
 
+        if (node.Version > descriptor.Version)
+        {
+            // Never silent (R4.17): what the newer version added is unknown here, and is reported property by property.
+            _issues.Add(NewerVersion.Issue(node.Id, node.Version, descriptor).AtPath(path));
+        }
+
         var widget = _catalog.Create(node.Type);
         _issues.AddRange(PropertyCheck.Bind(widget, descriptor, node.Properties)
             .Select(issue => issue.AtPath(issue.Path is null ? path : $"{path}.properties.{issue.Path}")));
@@ -411,8 +417,8 @@ internal sealed class WorkflowAnalysis
             var link = left.SelectMany(member => member.Incoming).Where(link => frame.Contains(link.From) && left.Contains(link.From)).MinBy(link => link.Index)!;
             _issues.Add(ValidationIssue.Error(
                     IssueCodes.Cycle,
-                    $"The links inside the frame of \"{frame.Owner.Id}\" form a cycle: {string.Join(", ", left.Select(member => member.Id))}.",
-                    "Remove one link in the cycle.")
+                    $"The links inside the frame of {frame.Owner.Label} form a loop: {string.Join(", ", left.Select(member => member.Label))}.",
+                    "Remove one link of the loop.")
                 .AtPath($"links[{link.Index}]"));
         }
 
@@ -444,9 +450,8 @@ internal sealed class WorkflowAnalysis
         var cycle = walk[start..];
         cycle.Reverse();
         var first = cycle.IndexOf(cycle.MinBy(widget => widget.Index)!);
-        var route = cycle.Skip(first).Concat(cycle.Take(first + 1)).Select(widget => widget.Id);
+        var route = cycle.Skip(first).Concat(cycle.Take(first + 1)).Select(widget => widget.Label);
         var firstLink = links[start..].MinBy(link => link.Index)!;
-        _issues.Add(ValidationIssue.Error(IssueCodes.Cycle, $"The links form a cycle: {string.Join(" → ", route)}.", "Remove one link in the cycle.")
-            .AtPath($"links[{firstLink.Index}]"));
+        _issues.Add(LoopIssue.Of(route).AtPath($"links[{firstLink.Index}]"));
     }
 }
