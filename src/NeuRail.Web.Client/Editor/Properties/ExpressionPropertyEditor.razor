@@ -10,7 +10,7 @@
 
 @code {
     private IReadOnlyList<string> Problems =>
-        [.. ExpressionCheck.Check(Text, Session.Names, Session.Model.Nodes.Select(node => node.Label ?? node.Id)), .. Required];
+        [.. ExpressionCheck.Check(Text, Session.Names, Session.Model.Nodes.Select(node => node.Label ?? node.Id)).Select(issue => issue.Message), .. Required];
 
     private IEnumerable<string> Required => Property.Required && Text.Length == 0 ? [$"{Property.Label} is required."] : [];
 

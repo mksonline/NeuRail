@@ -32,7 +32,7 @@ public abstract class PropertyEditorBase : ComponentBase
     protected string Text => Value is JsonValue value && value.TryGetValue<string>(out var text) ? text : string.Empty;
 
     /// <summary>Gets the field's problems, joined for its helper line, or <see langword="null"/>.</summary>
-    protected string? ErrorText => Session.Model.ProblemsOf(Property, Value) is { Count: > 0 } problems ? string.Join(" ", problems) : null;
+    protected string? ErrorText => Session.Model.IssuesOf(Property, Value) is { Count: > 0 } issues ? string.Join(" ", issues.Select(issue => issue.Message)) : null;
 
     /// <summary>Gets an id for the field, unique on the canvas.</summary>
     protected string FieldId => $"{Node.Id}-{Property.Id}";

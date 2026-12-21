@@ -1,9 +1,10 @@
 using NeuRail.Core.Model;
+using NeuRail.Web.Client.Api;
 using NeuRail.Web.Runs;
 
 namespace NeuRail.Web.Tests.Runs;
 
-/// <summary>Check places each issue on the widget its path points into.</summary>
+/// <summary>Check places each issue on the widget, and the property, its path points into.</summary>
 public sealed class RunChecksTests
 {
     private static readonly WorkflowDocument Workflow = new()
@@ -14,16 +15,20 @@ public sealed class RunChecksTests
     };
 
     [Theory]
-    [InlineData("widgets[0].properties.model", "a")]
-    [InlineData("widgets[0]", "a")]
-    [InlineData("widgets[1].properties.model", null)]
-    [InlineData("widgets[x]", null)]
-    [InlineData("widgets[]", null)]
-    [InlineData("widgets[0", null)]
-    [InlineData("links[0]", null)]
-    [InlineData(null, null)]
-    public void WidgetOf_Path_IsTheWidgetItPointsInto(string? path, string? expected)
+    [InlineData("widgets[0].properties.model", "a", "model")]
+    [InlineData("widgets[0].properties.headers.accept", "a", "headers")]
+    [InlineData("widgets[0].properties.fields[2].name", "a", "fields")]
+    [InlineData("widgets[0].properties.", "a", null)]
+    [InlineData("widgets[0].type", "a", null)]
+    [InlineData("widgets[0]", "a", null)]
+    [InlineData("widgets[1].properties.model", null, null)]
+    [InlineData("widgets[x]", null, null)]
+    [InlineData("widgets[]", null, null)]
+    [InlineData("widgets[0", null, null)]
+    [InlineData("links[0]", null, null)]
+    [InlineData(null, null, null)]
+    public void WidgetOf_Path_IsTheWidgetAndPropertyItPointsInto(string? path, string? widget, string? property)
     {
-        Assert.Equal(expected, RunChecks.WidgetOf(Workflow, path));
+        Assert.Equal(new IssueTarget(widget, property), RunChecks.WidgetOf(Workflow, path));
     }
 }

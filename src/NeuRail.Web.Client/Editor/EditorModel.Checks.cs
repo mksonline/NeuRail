@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.References;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Web.Client.Editor;
@@ -21,59 +22,59 @@ public sealed partial class EditorModel
 
     /// <summary>Lists a widget's problems, as its badge's tooltip shows them.</summary>
     /// <param name="node">The widget.</param>
-    /// <returns>Plain-language problems, each with what to do; empty when there are none.</returns>
-    public IReadOnlyList<string> ProblemsOf(EditorNode node)
+    /// <returns>The issues, each with what to do; a property's issue has the property's id as its path. Empty when there are none.</returns>
+    public IReadOnlyList<ValidationIssue> IssuesOf(EditorNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         if (node.Descriptor is not { } descriptor)
         {
-            return [$"This server doesn't offer the widget type {node.Type}. Remove the widget, or install the widget it needs."];
+            return [ValidationIssue.Error(IssueCodes.UnknownWidgetType, $"This server doesn't offer the widget type {node.Type}. Remove the widget, or install the widget it needs.")];
         }
 
-        var problems = new List<string>();
+        var issues = new List<ValidationIssue>();
         foreach (var input in descriptor.Inputs.Where(input => input.Required && LinksInto(node.Id, input.Id).Count == 0))
         {
-            problems.Add($"{input.Label} needs a link from another widget's output.");
+            issues.Add(ValidationIssue.Error(IssueCodes.RequiredInputNotLinked, $"{input.Label} needs a link from another widget's output."));
         }
 
         foreach (var property in descriptor.Properties)
         {
-            problems.AddRange(ProblemsOf(property, node.ValueOf(property)));
+            issues.AddRange(IssuesOf(property, node.ValueOf(property)));
         }
 
-        return problems;
+        return issues;
     }
 
     /// <summary>Lists the problems of one property value, as its field shows them.</summary>
     /// <param name="property">The property.</param>
     /// <param name="value">Its value.</param>
-    /// <returns>The problems; empty when there are none.</returns>
-    public IReadOnlyList<string> ProblemsOf(PropertyDescriptor property, JsonNode? value)
+    /// <returns>The issues, each with the property's id as its path; empty when there are none.</returns>
+    public IReadOnlyList<ValidationIssue> IssuesOf(PropertyDescriptor property, JsonNode? value)
     {
         ArgumentNullException.ThrowIfNull(property);
-        var problems = new List<string>();
+        var issues = new List<ValidationIssue>();
         if (property.Required && IsEmpty(value))
         {
-            problems.Add($"{property.Label} is required.");
+            issues.Add(ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, $"{property.Label} is required.").AtPath(property.Id));
         }
 
         if (JsonNumbers.TryGetDouble(value, out var amount)
             && ((property.Min is { } min && amount < min) || (property.Max is { } max && amount > max)))
         {
-            problems.Add($"{property.Label} must be {Range(property)}.");
+            issues.Add(ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"{property.Label} must be {Range(property)}.").AtPath(property.Id));
         }
 
         if (property.Editor == Editors.Expression)
         {
-            return problems;
+            return issues;
         }
 
         foreach (var text in Texts(value))
         {
-            problems.AddRange(ReferenceProblems(property, text));
+            issues.AddRange(ReferenceIssues(property, text));
         }
 
-        return problems;
+        return issues;
     }
 
     /// <summary>Describes a property's value in words, as an Auto chip shows it (R1.50).</summary>
@@ -97,7 +98,7 @@ public sealed partial class EditorModel
 
     private static string Shorten(string text) => text.Length <= 40 ? text : string.Concat(text.AsSpan(0, 39), "…");
 
-    private IEnumerable<string> ReferenceProblems(PropertyDescriptor property, string text)
+    private IEnumerable<ValidationIssue> ReferenceIssues(PropertyDescriptor property, string text)
     {
         foreach (var syntax in ReferenceSyntax.All)
         {
@@ -105,34 +106,40 @@ public sealed partial class EditorModel
             {
                 if (token.Kind == ReferenceTokenKind.Invalid)
                 {
-                    yield return $"{property.Label}: {syntax.Prefix} needs a {syntax.Resource} name right after it. Pick one with the field's picker.";
+                    yield return ValidationIssue.Error(
+                        IssueCodes.InvalidPropertyValue,
+                        $"{property.Label}: {syntax.Prefix} needs a {syntax.Resource} name right after it. Pick one with the field's picker.").AtPath(property.Id);
                 }
-                else if (token.Kind == ReferenceTokenKind.Reference && Problem(property, syntax, token.Name!) is { } problem)
+                else if (token.Kind == ReferenceTokenKind.Reference && Issue(property, syntax, token.Name!) is { } issue)
                 {
-                    yield return problem;
+                    yield return issue.AtPath(property.Id);
                 }
             }
         }
     }
 
-    private string? Problem(PropertyDescriptor property, ReferenceSyntax syntax, string name)
+    private ValidationIssue? Issue(PropertyDescriptor property, ReferenceSyntax syntax, string name)
     {
         if (syntax == ReferenceSyntax.ApiKey && !property.SendsToServer)
         {
-            return $"{property.Label} can't hold an API key ({syntax.Reference(name)}): only fields that send their value to a server can.";
+            return ValidationIssue.Error(
+                IssueCodes.ApiKeyNotAllowedHere,
+                $"{property.Label} can't hold an API key ({syntax.Reference(name)}): only fields that send their value to a server can.");
         }
 
         if (syntax == ReferenceSyntax.Store && property.Editor != Editors.Store)
         {
-            return $"{property.Label} can't hold a document store ({syntax.Reference(name)}): use the widget's store field.";
+            return ValidationIssue.Error(
+                IssueCodes.InvalidPropertyValue,
+                $"{property.Label} can't hold a document store ({syntax.Reference(name)}): use the widget's store field.");
         }
 
-        var (names, page) = syntax == ReferenceSyntax.Variable ? (Names.Variables, "Variables")
-            : syntax == ReferenceSyntax.ApiKey ? (Names.ApiKeys, "API Keys")
-            : syntax == ReferenceSyntax.Ontology ? (Names.Ontologies, "Ontologies")
-            : (Names.Stores, "Document Stores");
+        var (names, page, code) = syntax == ReferenceSyntax.Variable ? (Names.Variables, "Variables", IssueCodes.VariableNotFound)
+            : syntax == ReferenceSyntax.ApiKey ? (Names.ApiKeys, "API Keys", IssueCodes.ApiKeyNotFound)
+            : syntax == ReferenceSyntax.Ontology ? (Names.Ontologies, "Ontologies", IssueCodes.OntologyNotFound)
+            : (Names.Stores, "Document Stores", IssueCodes.StoreNotFound);
         return Names.Loaded && !names.Contains(name)
-            ? $"{property.Label} refers to the {syntax.Resource} {name}, which doesn't exist. Add it on the {page} page, or pick another."
+            ? ValidationIssue.Error(code, $"{property.Label} refers to the {syntax.Resource} {name}, which doesn't exist. Add it on the {page} page, or pick another.")
             : null;
     }
 

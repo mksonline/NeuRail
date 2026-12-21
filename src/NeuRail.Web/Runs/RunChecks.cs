@@ -10,6 +10,7 @@ using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Web.Api;
+using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -113,23 +114,9 @@ internal sealed class RunChecks(
         return issues;
     }
 
-    /// <summary>The widget an issue's path points into, such as <c>widgets[2].properties.model</c>.</summary>
+    /// <summary>The widget an issue's path points into, and the property when it points into one, such as <c>widgets[2].properties.model</c>.</summary>
     /// <param name="workflow">The workflow the path is in.</param>
     /// <param name="path">The issue's path.</param>
-    /// <returns>The widget's id, or <see langword="null"/> when the path isn't inside a widget.</returns>
-    public static string? WidgetOf(WorkflowDocument workflow, string? path)
-    {
-        const string Prefix = "widgets[";
-        if (path is null || !path.StartsWith(Prefix, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var end = path.IndexOf(']', StringComparison.Ordinal);
-        return end > Prefix.Length
-            && int.TryParse(path.AsSpan(Prefix.Length, end - Prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-            && index < workflow.Widgets.Count
-                ? workflow.Widgets[index].Id
-                : null;
-    }
+    /// <returns>The widget's id and the property's id; each <see langword="null"/> when the path isn't inside one.</returns>
+    public static IssueTarget WidgetOf(WorkflowDocument workflow, string? path) => IssueTarget.Of(workflow, path);
 }

@@ -85,7 +85,7 @@ public sealed partial class NodeCard
     private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
 
 
-    private IReadOnlyList<string> Problems => Session.Model.ProblemsOf(Node);
+    private IReadOnlyList<string> Problems => [.. Session.Model.IssuesOf(Node).Select(issue => issue.Message)];
 
     // Corrections (the overrides editor) are made in the Decisions tab, not on the card (R3.18).
     private IReadOnlyList<PropertyDescriptor> BasicProperties =>
