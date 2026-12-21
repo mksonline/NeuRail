@@ -44,7 +44,7 @@ public static class Sampling
         }
 
         // At least one part, never more than the share allows (rounded up, so 20 % of 4 is 1 and of 6 is 2).
-        var count = Math.Max(1, (int)Math.Ceiling(candidates.Count * sample.Share / 100.0));
+        var count = Math.Max(1, (int)Math.Ceiling(candidates.Count * (double)sample.Share / 100.0));
         var picked = sample.Strategy switch
         {
             SampleStrategy.Start => all.Take(count),

@@ -285,7 +285,7 @@ public sealed class SkiaFrameRenderer(FontFinder fonts, IVideoEncoder encoder) :
 
         var right = width - (40 * scale);
         var top = 30 * scale;
-        var boxWidth = (40 + (badge.Length * 30)) * scale;
+        var boxWidth = (40f + (badge.Length * 30f)) * scale;
         using var paint = new SKPaint { IsAntialias = true, Color = BadgeColor };
         canvas.DrawRect(SKRect.Create(right - boxWidth, top, boxWidth, 64 * scale), paint);
         if (typeface is not null)

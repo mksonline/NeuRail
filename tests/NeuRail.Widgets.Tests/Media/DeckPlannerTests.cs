@@ -149,7 +149,7 @@ public sealed class DeckPlannerTests
         {
             for (var p = 1; p <= 9; p++)
             {
-                rows.Add([$"Region {r:00}", $"Product {p}", new Cell((decimal)(r * 100 + p * 7), "#,##0"), new Cell(0.1m + (0.03m * p), "0%")]);
+                rows.Add([$"Region {r:00}", $"Product {p}", new Cell((r * 100m) + (p * 7m), "#,##0"), new Cell(0.1m + (0.03m * p), "0%")]);
             }
         }
 

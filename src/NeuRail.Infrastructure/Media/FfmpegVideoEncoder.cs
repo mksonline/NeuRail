@@ -345,4 +345,6 @@ public sealed class FfmpegVideoEncoder(MediaPrograms programs) : IVideoEncoder
     }
 
     private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 }

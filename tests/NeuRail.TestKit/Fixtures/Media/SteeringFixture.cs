@@ -44,7 +44,7 @@ public static class SteeringFixture
     public static decimal Target(int quarter, int region, int channel) => Math.Round(Actual(quarter, region, channel) / (quarter == 2 ? 1.12m : 1.02m), 2);
 
     /// <summary>Orders of one order row.</summary>
-    public static decimal Orders(int quarter, int region, int channel) => 50 + (region * 3) + (quarter * 5) + (channel == 0 ? (region == 6 ? -40 : 20) : 0);
+    public static decimal Orders(int quarter, int region, int channel) => 50m + (region * 3m) + (quarter * 5m) + (channel == 0 ? (region == 6 ? -40m : 20m) : 0m);
 
     /// <summary>
     /// Sales_Ops_2026.xlsx: sheet Orders with Quarter, Region Name, Channel and Orders merged over two header rows,

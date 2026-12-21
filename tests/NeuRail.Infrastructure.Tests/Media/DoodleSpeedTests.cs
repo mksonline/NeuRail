@@ -71,7 +71,7 @@ public sealed class DoodleSpeedTests
                 new DoodleElement("chart1", DoodleElementKind.Path, new DoodleBox(980, 250, 880, 760))
                 {
                     Strokes = [new([new(980, 950), new(1860, 950)], 6, DoodleInk.Ink), wave, .. bars],
-                    Labels = [.. Enumerable.Range(0, 6).Select(index => new DoodleLabel($"Q{index + 1}", 1050 + (index * 140), 1000, 32) { Anchor = DoodleAnchor.Middle })],
+                    Labels = [.. Enumerable.Range(0, 6).Select(index => new DoodleLabel($"Q{index + 1}", 1050d + (index * 140d), 1000, 32) { Anchor = DoodleAnchor.Middle })],
                 },
             ],
             [

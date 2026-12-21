@@ -36,7 +36,8 @@ internal static class ScenePreview
         svg.Append(Invariant($"<rect width=\"{width:0}\" height=\"{height:0}\" fill=\"#F4F4F4\"/>"));
         for (var index = 0; index < scenes.Count; index++)
         {
-            var (x, y) = (Gap + (index % PerRow * (ThumbWidth + Gap)), Gap + (index / PerRow * (ThumbHeight + Caption + Gap)));
+            var (column, row) = (index % PerRow, index / PerRow);
+            var (x, y) = (Gap + (column * (ThumbWidth + Gap)), Gap + (row * (ThumbHeight + Caption + Gap)));
             svg.Append(Invariant($"<g transform=\"translate({x:0.#},{y:0.#})\">"));
             svg.Append(Invariant($"<rect width=\"{ThumbWidth:0}\" height=\"{ThumbHeight:0}\" fill=\"#FFFFFF\" stroke=\"#CCCCCC\"/>"));
             svg.Append(Invariant($"<g transform=\"scale({Scale:0.#####})\">"));
