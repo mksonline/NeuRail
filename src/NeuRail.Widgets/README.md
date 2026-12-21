@@ -1,0 +1,13 @@
+# NeuRail.Widgets
+
+**Purpose.** The built-in widgets: one class per widget, one folder per category (`Inputs`, `Prompts`, `Models`, `Data`, `Flow`, `Media`…), and `Shared/` for helpers two or more widgets use. How to write one: `docs/WIDGET_GUIDE.md`; the list: `docs/WIDGET_CATALOG.md`.
+
+**Entry points.** Each `*Widget.cs`; the host registers the assembly with `AddNeuRailWidgets`.
+
+**Invariants.**
+- Widgets are declarative: attributes for ports and properties, behaviour in `ExecuteCoreAsync`, no UI or serialization code (golden rule 2).
+- No direct I/O: network, files, processes and the environment go through services from the context. The widget analyzer fails the build otherwise (NR1001–NR1005, DEC-052).
+- Type ids keep the `flowchemy.` prefix (DEC-061); a change to a widget's stored shape bumps its version with a migration.
+- Keywords are true ones only (DEC-121).
+
+**Tests to run.** `dotnet test tests/NeuRail.Widgets.Tests` (folders mirror the categories; `BuiltInWidgetsTests` checks the catalog and its search metadata).

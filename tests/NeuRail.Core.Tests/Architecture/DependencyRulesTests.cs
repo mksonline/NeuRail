@@ -146,20 +146,10 @@ public sealed class DependencyRulesTests
         Assert.Empty(open);
     }
 
-    private static string ProjectFile(string project)
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Join(directory.FullName, "NeuRail.slnx")))
-            {
-                return new[] { "src", "tests" }
-                    .Select(folder => Path.Join(directory.FullName, folder, project, project + ".csproj"))
-                    .Single(File.Exists);
-            }
-        }
-
-        throw new InvalidOperationException("NeuRail.slnx wasn't found above the test output folder.");
-    }
+    private static string ProjectFile(string project) =>
+        new[] { "src", "tests" }
+            .Select(folder => Path.Join(Repository.Root, folder, project, project + ".csproj"))
+            .Single(File.Exists);
 
     private static bool IsBaseClassLibrary(string name) =>
         name is "netstandard" or "mscorlib" || name == "System" || name.StartsWith("System.", StringComparison.Ordinal);

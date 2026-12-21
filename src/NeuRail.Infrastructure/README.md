@@ -1,0 +1,18 @@
+# NeuRail.Infrastructure
+
+**Purpose.** Everything that touches storage or the outside world: EF Core with SQLite and its migrations, workspace scoping, the secret vaults, document stores, the file and artifact stores, document parsers and writers, search indexes, tables and QueryGuard, ontologies, media rendering, credential kinds and LLM providers, the outbound request guard, the audit log, mail and tools. Map: `docs/ARCHITECTURE.md` §7; detail: `docs/architecture/server.md`; security: `docs/SECURITY.md`.
+
+**Entry points.**
+- `InfrastructureServiceCollectionExtensions.AddNeuRailInfrastructure`.
+- `Data/NeuRailDbContext.cs` (tables, workspace query filters) and `Data/Migrations/`.
+- `Vaults/`, `Credentials/`, `Network/` (outbound guard), `Audit/AuditLog.cs`, `Artifacts/`, `Tables/`, `Ontologies/`.
+
+**Invariants.**
+- Every workspace-owned table has the workspace query filter; nothing reads across workspaces.
+- Secrets are encrypted with Data Protection, one purpose per vault, and never logged, returned to the browser or exported.
+- Every server-side call to a user-supplied URL goes through the outbound guard.
+- Audit rows hold ids, hashes and statuses: no names, values or content (DEC-111, DEC-112).
+- No ASP.NET Core HTTP types and no Engine reference (`DependencyRulesTests`).
+- Schema changes are migrations: `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`.
+
+**Tests to run.** `dotnet test tests/NeuRail.Infrastructure.Tests` (folders mirror the namespaces; SQL Server errors are recorded, so no server is needed).

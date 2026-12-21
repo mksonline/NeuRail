@@ -51,12 +51,12 @@ Codes go only to a confirmed email: confirm yours once under the gear → **Prof
 ## Documentation
 | Doc | What's in it |
 |---|---|
-| [Architecture](docs/ARCHITECTURE.md) | layers, contracts, extension points |
+| [Architecture](docs/ARCHITECTURE.md) | the map: layers, contracts, extension points; detail in [docs/architecture](docs/architecture) and a note per project (`src/NeuRail.*/README.md`) |
 | [Widget guide](docs/WIDGET_GUIDE.md) | how to build your own widget |
 | [Workflow file format](docs/WORKFLOW_FORMAT.md) | import/export JSON and issue codes |
 | [Security](docs/SECURITY.md) | security baseline, reporting vulnerabilities, licence policy |
 | [Conventions](docs/CONVENTIONS.md) | code, tests, coverage, git |
-| [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) | why things are as they are, and what's next |
+| [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) | why things are as they are (one file per decision in [docs/decisions](docs/decisions)), and what's next |
 | [Playbook](docs/PLAYBOOK.md) | how this repo is developed with Claude Code |
 
 ## Contributing
