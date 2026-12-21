@@ -62,10 +62,43 @@ public sealed class OntologySensitivityTests
         var labelled = OntologySensitivity.Apply(table, OntologySensitivity.Columns(Invoices, "Customer"), null);
         var floored = OntologySensitivity.Apply(table, null, Sensitivity.Confidential);
 
-        Assert.Same(table, plain);
+        // With no ontology the name hints tag email and phone (DEC-108); before, the table came back unlabelled.
+        Assert.Equal([null, Sensitivity.Confidential, Sensitivity.Confidential], plain.Columns.Select(column => column.Sensitivity));
+        Assert.True(plain.Truncated);
         Assert.Equal([Sensitivity.Internal, Sensitivity.Confidential, Sensitivity.Confidential], labelled.Columns.Select(column => column.Sensitivity));
         Assert.True(labelled.Truncated);
         Assert.All(floored.Columns, column => Assert.Equal(Sensitivity.Confidential, column.Sensitivity));
+    }
+
+    [Fact]
+    public void Apply_NoOntology_TagsAColumnWhoseValuesLookLikeCardNumbers()
+    {
+        var table = new Table(
+            "orders",
+            [new("item", ColumnType.Text), new("reference", ColumnType.Text)],
+            [["Tea", "4111 1111 1111 1111"], ["Mug", "5500 0000 0000 0004"], ["Pot", "4012 8888 8888 1881"]]);
+
+        var result = OntologySensitivity.Apply(table, null, null);
+
+        Assert.Equal([null, Sensitivity.Confidential], result.Columns.Select(column => column.Sensitivity));
+    }
+
+    [Fact]
+    public void Apply_NoOntologyAndNothingLooksSensitive_ReturnsTheSameTable()
+    {
+        var table = new Table("sales", [new("region", ColumnType.Text), new("amount", ColumnType.Number)], [["North", 1200.5m], ["South", 900m], ["East", 12m]]);
+
+        Assert.Same(table, OntologySensitivity.Apply(table, null, null));
+    }
+
+    [Fact]
+    public void Apply_OntologyLowersEmail_ItsLabelWinsOverTheHint()
+    {
+        var table = new Table("customers", [new("name", ColumnType.Text), new("email", ColumnType.Text)], [["Ana", "a@x.io"], ["Bo", "b@x.io"], ["Cy", "c@x.io"]]);
+
+        var result = OntologySensitivity.Apply(table, new Dictionary<string, Sensitivity> { ["name"] = Sensitivity.Internal, ["email"] = Sensitivity.Internal }, null);
+
+        Assert.Equal([Sensitivity.Internal, Sensitivity.Internal], result.Columns.Select(column => column.Sensitivity));
     }
 
     [Fact]

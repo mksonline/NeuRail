@@ -174,10 +174,34 @@ public sealed class DataTableWidget : WidgetBase
             },
             cancellationToken);
         context.Set(Table, table);
+        ReportHints(context, table, ontology);
 
         // The rows read are kept as a record of the run (DEC-092); reuse comes from the step cache, which checks the file.
         var rows = ArtifactDraft.Json(ArtifactFolder.Sources, ArtifactNames.Subject(table.Name, "table"), "table", ArtifactJson.Table(table));
         await context.Artifacts.PutAsync(rows with { Sensitivity = ArtifactJson.Highest(table) ?? floor }, cancellationToken);
+    }
+
+    // With no ontology the source tags columns by their names and values (DEC-108); the step says which and how to
+    // change it. Under a Confidential floor every column is masked anyway, so there is nothing to tell apart.
+    private void ReportHints(IWidgetContext context, Table table, string? ontology)
+    {
+        if (ontology is not null || Floor == Sensitivity.Confidential)
+        {
+            return;
+        }
+
+        var confidential = table.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tagged = SensitivityHints.Suggest(table).Where(hint => confidential.Contains(hint.Column)).ToList();
+        if (tagged.Count == 0)
+        {
+            return;
+        }
+
+        var list = string.Join(", ", tagged.Select(hint => $"{hint.Column} ({(hint.Reason == SensitivityHintReason.Name ? "its name" : "its values")})"));
+        context.ReportIssue(ValidationIssue.Info(
+            IssueCodes.ColumnsTaggedByHints,
+            $"{tagged.Count} {(tagged.Count == 1 ? "column was" : "columns were")} tagged Confidential and masked: {list}.",
+            "To show a column, attach an ontology to this widget (Advanced) and lower the column's sensitivity there with a reason."));
     }
 
     private static ValidationIssue Error(string message, string recommendation, string path) =>

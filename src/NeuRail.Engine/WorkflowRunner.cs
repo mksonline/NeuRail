@@ -33,10 +33,11 @@ public sealed class WorkflowRunner
     private readonly ILogger _logger;
     private readonly IArtifactWorkspace? _artifacts;
     private readonly ISourceFingerprints? _fingerprints;
+    private readonly HashSet<Type> _widgetServices;
 
     /// <summary>Creates a runner.</summary>
     /// <param name="catalog">The widget types workflows may use.</param>
-    /// <param name="services">The services widgets get through <see cref="IWidgetContext.Services"/>.</param>
+    /// <param name="services">The host's services. Widgets get the ones registered as <see cref="WidgetServiceType"/> through <see cref="IWidgetContext.Services"/>, and no others (DEC-106).</param>
     /// <param name="options">The limits.</param>
     /// <param name="timeProvider">The clock for timeouts and timings.</param>
     /// <param name="loggerFactory">Creates the engine's and the widgets' loggers; nothing is logged when <see langword="null"/>.</param>
@@ -68,6 +69,9 @@ public sealed class WorkflowRunner
         _cache = stepCache ?? new StepCache(timeProvider, options);
         _artifacts = services.GetService(typeof(IArtifactWorkspace)) as IArtifactWorkspace;
         _fingerprints = services.GetService(typeof(ISourceFingerprints)) as ISourceFingerprints;
+        _widgetServices = services.GetService(typeof(IEnumerable<WidgetServiceType>)) is IEnumerable<WidgetServiceType> listed
+            ? [.. listed.Select(service => service.Type)]
+            : [];
         _loggers = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggers.CreateLogger<WorkflowRunner>();
     }
@@ -139,7 +143,7 @@ public sealed class WorkflowRunner
             options,
             outputs,
             new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs),
-            new RunServices(_services, options.Inputs),
+            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger),
             Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds))
         {
             Pinned = pinned,
@@ -730,7 +734,13 @@ public sealed class WorkflowRunner
             Scope = step is not null && state.Options.Project is { } project ? Scope(widget, state, project, step) : null,
             ArtifactWorkspace = _artifacts,
             Fingerprints = _fingerprints,
+            Refresh = Refreshes(state, widget),
         };
+
+    // A refresh reaches kept artifacts too (DEC-107): with reuse off for every step, with Run this step for its target.
+    // The same two cases skip the step cache (CacheBypassFor).
+    private static bool Refreshes(RunState state, AnalyzedWidget widget) =>
+        !state.Options.UseCache || (widget.Id == state.Options.TargetWidgetId && state.Options.TargetMode == RunTargetMode.RunThisStep);
 
     // The highest label of the steps linked into a widget (DEC-099): labels never fall along a link.
     private static Core.Data.Sensitivity? UpstreamLabel(AnalyzedWidget widget, RunState state) => widget.Incoming
@@ -750,7 +760,7 @@ public sealed class WorkflowRunner
     private async Task<Core.Data.Sensitivity?> CachedLabelAsync(AnalyzedWidget widget, RunState state, IReadOnlyList<SourceRead> reads, CancellationToken cancellationToken)
     {
         var label = UpstreamLabel(widget, state);
-        if (reads.Count > 0 && state.Services.GetService(typeof(IDocumentStores)) is IDocumentStores stores)
+        if (reads.Count > 0 && state.Services.Host(typeof(IDocumentStores)) is IDocumentStores stores)
         {
             foreach (var store in reads.Select(read => read.Store).Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -845,7 +855,7 @@ public sealed class WorkflowRunner
         }
 
         // "Run this step" always runs its target; "Run to here" lets it come from the cache.
-        if (widget.Id == state.Options.TargetWidgetId && state.Options.TargetMode == RunTargetMode.RunThisStep)
+        if (Refreshes(state, widget))
         {
             return CacheBypass.Target;
         }
@@ -1054,7 +1064,7 @@ public sealed class WorkflowRunner
             return null;
         }
 
-        if (state.Services.GetService(typeof(IDocumentStores)) is not IDocumentStores stores)
+        if (state.Services.Host(typeof(IDocumentStores)) is not IDocumentStores stores)
         {
             return reads[0].Label;
         }

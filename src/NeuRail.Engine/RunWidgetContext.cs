@@ -18,7 +18,7 @@ namespace NeuRail.Engine;
 /// <param name="widget">The widget being run.</param>
 /// <param name="state">The run: its outputs so far (the widget's are added), services, references, live events and control.</param>
 /// <param name="dataTypes">The data types, to label published results and measure outputs.</param>
-/// <param name="logger">The widget's logger.</param>
+/// <param name="logger">The host's logger for the widget's type; the widget gets it behind a <see cref="WidgetLogger"/>.</param>
 /// <param name="run">The run, workspace and widget ids.</param>
 /// <param name="maxOutputCharacters">The output-size quota.</param>
 internal sealed class RunWidgetContext(
@@ -46,6 +46,9 @@ internal sealed class RunWidgetContext(
     /// <summary>The node whose artifacts the step keeps, or <see langword="null"/> when the run keeps none.</summary>
     public ArtifactScope? Scope { get; init; }
 
+    /// <summary>Whether the step rebuilds what it keeps instead of reusing it (DEC-107): reuse is off, or it is the target of Run this step.</summary>
+    public bool Refresh { get; init; }
+
     /// <summary>The host's artifact workspace, or <see langword="null"/> when it has none.</summary>
     public IArtifactWorkspace? ArtifactWorkspace { get; init; }
 
@@ -66,11 +69,11 @@ internal sealed class RunWidgetContext(
 
     /// <inheritdoc />
     public IArtifactStore Artifacts => field ??= Scope is { } scope && ArtifactWorkspace is { } workspace
-        ? new ScopedArtifactStore(workspace, scope, ArtifactUses, state.ArtifactBudget, () => Sensitivity)
+        ? new ScopedArtifactStore(workspace, scope, ArtifactUses, state.ArtifactBudget, () => Sensitivity, Refresh)
         : ArtifactStore.None;
 
     /// <inheritdoc />
-    public ILogger Logger { get; } = logger;
+    public ILogger Logger => field ??= new WidgetLogger(logger, () => _references.Secrets, Run);
 
     /// <inheritdoc />
     public RunInfo Run { get; } = run;

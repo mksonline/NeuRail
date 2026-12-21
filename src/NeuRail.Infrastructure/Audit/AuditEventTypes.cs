@@ -36,6 +36,12 @@ public static class AuditEventTypes
     /// <summary>A user downloaded a file a widget made (DEC-099), such as a deck or a video.</summary>
     public const string FileDownloaded = "artifacts.downloaded";
 
+    /// <summary>A project was exported as a project file (R4.5, DEC-109); the subject is the project's name.</summary>
+    public const string ProjectExported = "project.exported";
+
+    /// <summary>An export was refused because a property value looks like a secret (R4.5, DEC-109); the subject is the project's name.</summary>
+    public const string ProjectExportRefused = "project.export-refused";
+
     /// <summary>A project was imported from a project file (R1.11, R1.32).</summary>
     public const string ProjectImported = "project.imported";
 

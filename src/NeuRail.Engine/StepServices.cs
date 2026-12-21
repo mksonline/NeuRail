@@ -11,10 +11,12 @@ namespace NeuRail.Engine;
 /// add each call's usage to the step's <see cref="UsageCounter"/>, and document stores and the table source that record
 /// what the step read and wrote in its <see cref="StepReads"/>. Every model call and store read goes through these
 /// services (widgets can't do their own I/O, NR1001–NR1005), so tokens and reads are counted for every widget without
-/// widget code. The host's artifact workspace and fingerprints are never handed to a widget: it gets its own scoped
-/// store from <c>IWidgetContext.Artifacts</c>.
+/// widget code. A widget gets only the types the host registered as widget services (<see cref="WidgetServiceType"/>,
+/// DEC-106): everything else resolves to <see langword="null"/>, this provider and the host's included. The host's
+/// artifact workspace and fingerprints are never handed to a widget, even when listed: it gets its own scoped store
+/// from <c>IWidgetContext.Artifacts</c>.
 /// </summary>
-internal sealed class StepServices(IServiceProvider inner, UsageCounter usage, StepReads reads, ISourceFingerprints? fingerprints, string workspaceId) : IServiceProvider
+internal sealed class StepServices(RunServices inner, UsageCounter usage, StepReads reads, ISourceFingerprints? fingerprints, string workspaceId) : IServiceProvider
 {
     private SourceChecker? _checker;
 
@@ -25,13 +27,13 @@ internal sealed class StepServices(IServiceProvider inner, UsageCounter usage, S
             return null;
         }
 
-        var service = inner.GetService(serviceType);
+        var service = inner.Widget(serviceType);
         return service switch
         {
             IChatClientProvider chat when serviceType == typeof(IChatClientProvider) => new CountingChatClientProvider(chat, usage),
             IEmbeddingProvider embedding when serviceType == typeof(IEmbeddingProvider) => new CountingEmbeddingProvider(embedding, usage),
             IDocumentStores stores when serviceType == typeof(IDocumentStores) => new RecordingDocumentStores(stores, reads, Checker(stores)),
-            IDataTableSource tables when serviceType == typeof(IDataTableSource) => inner.GetService(typeof(IDocumentStores)) is IDocumentStores stores
+            IDataTableSource tables when serviceType == typeof(IDataTableSource) => inner.Host(typeof(IDocumentStores)) is IDocumentStores stores
                 ? new RecordingDataTableSource(tables, reads, Checker(stores))
                 : Unverifiable(tables),
             _ => service,
@@ -61,6 +63,11 @@ internal sealed class StepServices(IServiceProvider inner, UsageCounter usage, S
 
     private sealed class CountingChatClient(IChatClient inner, UsageCounter usage) : DelegatingChatClient(inner)
     {
+        // Only the client's description goes through (DEC-106): asking for the provider's own client type would hand a
+        // widget the raw client behind the counting, and with it calls the contract doesn't offer.
+        public override object? GetService(Type serviceType, object? serviceKey = null) =>
+            serviceKey is null && serviceType == typeof(ChatClientMetadata) ? base.GetService(serviceType, serviceKey) : null;
+
         public override async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
@@ -89,6 +96,10 @@ internal sealed class StepServices(IServiceProvider inner, UsageCounter usage, S
     private sealed class CountingEmbeddingGenerator(IEmbeddingGenerator<string, Embedding<float>> inner, UsageCounter usage)
         : DelegatingEmbeddingGenerator<string, Embedding<float>>(inner)
     {
+        // Only the generator's description goes through, as for the chat client.
+        public override object? GetService(Type serviceType, object? serviceKey = null) =>
+            serviceKey is null && serviceType == typeof(EmbeddingGeneratorMetadata) ? base.GetService(serviceType, serviceKey) : null;
+
         public override async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
             IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
         {

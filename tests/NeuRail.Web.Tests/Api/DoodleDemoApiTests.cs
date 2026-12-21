@@ -101,14 +101,25 @@ public sealed class DoodleDemoApiTests : IAsyncLifetime
 
         var voiced = ((FakeSpeechEngine)_voices.Local!).Requests.Count;
         started = TimeProvider.System.GetTimestamp();
-        var rerun = await RunAsync(projectId, RunMode.Final, useCache: false);
+        // Reuse on: the widgets save to a store, so their steps always run, and they find what they kept.
+        // (Before DEC-107 this rerun had reuse off and still reused it: the defect the review named.)
+        var rerun = await RunAsync(projectId, RunMode.Final);
         var warm = TimeProvider.System.GetElapsedTime(started);
 
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(rerun[^1]).Status);
         Assert.Equal(voiced, ((FakeSpeechEngine)_voices.Local!).Requests.Count);
         Assert.Equal(12, _encoder.Segments.Count);
-        Assert.Contains(rerun.OfType<TraceRaised>(), raised => raised.Entry.Message.StartsWith("Voice (fake): 0 characters sent", StringComparison.Ordinal));
+        // With reuse on the whole video step is reused (nothing it reads changed), so it voices and encodes nothing.
+        Assert.True(Assert.Single(rerun.OfType<WidgetSucceeded>(), step => step.WidgetId == "video").FromCache);
         TestContext.Current.SendDiagnosticMessage($"Doodle Video demo (fakes): cold {cold.TotalMilliseconds:F0} ms, warm {warm.TotalMilliseconds:F0} ms, {voiced} beats voiced");
+
+        // Reuse off rebuilds what the steps keep (R4.8, DEC-107): every beat is voiced and every scene encoded again.
+        var rebuilt = await RunAsync(projectId, RunMode.Final, useCache: false);
+
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(rebuilt[^1]).Status);
+        Assert.Equal(voiced * 2, ((FakeSpeechEngine)_voices.Local!).Requests.Count);
+        Assert.Equal(24, _encoder.Segments.Count);
+        Assert.DoesNotContain(rebuilt.OfType<TraceRaised>(), raised => raised.Entry.Message.StartsWith("Voice (fake): 0 characters sent", StringComparison.Ordinal));
     }
 
     [Fact]

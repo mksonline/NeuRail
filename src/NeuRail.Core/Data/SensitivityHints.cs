@@ -65,6 +65,59 @@ public static partial class SensitivityHints
             || (Phone().IsMatch(text) && digits.Length is >= 9 and <= 15);
     }
 
+    /// <summary>The most values of a column <see cref="Suggest"/> looks at.</summary>
+    public const int MaxSampleValues = 200;
+
+    /// <summary>
+    /// Whether a column's values suggest it is sensitive: at least three values, and more than half of them look like
+    /// emails, phone or card numbers, or government ids (<see cref="IsSensitiveValue"/>).
+    /// </summary>
+    /// <param name="values">The column's values that aren't empty, as text.</param>
+    /// <returns><see langword="true"/> when they suggest it.</returns>
+    public static bool LookSensitive(IEnumerable<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var total = 0;
+        var sensitive = 0;
+        foreach (var value in values)
+        {
+            total++;
+            if (IsSensitiveValue(value))
+            {
+                sensitive++;
+            }
+        }
+
+        return total >= 3 && sensitive * 2 > total;
+    }
+
+    /// <summary>
+    /// The columns of a table that look sensitive with no one having said so (DEC-108): by name
+    /// (<see cref="IsSensitiveName"/>), else by the values read (<see cref="LookSensitive"/>). It is the first stage
+    /// of each Data Table's own ontology: an attached ontology's labels replace these suggestions.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <returns>The columns and why, in column order; empty when none looks sensitive.</returns>
+    public static IReadOnlyList<SensitivityHint> Suggest(Table table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        var hints = new List<SensitivityHint>();
+        for (var index = 0; index < table.Columns.Count; index++)
+        {
+            var column = index;
+            if (IsSensitiveName(table.Columns[column].Name))
+            {
+                hints.Add(new SensitivityHint(table.Columns[column].Name, SensitivityHintReason.Name));
+            }
+            else if (LookSensitive(table.Rows.Select(row => Table.CellText(row[column])).Where(text => text.Length > 0).Take(MaxSampleValues)))
+            {
+                hints.Add(new SensitivityHint(table.Columns[column].Name, SensitivityHintReason.Values));
+            }
+        }
+
+        return hints;
+    }
+
     /// <summary>The stricter of two labels: the effective label of a detail under a source's floor.</summary>
     /// <param name="first">One label.</param>
     /// <param name="second">The other.</param>

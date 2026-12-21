@@ -24,4 +24,31 @@ public static class EngineServiceCollectionExtensions
         services.TryAddScoped<WorkflowRunner>();
         return services;
     }
+
+    /// <summary>
+    /// Lets widgets resolve <typeparamref name="TService"/> from <c>IWidgetContext.Services</c> (DEC-106). The service
+    /// itself is registered as usual; this only lists its type. Widgets get <see langword="null"/> for every type that
+    /// isn't listed, so list contracts made for widgets and never the database, a vault, a gate or the audit log.
+    /// </summary>
+    /// <typeparam name="TService">The service type, as widgets ask for it.</typeparam>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The service collection, for chaining.</returns>
+    public static IServiceCollection AddWidgetService<TService>(this IServiceCollection services)
+        where TService : class => services.AddWidgetService(typeof(TService));
+
+    /// <summary>Lets widgets resolve <paramref name="serviceType"/>; see <see cref="AddWidgetService{TService}"/>.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="serviceType">The service type, as widgets ask for it.</param>
+    /// <returns>The service collection, for chaining.</returns>
+    public static IServiceCollection AddWidgetService(this IServiceCollection services, Type serviceType)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(serviceType);
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(WidgetServiceType) && descriptor.ImplementationInstance is WidgetServiceType listed && listed.Type == serviceType))
+        {
+            services.AddSingleton(new WidgetServiceType(serviceType));
+        }
+
+        return services;
+    }
 }

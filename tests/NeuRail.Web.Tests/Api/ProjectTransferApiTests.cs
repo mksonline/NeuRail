@@ -196,6 +196,50 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Export_Project_WritesProjectExportedToTheAuditLog()
+    {
+        var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
+
+        await _client.GetAsync($"api/v1/projects/{id}/export", Ct);
+
+        Assert.Equal(["Hello World"], await AuditSubjectsAsync(AuditEventTypes.ProjectExported));
+        Assert.Empty(await AuditSubjectsAsync(AuditEventTypes.ProjectExportRefused));
+    }
+
+    [Fact]
+    public async Task Export_KeyTypedIntoAProperty_IsRefusedNamingTheWidgetAndPropertyNotTheValue()
+    {
+        const string key = "sk-abcdefghijklmnop1234";
+        var file = Fixtures.Read(Fixtures.HelloWorld).Replace("\"value\": \"World\"", $"\"value\": \"{key}\"", StringComparison.Ordinal);
+        Assert.Contains(key, file, StringComparison.Ordinal);
+        var id = (await ImportAsync(file, importAnyway: true)).Project!.Id;
+
+        var response = await _client.GetAsync($"api/v1/projects/{id}/export", Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.DoesNotContain(key, body, StringComparison.Ordinal);
+        Assert.Contains(IssueCodes.SecretInProperty, body, StringComparison.Ordinal);
+        using var problem = System.Text.Json.JsonDocument.Parse(body);
+        Assert.Contains("the property \"value\" holds what looks like a secret", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("workflows[0].widgets[0].properties.value", body, StringComparison.Ordinal);
+        Assert.Equal(["Hello World"], await AuditSubjectsAsync(AuditEventTypes.ProjectExportRefused));
+        Assert.Empty(await AuditSubjectsAsync(AuditEventTypes.ProjectExported));
+    }
+
+    [Fact]
+    public async Task Export_KeyMovedToAReference_Works()
+    {
+        var file = Fixtures.Read(Fixtures.HelloWorld).Replace("\"value\": \"World\"", "\"value\": \"$var:greeting\"", StringComparison.Ordinal);
+        var id = (await ImportAsync(file, importAnyway: true)).Project!.Id;
+
+        var response = await _client.GetAsync($"api/v1/projects/{id}/export", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("$var:greeting", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ExportImportExport_IsIdenticalApartFromTheExportTime()
     {
         var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld), importAnyway: true)).Project!.Id;
@@ -444,6 +488,12 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<ImportResultDto>(JsonSerializerOptions.Web, Ct))!;
     }
 
+    private async Task<List<string?>> AuditSubjectsAsync(string type)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(row => row.Type == type).Select(row => row.Subject).ToListAsync(Ct);
+    }
+
     private async Task<int> ProjectCountAsync()
     {
         await using var scope = _factory.Services.CreateAsyncScope();
@@ -454,11 +504,5 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Users.Where(user => user.Email == "ada@neurail.test").Select(user => user.WorkspaceId).SingleAsync(Ct);
-    }
-
-    private async Task<List<string?>> AuditSubjectsAsync(string type)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(row => row.Type == type).Select(row => row.Subject).ToListAsync(Ct);
     }
 }

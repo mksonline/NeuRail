@@ -84,6 +84,9 @@ internal sealed class RunChecks(
         issues.AddRange((await BeforeRunAsync(workflow, projectId, configuration, cancellationToken))
             .Select(issue => issue.Code == IssueCodes.ToolNotConfirmed ? issue with { Severity = IssueSeverity.Warning } : issue));
 
+        // A key typed into a property (DEC-109): a warning here, and what refuses an export.
+        issues.AddRange(SecretProperties.Find(workflow, IssueSeverity.Warning));
+
         // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, dialects, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
 

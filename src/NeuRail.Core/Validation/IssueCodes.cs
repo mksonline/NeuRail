@@ -88,6 +88,12 @@ public static class IssueCodes
     /// <summary>FCH3010: a Calculate formula, join or group can't be read or evaluated; the message names the formula and the column (R2.12).</summary>
     public const string InvalidFormula = "FCH3010";
 
+    /// <summary>
+    /// FCH3011: a property value looks like a secret, such as an API key pasted into a field (DEC-109): a warning at
+    /// Check, and an error that refuses an export. The message names the widget and the property, never the value.
+    /// </summary>
+    public const string SecretInProperty = "FCH3011";
+
     /// <summary>FCH4001: a link refers to a port the widget doesn't have.</summary>
     public const string UnknownPort = "FCH4001";
 
@@ -483,6 +489,12 @@ public static class IssueCodes
 
     /// <summary>FCH7602: a lowered sensitivity has no reason: <c>neurail.sensitivity_override</c> needs <c>reason</c> (an error).</summary>
     public const string SensitivityLoweredWithoutReason = "FCH7602";
+
+    /// <summary>
+    /// FCH7603: information on a run: a Data Table read with no ontology tagged columns Confidential by their names or
+    /// values, so they are masked (DEC-108). The message lists them and why; attaching an ontology changes a tag.
+    /// </summary>
+    public const string ColumnsTaggedByHints = "FCH7603";
 
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";

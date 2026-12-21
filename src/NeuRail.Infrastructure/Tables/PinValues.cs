@@ -35,7 +35,7 @@ public static class PinValues
         }
 
         var body = rows.Skip(1).Take(TableLimits.MaxRows).Select(row => row.Cast<object?>().ToArray()).ToList();
-        return TableBuilder.Build(name, rows[0], [], body, rows.Count - 1 > TableLimits.MaxRows);
+        return Hinted(TableBuilder.Build(name, rows[0], [], body, rows.Count - 1 > TableLimits.MaxRows));
     }
 
     /// <summary>A table as stored: Confidential cells masked, secrets redacted, as JSON of its name, header and cells in text.</summary>
@@ -60,8 +60,12 @@ public static class PinValues
     {
         var stored = JsonSerializer.Deserialize<StoredTable>(json, JsonSerializerOptions.Web)
             ?? throw new JsonException("A pinned table is empty.");
-        return TableBuilder.Build(stored.Name, stored.Columns, [], [.. stored.Rows.Select(row => row.Cast<object?>().ToArray())], truncated: false);
+        return Hinted(TableBuilder.Build(stored.Name, stored.Columns, [], [.. stored.Rows.Select(row => row.Cast<object?>().ToArray())], truncated: false));
     }
+
+    // A pinned table has no labels of its own, so it gets the hints every Data Table read gets (DEC-108): a pin kept
+    // before columns were tagged by default isn't used unlabelled.
+    private static Table Hinted(Table table) => Core.Ontology.OntologySensitivity.Apply(table, null, null);
 
     // The parser's limit on characters read: the pin's own limit.
     private static int PinLimits(string csv) => Math.Min(csv.Length + 1, Data.PinRecord.MaxValueLength);

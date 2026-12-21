@@ -94,6 +94,8 @@ internal static class NeuRailHost
         services.AddSingleton<ISourceFingerprints>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
         services.AddSingleton<IDocumentParser, PlainTextDocumentParser>();
         services.AddSingleton<DocumentParserRegistry>();
+        // The only services a widget can resolve (DEC-106); everything else in this container is out of its reach.
+        services.AddNeuRailWidgetServices();
 
         // Identity: local accounts, 12+ character passwords, 15-minute lockout after 5 failures (R1.6).
         // The application name keeps the old Flowchemy name on purpose (DEC-061): the key ring and every stored secret are tied to it.

@@ -23,8 +23,8 @@ public sealed class StepWhyTextTests
     {
         { StepWhyKind.CacheHit, "Reused its last result: nothing it depends on changed." },
         { StepWhyKind.NoEarlierRun, "Ran: no earlier result of it is kept (its first run, or the cache was cleared or expired)." },
-        { StepWhyKind.CacheOff, "Ran: the run was started with the cache off." },
-        { StepWhyKind.RunThisStep, "Ran: Run this step always runs its widget." },
+        { StepWhyKind.CacheOff, "Ran: the run was started with reuse off, so nothing was reused and what this step keeps was rebuilt." },
+        { StepWhyKind.RunThisStep, "Ran: Run this step always runs its widget and rebuilds what it keeps." },
         { StepWhyKind.Breakpoint, "Ran: it has a breakpoint, so it runs to reach its checkpoints." },
         { StepWhyKind.Pinned, "Didn't run: its outputs are pinned sample data." },
     };

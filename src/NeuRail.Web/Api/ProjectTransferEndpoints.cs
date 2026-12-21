@@ -65,7 +65,7 @@ internal static class ProjectTransferEndpoints
     }
 
     private static async Task<Results<NotFound, ProblemHttpResult, FileContentHttpResult>> ExportAsync(
-        Guid id, NeuRailDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken) is not { } project)
         {
@@ -80,8 +80,38 @@ internal static class ProjectTransferEndpoints
                 detail: "A workflow of this project was changed outside NeuRail and has errors, so the project can't be exported.");
         }
 
+        // A key typed into a property would leave in the file as plain text (DEC-109): the export is refused and says
+        // which widget and property, never the value. Check warns about the same properties with the same code.
+        var actor = ApiEndpoints.Actor(context);
+        var secrets = SecretsIn(document);
+        if (secrets.Count > 0)
+        {
+            await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExportRefused, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress), cancellationToken);
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "The project wasn't exported: a property holds what looks like a secret.",
+                detail: $"{string.Join(" ", secrets.Take(MaxSecretsListed).Select(issue => issue.Message))}{(secrets.Count > MaxSecretsListed ? $" And {secrets.Count - MaxSecretsListed} more." : string.Empty)} {SecretProperties.Recommendation}",
+                extensions: new Dictionary<string, object?> { ["code"] = IssueCodes.SecretInProperty, ["issues"] = secrets.Take(MaxSecretsListed).ToList() });
+        }
+
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExported, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress), cancellationToken);
         return TypedResults.File(Encoding.UTF8.GetBytes(ProjectSerializer.Write(document)), "application/json", FileName(project.Name));
     }
+
+    /// <summary>The most refused properties an export's answer lists.</summary>
+    internal const int MaxSecretsListed = 10;
+
+    /// <summary>The property values of a project file that look like secrets (DEC-109), each named after its workflow when the project has several.</summary>
+    /// <param name="document">The project file.</param>
+    /// <returns>The issues, as errors, at <c>workflows[i].widgets[j].properties.name</c>.</returns>
+    internal static List<ValidationIssue> SecretsIn(ProjectDocument document) =>
+    [
+        .. document.Workflows.SelectMany((workflow, index) => SecretProperties.Find(workflow, IssueSeverity.Error).Select(issue => issue with
+        {
+            Message = document.Workflows.Count > 1 ? $"{workflow.Name}: {issue.Message}" : issue.Message,
+            Path = $"workflows[{index}].{issue.Path}",
+        })),
+    ];
 
     /// <summary>
     /// A stored project as a project file (<c>docs/WORKFLOW_FORMAT.md</c>): its workflows, <c>main</c> first, with its

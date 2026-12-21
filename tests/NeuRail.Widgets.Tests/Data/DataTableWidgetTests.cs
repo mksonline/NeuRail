@@ -39,6 +39,47 @@ public sealed class DataTableWidgetTests
     }
 
     [Fact]
+    public async Task Execute_NoOntology_SaysWhichColumnsWereTaggedWhyAndHowToChangeIt()
+    {
+        // What the source returns for people.csv with no ontology: email by its name, contact by its values (DEC-108).
+        var people = new Table(
+            "people",
+            [new TableColumn("name", ColumnType.Text), new TableColumn("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }, new TableColumn("contact", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }, new TableColumn("city", ColumnType.Text)],
+            [["Ana", "a@x.io", "ana@example.com", "Lima"], ["Bo", "b@x.io", "bo@example.com", "Oslo"], ["Cy", "c@x.io", "cy@example.com", "Rome"]]);
+        var harness = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Store = "$store:Data"; w.Path = "people.csv"; },
+            services => services.AddSingleton<IDataTableSource>(new FakeSource { Result = people }));
+
+        await harness.RunAsync(Token);
+
+        var issue = Assert.Single(harness.Context.Reported);
+        Assert.Equal((IssueCodes.ColumnsTaggedByHints, IssueSeverity.Info), (issue.Code, issue.Severity));
+        Assert.Equal("2 columns were tagged Confidential and masked: email (its name), contact (its values).", issue.Message);
+        Assert.Contains("attach an ontology", issue.Recommendation, StringComparison.Ordinal);
+        Assert.DoesNotContain("a@x.io", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_OntologyAttachedOrConfidentialFloorOrNothingTagged_SaysNothing()
+    {
+        var email = new Table("people", [new TableColumn("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }], [["a@x.io"]]);
+        var withOntology = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Store = "$store:Data"; w.Path = "people.csv"; w.Ontology = "$onto:People"; }, services => services.AddSingleton<IDataTableSource>(new FakeSource { Result = email }));
+        var floored = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Store = "$store:Data"; w.Path = "people.csv"; w.Floor = Sensitivity.Confidential; }, services => services.AddSingleton<IDataTableSource>(new FakeSource { Result = email }));
+        var plain = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Store = "$store:Data"; w.Path = "sales.csv"; }, services => services.AddSingleton<IDataTableSource>(new FakeSource()));
+
+        await withOntology.RunAsync(Token);
+        await floored.RunAsync(Token);
+        await plain.RunAsync(Token);
+
+        Assert.Empty(withOntology.Context.Reported);
+        Assert.Empty(floored.Context.Reported);
+        Assert.Empty(plain.Context.Reported);
+    }
+
+    [Fact]
     public async Task Execute_SensitivityFloor_GoesWithTheReadAndTheSource()
     {
         var source = new FakeSource();
@@ -195,7 +236,7 @@ public sealed class DataTableWidgetTests
     {
         public DataTableQuery? Query { get; private set; }
 
-        public Table Result { get; } = new("Invoices", [new TableColumn("amount", ColumnType.Number)], [[1m]]);
+        public Table Result { get; init; } = new("Invoices", [new TableColumn("amount", ColumnType.Number)], [[1m]]);
 
         public Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
         {

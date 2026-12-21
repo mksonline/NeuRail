@@ -22,7 +22,10 @@ public sealed class TestLogger : ILogger
         LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
         ArgumentNullException.ThrowIfNull(formatter);
-        _entries.Add(new LogEntry(logLevel, eventId, formatter(state, exception), exception));
+        _entries.Add(new LogEntry(logLevel, eventId, formatter(state, exception), exception)
+        {
+            State = state is IEnumerable<KeyValuePair<string, object?>> values ? [.. values] : [],
+        });
     }
 
     private sealed class EmptyScope : IDisposable

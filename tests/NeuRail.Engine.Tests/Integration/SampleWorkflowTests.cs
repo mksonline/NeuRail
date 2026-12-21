@@ -78,7 +78,7 @@ public sealed class SampleWorkflowTests
             .AddSingleton<IChatClientProvider>(new EchoChatClientProvider())
             .AddSingleton<IFileStore>(new InMemoryFileStore())
             .AddSingleton<IDocumentParser, PlainTextDocumentParser>()
-            .AddSingleton<DocumentParserRegistry>();
+            .AddSingleton<DocumentParserRegistry>().AddWidgetService<IChatClientProvider>().AddWidgetService<IFileStore>().AddWidgetService<DocumentParserRegistry>();
         addServices(services);
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();

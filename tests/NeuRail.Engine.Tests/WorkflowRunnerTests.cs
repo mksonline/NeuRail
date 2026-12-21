@@ -305,7 +305,7 @@ public sealed class WorkflowRunnerTests
     [Fact]
     public async Task RunAsync_Widget_GetsTheWorkspaceItsIdAndTheServices()
     {
-        var services = new ServiceCollection().AddSingleton(new Uri("http://localhost:11434")).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton(new Uri("http://localhost:11434")).AddWidgetService<Uri>().BuildServiceProvider();
 
         var events = await new EngineHarness(services: services).RunAsync(Workflow([Node("me", "test.who")]), Token);
 

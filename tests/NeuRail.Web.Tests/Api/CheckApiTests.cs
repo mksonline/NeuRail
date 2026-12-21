@@ -43,6 +43,22 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_KeyTypedIntoAProperty_WarnsAtItsWidgetWithoutTheValue()
+    {
+        const string key = "sk-abcdefghijklmnop1234";
+        var workflow = new WorkflowDocument { Id = "main", Name = "Main", Widgets = [Node("in", "flowchemy.text-input", new JsonObject { ["value"] = key })] };
+
+        var response = await _client.PostAsJsonAsync(CheckPath(), new CheckRequestDto(workflow), Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        var result = JsonSerializer.Deserialize<CheckResultDto>(body, JsonSerializerOptions.Web)!;
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.SecretInProperty);
+        Assert.Equal(("in", IssueSeverity.Warning), (issue.WidgetId, issue.Issue.Severity));
+        Assert.Equal("widgets[0].properties.value", issue.Issue.Path);
+        Assert.DoesNotContain(key, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Check_MoreProblemsThanTheLimit_ListsTheFirstAndSumsUpTheRest()
     {
         var workflow = new WorkflowDocument

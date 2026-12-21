@@ -105,6 +105,24 @@ public sealed class TemplateApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Save_KeyTypedIntoAProperty_IsRefusedNamingThePropertyNotTheValue()
+    {
+        const string key = "sk-abcdefghijklmnop1234";
+        var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Summary");
+        var saved = await _client.PutAsJsonAsync($"api/v1/projects/{id}/workflows/main", new WorkflowSaveDto(1, ProjectTransferApiTests.Loader(key)), Ct);
+        Assert.True(saved.IsSuccessStatusCode);
+
+        var response = await _client.PostAsJsonAsync($"api/v1/projects/{id}/template", new TemplateInputDto("Summariser", null, null), Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.DoesNotContain(key, body, StringComparison.Ordinal);
+        using var problem = JsonDocument.Parse(body);
+        Assert.Contains("the property \"file\" holds what looks like a secret", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(2, (await ListAsync()).Count);
+    }
+
+    [Fact]
     public async Task Save_EmptyTitle_Is400()
     {
         var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Summary");

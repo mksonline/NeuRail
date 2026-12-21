@@ -21,17 +21,19 @@ public sealed class ArtifactStepTests
     private readonly MemoryArtifacts _artifacts = new();
     private readonly EngineHarness _harness;
 
+    private readonly ServiceProvider _services;
+
     public ArtifactStepTests()
     {
         _stores = new MemoryStores(_time);
         _stores.Write("a.txt", "alpha");
-        var services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(_time)
-            .AddSingleton<IDocumentStores>(_stores)
+        _services = new ServiceCollection()
+            .AddSingleton<TimeProvider>(_time).AddWidgetService<TimeProvider>()
+            .AddSingleton<IDocumentStores>(_stores).AddWidgetService<IDocumentStores>()
             .AddSingleton<IArtifactWorkspace>(_artifacts)
             .AddSingleton<ISourceFingerprints>(_artifacts)
             .BuildServiceProvider();
-        _harness = new EngineHarness(services: services, time: _time);
+        _harness = new EngineHarness(services: _services, time: _time);
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -133,8 +135,10 @@ public sealed class ArtifactStepTests
     {
         var drawing = Workflow([Node("s", "test.source", new JsonObject { ["value"] = "hi" }), Node("d", "test.drawer")], ("s.text", "d.source"));
 
-        var first = await _harness.RunAsync(drawing, Cached with { UseCache = false }, Token);
-        var second = await _harness.RunAsync(drawing, Cached with { UseCache = false }, Token);
+        var first = await _harness.RunAsync(drawing, Cached, Token);
+        // A second runner over the same artifacts has an empty step cache, so the step runs and asks for its artifact.
+        // Reuse stays on: with it off the artifact is rebuilt on purpose (DEC-107, ArtifactTraceTests).
+        var second = await new EngineHarness(services: _services, time: _time).RunAsync(drawing, Cached, Token);
 
         Assert.Equal("drew hi", Output(first, "d"));
         Assert.Equal("reused <svg>hi</svg>", Output(second, "d"));
@@ -170,7 +174,7 @@ public sealed class ArtifactStepTests
     [Fact]
     public async Task RunAsync_OverTheRunBudget_KeepsNothingButSucceeds()
     {
-        var harness = new EngineHarness(new EngineOptions { MaxArtifactBytesPerRun = 4 }, services: new ServiceCollection().AddSingleton<TimeProvider>(_time).AddSingleton<IArtifactWorkspace>(_artifacts).BuildServiceProvider(), time: _time);
+        var harness = new EngineHarness(new EngineOptions { MaxArtifactBytesPerRun = 4 }, services: new ServiceCollection().AddSingleton<TimeProvider>(_time).AddWidgetService<TimeProvider>().AddSingleton<IArtifactWorkspace>(_artifacts).BuildServiceProvider(), time: _time);
         var drawing = Workflow([Node("s", "test.source", new JsonObject { ["value"] = "hi" }), Node("d", "test.drawer")], ("s.text", "d.source"));
 
         var events = await harness.RunAsync(drawing, Cached, Token);

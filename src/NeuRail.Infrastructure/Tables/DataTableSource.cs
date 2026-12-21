@@ -155,6 +155,7 @@ internal sealed partial class DataTableSource(
 
     // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
     // for its detail (or a name that looks personal) and the source's floor, so every text made from the table masks it.
+    // With no ontology the columns are tagged by their names and the values read (DEC-108).
     private async Task<Table> LabelAsync(DataTableQuery query, Table table, IReadOnlyList<QueryToken>? tokens, CancellationToken cancellationToken)
     {
         Dictionary<string, Sensitivity>? labels = null;
@@ -163,6 +164,7 @@ internal sealed partial class DataTableSource(
             var source = query.Connection.IsEmpty ? ReferenceSyntax.Store.Reference(query.Store ?? string.Empty) : query.Connection.Name;
             var named = query.Connection.IsEmpty ? query.Path : query.Table;
             labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
+            var stated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (thing, definition) in document.Classes)
             {
                 if (!string.Equals(definition.Annotation(OntologyAnnotations.Source), source, StringComparison.OrdinalIgnoreCase)
@@ -177,6 +179,16 @@ internal sealed partial class DataTableSource(
                 {
                     labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
                 }
+
+                stated.UnionWith(document.SlotNamesOf(thing)
+                    .Select(detail => (detail, slot: document.SlotOf(thing, detail)))
+                    .Where(each => each.slot is not null && OntologySensitivity.Label(each.slot) is not null)
+                    .Select(each => each.slot!.Annotation(OntologyAnnotations.Column) ?? each.detail));
+            }
+
+            if (query.TagByHints)
+            {
+                table = ValueHinted(table, stated);
             }
 
             if (tokens is not null)
@@ -186,7 +198,37 @@ internal sealed partial class DataTableSource(
             }
         }
 
-        return OntologySensitivity.Apply(table, labels, query.Floor);
+        return labels is null && !query.TagByHints ? Floored(table, query.Floor) : OntologySensitivity.Apply(table, labels, query.Floor);
+    }
+
+    // Under an ontology the value hint still holds for a column whose detail states no sensitivity (DEC-108): attaching
+    // an ontology that says nothing about a column of card numbers doesn't unmask it. A stated label wins, so a column is
+    // shown by lowering it there, with a reason.
+    internal static Table ValueHinted(Table table, HashSet<string> stated)
+    {
+        var hinted = SensitivityHints.Suggest(table)
+            .Where(hint => hint.Reason == SensitivityHintReason.Values && !stated.Contains(hint.Column))
+            .Select(hint => hint.Column)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (hinted.Count == 0)
+        {
+            return table;
+        }
+
+        var columns = table.Columns.Select(column => hinted.Contains(column.Name) ? column with { Sensitivity = Sensitivity.Confidential } : column).ToList();
+        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
+    }
+
+    // A read whose caller labels the columns itself (DataTableQuery.TagByHints off) gets the floor and nothing else.
+    private static Table Floored(Table table, Sensitivity? floor)
+    {
+        if (floor is not { } least)
+        {
+            return table;
+        }
+
+        var columns = table.Columns.Select(column => column with { Sensitivity = column.Sensitivity is { } own ? SensitivityHints.Stricter(own, least) : least }).ToList();
+        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
     }
 
     // A table's own name, without a schema or quotes: dbo.[customers] and customers are the same table here, as the
@@ -248,7 +290,7 @@ internal sealed partial class DataTableSource(
 
     private Task<Table> ReadSqliteAsync(
         CredentialValues values, string sql, IReadOnlyDictionary<string, object?> parameters, string name, int maxRows, TimeSpan timeout, CancellationToken cancellationToken) =>
-        WithSqliteAsync(values, async connection =>
+        WithSqliteAsync(values, sql, async connection =>
         {
             await using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -258,7 +300,7 @@ internal sealed partial class DataTableSource(
         }, cancellationToken);
 
     // Opens a private, read-only copy of a SQLite credential's file and runs the action on it.
-    private async Task<T> WithSqliteAsync<T>(CredentialValues values, Func<SqliteConnection, Task<T>> action, CancellationToken cancellationToken)
+    private async Task<T> WithSqliteAsync<T>(CredentialValues values, string? statement, Func<SqliteConnection, Task<T>> action, CancellationToken cancellationToken)
     {
         var (store, path) = StoreFile(
             DatabaseCredentialKind.StoreName(values) is { } storeName ? "$store:" + storeName : null,
@@ -299,7 +341,7 @@ internal sealed partial class DataTableSource(
             }
             catch (SqliteException exception)
             {
-                throw new WidgetException($"SQLite couldn't run the statement: {exception.Message}", "Check the table and column names, and that the statement only reads.", exception);
+                throw DatabaseErrors.Sqlite(exception.Message, statement, exception, logger);
             }
         }
         finally
@@ -311,7 +353,7 @@ internal sealed partial class DataTableSource(
 
     private Task<Table> ReadSqlServerAsync(
         CredentialValues values, string sql, IReadOnlyDictionary<string, object?> parameters, string name, int maxRows, TimeSpan timeout, CancellationToken cancellationToken) =>
-        WithSqlServerAsync(values, timeout, async command =>
+        WithSqlServerAsync(values, sql, timeout, async command =>
         {
             command.CommandText = sql;
             Bind(command, parameters);
@@ -320,7 +362,7 @@ internal sealed partial class DataTableSource(
 
     // Opens a SQL Server credential's connection through the outbound guard, in a transaction that is always rolled
     // back, and gives the action a command in it.
-    private async Task<T> WithSqlServerAsync<T>(CredentialValues values, TimeSpan timeout, Func<DbCommand, Task<T>> action, CancellationToken cancellationToken)
+    private async Task<T> WithSqlServerAsync<T>(CredentialValues values, string? statement, TimeSpan timeout, Func<DbCommand, Task<T>> action, CancellationToken cancellationToken)
     {
         await using var connection = await SqlServerAddress.OpenAsync(values.Get(DatabaseCredentialKind.ConnectionStringField), guard, timeout, cancellationToken).ConfigureAwait(false);
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
@@ -333,7 +375,7 @@ internal sealed partial class DataTableSource(
         }
         catch (Microsoft.Data.SqlClient.SqlException exception)
         {
-            throw new WidgetException($"SQL Server couldn't run the statement: {exception.Message}", "Check the table and column names, and that the statement only reads.", exception);
+            throw DatabaseErrors.SqlServer(exception.Number, exception.Message, statement, exception, logger);
         }
         finally
         {
@@ -371,7 +413,7 @@ internal sealed partial class DataTableSource(
         var sql = statements(engine);
         IReadOnlyList<Table> tables = engine switch
         {
-            DatabaseCredentialKind.Sqlite => await WithSqliteAsync(values, async connection =>
+            DatabaseCredentialKind.Sqlite => await WithSqliteAsync(values, null, async connection =>
             {
                 var read = new List<Table>();
                 foreach (var each in sql)
@@ -383,7 +425,7 @@ internal sealed partial class DataTableSource(
 
                 return read;
             }, token).ConfigureAwait(false),
-            DatabaseCredentialKind.SqlServer => await WithSqlServerAsync(values, timeout, async command =>
+            DatabaseCredentialKind.SqlServer => await WithSqlServerAsync(values, null, timeout, async command =>
             {
                 var read = new List<Table>();
                 foreach (var each in sql)

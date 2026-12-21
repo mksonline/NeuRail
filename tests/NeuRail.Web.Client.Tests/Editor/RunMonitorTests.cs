@@ -49,7 +49,7 @@ public sealed class RunMonitorTests
         _monitor.Apply(new WidgetSucceeded("a", [], 3) { Why = new StepWhy(StepWhyKind.CacheOff) });
 
         var why = _monitor.Console[^1];
-        Assert.Equal(("Ran: the run was started with the cache off.", true, LineKind.Info), (why.Text, why.DeveloperOnly, why.Kind));
+        Assert.Equal(("Ran: the run was started with reuse off, so nothing was reused and what this step keeps was rebuilt.", true, LineKind.Info), (why.Text, why.DeveloperOnly, why.Kind));
         Assert.Equal(_monitor.Console[^2].Indent + 1, why.Indent);
     }
 

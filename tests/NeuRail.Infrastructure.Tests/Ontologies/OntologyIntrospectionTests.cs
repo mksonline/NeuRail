@@ -203,8 +203,10 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
         var internalFloor = await ReadAsync(new DataTableQuery { Connection = new("Shop"), Sql = "SELECT email FROM customers", Floor = Sensitivity.Internal });
 
         Assert.Equal(Sensitivity.Confidential, Assert.Single(floored.Columns).Sensitivity);
-        Assert.Null(Assert.Single(plain.Columns).Sensitivity);
-        Assert.Equal(Sensitivity.Internal, Assert.Single(internalFloor.Columns).Sensitivity);
+        // With no ontology the email column is tagged by its name (DEC-108); before, it came back unlabelled, and
+        // Internal under an Internal floor.
+        Assert.Equal(Sensitivity.Confidential, Assert.Single(plain.Columns).Sensitivity);
+        Assert.Equal(Sensitivity.Confidential, Assert.Single(internalFloor.Columns).Sensitivity);
     }
 
     [Fact]

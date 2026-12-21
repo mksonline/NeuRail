@@ -10,7 +10,8 @@ public sealed record RunOptions
 
     /// <summary>
     /// Whether a widget whose type, version, properties and inputs match a cached step takes that step's outputs
-    /// instead of running (DEC-044). Results are cached either way, so a later run can reuse them.
+    /// instead of running (DEC-044). Results are cached either way, so a later run can reuse them. Off, nothing is
+    /// reused: a step's kept artifacts are rebuilt too (DEC-107), and what it keeps then is current.
     /// </summary>
     public bool UseCache { get; init; } = true;
 

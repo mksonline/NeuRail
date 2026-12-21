@@ -143,7 +143,7 @@ public sealed class RequirementsTests
     private static EngineHarness Harness(IRequirementChecker checker)
     {
         var time = new FakeTimeProvider();
-        var services = new ServiceCollection().AddSingleton<TimeProvider>(time).AddSingleton(checker).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(time).AddWidgetService<TimeProvider>().AddSingleton(checker).BuildServiceProvider();
         return new EngineHarness(services: services, time: time);
     }
 

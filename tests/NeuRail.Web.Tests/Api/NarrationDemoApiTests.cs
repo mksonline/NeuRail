@@ -86,12 +86,22 @@ public sealed class NarrationDemoApiTests : IAsyncLifetime
         Assert.Equal(10, Count(Encoding.Latin1.GetString(mp3, 0, Math.Min(mp3.Length, 64 * 1024)), "CHAP"));
 
         var voiced = Local.Requests.Count;
-        var rerun = await RunAsync(projectId, RunMode.Final, Narration("""{ "voice": "Female", "mode": "Narrated", "store": "$store:Steering" }"""), linked: true, useCache: false);
+        // Reuse on: the widget saves to a store, so its step always runs, and it finds its kept notes and clips.
+        // (Before DEC-107 this rerun had reuse off and still reused them: the defect the review named.)
+        var rerun = await RunAsync(projectId, RunMode.Final, Narration("""{ "voice": "Female", "mode": "Narrated", "store": "$store:Steering" }"""), linked: true);
 
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(rerun[^1]).Status);
         Assert.Equal(voiced, Local.Requests.Count);
         Assert.Equal(10, _encoder.Requests.Count);
         Assert.Contains(rerun.OfType<TraceRaised>(), raised => raised.Entry.Message.StartsWith("Voice (fake): 0 characters sent", StringComparison.Ordinal));
+
+        // Reuse off rebuilds what the step keeps (R4.8, DEC-107): every clip is voiced and encoded again.
+        var rebuilt = await RunAsync(projectId, RunMode.Final, Narration("""{ "voice": "Female", "mode": "Narrated", "store": "$store:Steering" }"""), linked: true, useCache: false);
+
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(rebuilt[^1]).Status);
+        Assert.Equal(voiced * 2, Local.Requests.Count);
+        Assert.Equal(20, _encoder.Requests.Count);
+        Assert.DoesNotContain(rebuilt.OfType<TraceRaised>(), raised => raised.Entry.Message.StartsWith("Voice (fake): 0 characters sent", StringComparison.Ordinal));
     }
 
     [Fact]

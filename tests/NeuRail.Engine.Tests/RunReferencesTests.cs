@@ -4,6 +4,7 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using static NeuRail.Engine.Tests.Workflows;
 
 namespace NeuRail.Engine.Tests;
@@ -185,6 +186,42 @@ public sealed class RunReferencesTests
     }
 
     [Fact]
+    public async Task RunAsync_WidgetLogsItsKey_TheLogHasItRedactedWithTheRunAndWidgetIds()
+    {
+        var references = new FakeReferences { Keys = { ["OpenAI"] = KeyValue } };
+        var workflow = Workflow([Node("l", "test.leaky", new JsonObject { ["token"] = "$api:OpenAI" })]);
+        var harness = Harness(references);
+
+        var events = await harness.RunAsync(workflow, Token);
+
+        Assert.DoesNotContain(harness.Logger.Entries, entry => entry.Message.Contains(KeyValue, StringComparison.Ordinal) || entry.Exception?.ToString().Contains(KeyValue, StringComparison.Ordinal) == true);
+        var plain = Assert.Single(harness.Logger.Entries, entry => entry.EventId.Id == 9001);
+        Assert.Equal("Calling with [redacted].", plain.Message);
+        var runId = Assert.IsType<RunStarted>(events[0]).RunId;
+        Assert.Equal([new("RunId", runId), new("WidgetId", "l"), new("Message", plain.Message)], plain.State);
+        // The exception's text held the key, so it is logged as redacted text and the object is not passed on.
+        var failed = Assert.Single(harness.Logger.Entries, entry => entry.EventId.Id == 9002);
+        Assert.Null(failed.Exception);
+        Assert.StartsWith("Call to https://api.example.com/v1 failed.", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("System.InvalidOperationException: Refused [redacted]", failed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_WidgetAsksForAnUnlistedService_GetsNothingAndIsLoggedOncePerTypeAndRun()
+    {
+        // Uri is in the container but isn't a widget service here; two widgets ask for it in one run.
+        var services = new ServiceCollection().AddSingleton(new Uri("http://localhost:11434")).BuildServiceProvider();
+        var harness = new EngineHarness(services: services);
+
+        var events = await harness.RunAsync(Workflow([Node("a", "test.who"), Node("b", "test.who")]), new RunOptions { UseCache = false }, Token);
+
+        Assert.Equal(["workspace-1/a", "workspace-1/b"], events.OfType<ResultPublished>().Select(result => $"{result.Value}"));
+        var refused = Assert.Single(harness.Logger.Entries, entry => entry.EventId.Id == 2007);
+        Assert.Equal(LogLevel.Warning, refused.Level);
+        Assert.Contains("a widget asked for System.Uri, which isn't a widget service", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RunAsync_ManyTraceEntries_CappedPerRunWithOneWarning()
     {
         var references = new FakeReferences { Keys = { ["Any"] = KeyValue } };
@@ -357,7 +394,7 @@ public sealed class RunReferencesTests
     {
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
         var services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(time)
+            .AddSingleton<TimeProvider>(time).AddWidgetService<TimeProvider>()
             .AddSingleton<IWorkspaceReferences>(references)
             .BuildServiceProvider();
         return new EngineHarness(options, services: services, time: time);

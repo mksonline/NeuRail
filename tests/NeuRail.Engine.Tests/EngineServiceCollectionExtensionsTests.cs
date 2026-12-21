@@ -30,7 +30,7 @@ public sealed class EngineServiceCollectionExtensionsTests
         var time = new FakeTimeProvider();
         var options = new EngineOptions { MaxWidgetsPerRun = 5 };
 
-        using var provider = new ServiceCollection().AddSingleton<TimeProvider>(time).AddNeuRailEngine(options).AddNeuRailEngine().BuildServiceProvider();
+        using var provider = new ServiceCollection().AddSingleton<TimeProvider>(time).AddWidgetService<TimeProvider>().AddNeuRailEngine(options).AddNeuRailEngine().BuildServiceProvider();
 
         Assert.Same(time, provider.GetRequiredService<TimeProvider>());
         Assert.Same(options, provider.GetRequiredService<EngineOptions>());
@@ -42,7 +42,7 @@ public sealed class EngineServiceCollectionExtensionsTests
         var services = new ServiceCollection()
             .AddNeuRailWidgets(typeof(WhoWidget).Assembly)
             .AddNeuRailEngine()
-            .AddScoped(_ => new Uri("http://scoped.test"));
+            .AddScoped(_ => new Uri("http://scoped.test")).AddWidgetService<Uri>();
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();
         var runner = scope.ServiceProvider.GetRequiredService<WorkflowRunner>();
