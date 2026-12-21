@@ -152,6 +152,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH3009 | error | Replaced by FCH7401–FCH7413 in M11.2a (DEC-075); no longer reported | — |
 | FCH3010 | error | A Calculate formula, match or group by can't be read (R2.12) | The message names the formula or line and the problem, such as an unknown column or a missing `)`. |
+| FCH3011 | warning (Check) · error (export) | A property value looks like a secret, such as an API key pasted into a field (DEC-109); the message names the widget and property, never the value. An export of the project is refused | Keep it as an API key and write `$api:Name`, or as a variable |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
 | FCH4003 | error | Incompatible data types | Link a compatible port or add a converting widget. |
@@ -224,6 +225,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7304 | warning | Check on data (M11.2d): an unlabelled detail's sample values look personal (emails, phone or card numbers, government ids) | Mark it confidential; the message never shows the values. |
 | FCH7601 | warning | A detail's sensitivity was lowered (`neurail.sensitivity_override` with `from` and `reason`); can't be suppressed while the override stands | Raise it again, or keep the reason current. Also in the SARIF export and first in Chat's trace. |
 | FCH7602 | error | A lowered sensitivity has no `reason`, or a detail whose name looks personal (email, phone, card…) is labelled below `confidential` with no override | Add `reason` under `neurail.sensitivity_override`, or lower it on the Data Map's 🔒, which asks why. |
+| FCH7603 | info (run) | A Data Table read with no ontology tagged columns Confidential by their names or values, so they are masked (DEC-108); the message lists them and why | To show a column, attach an ontology to the widget and lower its sensitivity there with a reason |
 | FCH7401 | error | A query that isn't a read: a write, a schema change, a transaction, a setting, `SELECT … INTO` or `NEXT VALUE FOR` (R2.24) | Write one statement that only reads: a `SELECT`, or `WITH … SELECT`. |
 | FCH7402 | error | A query that runs another query or code (`EXEC`, `sp_executesql`, `CALL`) | Write the query itself, as one `SELECT`. |
 | FCH7403 | error | More than one statement, also one glued on without `;` | Keep one statement: a `;` may only end it. |
