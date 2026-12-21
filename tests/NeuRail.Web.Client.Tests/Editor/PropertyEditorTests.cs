@@ -225,9 +225,11 @@ public sealed class PropertyEditorTests : ClientTestContext
         Assert.Contains("The path inside the store goes in its own field.", cut.Markup, StringComparison.Ordinal);
 
         cut.Find(".mud-select-input").MouseDown();
+        // MudSelect opens its list and sets the value after Click returns, so both are waited for (Iteration 4 close).
+        Popovers.WaitForAssertion(() => Assert.Contains("$store:Docs", Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim())));
         Popovers.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "$store:Docs").Click();
 
-        Assert.Equal("$store:Docs", Value("fields", "store"));
+        cut.WaitForAssertion(() => Assert.Equal("$store:Docs", Value("fields", "store")));
     }
 
     [Fact]
