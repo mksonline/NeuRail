@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
+  "title": "NeuRail project",
+  "description": "A NeuRail project file (*.flowchemy.json), formatVersion 1. See docs/WORKFLOW_FORMAT.md. Widget properties are checked by the import pipeline, not here. Unknown fields are allowed: NeuRail ignores them with warning FCH2006.",
+  "type": "object",
+  "required": ["format", "formatVersion", "name", "workflows"],
+  "properties": {
+    "$schema": { "type": "string", "description": "Editor validation hint." },
+    "format": { "const": "flowchemy.project" },
+    "formatVersion": { "type": "integer", "minimum": 1, "maximum": 1, "description": "Document structure version; this schema describes version 1." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "description": { "type": "string" },
+    "category": { "type": "string", "maxLength": 50 },
+    "configuration": { "$ref": "#/$defs/configuration" },
+    "exportedAt": { "type": "string", "description": "Informational: when the file was exported (UTC)." },
+    "exportedBy": { "type": "string", "description": "Informational: the NeuRail version that exported it." },
+    "workflows": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/workflow" } }
+  },
+  "$defs": {
+    "configuration": {
+      "type": "object",
+      "description": "The project's Configuration: the default assistant, the time per widget, and the credentials, assistants and document stores it may use (a missing list allows all).",
+      "properties": {
+        "defaultAssistant": { "type": "string", "maxLength": 100 },
+        "widgetTimeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "credentials": { "$ref": "#/$defs/names" },
+        "assistants": { "$ref": "#/$defs/names" },
+        "stores": { "$ref": "#/$defs/names" }
+      }
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$",
+      "description": "Lowercase letters, digits and '-', 1 to 64 characters."
+    },
+    "portId": {
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]{0,63}$",
+      "description": "A camelCase name of 1 to 64 letters and digits."
+    },
+    "portAddress": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}\\.[a-z][A-Za-z0-9]{0,63}$",
+      "description": "\"<widgetId>.<portId>\", for example \"llm.prompt\"."
+    },
+    "workflow": {
+      "type": "object",
+      "required": ["id", "name", "widgets", "links"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+        "frames": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/frame" }, "description": "Frames around widgets that run once per item, such as For Each's, or once per round, such as Repeat Until's." },
+        "viewport": { "$ref": "#/$defs/viewport" }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "required": ["id", "type", "version", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "description": "Widget type id, for example \"flowchemy.llm-chat\"." },
+        "version": { "type": "integer", "description": "Widget version." },
+        "label": { "type": "string", "description": "Display name; defaults to the widget's name." },
+        "position": { "$ref": "#/$defs/position" },
+        "properties": { "type": "object", "description": "Declared properties only; omitted ones take their defaults." },
+        "inputs": {
+          "type": "object",
+          "description": "Settings by input port id, for inputs that take several links.",
+          "propertyNames": { "$ref": "#/$defs/portId" },
+          "additionalProperties": { "$ref": "#/$defs/inputSettings" }
+        },
+        "breakpoints": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+          "uniqueItems": true,
+          "description": "Where a run pauses (DEC-070): \"before\" or a checkpoint's name, such as \"before-query\". Saved from M11.2; runs pause from M12."
+        }
+      }
+    },
+    "inputSettings": {
+      "type": "object",
+      "properties": {
+        "names": { "type": "array", "items": { "$ref": "#/$defs/portId" }, "uniqueItems": true, "description": "Named inputs, in card order." },
+        "combine": { "enum": ["list", "concatenate", "mergeByName", "zip"], "default": "list" },
+        "ifSourceFails": { "enum": ["wait", "continue", "stop"], "default": "wait" }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/portAddress" },
+        "to": { "$ref": "#/$defs/portAddress" },
+        "name": { "$ref": "#/$defs/portId", "description": "The named input of the target this link feeds." }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "required": ["id", "owner", "position", "size", "widgets"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "owner": { "$ref": "#/$defs/id", "description": "The widget that owns and runs the frame, such as a For Each; it sits outside the frame." },
+        "position": { "$ref": "#/$defs/position" },
+        "size": { "$ref": "#/$defs/size" },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true, "description": "The widgets inside the frame." }
+      }
+    },
+    "size": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 }
+      }
+    },
+    "position": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "viewport": {
+      "type": "object",
+      "required": ["x", "y", "zoom"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "zoom": { "type": "number" }
+      }
+    }
+  }
+}

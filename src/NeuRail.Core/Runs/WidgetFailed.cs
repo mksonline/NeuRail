@@ -1,0 +1,18 @@
+using System.Text.Json.Serialization;
+
+namespace NeuRail.Core.Runs;
+
+/// <summary>A widget has failed, which stops the run. Unexpected failures carry a generic message with a reference.</summary>
+/// <param name="WidgetId">The widget instance id.</param>
+/// <param name="Message">What happened, written for the user.</param>
+/// <param name="Recommendation">What the user can do about it, when there is something to do.</param>
+public sealed record WidgetFailed(string WidgetId, string Message, string? Recommendation) : RunEvent
+{
+    /// <summary>The model tokens it used before it failed (DEC-091); <see langword="null"/> when it called no model.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelUsage? Usage { get; init; }
+
+    /// <summary>Why it ran (DEC-091); <see langword="null"/> when it failed before its step was prepared.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StepWhy? Why { get; init; }
+}

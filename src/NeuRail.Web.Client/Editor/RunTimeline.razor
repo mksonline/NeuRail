@@ -1,0 +1,14 @@
+@* The run's timeline (R3.5): each step's time as a bar in run order, the longest step full width. *@
+<details class="run-timeline" id="run-timeline">
+    <summary>Timeline (@Entries.Count @(Entries.Count == 1 ? "step" : "steps"))</summary>
+    <ol class="timeline-rows" aria-label="Timeline">
+        @foreach (var (entry, index) in Entries.Select((entry, index) => (entry, index)))
+        {
+            <li @key="index" class="@(entry.Status == StepStatus.Failed ? "timeline-row failed" : "timeline-row")">
+                <span class="timeline-label" title="@NameOf(entry)">@NameOf(entry)</span>
+                <span class="timeline-track" aria-hidden="true"><span class="timeline-bar" style="@WidthStyle(entry)"></span></span>
+                <span class="timeline-time">@TimeText(entry)@MarkOf(entry)</span>
+            </li>
+        }
+    </ol>
+</details>

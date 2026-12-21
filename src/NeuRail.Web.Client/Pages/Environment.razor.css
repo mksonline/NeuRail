@@ -1,0 +1,11 @@
+.environment-page .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.environment-page .purpose,
+.environment-page .install {
+    font-size: 0.8125rem;
+}

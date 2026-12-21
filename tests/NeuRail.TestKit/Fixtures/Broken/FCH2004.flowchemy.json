@@ -1,0 +1,19 @@
+// FCH2004: "name-text" isn't in widgetId.portId form.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Link syntax",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "name", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } },
+        { "id": "result", "type": "flowchemy.text-output", "version": 1, "position": { "x": 300, "y": 0 } }
+      ],
+      "links": [
+        { "from": "name-text", "to": "result.text" }
+      ]
+    }
+  ]
+}

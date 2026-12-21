@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/Flowchemy.Web/**/*.cs"
-  - "src/Flowchemy.Infrastructure/**/*.cs"
+  - "src/NeuRail.Web/**/*.cs"
+  - "src/NeuRail.Infrastructure/**/*.cs"
   - "**/Dockerfile"
   - "**/compose*.yaml"
   - "**/docker-compose*.yml"

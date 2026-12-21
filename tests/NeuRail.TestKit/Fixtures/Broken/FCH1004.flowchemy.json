@@ -1,0 +1,5 @@
+// FCH1004: nested more than 64 levels deep (the root object plus 64 nested arrays).
+{
+  "format": "flowchemy.project",
+  "deep": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+}

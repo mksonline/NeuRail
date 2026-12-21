@@ -1,0 +1,188 @@
+<section class="artifacts" aria-label="Artifacts" id="artifacts">
+    <div class="toolbar">
+        <MudToggleGroup T="Lens" Value="Current" ValueChanged="SetLensAsync" Size="Size.Small" Class="lenses" aria-label="Group artifacts">
+            <MudToggleItem Value="Lens.Widget" Text="By widget" />
+            <MudToggleItem Value="Lens.Run" Text="By run" />
+            <MudToggleItem Value="Lens.Source" Text="By source" />
+        </MudToggleGroup>
+        <MudSelect T="string" Value="Session.ArtifactsWidget" ValueChanged="SetWidgetAsync" Label="Widget" Dense="true" Margin="Margin.Dense" Clearable="true" id="artifacts-widget">
+            @foreach (var (id, label) in WidgetChoices)
+            {
+                <MudSelectItem T="string" Value="@id">@label</MudSelectItem>
+            }
+        </MudSelect>
+        @if (Current == Lens.Run)
+        {
+            <MudSelect T="string" Value="RunId" ValueChanged="SetRunAsync" Label="Run" Dense="true" Margin="Margin.Dense" id="artifacts-run">
+                @foreach (var run in _listing?.Runs ?? [])
+                {
+                    <MudSelectItem T="string" Value="@run.RunId">@When(run.At) · ♻ @run.Reused · ● @run.Produced · ↧ @run.Read</MudSelectItem>
+                }
+            </MudSelect>
+        }
+    </div>
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" id="artifacts-error">@_error</MudAlert>
+    }
+    else if (Items.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="artifacts-empty">
+            @(_loading ? "Loading…" : "No artifacts yet. Widgets keep what they read and make here when the workflow runs, so a run reuses work instead of repeating it.")
+        </MudText>
+    }
+    else
+    {
+        <div class="panes">
+            <div class="tree" role="tree" aria-label="Artifacts">
+                @switch (Current)
+                {
+                    case Lens.Source:
+                        @foreach (var (source, made) in BySource)
+                        {
+                            <div class="group" role="group" @key="source.Id">
+                                @Row(source)
+                                @foreach (var item in made)
+                                {
+                                    <div class="nested">@Row(item)</div>
+                                }
+                            </div>
+                        }
+                        break;
+                    default:
+                        @foreach (var (widget, folders) in ByWidget)
+                        {
+                            <div class="group" role="group" @key="widget">
+                                <div class="group-head">@LabelOf(widget)</div>
+                                @foreach (var (folder, items) in folders)
+                                {
+                                    <div class="folder">@folder</div>
+                                    @foreach (var item in items)
+                                    {
+                                        @Row(item)
+                                    }
+                                }
+                            </div>
+                        }
+                        break;
+                }
+            </div>
+            @if (Selected is { } selected)
+            {
+                <div class="detail" id="artifact-detail" aria-label="Artifact detail">
+                    <div class="detail-head">
+                        <code class="artifact-id">@selected.Name</code>
+                        <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" aria-label="Copy id" Class="copy-id" OnClick="@(() => CopyAsync(selected.Name))" />
+                        <span class="spacer"></span>
+                        @if (selected.Folder == "files")
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Class="download" Href="@NeuRailApi.DownloadUri(Session.ProjectId, selected.Id)" download="@true">Download</MudButton>
+                        }
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="pin" OnClick="@(() => PinAsync(selected))">@(selected.Pinned ? "Unpin" : "Pin")</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Class="delete" OnClick="@(() => DeleteAsync(selected))">Delete</MudButton>
+                    </div>
+                    <dl class="meta">
+                        <dt>Kind</dt><dd>@selected.Folder / @selected.Kind</dd>
+                        <dt>Subject</dt><dd>@selected.Subject</dd>
+                        <dt>Size</dt><dd>@SizeText(selected.Size) · @selected.MediaType</dd>
+                        <dt>Made by</dt><dd>@LabelOf(selected.WidgetId)</dd>
+                        <dt>Made</dt><dd>@When(selected.CreatedAt)</dd>
+                        <dt>Last used</dt><dd>@When(selected.LastUsedAt) · @selected.Runs @(selected.Runs == 1 ? "run" : "runs")</dd>
+                        @if (selected.Sensitivity is { } sensitivity && sensitivity != "Public")
+                        {
+                            <dt>Sensitivity</dt><dd>@sensitivity</dd>
+                        }
+                    </dl>
+                    <h3 class="sub">Preview</h3>
+                    @if (_preview?.Problem is { } problem)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary" id="artifact-preview-problem">@problem</MudText>
+                    }
+                    else if (_table is { } table)
+                    {
+                        <div class="grid-wrap">
+                            <table class="grid" id="artifact-preview-table">
+                                <thead><tr>@foreach (var column in table.Columns) { <th>@column</th> }</tr></thead>
+                                <tbody>
+                                    @foreach (var row in table.Rows)
+                                    {
+                                        <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (table.Total > table.Rows.Count)
+                        {
+                            <MudText Typo="Typo.caption">First @table.Rows.Count of @table.Total rows.</MudText>
+                        }
+                    }
+                    else if (_previewText is { } text)
+                    {
+                        <pre class="preview" id="artifact-preview-text">@text</pre>
+                    }
+                    else if (ImageUri is { } image)
+                    {
+                        <img class="preview-image" src="@image" alt="@selected.Subject" id="artifact-preview-image" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">No preview for this kind of file.</MudText>
+                    }
+                    @if (_detail is { } detail)
+                    {
+                        <h3 class="sub">Where used</h3>
+                        <ul class="uses" id="artifact-uses">
+                            @foreach (var use in detail.Uses)
+                            {
+                                <li>@When(use.At) · @StepLabel(use.StepId) · @use.Role</li>
+                            }
+                        </ul>
+                        @if (detail.Versions.Count > 0)
+                        {
+                            <h3 class="sub">Other versions</h3>
+                            <ul class="versions" id="artifact-versions">
+                                @foreach (var version in detail.Versions)
+                                {
+                                    <li>
+                                        <code>@version.Name</code> · @When(version.CreatedAt)
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="compare" OnClick="@(() => CompareAsync(version))">Compare</MudButton>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        @if (_diffProblem is not null)
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@_diffProblem</MudText>
+                        }
+                        else if (_diff is { } diff)
+                        {
+                            <MudText Typo="Typo.caption">Changes from @_diffAgainst to this version</MudText>
+                            <pre class="diff" id="artifact-diff">@foreach (var line in diff)
+                            {<span class="@($"line {line.Kind.ToString().ToLowerInvariant()}")">@(line.Kind switch { DiffKind.Added => "+ ", DiffKind.Removed => "- ", _ => "  " })@line.Text
+</span>}</pre>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private RenderFragment Row(ArtifactDto item) => __builder =>
+    {
+        <div class="@($"artifact-row{(Selected?.Id == item.Id ? " selected" : string.Empty)}")" role="treeitem" tabindex="0" @key="item.Id" data-id="@item.Name"
+             aria-selected="@(Selected?.Id == item.Id ? "true" : "false")"
+             @onclick="@(() => SelectAsync(item))" @onkeydown="@(e => e.Key is "Enter" or " " ? SelectAsync(item) : Task.CompletedTask)">
+            <MudIcon Icon="@Icon(item.Folder)" Size="Size.Small" />
+            <span class="name">@item.Subject@(item.Qualifier is null ? string.Empty : $" · {item.Qualifier}")</span>
+            <span class="spacer"></span>
+            @if (item.Pinned)
+            {
+                <span class="pinned" title="Pinned">📌</span>
+            }
+            <span class="@($"chip role-{item.LastRole ?? "kept"}")">@Chip(item)</span>
+            <span class="size mud-text-secondary">@SizeText(item.Size)</span>
+        </div>
+    };
+}

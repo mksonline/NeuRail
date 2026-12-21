@@ -1,0 +1,56 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="refresh-error">@Error</MudAlert>
+            }
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                NeuRail reads the tables and columns (never the rows) and drafts a thing for each table. Your ontology doesn't change; compare it with the suggestions and take what you want.
+            </MudText>
+            @if (Databases.Count == 0 && Stores.Count == 0 && !Busy)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" id="refresh-none">
+                    Add a database credential on the Credentials page, or a document store with a CSV or Excel file, to draft from.
+                </MudAlert>
+            }
+            @if (Databases.Count > 0)
+            {
+                <fieldset class="sources">
+                    <legend>Databases</legend>
+                    @foreach (var choice in Databases)
+                    {
+                        <MudCheckBox T="bool" @bind-Value="choice.Selected" Label="@choice.Name" Color="Color.Primary" Dense="true" id="@($"refresh-db-{choice.Name}")" />
+                    }
+                </fieldset>
+            }
+            @if (Stores.Count > 0)
+            {
+                <fieldset class="sources">
+                    <legend>Document stores</legend>
+                    @foreach (var choice in Stores)
+                    {
+                        <div class="store-choice">
+                            <MudCheckBox T="bool" @bind-Value="choice.Selected" Label="@choice.Name" Color="Color.Primary" Dense="true" id="@($"refresh-store-{choice.Name}")" />
+                            @if (choice.Selected)
+                            {
+                                <MudTextField @bind-Value="choice.Path" Immediate="true" Label="A CSV, TSV or Excel file, or a folder of documents" Placeholder="e.g. invoices.xlsx; empty for all its documents"
+                                              Margin="Margin.Dense" id="@($"refresh-path-{choice.Name}")" />
+                            }
+                        </div>
+                    }
+                </fieldset>
+            }
+            @if (SelectedCount > OntologyRefreshDialog.MaxSources)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error" id="refresh-too-many">Choose up to @OntologyRefreshDialog.MaxSources sources.</MudText>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="refresh-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RefreshAsync" Disabled="@(!CanRefresh)" id="refresh-run">Refresh suggestions</MudButton>
+    </DialogActions>
+</MudDialog>

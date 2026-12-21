@@ -1,0 +1,38 @@
+# NeuRail with Docker (R1.4, Q9, DEC-063): docker compose up --build, then https://localhost:7080
+# First start: the browser warns about the self-signed certificate NeuRail creates in the data volume; accept it,
+# or supply your own certificate (README → Docker).
+name: neurail
+
+services:
+  neurail:
+    build: .
+    image: neurail:local
+    restart: unless-stopped
+    # The app runs as a non-root user and needs no Linux capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # This computer only: until the first account exists, whoever opens /setup becomes the administrator. To serve
+      # other computers, create that account first, then drop "127.0.0.1:" (README → Docker).
+      - "127.0.0.1:7080:8443" # HTTPS
+      - "127.0.0.1:5080:8080" # HTTP, which only redirects to HTTPS
+    environment:
+      # The HTTPS port the browser sees, for the redirect from plain HTTP.
+      ASPNETCORE_HTTPS_PORT: "7080"
+      # Your own certificate instead of the self-signed one: mount it and point to it, for example
+      # Flowchemy__Https__CertificatePath: /certs/neurail.pfx
+      # Flowchemy__Https__CertificatePassword: ${NEURAIL_CERT_PASSWORD}
+      # Mail: without a server, account codes are written to /data/mail. To send them, set
+      # Flowchemy__Mail__Host, Flowchemy__Mail__Port, Flowchemy__Mail__From and the user name and password.
+      # Other model servers on this computer or your network, which the image blocks by default (docs/SECURITY.md):
+      # Flowchemy__Network__AllowedPrivateEndpoints__1: host.docker.internal:1234
+      # or every private address, for a single-user install: Flowchemy__Network__AllowPrivateNetworks: "true"
+    volumes:
+      - neurail-data:/data
+      # - ./certs:/certs:ro
+    extra_hosts:
+      # Reach a local Ollama on the host: use http://host.docker.internal:11434 as the base URL.
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  neurail-data:

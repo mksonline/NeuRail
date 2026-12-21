@@ -1,0 +1,22 @@
+/* Navigation entries as rounded rows; the current section is tinted with the primary colour (Q10 design). The wrapper is
+   a plain element: MudNavMenu renders the one navigation landmark itself. */
+.navigation {
+    padding: 12px 12px 0;
+}
+
+.navigation ::deep .mud-nav-link {
+    border-radius: 8px;
+    margin-bottom: 2px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+/* One class more than MudBlazor's own rule for the current link, which would otherwise win. */
+.navigation ::deep .mud-navmenu .mud-nav-link.active:not(.mud-nav-link-disabled) {
+    background-color: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+    font-weight: 500;
+}
+
+.navigation ::deep .mud-nav-link.active .mud-nav-link-icon {
+    color: var(--mud-palette-primary);
+}

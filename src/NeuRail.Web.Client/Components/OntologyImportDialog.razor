@@ -1,0 +1,30 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="ontology-import-error">@Error</MudAlert>
+            }
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Choose a <code>.yaml</code> or <code>.json</code> ontology, such as one exported from NeuRail. It becomes a new ontology; its drafts stay drafts.
+            </MudText>
+            <InputFile OnChange="ChooseAsync" accept=".yaml,.yml,.json" disabled="@Busy" aria-label="Choose an ontology file" id="ontology-import-file" />
+            @if (FileName is not null)
+            {
+                <MudText Typo="Typo.caption" id="ontology-import-name">@FileName</MudText>
+            }
+            <MudTextField @bind-Value="Name" Immediate="true" Label="Name (optional)" MaxLength="@ReferenceNames.MaxLength"
+                          HelperText="Leave empty to use the name in the file." Error="@(NameError is not null)" ErrorText="@NameError" id="ontology-import-as" />
+            @if (Busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="ontology-import-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ImportAsync" Disabled="@(!CanImport)" id="ontology-import">Import</MudButton>
+    </DialogActions>
+</MudDialog>

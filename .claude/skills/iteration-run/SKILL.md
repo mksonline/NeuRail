@@ -21,16 +21,24 @@ Iteration number N (default: the iteration marked In progress, else the latest P
 - If a refactor changes what an older iteration doc describes, add a dated line under that doc's **Amendments**.
 
 ## 2. Plan (first session, or when the plan is missing)
+- If the session lists them, use Superpowers' brainstorming and writing-plans skills.
 - Confirm or refine the milestones. For each: deliverable, demo step, tests, projects touched, Core changes and why.
 - Present the plan and wait for the owner's go-ahead (unless they already said go). Then set status **In progress** in the doc and the index, and create the branch `iteration/N-<slug>` if it doesn't exist.
 
 ## 3. Build the milestone
-- Small steps, code and tests together; inner loop with quiet builds and filtered test runs.
-- Follow `CLAUDE.md`; area rules in `.claude/rules/` load automatically.
-- Finish with `dotnet run scripts/check.cs` (before it exists: full build plus full test run): all green, gates met.
+- Work in small steps, with quiet builds in the inner loop. Tests come in test passes (DEC-039, `docs/CONVENTIONS.md`):
+  - after 5–10 code changes;
+  - when an area drops below 70% line coverage;
+  - when the owner asks.
+
+  Security code, bug fixes and workflow JSON changes get their test in the same change. Note the count of changes since the last pass in the progress log.
+- Follow `CLAUDE.md`; area rules in `.claude/rules/` load automatically. Use the plugin skills in `docs/CONVENTIONS.md` § Plugin skills where they fit.
+- Finish with one test pass, then one `dotnet run scripts/check.cs`: all green, gates met.
 - Run the milestone's demo step yourself where possible (start the app in the background, exercise the page or endpoint, stop it).
 - Commit: `feat(<area>): <milestone summary> (iteration N, M<x>)`.
 
 ## 4. Hand-off
+- If the session lists it, check the work with Superpowers' verification-before-completion skill.
 - Append one line to the progress log: date · milestone · what changed · demo result · next step. Tick the milestone.
+- Suggest the effort for the next milestone (`CLAUDE.md` § Effort and multi-agent work).
 - Tell the owner what to demo and how, anything that needs their decision, and the next command: `/clear` then `/iteration-run N M<next>`, or after the last milestone `/audit` then `/iteration-close N`.

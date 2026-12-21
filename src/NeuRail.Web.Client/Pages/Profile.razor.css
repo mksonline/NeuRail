@@ -1,0 +1,18 @@
+.email-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+/* A long address wraps rather than pushing the page wider than the window. */
+.email-row ::deep .email {
+    overflow-wrap: anywhere;
+}
+
+.email-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}

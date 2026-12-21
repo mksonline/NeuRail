@@ -1,0 +1,91 @@
+/* The project page's own top bar (Q10 design): no app navigation, the project and its actions only. */
+.editor-bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    height: 56px;
+    padding: 0 16px 0 12px;
+    background: var(--mud-palette-appbar-background);
+    color: var(--mud-palette-appbar-text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.editor-bar ::deep .name {
+    margin-left: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spacer {
+    flex: 1;
+}
+
+/* The canvas and the docked widget panel share the space below the top bar. */
+.editor-body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.editor-bar ::deep .save-state.dirty {
+    color: var(--mud-palette-warning-darken);
+    font-weight: 600;
+}
+
+.editor-body ::deep .canvas-alert {
+    position: absolute;
+    top: 16px;
+    right: 96px;
+    left: 96px;
+    z-index: 5;
+}
+
+.empty-state {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    max-width: 440px;
+    padding: 16px 20px;
+    transform: translate(-50%, -50%);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--mud-palette-surface) 85%, transparent);
+    text-align: center;
+    pointer-events: none;
+}
+
+.side-buttons {
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.run-button {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    z-index: 1;
+}
+
+.controls {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    z-index: 1;
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    transform: translateX(-50%);
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 8px;
+    background: var(--mud-palette-surface);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}

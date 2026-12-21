@@ -1,0 +1,8 @@
+// FCH2001: the required field "name" is missing.
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "workflows": [
+    { "id": "main", "name": "Main", "widgets": [], "links": [] }
+  ]
+}

@@ -1,0 +1,205 @@
+using NeuRail.Core.Descriptors;
+using NeuRail.Core.Widgets;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+
+namespace NeuRail.Web.Client.Editor;
+
+/// <summary>
+/// A widget's card on the canvas (R1.27), rendered from its descriptor (golden rule 2): a header with the icon, the
+/// label (double-click to rename), the problems badge and remove; the Inputs section with the input ports on the left,
+/// named inputs and the basic properties; advanced properties under "Additional parameters" (Expert view) or as Auto
+/// chips (Designer view, R1.50); and the Output section with the output ports on the right. The canvas module finds
+/// the ports by their <c>data-port-in</c> and <c>data-port-out</c> attributes. The card renders again only when its
+/// widget, the session or its selection changed, so a large workflow stays smooth.
+/// </summary>
+public sealed partial class NodeCard
+{
+    private ElementReference _labelInput;
+    private bool _editingLabel;
+    private string _labelDraft = string.Empty;
+    private bool _focusLabel;
+    private bool _showAdvanced;
+    private (int Node, int Session, bool Selected, int Local) _rendered = (-1, -1, false, 0);
+    private int _local;
+
+    /// <summary>The widget.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorNode Node { get; set; } = default!;
+
+    /// <summary>Whether the widget is selected.</summary>
+    [Parameter]
+    public bool Selected { get; set; }
+
+    /// <summary>The editor's shared state.</summary>
+    [CascadingParameter]
+    public EditorSession Session { get; set; } = default!;
+
+    private string CardClass => (Selected ? "card selected" : "card") + Step?.Status switch
+    {
+        StepStatus.Running => " run-running",
+        StepStatus.Succeeded => " run-succeeded",
+        StepStatus.Failed => " run-failed",
+        StepStatus.Skipped or StepStatus.Cancelled => " run-skipped",
+        StepStatus.NotTaken => " run-not-taken",
+        StepStatus.Paused => " run-paused",
+        _ => string.Empty,
+    };
+
+    private StepState? Step => Session.Run.StepOf(Node.Id);
+
+    private string StepLabel => Step switch
+    {
+        { Status: StepStatus.Running } => "Running",
+        { Status: StepStatus.Succeeded, FromCache: true } => "Done (cached)",
+        { Status: StepStatus.Succeeded } => "Done",
+        { Status: StepStatus.Failed } => "Failed: " + Step.Message,
+        { Status: StepStatus.Skipped } => "Skipped: " + Step.Message,
+        { Status: StepStatus.NotTaken } => "Not taken: " + Step.Message,
+        { Status: StepStatus.Cancelled } => "Cancelled",
+        { Status: StepStatus.Paused } => Session.Run.Paused is { Breakpoint: var name } && name != NeuRail.Core.Widgets.WidgetBase.BreakpointBefore
+            ? $"Paused at \"{name}\""
+            : "Paused before this widget",
+        _ => string.Empty,
+    };
+
+    private string StepIcon => Step switch
+    {
+        { Status: StepStatus.Succeeded, FromCache: true } => MudBlazor.Icons.Material.Filled.Bolt,
+        { Status: StepStatus.Succeeded } => MudBlazor.Icons.Material.Filled.CheckCircle,
+        { Status: StepStatus.Failed } => MudBlazor.Icons.Material.Filled.Error,
+        { Status: StepStatus.NotTaken } => MudBlazor.Icons.Material.Filled.AltRoute,
+        { Status: StepStatus.Paused } => MudBlazor.Icons.Material.Filled.PauseCircle,
+        _ => MudBlazor.Icons.Material.Filled.DoNotDisturbOn,
+    };
+
+    private MudBlazor.Color StepColor => Step?.Status switch
+    {
+        StepStatus.Succeeded => MudBlazor.Color.Success,
+        StepStatus.Failed => MudBlazor.Color.Error,
+        StepStatus.Paused => MudBlazor.Color.Warning,
+        _ => MudBlazor.Color.Default,
+    };
+
+    private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
+
+
+    private IReadOnlyList<string> Problems => Session.Model.ProblemsOf(Node);
+
+    // Corrections (the overrides editor) are made in the Decisions tab, not on the card (R3.18).
+    private IReadOnlyList<PropertyDescriptor> BasicProperties =>
+        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Basic && property.Editor != Editors.Overrides) ?? []];
+
+    private IReadOnlyList<PropertyDescriptor> AdvancedProperties =>
+        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Advanced && property.Editor != Editors.Overrides) ?? []];
+
+    /// <summary>The header badge: how many artifacts this widget keeps and how many of your corrections it has (R3.17).</summary>
+    public (string Text, string Label)? ArtifactBadge
+    {
+        get
+        {
+            var kept = Session.ArtifactCounts.GetValueOrDefault(Node.Id);
+            var corrections = NodeCorrections.Of(Node).Count;
+            if (kept == 0 && corrections == 0)
+            {
+                return null;
+            }
+
+            var text = corrections == 0 ? $"▤ {kept}" : $"▤ {kept} ✎ {corrections}";
+            var label = $"{kept} {(kept == 1 ? "artifact" : "artifacts")} kept" + (corrections == 0 ? string.Empty : $", {corrections} {(corrections == 1 ? "correction" : "corrections")} of yours") + ". Show them.";
+            return (text, label);
+        }
+    }
+
+    private Task ShowArtifactsAsync() => Session.ShowArtifacts?.Invoke(Node.Id, null) ?? Task.CompletedTask;
+
+    /// <inheritdoc />
+    protected override bool ShouldRender()
+    {
+        var now = (Node.Revision, Session.Revision, Selected, _local);
+        if (now == _rendered)
+        {
+            return false;
+        }
+
+        _rendered = now;
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusLabel)
+        {
+            _focusLabel = false;
+            await _labelInput.FocusAsync();
+        }
+    }
+
+    // An input with no link yet is drawn hollow.
+    private string InPortClass(string port) => Session.Model.LinksInto(Node.Id, port).Count == 0 ? "port in open" : "port in";
+
+    private static string PortColor(string dataType) => $"--port: {CategoryColors.OfDataType(dataType)};";
+
+    private void Select() => Session.Selected = Node.Id;
+
+    private void Remove() => Session.Model.RemoveNode(Node.Id);
+
+    private void ToggleBreakpoint() => Session.Model.SetBreakpointBefore(Node.Id, !Node.BreaksBefore);
+
+    // "Run to here" (DEC-091): the page that shows the session runs the workflow up to this widget.
+    private Task RunToHereAsync() => Session.RunToHere?.Invoke(Node.Id) ?? Task.CompletedTask;
+
+    private void ToggleAdvanced()
+    {
+        _showAdvanced = !_showAdvanced;
+        _local++;
+    }
+
+    private void EditLabel()
+    {
+        _labelDraft = Node.DisplayName;
+        _editingLabel = true;
+        _focusLabel = true;
+        _local++;
+    }
+
+    private void LabelButtonKey(KeyboardEventArgs args)
+    {
+        if (args.Key is "Enter" or "F2")
+        {
+            EditLabel();
+        }
+    }
+
+    private void LabelKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            CommitLabel();
+        }
+        else if (args.Key == "Escape")
+        {
+            StopEditingLabel();
+        }
+    }
+
+    // Typing the widget's own name clears the label, so the card follows the widget's name.
+    private void CommitLabel()
+    {
+        if (!_editingLabel)
+        {
+            return;
+        }
+
+        Session.Model.SetLabel(Node.Id, _labelDraft.Trim() == Node.Descriptor?.Name ? null : _labelDraft);
+        StopEditingLabel();
+    }
+
+    private void StopEditingLabel()
+    {
+        _editingLabel = false;
+        _local++;
+    }
+}

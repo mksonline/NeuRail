@@ -1,0 +1,8 @@
+.editor-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--mud-palette-background);
+    color: var(--mud-palette-text-primary);
+}

@@ -1,0 +1,79 @@
+@using NeuRail.Core.Services
+@using NeuRail.Core.Variables
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">The workflow's Start asks for these values. They are used for this run only.</MudText>
+        @foreach (var input in Inputs)
+        {
+            <div @key="input.Name">
+                @if (input.Type == VariableType.YesNo)
+                {
+                    <MudSwitch T="bool" Value="@(_values[input.Name] == "true")" ValueChanged="@(value => _values[input.Name] = value ? "true" : "false")"
+                               Color="Color.Primary" Label="@input.Name" id="@($"run-input-{input.Name}")" />
+                }
+                else
+                {
+                    <MudTextField T="string" Value="@_values[input.Name]" ValueChanged="@(value => _values[input.Name] = value ?? string.Empty)"
+                                  Label="@(input.Required ? input.Name + " *" : input.Name)" Variant="Variant.Outlined" Immediate="true" MaxLength="RunInput.MaxValueLength"
+                                  InputMode="@(input.Type == VariableType.Number ? InputMode.@decimal : InputMode.text)"
+                                  Error="@(Problem(input) is not null)" ErrorText="@Problem(input)" id="@($"run-input-{input.Name}")" />
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="run-inputs-cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Done" Disabled="@(!IsValid)" id="run-inputs-run">Run</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The run inputs the workflow's Start widgets declare.</summary>
+    [Parameter]
+    public IReadOnlyList<RunInput> Inputs { get; set; } = [];
+
+    /// <summary>The values given last time, by name, to start from.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<string, string> Previous { get; set; } = new Dictionary<string, string>();
+
+    /// <summary>Asks for a run's inputs (R2.18).</summary>
+    /// <param name="dialogs">The dialog service.</param>
+    /// <param name="inputs">The declared inputs.</param>
+    /// <param name="previous">The values given last time.</param>
+    /// <returns>The values by name, blank optional ones left out; <see langword="null"/> when cancelled.</returns>
+    public static async Task<Dictionary<string, string>?> ShowAsync(IDialogService dialogs, IReadOnlyList<RunInput> inputs, IReadOnlyDictionary<string, string> previous)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        var parameters = new DialogParameters<RunInputsDialog> { { dialog => dialog.Inputs, inputs }, { dialog => dialog.Previous, previous } };
+        var reference = await dialogs.ShowAsync<RunInputsDialog>("Run inputs", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        return await reference.Result is { Canceled: false, Data: Dictionary<string, string> values } ? values : null;
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        foreach (var input in Inputs)
+        {
+            _values[input.Name] = Previous.GetValueOrDefault(input.Name) ?? input.Default ?? (input.Type == VariableType.YesNo ? "false" : string.Empty);
+        }
+    }
+
+    private bool IsValid => Inputs.All(input => Problem(input) is null);
+
+    private string? Problem(RunInput input) => _values[input.Name] switch
+    {
+        "" when input.Required && input.Default is null => "Required.",
+        "" => null,
+        var value => input.Check(value),
+    };
+
+    private void Cancel() => Dialog.Cancel();
+
+    private void Done() => Dialog.Close(DialogResult.Ok(_values.Where(pair => pair.Value.Length > 0).ToDictionary(StringComparer.Ordinal)));
+}

@@ -1,0 +1,29 @@
+.versions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.version {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+}
+
+.number {
+    font-weight: 600;
+    min-width: 2.5em;
+}
+
+.preview {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.current {
+    font-style: italic;
+    padding: 0 8px;
+}

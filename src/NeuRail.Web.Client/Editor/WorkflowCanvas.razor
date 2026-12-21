@@ -1,0 +1,63 @@
+<div class="@RootClass" @ref="_root" tabindex="0" role="application" aria-label="Workflow canvas: drag the background to pan, the wheel zooms, Delete removes the selection"
+     @ondragover:preventDefault="true" @ondrop="DropAsync" id="canvas">
+    <div class="world">
+        @foreach (var frame in Session.Model.Frames)
+        {
+            <div @key="frame.Id" class="frame" data-frame="@frame.Id" data-members="@string.Join(' ', frame.Members)" style="@FrameStyle(frame)"
+                 role="group" aria-label="@FrameTitle(frame)">
+                <div class="frame-header" data-frame-handle title="Drag to move the frame and its widgets. Drop widgets in the frame to run them once per item.">@FrameTitle(frame)</div>
+                <div class="frame-resize" data-frame-resize title="Drag to resize the frame" aria-hidden="true"></div>
+            </div>
+        }
+        <svg class="links" width="1" height="1" aria-hidden="true">
+            @foreach (var link in Session.Model.Links)
+            {
+                <g @key="link.Key" class="@(link.Key == _selectedLink ? "link selected" : "link")" data-link="@link.Key"
+                   data-from="@link.From" data-to="@link.To" data-name="@link.Name" data-label="@LinkLabel(link)" @onclick="@(() => SelectLink(link))" @onclick:stopPropagation="true">
+                    <path class="hit" />
+                    <path class="line" />
+                </g>
+            }
+        </svg>
+        @foreach (var node in Session.Model.Nodes)
+        {
+            <NodeCard @key="node.Id" Node="node" Selected="@(node.Id == Session.Selected)" />
+        }
+        @if (SelectedLink is { } selected)
+        {
+            <button type="button" class="link-delete" data-link-delete="@selected.Key" @onclick="RemoveSelectedLink" @onclick:stopPropagation="true"
+                    aria-label="Remove the selected link" id="link-delete">×</button>
+        }
+    </div>
+    <div class="link-tip" hidden aria-hidden="true"></div>
+    @if (_picker is { } picker)
+    {
+        <div class="link-picker canvas-overlay" style="@FormattableString.Invariant($"left: {picker.Screen.X}px; top: {picker.Screen.Y}px;")"
+             role="dialog" aria-label="Add a widget for this link" id="link-picker" @onkeydown="PickerKeyAsync">
+            <div class="picker-head">
+                <span>@PickerTitle(picker)</span>
+                <button type="button" class="picker-close" @onclick="ClosePickerAsync" aria-label="Close without adding a widget">×</button>
+            </div>
+            @if (picker.Widgets.Count == 0)
+            {
+                <p class="picker-empty">No widget takes this output yet.</p>
+            }
+            else
+            {
+                <input class="picker-search" @ref="_pickerSearch" @bind="_pickerQuery" @bind:event="oninput" placeholder="Search" aria-label="Search the widgets" id="link-picker-search"
+                       @onkeydown="SearchKeyAsync" />
+                <div class="picker-list" role="list">
+                    @foreach (var widget in PickerWidgets(picker))
+                    {
+                        <button type="button" class="picker-item" role="listitem" @key="widget.TypeId" data-widget="@widget.TypeId"
+                                style="@($"--accent: {CategoryColors.Of(widget.Category)};")" @onclick="@(() => PickAsync(widget.TypeId))">
+                            <WidgetGlyph Icon="@widget.Icon" />
+                            <span>@widget.Name</span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    }
+    @ChildContent
+</div>

@@ -1,0 +1,74 @@
+id: https://neurail.local/onto/kitchen
+name: kitchen
+title: Everything the subset allows, and more it keeps
+description: "Line one.\nLine two with a quote \" and a tab\t."
+version: 1.2
+prefixes:
+  linkml: https://w3id.org/linkml/
+  neurail: https://neurail.local/
+imports: [linkml:types, sales]
+default_range: string
+classes:
+  Party:
+    description: Anyone we deal with.
+    slots: [party_code]
+  Supplier:
+    is_a: Party
+    aliases: [vendor, "yes"]
+    slots: [rating, status, kind]
+    slot_usage:
+      rating:
+        required: true
+        maximum_cardinality: 1
+    annotations:
+      neurail.status: draft
+      neurail.sensitivity_override:
+        from: confidential
+        reason: Ratings are published on our site.
+      neurail.label: SUPPLIER
+    mixins: [Auditable]
+  Ünïcode thing:
+    description: Names may hold letters of any script, and spaces.
+slots:
+  party_code:
+    identifier: true
+    pattern: "^[A-Z]{3}-\\d+$"
+    range: code
+  rating:
+    range: integer
+    maximum_cardinality: 1
+    multivalued: false
+    annotations:
+      neurail.match: "0.5"
+      neurail.path: $.rating
+  status:
+    range: supplier_status
+    required: no
+  kind:
+    description: "null"
+    range: string
+    annotations:
+      neurail.status: confirmed
+      on: "off"
+    examples:
+      - value: 12
+      - value: "12"
+      - value: true
+      - value: 2026-03-01
+      - value: null
+      - value: 1_000
+      - value: 0x1F
+types:
+  code:
+    typeof: string
+    uri: xsd:string
+    pattern: "^[A-Z]+"
+enums:
+  supplier_status:
+    description: Where a supplier stands.
+    permissible_values:
+      active:
+        description: We buy from them.
+      paused: {}
+      "no":
+        meaning: NCIT:C49487

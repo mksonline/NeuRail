@@ -1,0 +1,7 @@
+/* The shared header, tiles, rows and pager are styled by ListPage; these rules are the Projects page's own. */
+
+/* The widget icons sit above the tile's stretched link, so hovering one shows the widget's name. */
+.tile-foot ::deep .widget-icon {
+    position: relative;
+    z-index: 1;
+}

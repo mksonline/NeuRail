@@ -1,0 +1,12 @@
+.dials {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dial .ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: -6px;
+    font-size: 0.75rem;
+}

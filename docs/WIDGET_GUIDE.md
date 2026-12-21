@@ -1,6 +1,6 @@
 # Widget guide
 
-> How to build a Flowchemy widget. The samples show the **target API** (`ARCHITECTURE.md` §4). Iteration 1 replaces them with code copied from the real widgets, and every iteration keeps them in sync.
+> How to build a NeuRail widget. The samples are copied from the built-in widgets (`src/NeuRail.Widgets`) and their tests; every change to them updates the samples here.
 
 ## 1. What a widget is
 A widget is one .NET class that:
@@ -12,19 +12,20 @@ A widget is one .NET class that:
 Everything else (panel entry, node card, property editors, link checks, serialization, validation, error handling) comes from the base class and the generated descriptor. No front-end code is needed.
 
 ## 2. Smallest example
+The built-in Text Input (`src/NeuRail.Widgets/Inputs/TextInputWidget.cs`):
 ```csharp
-/// <summary>Provides a fixed piece of text to the workflow.</summary>
+/// <summary>Provides a fixed piece of text typed by the user, such as the name in the Hello World workflow.</summary>
 [Widget("flowchemy.text-input", "Text Input", "Inputs", Icon = "TextFields",
     Description = "A fixed piece of text typed by the user.")]
 public sealed class TextInputWidget : WidgetBase
 {
-    /// <summary>The text passed downstream.</summary>
+    /// <summary>The text, passed downstream.</summary>
     [Output("Text")]
     public Output<string> Text { get; } = new();
 
     /// <summary>The text to provide.</summary>
-    [Property("Text", Editor = Editors.MultilineText, Required = true)]
-    public string Value { get; set; } = "World";
+    [Property("Text", Editor = Editors.MultilineText, Required = true, Placeholder = "e.g. World")]
+    public string Value { get; set; } = string.Empty;
 
     /// <inheritdoc />
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
@@ -34,16 +35,18 @@ public sealed class TextInputWidget : WidgetBase
     }
 }
 ```
-Its tests:
+Two of its tests (`tests/NeuRail.Widgets.Tests/Inputs/TextInputWidgetTests.cs`):
 ```csharp
 public sealed class TextInputWidgetTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public async Task Execute_WithValue_EmitsValue()
     {
         var harness = new WidgetTestHarness<TextInputWidget>(w => w.Value = "Hello");
 
-        await harness.ExecuteAsync();
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello", harness.Output(w => w.Text));
     }
@@ -53,89 +56,180 @@ public sealed class TextInputWidgetTests
         WidgetAssert.RoundTrips<TextInputWidget>(w => w.Value = "Hi");
 }
 ```
+`WidgetTestHarness` gives chat widgets the Echo client, and file widgets an in-memory store (`harness.Files`) and the plain-text parser. Engine and host tests can use the TestKit's fake widgets in `NeuRail.TestKit.SampleWidgets` (`test.failing`, `test.refusing`, `test.waiting`).
 
 ## 3. Ports
 - `[Input("Label")] public Input<T> Name { get; } = new();` with options `Required` (default true), `Multiple` (default false), `Description`.
-- `[Output("Label")] public Output<T> Name { get; } = new();`
+- `[Output("Label")] public Output<T> Name { get; } = new();`. `Branch = true` makes it a branch output (DEC-074): the run goes on from it only when the widget sets it, and widgets fed only by branches that weren't set are skipped as not taken. If / Else: `[Output("Yes", Branch = true, Description = "Taken when the condition is true.")]`.
+- A widget that sets run variables names the property that lists them, `[Widget(..., VariablesProperty = nameof(Name))]` (Set Variable; Start uses `nameof(Inputs)`), so Check counts them as known variables. Never compare type ids for this.
+- A widget that repeats widgets per item implements `IFrameWidget` (For Each): the editor draws a frame for it and the engine runs the frame's widgets once per item (`ARCHITECTURE.md` §6). A frame that runs rounds until something is good enough implements `IRepeatFrameWidget` (Repeat Until, DEC-094): the engine runs one round at a time, gives the owner each round's result in `AfterRoundAsync` and stops when the owner's `RoundDecision` says so or `MaxRounds` is reached; `round` (1-based) can be read in expressions and `{{round}}` in text.
+- A widget whose several inputs must keep the order the user linked them in calls `context.LinkOrder(ports)` (DEC-094); a host that doesn't know returns an empty list, so fall back to the declared order.
 - The port id is the property name in camelCase (`Prompt` → `prompt`). Ids are part of the file format, so renaming a port is a breaking change (§7).
-- Built-in data types: `text` (`string`) and `documents` (`IReadOnlyList<Document>`). Linking different types needs a registered converter (documents → text exists). New types and converters are registered, never hard-coded (`ARCHITECTURE.md` §9).
+- Built-in data types: `text` (`string`) and `documents` (`IReadOnlyList<Document>`). Linking different types needs a registered converter; documents → text exists and joins the contents with a blank line, so a widget with a text input never sees documents. New types and converters are registered, never hard-coded (`ARCHITECTURE.md` §9).
 - Read inputs with `context.Get(port)` (one value) or `context.GetAll(port)` (`Multiple = true`); write outputs with `context.Set(port, value)`; show a result to the user with `context.Publish(value, title)`.
+- An input with several links gets their values as its **Combine** setting says (list, concatenate, merge by name, zip), so `GetAll` may return fewer values than there are links. Links to a named input ("+ input") also arrive through `context.GetNamed(port)`, as name and value pairs; the Prompt Template fills `{name}` placeholders from them: `foreach (var (name, value) in context.GetNamed(Input)) { values[name] = value; }`. In the harness: `.WithInput(w => w.Input, "who", "Ada")`.
 
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
-- Options: `Required`, `Description`, `Placeholder`, `Group = PropertyGroup.Advanced` (shown under "Additional parameters"), `Min`/`Max` for numbers, `Editor` to override the inferred editor.
-- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`.
+- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
+- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `QueryText` → multi-line query field (a database query: its `{{item}}` and `$var:` fills arrive as parameters in `Parameters`, never in `Text`, and Check runs QueryGuard on it) · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`).
+- **Requirements** (R1.54, DEC-051): a widget that needs something outside .NET says so on its class, for example `[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.", Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]` on Document Loader. A required component that the server lacks fails the step with FCH5008 before it runs; the Environment page lists the widget under the component. Known ids: `python`, `pwsh`, `ocr`, `libreoffice`, `network-isolation`.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
 - The property id is the property name in camelCase; it's the key in the workflow JSON.
 
 ## 5. Doing the work
-XML docs are omitted here for brevity; real widgets need them.
+The built-in HTTP Request (`src/NeuRail.Widgets/Tools/HttpRequestWidget.cs`), abridged; XML docs are omitted here for brevity, real widgets need them.
 ```csharp
-[Widget("flowchemy.llm-chat", "LLM Chat", "Models", Icon = "SmartToy",
-    Description = "Sends a prompt to a chat model and returns the reply.")]
-public sealed class LlmChatWidget : WidgetBase
+[Widget("flowchemy.http-request", "HTTP Request", "Tools", Icon = "Http",
+    Description = "Calls a web address, optionally with an API key, and returns the response as text.")]
+public sealed class HttpRequestWidget : WidgetBase
 {
-    [Input("Prompt")]
-    public Input<string> Prompt { get; } = new();
+    [Input("Body", Required = false)]
+    public Input<string> BodyInput { get; } = new();
 
     [Output("Response")]
     public Output<string> Response { get; } = new();
 
-    [Property("Connection", Required = true)]
-    public CredentialRef Credential { get; set; }
+    [Property("URL", Required = true, Placeholder = "e.g. https://api.openai.com/v1/models")]
+    public string Url { get; set; } = string.Empty;
 
-    [Property("Model", Required = true, Placeholder = "e.g. llama3.2")]
-    public string Model { get; set; } = "";
+    [Property("Method")]
+    public HttpMethodChoice Method { get; set; } = HttpMethodChoice.Get;
 
-    [Property("System prompt", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
-    public string? SystemPrompt { get; set; }
+    // $api: keys may go here, and only to the host of Url that the key is bound to (R1.51).
+    [Property("Authorization", SendsToServer = true, TargetHostProperty = nameof(Url), Placeholder = "e.g. Bearer $api:OpenAIKey")]
+    public string? Authorization { get; set; }
 
-    [Property("Temperature", Min = 0, Max = 2, Group = PropertyGroup.Advanced)]
-    public double Temperature { get; set; } = 0.7;
+    [Property("Headers", Group = PropertyGroup.Advanced)]
+    public Dictionary<string, string> Headers { get; set; } = [];
+
+    [Property("Body", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
+    public string? Body { get; set; }
 
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var chat = await context.Services.GetRequiredService<IChatClientProvider>()
-            .GetAsync(Credential, cancellationToken);
-
-        List<ChatMessage> messages = [];
-        if (!string.IsNullOrWhiteSpace(SystemPrompt))
+        if (!Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
         {
-            messages.Add(new(ChatRole.System, SystemPrompt));
+            throw new WidgetException("The URL isn't a web address.", "Write an address that starts with https://.");
         }
 
-        messages.Add(new(ChatRole.User, context.Get(Prompt)));
+        var headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(Authorization))
+        {
+            headers["Authorization"] = Authorization.Trim();
+        }
 
-        var reply = await chat.GetResponseAsync(
-            messages, new ChatOptions { ModelId = Model, Temperature = (float)Temperature }, cancellationToken);
-        context.Set(Response, reply.Text);
+        var request = new WidgetHttpRequest
+        {
+            Method = Method.ToString().ToUpperInvariant(),
+            Url = url,
+            Headers = headers,
+            Body = Method is HttpMethodChoice.Get or HttpMethodChoice.Delete ? null : context.Get(BodyInput) ?? Body,
+        };
+        var response = await context.Services.GetRequiredService<IWidgetHttp>().SendAsync(request, cancellationToken);
+        if (!response.IsSuccess)
+        {
+            throw new WidgetException($"{url.Host} answered {response.StatusCode}.", "Check the URL, the method and the body.");
+        }
+
+        context.Set(Response, response.Body);
     }
 }
 ```
-- Services come from `context.Services` (chat clients, file store, document parsers). Don't create `HttpClient`s or touch the file system.
+- The engine has already filled `$var:` and `$api:` references into the properties and evaluated Expression properties before `ExecuteCoreAsync` runs; the widget sees plain values.
+- `context.IsLinked(output)` says whether an output is linked to another widget. Skip work that only an unlinked output needs, as Data Source skips reading files when only Knowledge is linked; contexts that can't tell answer `true`.
+- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system: the build fails if you do (see below). `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them. Chat and embedding clients from `context.Services` count the tokens each call reports, so the Step Inspector shows them (DEC-091) with no code in the widget; a client made any other way isn't counted.
 - Pass `cancellationToken` to every async call.
-- Expected failures: `throw new WidgetException("Model 'x' isn't available on this server.", "Pull it with 'ollama pull x' or choose another model.");`
+- Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
+- The engine owns the rest of a run (DEC-044): caching a step by its inputs, properties and store reads (DEC-092), the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
+- A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
+
+### Keeping artifacts and reporting issues (DEC-092)
+Work that is slow or costs tokens can be kept and reused across runs through `context.Artifacts` (`IArtifactStore`). Build an `ArtifactKey` from an operation name, a version, the parameters and the hashes of the input content, look it up, and keep what you made under it. The Chart (`src/NeuRail.Widgets/Outputs/ChartWidget.cs`) keeps its SVG:
+```csharp
+        var key = ArtifactKey.Create("chart-svg", DrawingVersion, inputs: [CanonicalJson.Hash(ArtifactJson.Chart(spec))]);
+        var svg = await context.Artifacts.TryGetTextAsync(key, cancellationToken);
+        if (svg is null)
+        {
+            svg = ChartSvg.Draw(spec);
+            var drawing = ArtifactDraft.Text(ArtifactFolder.Renders, ArtifactNames.Subject(spec.Title, "chart"), "preview", svg, "image/svg+xml");
+            await context.Artifacts.PutAsync(drawing with { Key = key, Sensitivity = ArtifactJson.Highest(table) }, cancellationToken);
+        }
+```
+- Pick the folder by what the artifact is: `Sources` (what was read, such as a parsed file), `Inferences` (a model's answer, never evicted by the quota), `Renders` (a drawing or preview) or `Packages`. Subjects and kinds are lowercase slugs; `ArtifactNames.Subject` makes one from any text.
+- Raise the version when the same inputs would now give a different artifact. Put everything the result depends on in the key, never a secret. The engine adds the widget's type, version and filled properties, so a changed property never reuses.
+- `PutAsync` returns `null` when the artifact isn't kept (too large, the run's budget is spent, text that looks like a secret, or a context without a project, such as a test); carry on with what you made. A bad subject or kind throws.
+- A widget that reads through `IDocumentStores` needs no key for the step itself: the engine records its reads and reuses the step while they are unchanged (`read:<store>/<path>` in *Why did this run?*). A step that adds files or reads a database runs every time.
+
+`context.Sensitivity` is the step's label so far (DEC-099): the highest of the stores it read and the steps linked into it, or null when unknown. The engine raises every artifact the step keeps to it, so a widget reads it only to decide something before it acts, such as refusing a hosted voice or assistant for Confidential text (read it after the reads it should cover, or add the store's own label with `IDocumentStores.SensitivityAsync`).
+
+`context.ReportIssue(issue)` adds the widget's own advice to the Issues tab. The engine names it after the widget, masks secrets, keeps at most 20 per step and replays them with a cached step; it replaces the engine's advice with the same code. The Extract widget (`src/NeuRail.Widgets/Data/ExtractWidget.cs`) counts empty values per field:
+```csharp
+        var total = empty.Sum(field => field.Count);
+        context.ReportIssue(ValidationIssue.Warning(
+            IssueCodes.EmptyCitedValues,
+            $"{total} of {fields.Count * table.Rows.Count} values in \"{table.Name}\" came back empty, because the documents didn't state them ({string.Join(", ", empty.Select(field => $"{field.Name}: {field.Count}"))}).",
+            "Empty values are never guessed. Check that the fields' descriptions match the documents' words, or fill the gaps by hand."));
+```
+
+#### Guesses the user can correct (DEC-093)
+A widget that infers a value (a model's answer, a rule's pick) can let the user confirm or correct it in the Decisions tab. Give it a corrections property, `IReadOnlyList<Override>`; the descriptor gives it the `overrides` editor, the card hides it, and the engine leaves it out of the widget's definition so corrections keep its frozen answers. The Extract widget declares:
+```csharp
+    [Property("Corrections", Group = PropertyGroup.Advanced, Description = "Your corrections of the values Extract found, made in the Decisions tab. Each applies on the next run while its document is unchanged.")]
+    public IReadOnlyList<Override> Overrides { get; set; } = [];
+```
+For each guess, build an `Inference` with a stable `Subject` and `Kind`, an `Anchor` (a hash of the input it was read from) and, where you have them, a `Confidence`, `Alternatives` and `Evidence`. `Overrides.Resolve(inference, Overrides)` gives the inference with its status and the correction that applies, if any; a correction whose `BasedOn` no longer matches the anchor is stale and not applied. Keep the inferences with `Inferences.Draft(subject, inferences)` so the Decisions tab can show them, raise `Overrides.Trace(...)` for the terminal, report stale corrections as FCH6006 and stop with FCH6007 on a rejected guess. Extract applies each one:
+```csharp
+                var resolution = Corrections.Resolve(ExtractDecisions.Infer(name, lines, fields[i], values[i], found[r].Lines[i], perEntity ? r : null, modelId), Overrides);
+                inferences.Add(resolution.Inference);
+```
+
+### Draft and final runs (DEC-089, DEC-094)
+`context.Run.Mode` is `Final`, `Draft` or `PlanPreview`. A widget that does something cheaper in a draft says what, in words, with `[Widget(..., DraftProfile = "...")]`; the editor then offers the mode menu and starts in Draft, and the engine keys the widget's step by mode, so a draft never reuses a final's cache. Repeat Until runs one round in a draft; Document Writer writes Markdown only. In a plan preview, publish what you would make and save nothing. Saves through `StoreFileSaver` add `.draft` to the name outside a final run, so a draft never reaches a store under a final name. `context.Run.Sample` holds the share and strategy for widgets that sample (`Sampling.Pick`); `QualityProfile<T>` picks a draft or final setting.
+
+### What a widget may not do
+A widget runs inside the server, with the server's rights, and .NET has no in-process sandbox. So the SDK rules are checked when the widget is built (R1.57, DEC-052): the analyzer in `src/NeuRail.Analyzers` turns each of these into a build error.
+
+| Rule | Blocks | Use instead |
+|---|---|---|
+| NR1001 | the network: `HttpClient` and its handlers, `WebClient`, `WebRequest`, `Dns`, and `System.Net.Sockets`, `.WebSockets`, `.Mail`, `.NetworkInformation`, `.Quic` | `IWidgetHttp`, which applies the outbound rules (SSRF guard, private networks setting) |
+| NR1002 | files: `File`, `FileInfo`, `Directory`, `DirectoryInfo`, `FileStream`, `DriveInfo`, `FileSystemWatcher`, `ZipFile`, `System.IO.MemoryMappedFiles`, and `StreamReader` or `StreamWriter` opened from a path | `IFileStore` for the project's files, `IDocumentStores` for a store, `DocumentParserRegistry` to read them |
+| NR1003 | processes: `Process`, `ProcessStartInfo` | `IToolRunner`, which runs a tool from the Tools page after the user confirms it |
+| NR1004 | emitting or loading code and native code: `System.Reflection.Emit`, `Assembly.Load*`, `System.Runtime.Loader`, `AppDomain`, `NativeLibrary`, `[DllImport]` and `[LibraryImport]` | the code the widget was built with |
+| NR1005 | `Environment` (except `Environment.NewLine`): variables, folders, the command line | properties, `$var:` and `$api:` references |
+
+- Any assembly that defines a `WidgetBase` subclass is checked whole, helper classes included, because they run with the widget's rights.
+- The check works on what the code calls, not on names: the Document Loader's `File` property is fine; `File.ReadAllText` isn't. Streams over other streams and `Path` are fine; they don't touch the disk by themselves.
+- The message says what to use instead, for example `error NR1002: 'File.ReadAllText' reads or writes files directly; a widget uses the project's files and document stores through IWidgetContext`.
+- Built-in widgets get the analyzer through `NeuRail.Widgets.csproj`. A widget assembly of your own adds the same reference:
+  ```xml
+  <ProjectReference Include="..\NeuRail.Analyzers\NeuRail.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  ```
+  A NuGet package of the analyzer for outside authors is on the ROADMAP.
+- Don't suppress these errors. If a widget truly needs something the context doesn't offer, add a brokered service in Infrastructure behind a Core contract (golden rule 1), with the owner's OK.
 
 ## 6. Validation
-Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else:
+Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
 ```csharp
-public override IEnumerable<ValidationIssue> Validate()
-{
-    foreach (var name in TemplateText.Placeholders(Template).Except(["input", .. Variables.Keys]))
-    {
-        yield return ValidationIssue.Warning("FCH3006", $"Placeholder {{{name}}} has no value.",
-            $"Add '{name}' under Variables, or remove it from the template.");
-    }
-}
+public override IEnumerable<ValidationIssue> Validate() =>
+    TemplateText.Placeholders(Template)
+        .Where(name => name != InputPlaceholder && !Variables.ContainsKey(name))
+        .Select(name => ValidationIssue.Warning(
+                IssueCodes.PlaceholderWithoutValue,
+                $"The placeholder {{{name}}} has no value.",
+                $"Add \"{name}\" under Variables, or remove it from the template.")
+            .AtPath("template"));
 ```
+Issue paths are property ids; the engine places them under `widgets[i].properties.` (`docs/WORKFLOW_FORMAT.md` §4). For a "Did you mean …?" hint, use `Suggestions.Closest(value, candidates)`.
 
 ## 7. Versions and migrations
 - Bump `[Widget(..., Version = 2)]` when ports or properties change incompatibly (rename, removal, type change). Adding an optional port or property isn't breaking.
-- Ship an `IWidgetMigration` that upgrades the node JSON from the previous version, plus a test that imports a saved fixture of the old version.
+- Ship an `IWidgetMigration` that upgrades the node from the previous version (`FromVersion`), plus a test that imports a saved fixture of the old version (`tests/NeuRail.TestKit/Fixtures/Migrations`). A public, non-abstract migration with a parameterless constructor in a widget assembly is registered by `AddNeuRailWidgets`; the server applies it when it opens a stored workflow, on import and on a run or Check request (DEC-099). `Migrate` gets the whole workflow and may change it around the node, as `StoreOutputMigration` does for the file widgets (it adds a Save to Store and moves links); return a short message for the FCH3005 notice. A widget whose version is above 1 must have a migration from every earlier version (`BuiltInWidgetsTests` checks).
+- Files a widget makes go to the workspace (DEC-099): keep them with `FileOutputs.KeepAsync` (or `TryKeepAsync` for an optional extra) in the Files folder, output a `FileLink`, and let Save to Store deliver them. Give the widget a `fileName` property, checked with `FileOutputs.Check`, never an output store.
 
 ## 8. Categories and icons
-- Built-in categories: Inputs, Loaders, Prompts, Models, Outputs. More will follow (Data, Transform, Documents, Presentations, Analysis…). Any string works; new categories appear in the panel automatically.
+- Built-in categories: Inputs, Loaders, Prompts, Models, Outputs, Tools, Logic, Data, Numbers, Flow, Media. More will follow. Any string works; new categories appear in the panel automatically.
 - `Icon` is a Material icon name as used by MudBlazor (`TextFields`, `Description`, `Notes`, `SmartToy`, `Output`).
 
 ## 9. Front-end extensions (optional)
@@ -148,7 +242,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 ## 10. Checklist
 - [ ] `[Widget]` with a stable type id, name, category, icon and description
 - [ ] XML docs on the class, ports and properties
-- [ ] No secrets in properties; services from the context; cancellation passed through
+- [ ] No secrets in properties; services from the context, no NR10xx errors; cancellation passed through
 - [ ] Shared logic moved to the base class or a helper when another widget has it (rule of two)
 - [ ] Tests: descriptor, JSON round-trip, happy path, expected failures, cancellation
 - [ ] Row added to the catalog below
@@ -156,8 +250,62 @@ The UI registry names are finalized in Iteration 1 · M4.
 ## 11. Built-in widget catalog
 | Type id | Name | Category | Inputs | Outputs | Since |
 |---|---|---|---|---|---|
-| `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 (planned) |
-| `flowchemy.document-loader` | Document Loader | Loaders | none | `documents`: documents | It 1 (planned) |
-| `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 (planned) |
-| `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text | `response`: text | It 1 (planned) |
-| `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 (planned) |
+| `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 |
+| `flowchemy.document-loader` | Document Loader | Loaders (Expert view's panel only, from It 2 · M10.1) | none | `documents`: documents | It 1 |
+| `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
+| `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
+| `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text; `ontology`: ontology, optional (M11.2d: adds the context pack) | `response`: text | It 1 |
+| `flowchemy.set-variable` | Set Variable | Logic | `input`: text, optional | `output`: text | It 1 |
+| `flowchemy.http-request` | HTTP Request | Tools | `body`: text, optional | `response`: text | It 1 |
+| `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 |
+| `flowchemy.run-tool` | Run Tool | Tools | `inputs`: text, multiple, optional (named) | `result`: text | It 1 · M7 |
+| `flowchemy.save-to-store` | Save to Store | Outputs | `text`: text, optional; `files`: file, multiple, optional (DEC-099) | `savedPath`: text | It 1 · M7, It 3 · M13.4 |
+| `flowchemy.data-source` | Data Source | Loaders | none | `documents`: documents, `knowledge`: knowledge | It 2 · M10 |
+| `flowchemy.chat` | Chat | Models | `knowledge`: knowledge, multiple, optional (M11.2d); `tables`: table-source, multiple, optional; `ontology`: ontology, optional; `question`: text, optional; `brief`: text, optional | `answer`: answer (publishes it in the Chat tab) | It 2 · M10, M11.2d |
+| `flowchemy.data-table` | Data Table | Data | none | `table`: table; `source`: table-source (M11.2c) | It 2 · M11 |
+| `flowchemy.data-map` | Data Map | Data | `tables`: table-source, multiple, optional; `documents`: knowledge, multiple, optional | `ontology`: ontology | It 2 · M11.2c |
+| `flowchemy.calculate` | Calculate | Numbers | `tables`: table, multiple (named) | `result`: table | It 2 · M11 |
+| `flowchemy.extract` | Extract | Data | `documents`: documents | `table`: table | It 2 · M11a |
+| `flowchemy.chart` | Chart | Outputs | `table`: table; `question`: text, optional | `chart`: chart (publishes it) | It 2 · M11a |
+| `flowchemy.spreadsheet-writer` | Spreadsheet Writer | Outputs | `tables`: table, multiple | `file`: file (v2, DEC-099) | It 2 · M11a, It 3 · M13.4 |
+| `flowchemy.start` | Start | Flow | none | `values`: text (the run inputs as `name: value` lines) | It 2 · M11.1 |
+| `flowchemy.end` | End | Flow | `result`: text | none (publishes a named result) | It 2 · M11.1 |
+| `flowchemy.if-else` | If / Else | Flow | `input`: text, optional | `yes`, `no`: text, branches | It 2 · M11.1 |
+| `flowchemy.for-each` | For Each | Flow | `list`: text, `documents`: documents, `rows`: table (one of them); `result`: text (the loop-back) | `item`: text, `results`: table | It 2 · M11.1 |
+| `flowchemy.repeat-until` | Repeat Until | Flow | `input`: text, optional; `result`: text (the loop-back) | `item`: text, `final`: text (the last or best round), `rounds`: table | It 3 · M12.2 |
+| `flowchemy.presentation` | Presentation | Media | `storyboardText`: text, optional | `deck`: deck; `deckFile`, `handoutFile`: file (v2, DEC-099) | It 3 · M13.1a, M13.1b, M13.4 |
+| `flowchemy.doodle-video` | Doodle Video | Media | `deck`: deck; `videoStoryboardText`: text, optional | `video`, `captionsFile`, `renderPlan`: file (v2, DEC-099) | It 3 · M13.2, M13.4 |
+| `flowchemy.audio-narration` | Audio Narration | Media | `deck`: deck, optional (or the `document` property) | `audio`, `transcriptFile`: file; `transcriptText`: text (v2, DEC-099) | It 3 · M13.3, M13.4 |
+| `flowchemy.document-writer` | Document Writer | Outputs | `text`: text, `tables`: table, `charts`: chart, `answers`: answer (all multiple, optional, in link order) | `wordFile`, `pdfFile`, `markdownFile`: file (v2, DEC-099) | It 3 · M12.2, M13.4 |
+
+**Trace and checkpoints (DEC-070, DEC-079, M11.2d).** A widget says what it did with the protected `Trace(context, kind, message, details)` (kinds: Step, Input, Output, Decision, Query, Warning, NeedsYou, Info), and marks a place a run may pause with `await CheckpointAsync(context, "before-query", cancellationToken)`. Every widget has the breakpoint `before` (`WidgetBase.BreakpointBefore`). Details must never hold secrets or Confidential values: mask them first (`SensitivityHints.Mask`); the engine also redacts the run's secrets and caps the run at 2,000 entries. Tests read `WidgetTestHarness.Traces` and `TestWidgetContext.Checkpoints`. In an editor run that stops at breakpoints the run pauses there (DEC-081): `CheckpointAsync` returns when the user steps or continues, the widget's timeout doesn't count the pause, and a stop throws `OperationCanceledException`, so let it propagate and don't catch it as a failure. Chat traces the context pack (Info), the things and links it chose (Decision), each read (Query, with the statement) and its rows (Output, masked); `ContextPacks.Build` does the pack and the FCH7601 warnings for both Chat and LLM Chat.
+
+- **Document Loader** reads one uploaded file, or a file or folder of a store (`store` as `$store:Name`, `path` inside it; a folder loads every readable file directly in it, at most 200), with the `IDocumentParser` registered for each extension: `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.csv`, `.tsv`, `.html` and `.htm` (a saved web page: scripts, styles, navigation and footers left out, M13.3). A scanned PDF page loads as a note that it needs OCR. A missing file or path, or an unsupported type, fails with a recommendation.
+- **Run Tool** (R1.37) runs a tool from the Tools page. Picking the tool adds a named input for each of its inputs; an unnamed link fills its first input. `output` picks one of several outputs; empty passes the only output, or all of them as a JSON object. The runner's refusals (tools off, not confirmed, no interpreter or isolation, a key refused) fail the step with their advice.
+- **Save to Store** adds its text as a new file at `path` in a store that reads and adds, or the files linked to `files` (DEC-099: at most 50, 256 MB each, read from the run's workspace; FCH6010 when one isn't there). Files are saved by family under one free name (`steering-q3.pptx` and `steering-q3.handout.pdf` together); `path` is their folder, or with one family a name ending in the first file's extension, which renames the family. A file labelled above the store stops it (FCH5015; a store without a label counts as Public). It never overwrites: `ifExists` adds a number (`summary (2).md`, up to 100) or stops; outside a final run `.draft` goes before the extension. It outputs the first path it saved and publishes them all.
+- **Data Table** (R2.10) reads a table or runs one read-only `SELECT` through a database credential (`connection`: SQLite in a store, or SQL Server), or reads a CSV file from a store (`store`, `path`). Rows are capped by `maxRows` (default 1,000, at most 10,000) and the read by `timeoutSeconds`; `@name` parameters in a query come from Advanced settings in a later milestone. The output Table keeps typed columns and says when rows were left in the source.
+- **Data Map** (C6, M11.2c) is a view onto a workspace ontology (`ontologyName`, `$onto:Name`): link Data Tables' `Source` and Data Sources' Knowledge, then Open the map in its Ontology field to draft things from those sources, rename them by typing ("call cust_mstr Customer"), drag one card onto another to draw a link, check the match on up to 1,000 real rows, and confirm it. At run time it outputs the ontology under the name it is saved as (not the document's own `name`), so Chat checks its reads against it when no linked Data Table names one. Any widget with an Ontology field (`Editors.Ontology`) gets the `$onto:` picker, New ontology and Open the map, and a health dot on its card. A Data Table linked only through `Source` reads no rows (DEC-067).
+- **Calculate** (R2.12) takes named Table inputs (the link's name, else the table's name). `matches` holds one `A.x = B.y` per line, joined in order (`join`: inner or left; text keys match ignoring case and outer spaces); `formulas` are `Name = expression` pairs in the expression language with column references (`Invoices.amount`, or `amount` when only one table has it) and the aggregates `sum`, `avg`, `min`, `max`, `count` over a group; `groupBy` lists the columns to group on. A formula can use an earlier one. Errors name the formula and the row or group. An empty cell gives an empty result (DEC-075); the run's FCH6005 warning counts the empty results in the formulas' columns.
+- **Extract** (R2.11) derives from `ModelWidgetBase` (assistant, or connection and model). `fields` holds one field per row: its name, then `text`, `number`, `date` or `yes/no` and what to look for (`number: the contract's value in CAD`), or an example the type is read from (`e.g. 12000`). `rowPer` is `document` (one row each) or `entity` (one row per `entity`, such as an invoice line). Each document (at most 100, the first 40,000 characters) goes to the model with numbered lines inside a `<document>` tag, as data; the reply must be JSON (`ChatResponseFormat.Json`) with a value and a line per field. A value of the wrong type, on a line out of range, or a number not written on the line it cites is a problem; with problems the model is asked once more, then broken values stay empty. The table has a `document` column and the fields; each value cites its line in `Table.Sources` (`Line 3`), and FCH6004 counts the empty values. With the Echo model every value is empty.
+- **Chart** (R2.13) draws a table: `kind` (auto, line, bar, stacked, scatter, pie), `title` (else the linked question, else "values by x"), `x` (a text or date column, or a number column for a scatter) and `values` (number columns separated by commas; empty: all). Auto picks a line over dates, bars over text and a scatter of two number columns. At most 500 labels and 8 series (one per palette colour); a pie keeps 7 slices and adds the rest as "Other". The output is a `Chart`: the `ChartSpec` (the data, as JSON) and an SVG built from escaped text only, which the run panel shows as an `<img>`.
+- **Spreadsheet Writer** (R2.14) saves `tables` as an Excel workbook (`format: xlsx`, one sheet per table, through `ISpreadsheetWriter`) or a CSV file of one table (`csv`, UTF-8 with a byte-order mark). Text cells and column names starting with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so a spreadsheet app can't run them (CSV injection); every CSV field is quoted. The file is kept in the workspace as `fileName` (default the first table's name) and linked from `file` (DEC-099); link it to Save to Store to put it in a store. At most 20 tables and 20 MB.
+- **Start** (R2.18) declares run inputs in `inputs`, one per row: the name, then `text`, `number` or `yes/no`, then optionally `, required` and `= default` (`number, required = 0.08`). The run panel asks for them before each run; each becomes a run variable (`$var:margin`), and a missing required value or a wrong type fails the step. It runs first.
+- **End** (R2.15) publishes its `result` under `name`; a flow may have several, one per branch.
+- **If / Else** (R2.16) evaluates `condition` (the expression language) to true or false and sets `yes` or `no` to its input (or to `yes`/`no` without one); the other branch's widgets are skipped as not taken.
+- **For Each** (R2.17) takes one list: `list` (one item per line), `documents` (one per document) or `rows` (one per row, as `column: value` lines). Dragging it in creates its frame; widgets dropped in the frame run once per item, reading `item`/`index` in expressions or `{{item}}`/`{{index}}` in templates, and may read widgets outside. Link the frame's last widget back into `result`; `results` is a table with `item`, `ok` and `result`. At most 1,000 items, one at a time; with `continueOnFailure` a failed item leaves its result empty instead of failing the run. Frames inside frames aren't supported.
+- **Repeat Until** (R3.2) gives `item` (the `input` in round 1, then the round before's result) to its frame's first widget and takes the frame's last widget's output on `result`, round after round, until `stopWhen` holds: an expression `condition` (reading `round` and `result`, written with `&&` and `||`) or plain `words` judged by the `judge` assistant. `maxRounds` (default 3, at most 10) and an optional `tokenBudget` cap it, and it stops early when a round changes nothing. `return` is the last round or the best by `bestBy` (an expression; the highest wins) on `final`; `rounds` has one row per round. Each round's result is an artifact with a `round-N` qualifier; the judge's verdicts are frozen and can be corrected in the Decisions tab (`overrides`). Used-up rounds or budget is FCH6008. A draft runs one round.
+- **Document Writer** (R3.3) turns its linked text (a safe Markdown subset: headings, paragraphs, lists, bold, italic, code, links, tables), tables, charts and answers with citations, in link order, into a `DocumentPlan`, then writes the chosen formats (`word` with native charts, `pdf` with vector charts in the standard fonts, `markdown`) under one family name (`fileName`, default the title) in the workspace, linked from `wordFile`, `pdfFile` and `markdownFile` (DEC-099); Save to Store puts them in a store (`renewal-risks.docx/.pdf/.md`), never overwriting. Raw HTML and images are dropped and links that aren't http, https or mailto keep only their text, noted as FCH6009; so are characters the PDF can't show. Renders are artifacts reused while the plan is unchanged. A draft writes Markdown only (`.draft.md` once saved); a plan preview publishes the Markdown and makes no file.
+- **Presentation** (R3.4–R3.11, M13.1) reads a storyboard (`storyboard`: a .docx, .txt or .md file in `folder` of `store`, or linked `storyboardText`, one of the two) and the workbooks its SOURCES name in the same folder. Each slide's DATA lines become one table: sheets, Excel Tables or named ranges; headers over merged rows joined as `Revenue › Actual`; columns matched exactly, then ignoring case and spacing, then by their words with a warning (FCH8105) and a decision; Total rows left out; two sources aggregated to the key and joined on MATCH ON or their one shared column. Errors (FCH80xx, FCH81xx) stop the run and list the real headers; corrections in the Decisions tab (`overrides`) apply on the next run. Slide tables are `sources` artifacts. M13.1b builds the deck: the key message as the action title (at most 12 words; at most 5 bullets of 12 words, FCH8202), the chart the CHART text names or the data's shape suggests (a decision when chosen), pivots as tables (FCH8207 and an appendix slide when cut), pictures from IMAGES (.png or .jpg in the folder, or pasted in the .docx with that caption; Redraw keeps the picture for now, FCH8208), a `logo` on content slides unless the template's master has a picture, and speaker notes: NOTES as written, else by rules from the data or by the `assistant` (FCH8204), each number checked against the data (FCH8203) and also given as spoken text. `template` (.potx or .pptx in the folder) supplies layouts by name (closest one with FCH8206) and the theme. It keeps the deck in the workspace as `fileName` (default the deck's title) and outputs `deckFile` and `Deck` (DEC-099; Save to Store puts the file in a store; the store must offer .png or .jpg for pictures); the manifest, chart rows and pictures are kept as artifacts. Each beat's ON must name a part of its slide (FCH8201 stops the run before anything is written); a box or arrow of a Redraw diagram reveals the picture, and a chart's category the whole chart. Final runs also make `<name>.handout.pdf` (`handoutFile`; `handout`, on by default: each slide's title, text, chart, table and notes through the PDF writer Document Writer uses; FCH6009 when the standard fonts drop characters; FCH8205 when the workspace doesn't keep it, and the deck stays). Everything kept carries the step's label (its store's and upstream steps', DEC-099); the optional **Sensitivity floor** (Advanced) only raises it. Draft runs make a draft deck (`.draft.pptx` once saved) and no handout (FCH8205); plan previews make no file. `docs/help/storyboard-assistant-instructions.md` and `storyboard-template.docx` (from `scripts/make-storyboard-template.cs`) help an assistant draft the storyboard; `scripts/make-media-demo.cs <folder>` writes the steering example.
+- **Doodle Video** (R3.12–R3.16, M13.2) turns Presentation's `deck` package into a whiteboard video plan: one scene per slide (an optional VIDEO storyboard, `videoStoryboard` in `store` or linked `videoStoryboardText`, adds Intro, Outro, `SCENE after|before SLIDE n` blocks, Skip and SPECIAL instructions; unknown slides FCH8307, unknown instructions FCH8314). Each beat draws the part it talks about: explicit ON, else each sentence matched by word overlap (a `beat-match` decision; FCH8308 when ON names nothing); more than 7 parts are grouped (FCH8306); charts are redrawn from the package's rows in the order the narration names their categories (pivots reduced, FCH8312); SHOW picks one of 16 built-in doodles or is lettered (FCH8313). Each beat is said by the voice (`voice` Female or Male; `voiceSource` empty for the local voice (the system voices on Windows and macOS, Flite on Linux), or an OpenAI-compatible credential; a Confidential deck or **Sensitivity floor** with a hosted voice stops before any call, FCH8311; no engine FCH8315) and kept as a `voice` artifact keyed by its text, voice, engine, rate and language. Timing is audio first (drawing 70 % of a beat, 0.3 s between beats, 0.8 s per scene, Pause after, Hold N); `targetMinutes` (or the storyboard's Length, FCH8316) sets the rate within ±10 % (FCH8301 when missed). The video (H.264 and AAC MP4; Final 1920×1080 at 30 frames a second with the hand, Draft 960×540 at 15 with a DRAFT badge, simpler strokes and a 2-second card for each scene the sample leaves out), captions (`captions`, SRT, 2 × 42 characters, never across beats; word timings estimated, FCH8305; also a soft subtitle track) and the render plan are kept in the workspace as `<fileName>.mp4`, `<fileName>.srt` and `<fileName>.plan.json` (default the deck's name with `.doodle`) and linked from `video`, `captionsFile` and `renderPlan` (DEC-099); Save to Store puts them in a store (`.draft` before the extension outside Final runs). Each scene's segment is a `renders` artifact keyed by what it draws and says, so a rerun after one slide changed re-renders one scene and joins without re-encoding; the scene strip (SVG) and render plan are `renders` artifacts too. Frames are drawn with SkiaSharp (letters traced contour by contour, then filled). FFmpeg (with an H.264 and the AAC encoder) and an installed font are checked before any voice is made (FCH8302, FCH8303, FCH8310); when the theme font is missing, another is used and traced. HIGHLIGHT words are underlined in accent (circled when a single number) as the voice says them. `music` (MP3, WAV or M4A, 50 MB) loops about 18 dB under the voice in finals only, silent in No music scenes; a file the store or FFmpeg can't read costs the music, not the video (FCH8309). The terminal shows the voice characters sent and the clips and segments reused. *Preview plan* shows the scene strip and script with timings estimated at 150 words a minute, with no voice, no FFmpeg and no file made. It requires FFmpeg (optional `local-voice`).
+- **Audio Narration** (R3.13, R3.14, R3.21, R3.25, M13.3) makes an MP3 with a chapter per slide or heading from Presentation's `deck` package or a `document` in `store` (PDF, Word, PowerPoint, text, Markdown or a saved web page; exactly one, else FCH8401; an unreadable or oversized file FCH8402). `mode`: **As written** reads the notes or text; **Narrated** adds a spoken introduction and "Next: …" bridges between topics to a deck, and turns a document's parentheses, defined abbreviations and long sentences into speech by rules; **Summary** keeps each chapter's most telling sentences within `targetMinutes` × 150 words (default a fifth of the text, at most 15 minutes). An optional `assistant` rewrites (Narrated) or condenses (Summary) a document chapter by chapter; its answers are frozen as `inferences` artifacts, never sent for a Confidential label, and dropped for the rules' version when they state a number the chapter doesn't (FCH8408). Documents are cleaned for listening: running headers and footers, page numbers, the table of contents, footnote markers, web addresses and pictures without a description are left out (FCH8406); tables, figures, code and formulas become a sentence or two (FCH8405); a document without headings is one chapter (FCH8409). `range` (`slides 3-6`, `pages 1-10`, `chapters 2, 4`) narrates a part (numbers it doesn't have FCH8403). `narrationNotes` (a NARRATION storyboard: Audience, Skip, Say it like this, End with, Author, Language; other labels FCH8407) steers it. Each line is said once and kept (`VoiceStage`, as Doodle Video: `voice`, `voiceSource`, the **Sensitivity floor**, FCH8304, FCH8311, FCH8315); each chapter is encoded once to MP3 and kept as a `renders` artifact keyed by its audio, so a changed slide re-encodes one chapter; chapters are joined frame by frame without re-encoding under an ID3v2.3 tag with title, author and chapter markers. `targetMinutes` changes the rate within ±10 % (FCH8301 when missed). `music` (MP3, WAV or M4A, 50 MB) loops about 18 dB under the voice in finals only (FCH8309 when unreadable). The MP3 is kept in the workspace as `<fileName>.mp3` (default the deck's or document's name with `.narration`) and linked from `audio`, with `<fileName>.transcript.md` linked from `transcriptFile` when `transcript` is on (DEC-099; Save to Store puts them in a store, `.draft` outside Final runs); the `transcriptText` output always has the transcript (Markdown, each chapter with its start time). A draft narrates a sample of chapters at 22 kHz mono with the local voice and lists the rest; *Preview plan* shows the transcript with estimated times and makes no file. FFmpeg with an MP3 encoder is checked before any voice (FCH8302, FCH8404). It requires FFmpeg (optional `local-voice`).
+- **Prompt Template:**
+  - `{input}` is the linked text; several links are joined by a blank line.
+  - `{name}` comes from `variables`. A placeholder without a value stays as written, and FCH3006 warns about it.
+  - `{{` and `}}` give literal braces. Any other brace is plain text, so JSON in a prompt needs no escaping.
+  - The run fails if the template uses `{input}` but nothing is linked, unless a variable named `input` provides it.
+- **Brief** (R1.52) succeeds Prompt Template, which keeps working: the same placeholders, plus `versions`, the earlier texts (at most 10). The editor adds a version at Save when the text changed, and the Versions field restores one.
+- **Data Source** (R2.3) names a store (`$store:Name`), an optional `path` (a folder or a file) and `fileTypes`. `knowledge` tells Chat what to search; `documents` loads the files as Document Loader does (at most 200 in a folder), only when it's linked.
+- **Chat** (R2.5) takes the model settings of LLM Chat (`ModelWidgetBase`), searches the linked Knowledge for the `passages` (top K, 1–20, default 6) closest to the question and answers from them with `[n]` citations. The question comes from `question`, else the run panel's Chat tab, where follow-ups are first rewritten as standalone questions from the last turns. Passages reach the model quoted in `<source>` tags as data. With `refuseWithoutSource` it answers "I couldn't find anything about that in the sources." when nothing matches; `showSources` keeps the cited passages in the answer. Its step is never cached.
+- **LLM Chat** takes an `assistant` (R1.36) or a `credential` (shown as Connection) and a `model`, not both. `role` and `roleDials` override the assistant's role (R1.52); the role's instructions come first in the system prompt, then the assistant's and the widget's `systemPrompt`. `temperature` (0–2) and `maxOutputTokens` sit under "Additional parameters"; empty means the assistant's or the provider's default. These settings live in `ModelWidgetBase`, which Chat shares; `ResolveAsync` gives the client, options and system prompt.
+- **Set Variable** (Logic) evaluates its `value` Expression and sets the runtime variable `name`; widgets after it read `$var:name`. It passes its input on, or the value when nothing is linked.
+- **HTTP Request** (Tools) calls a URL through `IWidgetHttp`. `authorization` may hold `$api:Name`, filled in only for a host the key is bound to (R1.51); a 401 or 403 recommends checking the key.

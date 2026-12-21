@@ -1,0 +1,138 @@
+<div class="@CardClass" data-node="@Node.Id" style="@Style" @onclick="Select" @onclick:stopPropagation="true"
+     role="group" aria-label="@($"{Node.DisplayName} widget")">
+    <header class="card-header" data-drag-handle title="Drag to move">
+        <WidgetGlyph Icon="@Node.Descriptor?.Icon" Class="card-icon" />
+        @if (_editingLabel)
+        {
+            <input class="label-input nodrag" @bind="_labelDraft" @bind:event="oninput" aria-label="Widget label" maxlength="100" id="@($"{Node.Id}-label")"
+                   @onkeydown="LabelKey" @onblur="CommitLabel" @ref="_labelInput" />
+        }
+        else
+        {
+            <button type="button" class="label" title="Rename" @ondblclick="EditLabel" @onkeydown="LabelButtonKey">@Node.DisplayName</button>
+        }
+        <span class="spacer"></span>
+        @if (Step is { Status: StepStatus.Running })
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="badge run-badge" aria-label="Running" role="status" />
+        }
+        else if (Step is not null)
+        {
+            <MudTooltip Text="@StepLabel" Placement="Placement.Top">
+                <MudIcon Icon="@StepIcon" Color="@StepColor" Size="Size.Small" Class="badge run-badge" aria-label="@StepLabel" role="img" />
+            </MudTooltip>
+        }
+        @if (Session.HealthOf(Node) is { } health)
+        {
+            <MudTooltip Text="@health.Text" Placement="Placement.Top">
+                <span class="@($"health-dot {health.Level.ToString().ToLowerInvariant()}")" role="img" aria-label="@($"Ontology: {health.Text}")"></span>
+            </MudTooltip>
+        }
+        @if (Problems.Count > 0)
+        {
+            <MudTooltip Text="@string.Join(" ", Problems)" Placement="Placement.Top">
+                <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" Class="badge"
+                         aria-label="@($"Problems: {string.Join(" ", Problems)}")" role="img" />
+            </MudTooltip>
+        }
+        <button type="button" class="@(Node.BreaksBefore ? "breakpoint on nodrag" : "breakpoint nodrag")" @onclick="ToggleBreakpoint" @onclick:stopPropagation="true"
+                aria-pressed="@(Node.BreaksBefore ? "true" : "false")" aria-label="@($"Pause before {Node.DisplayName}")"
+                title="@(Node.BreaksBefore ? "Breakpoint: the run pauses here when it stops at breakpoints. Click to remove." : "Add a breakpoint: the run pauses before this widget.")"></button>
+        @if (Session.Pins.Any(pin => pin.WidgetId == Node.Id))
+        {
+            <span class="pin-mark" role="img" aria-label="Pinned sample data" title="Pinned sample data: while Use pins is on, runs here take it and this widget doesn't run.">📌</span>
+        }
+        @if (ArtifactBadge is { } badge)
+        {
+            <button type="button" class="artifact-badge nodrag" @onclick="ShowArtifactsAsync" @onclick:stopPropagation="true"
+                    aria-label="@badge.Label" title="@badge.Label">@badge.Text</button>
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.SkipNext" Size="Size.Small" OnClick="RunToHereAsync" Disabled="@(Session.Run.IsRunning || Session.RunToHere is null)"
+                       aria-label="@($"Run to here: {Node.DisplayName}")" title="Run to here: runs this widget and what it needs, reusing cached results, and stops after it." Class="run-to-here nodrag" />
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="Remove" aria-label="@($"Remove {Node.DisplayName}")" Class="remove" />
+    </header>
+
+    @if (Node.Descriptor is { } descriptor)
+    {
+        @if (descriptor.Inputs.Count > 0 || BasicProperties.Count > 0)
+        {
+            <section class="section">
+                <h3 class="section-title">Inputs</h3>
+                @foreach (var port in descriptor.Inputs)
+                {
+                    <div class="port-row" @key="port.Id">
+                        <span class="@InPortClass(port.Id)" data-port-in="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: takes {port.DataType}")"
+                              tabindex="-1" aria-label="@($"{port.Label} input of {Node.DisplayName}")"
+                              style="@PortColor(port.DataType)"></span>
+                        <span class="port-label">@port.Label@(port.Required ? " *" : string.Empty)</span>
+                        @if (port.Description is { } description)
+                        {
+                            <MudTooltip Text="@description"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Class="info" aria-label="@description" role="img" /></MudTooltip>
+                        }
+                    </div>
+                    @if (port.Multiple)
+                    {
+                        <MultiInput Node="Node" Port="port" />
+                    }
+                }
+
+                @foreach (var property in BasicProperties)
+                {
+                    <PropertyField Node="Node" Property="property" @key="property.Id" />
+                }
+            </section>
+        }
+
+        @if (AdvancedProperties.Count > 0)
+        {
+            <section class="section">
+                @if (Session.View == EditorView.Designer)
+                {
+                    <div class="autos">
+                        @foreach (var property in AdvancedProperties)
+                        {
+                            <AutoChip Label="@property.Label" Value="@EditorModel.Describe(Node, property)"
+                                      Reason="@(Node.IsSet(property.Id) ? "Set in Expert view." : "The widget's default. Switch to Expert view to change it.")" @key="property.Id" />
+                        }
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="additional" aria-expanded="@(_showAdvanced ? "true" : "false")" @onclick="ToggleAdvanced">
+                        <MudIcon Icon="@(_showAdvanced ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                        Additional parameters
+                    </button>
+                    @if (_showAdvanced)
+                    {
+                        @foreach (var property in AdvancedProperties)
+                        {
+                            <PropertyField Node="Node" Property="property" @key="property.Id" />
+                        }
+                    }
+                }
+            </section>
+        }
+
+        @if (descriptor.Outputs.Count > 0)
+        {
+            <section class="section outputs">
+                <h3 class="section-title">Output</h3>
+                @foreach (var port in descriptor.Outputs)
+                {
+                    <div class="@(port.Branch ? "port-row out branch" : "port-row out")" @key="port.Id">
+                        <span class="port-label" title="@(port.Branch ? "A branch: only one of these outputs carries the run on." : null)">@port.Label</span>
+                        <span class="port out" data-port-out="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: gives {port.DataType}. Drag to an input.")"
+                              tabindex="0" role="button" aria-label="@($"Link the {port.Label} output of {Node.DisplayName}: press Enter, then the arrow keys")"
+                              style="@PortColor(port.DataType)"></span>
+                    </div>
+                }
+            </section>
+        }
+    }
+    else
+    {
+        <section class="section">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Problems[0]</MudText>
+        </section>
+    }
+</div>

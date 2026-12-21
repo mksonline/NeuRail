@@ -1,0 +1,91 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3" Class="tool-dialog">
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="tool-error">@Error</MudAlert>
+            }
+            @if (!CanEdit)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" id="tool-read-only">Only the administrator changes tools. You can read the script here.</MudAlert>
+            }
+            <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="64" Required="true" ReadOnly="@(Existing is not null || !CanEdit)" Disabled="@(Existing is not null)"
+                          HelperText="@(Existing is null ? "Run Tool refers to the tool by this name. It can't change later." : "A tool's name can't change: workflows refer to it.")"
+                          Error="@(ProblemText("name") is not null)" ErrorText="@ProblemText("name")" autocomplete="off" id="tool-name" />
+            <MudTextField @bind-Value="Description" Immediate="true" Label="Description (optional)" MaxLength="200" ReadOnly="@(!CanEdit)"
+                          Error="@(ProblemText("description") is not null)" ErrorText="@ProblemText("description")" autocomplete="off" id="tool-description" />
+            <div class="row">
+                <MudSelect T="ToolLanguage" @bind-Value="Language" Label="Language" ReadOnly="@(!CanEdit)" id="tool-language">
+                    <MudSelectItem Value="ToolLanguage.Python">Python 3</MudSelectItem>
+                    <MudSelectItem Value="ToolLanguage.PowerShell">PowerShell 7</MudSelectItem>
+                </MudSelect>
+                <MudNumericField T="int" @bind-Value="TimeoutSeconds" Label="Time limit (seconds)" Min="1" Max="600" ReadOnly="@(!CanEdit)"
+                                 Error="@(ProblemText("timeoutSeconds") is not null)" ErrorText="@ProblemText("timeoutSeconds")" id="tool-timeout" />
+            </div>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary" id="interpreter-note">@InterpreterNote</MudText>
+            <MudTextField @bind-Value="Script" Immediate="true" Label="Script" Lines="14" ReadOnly="@(!CanEdit)" Class="code" spellcheck="false" autocomplete="off"
+                          HelperText="@ScriptHelp" Error="@(ProblemText("script") is not null)" ErrorText="@ProblemText("script")" id="tool-script" />
+            <div class="row">
+                <MudTextField @bind-Value="InputsText" Immediate="true" Label="Inputs" Lines="3" ReadOnly="@(!CanEdit)" spellcheck="false"
+                              HelperText="One per line: name, or name: description" Error="@(ProblemText("inputs") is not null)" ErrorText="@ProblemText("inputs")" id="tool-inputs" />
+                <MudTextField @bind-Value="OutputsText" Immediate="true" Label="Outputs" Lines="3" ReadOnly="@(!CanEdit)" spellcheck="false"
+                              HelperText="One per line. One output is the printed text; several are a JSON object the script prints."
+                              Error="@(ProblemText("outputs") is not null)" ErrorText="@ProblemText("outputs")" id="tool-outputs" />
+            </div>
+            <MudTextField @bind-Value="EnvironmentText" Immediate="true" Label="API keys as environment variables (optional)" Lines="2" ReadOnly="@(!CanEdit)" spellcheck="false"
+                          HelperText="One per line: VARIABLE=KeyName, such as OPENAI_KEY=OpenAIKey. Only these variables get keys, and the values never show in outputs."
+                          Error="@(ProblemText("environment") is not null)" ErrorText="@ProblemText("environment")" id="tool-environment" />
+            <MudSwitch T="bool" @bind-Value="AllowNetwork" Color="Color.Warning" ReadOnly="@(!CanEdit)" id="tool-network">
+                Allow the network (otherwise the tool runs cut off from it where the server can do that)
+            </MudSwitch>
+
+            @if (Existing is not null && CanEdit)
+            {
+                <MudDivider />
+                <MudText Typo="Typo.subtitle2">Test run</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Runs the saved tool with sample input. Save your changes first.</MudText>
+                @foreach (var port in Existing.Inputs)
+                {
+                    <MudTextField T="string" @key="port.Name" Value="@SampleInputs.GetValueOrDefault(port.Name)" ValueChanged="value => SampleInputs[port.Name] = value"
+                                  Immediate="true" Label="@port.Name" HelperText="@port.Description" Lines="2" id="@($"sample-{port.Name}")" />
+                }
+                <div>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="TestAsync" Disabled="@(Busy || Changed)" id="tool-test">Test run</MudButton>
+                </div>
+                @if (TestResult is { } result)
+                {
+                    <MudAlert Severity="@(result.Succeeded ? Severity.Success : Severity.Error)" Dense="true" id="tool-test-result">
+                        @if (result.Succeeded)
+                        {
+                            @foreach (var (name, value) in result.Outputs)
+                            {
+                                <div><strong>@name:</strong> <span class="output">@value</span></div>
+                            }
+                            @if (result.Outputs.Count == 0)
+                            {
+                                <span>It succeeded and declares no outputs.</span>
+                            }
+                        }
+                        else
+                        {
+                            <span>@result.Message</span>
+                            @if (result.Recommendation is not null)
+                            {
+                                <div class="mud-text-secondary">@result.Recommendation</div>
+                            }
+                        }
+                    </MudAlert>
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="tool-cancel">@(CanEdit ? "Cancel" : "Close")</MudButton>
+        @if (CanEdit)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(Busy || string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Script))" id="tool-save">Save</MudButton>
+        }
+    </DialogActions>
+</MudDialog>

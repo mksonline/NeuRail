@@ -1,22 +1,52 @@
-# Flowchemy
+# NeuRail
 
 Visual AI workflows on a pure .NET stack: drag widgets onto a canvas, link them, run them, and get documents, decks and data.
 
-Flowchemy is an open-source, Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It runs on Windows, macOS, Linux or Docker, on your own machine or in the cloud, and works with local models (Ollama) as well as hosted ones.
+NeuRail is an open-source (Apache-2.0), Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It is designed to run on Windows, macOS, Linux or Docker, on your own machine or (in a later iteration) in the cloud, and to work with local models (Ollama) as well as hosted ones.
 
-**Status:** pre-alpha. Iteration 1 (foundation and "Hello World") is in progress; see [docs/iteration](docs/iteration/README.md).
+**Status:** pre-alpha. Iterations 1 (foundation and "Hello World") and 2 (data: chat over your documents, tables, charts and ontologies) are done; see [docs/iteration](docs/iteration/README.md) for what comes next.
 
 ## Principles
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).
 
 ## Quick start
-Available at the end of Iteration 1:
+### With Docker
 ```bash
-docker compose up --build                  # then open http://localhost:8080
-# or, with the .NET 10 SDK:
-dotnet run --project src/Flowchemy.Web
+docker compose up --build     # then open https://localhost:7080
 ```
-Optional: [Ollama](https://ollama.com) for local models.
+- On first start NeuRail creates a self-signed certificate in its data volume, so the browser warns once: accept it, or use your own certificate (below).
+- Plain http://localhost:5080 only redirects to HTTPS.
+- Data lives in the `neurail-data` volume (`/data` in the container): the database, keys, uploaded files, mail and the certificate. `docker compose down` keeps it; `docker compose down --volumes` starts over.
+- The ports listen on this computer only: until the first account exists, whoever opens `/setup` becomes the administrator. To serve other computers, create that account first, then remove `127.0.0.1:` from the ports in `compose.yaml`.
+- A local [Ollama](https://ollama.com) on the host is reachable from the container at `http://host.docker.internal:11434`. Other addresses on your computer or network are blocked for server-side calls; allow one with `Flowchemy__Network__AllowedPrivateEndpoints__1: host:port`, as the comments in `compose.yaml` show.
+- Your own certificate: mount a PKCS#12 file and point to it, as the comments in `compose.yaml` show (`Flowchemy__Https__CertificatePath`, `Flowchemy__Https__CertificatePassword`). Keep the password in an `.env` file or your secret store, never in `compose.yaml`.
+- The container runs as a non-root user and checks its own health over HTTPS (`docker ps` shows `healthy`).
+
+### With the .NET SDK
+Run it with the [.NET 10 SDK](https://dotnet.microsoft.com/download). NeuRail serves only HTTPS, here with the .NET development certificate; trust it once per machine:
+```bash
+dotnet dev-certs https --trust
+dotnet run --project src/NeuRail.Web     # then open https://localhost:7080
+```
+Data is kept in `src/NeuRail.Web/App_Data`; delete that folder to start over.
+
+### First steps
+The first visit asks you to create the administrator account. Then:
+- add projects (tiles or a list, each with an optional category) and upload files to them;
+- add credentials (Echo works offline; Ollama for local models; any OpenAI-compatible server);
+- open a workflow, drag widgets from the panel onto the canvas, link them and run the chain; or start from a template in the Marketplace;
+- see past runs under Executions, and use the gear for **Security**, **Profile** and the light and dark themes.
+
+### Email
+NeuRail emails 6-digit codes to confirm your address, to change your password and for **Forgot password?** on the sign-in page. Without a mail server, the mail is written as `.eml` files to `src/NeuRail.Web/App_Data/mail` under `dotnet run`, or to `/data/mail` in the container (`docker compose exec neurail ls /data/mail`): open the newest one to read the code. To send real mail, give NeuRail an SMTP server, for example with environment variables:
+```bash
+Flowchemy__Mail__Host=smtp.example.com
+Flowchemy__Mail__Port=587                                  # STARTTLS; port 465 isn't supported
+Flowchemy__Mail__UserName=neurail@example.com
+Flowchemy__Mail__Password=...                              # never in a file under version control
+Flowchemy__Mail__From="NeuRail <neurail@example.com>"
+```
+Codes go only to a confirmed email: confirm yours once under the gear → **Profile**. Without a mail server, the email can still be changed there with your password; it stays unconfirmed.
 
 ## Documentation
 | Doc | What's in it |
@@ -30,9 +60,9 @@ Optional: [Ollama](https://ollama.com) for local models.
 | [Playbook](docs/PLAYBOOK.md) | how this repo is developed with Claude Code |
 
 ## Contributing
-Widgets are the easiest way in: see the [widget guide](docs/WIDGET_GUIDE.md). A full contributing guide arrives with Iteration 1.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Widgets are the easiest way in: see the [widget guide](docs/WIDGET_GUIDE.md).
 
 ## Licence
-To be decided before the first release (DEC-012).
+[Apache-2.0](LICENSE) (DEC-012). Third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Flowchemy's user experience is inspired by [Flowise](https://github.com/FlowiseAI/Flowise) (Apache-2.0). No Flowise code or assets are used.
+NeuRail's user experience is inspired by [Flowise](https://github.com/FlowiseAI/Flowise) (Apache-2.0). No Flowise code or assets are used.

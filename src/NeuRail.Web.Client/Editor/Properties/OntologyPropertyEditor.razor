@@ -1,0 +1,28 @@
+@inherits PropertyEditorBase
+
+<div class="onto-field">
+    <MudSelect T="string" Value="@Text" ValueChanged="SetText" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+               InputId="@FieldId" aria-label="@Property.Label" Placeholder="Choose an ontology" Clearable="@(!Property.Required)"
+               Error="@(ErrorText is not null)" ErrorText="@ErrorText" HelperText="@Helper">
+        @foreach (var reference in References)
+        {
+            <MudSelectItem Value="@reference">@reference</MudSelectItem>
+        }
+    </MudSelect>
+    <div class="onto-actions">
+        @if (OntologyId is null)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync"
+                       Disabled="_busy" id="@($"{FieldId}-new")">New ontology</MudButton>
+        }
+        else
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Hub" OnClick="Open"
+                       Disabled="_busy" id="@($"{FieldId}-open")">@(Sources.Count > 0 ? $"Open the map ({Sources.Count} {(Sources.Count == 1 ? "source" : "sources")})" : "Open the map")</MudButton>
+        }
+    </div>
+    @if (_error is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error" id="@($"{FieldId}-error")">@_error</MudText>
+    }
+</div>

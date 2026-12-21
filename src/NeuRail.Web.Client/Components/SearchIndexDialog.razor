@@ -1,0 +1,59 @@
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Chat and Data Source search the store's files through its index. An embedding model turns each passage into numbers;
+                a local model keeps the files on this network@(Store.Sensitivity == NeuRail.Core.Data.Sensitivity.Confidential ? ", and a Confidential store needs one" : null).
+            </MudText>
+            @if (Error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="index-error">@Error</MudAlert>
+            }
+            <MudSelect T="string" Label="Connection" @bind-Value="Credential" Disabled="Busy" id="index-credential"
+                       Error="@HasProblem("credential")" ErrorText="@ProblemText("credential")" HelperText="The credential that runs the embedding model.">
+                @foreach (var credential in Credentials)
+                {
+                    <MudSelectItem T="string" Value="@credential.Name">@credential.Name (@(credential.IsLocal ? "local" : "external"))</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField T="string" Label="Embedding model" @bind-Value="Model" Placeholder="e.g. nomic-embed-text" Disabled="Busy" id="index-model"
+                          Error="@HasProblem("model")" ErrorText="@ProblemText("model")" autocomplete="off"
+                          HelperText="For Ollama, install it first: ollama pull nomic-embed-text. Changing it starts the index over." />
+            <MudText Typo="Typo.body2" id="index-status">@StatusText</MudText>
+            @if (Busy && Building)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="index-building" />
+            }
+            @if (Result is not null)
+            {
+                <MudAlert Severity="@(Result.Problems.Count == 0 ? Severity.Success : Severity.Warning)" Dense="true" id="index-result">
+                    @ResultText
+                </MudAlert>
+                @if (Result.Problems.Count > 0)
+                {
+                    <MudList T="string" Dense="true" id="index-problems">
+                        @foreach (var problem in Result.Problems)
+                        {
+                            <MudListItem T="string" Icon="@Icons.Material.Filled.Warning" Class="problem">
+                                <span class="problem-path">@(problem.Path.Length == 0 ? Store.Name : problem.Path)</span>: @problem.Message
+                            </MudListItem>
+                        }
+                    </MudList>
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        @if (Index?.Credential is not null)
+        {
+            <MudButton Color="Color.Error" OnClick="RemoveAsync" Disabled="Busy" id="index-remove">Remove index</MudButton>
+        }
+        <MudSpacer />
+        <MudButton OnClick="Close" id="index-close">Close</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="BuildAsync" Disabled="@(Busy || string.IsNullOrWhiteSpace(Credential) || string.IsNullOrWhiteSpace(Model))" id="index-build">
+            @(Index?.IndexedAt is null ? "Build index" : "Refresh")
+        </MudButton>
+    </DialogActions>
+</MudDialog>

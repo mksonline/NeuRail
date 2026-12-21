@@ -1,0 +1,42 @@
+@* One Live Terminal line (R3.3). It renders once and again only when the detail level changes, so a long run adds
+   new lines without re-rendering the old ones. *@
+<li class="@CssClass" style="@IndentStyle" data-kind="@KindName" @key="Entry.Number">
+    <MudIcon Icon="@IconOf(Entry.Kind)" Size="Size.Small" Class="kind-icon" aria-hidden="true" />
+    @if (Entry.WidgetId is { } widgetId)
+    {
+        <button type="button" class="link" @onclick="@(() => OnShowStep.InvokeAsync(widgetId))" title="Show this step">@Entry.Text</button>
+    }
+    else
+    {
+        <span>@Entry.Text</span>
+    }
+    @if (ArtifactLines.Count > 0)
+    {
+        <ul class="artifact-lines" aria-label="Artifacts">
+            @foreach (var (icon, text, id) in ArtifactLines)
+            {
+                <li>
+                    <span class="artifact-icon" aria-hidden="true">@icon</span>
+                    @if (id is not null && Session?.ShowArtifacts is not null)
+                    {
+                        <button type="button" class="link artifact-link" @onclick="@(() => Session.ShowArtifacts(null, id))" title="Show this artifact">@text</button>
+                    }
+                    else
+                    {
+                        <span>@text</span>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (Developer && OtherDetails.Count > 0)
+    {
+        <details class="trace-details">
+            <summary>Details</summary>
+            @foreach (var (name, value) in OtherDetails)
+            {
+                <div class="trace-detail"><span class="mud-text-secondary">@name</span><pre>@value</pre></div>
+            }
+        </details>
+    }
+</li>

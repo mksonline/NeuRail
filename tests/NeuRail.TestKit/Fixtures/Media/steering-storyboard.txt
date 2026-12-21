@@ -1,0 +1,136 @@
+PRESENTATION
+Title: Order Platform Modernization – Q3 Update
+Audience: Steering committee, non-technical
+Tone: Formal
+Slides: 10
+Key message: The program is on track and needs one funding decision.
+Language: en-CA
+
+SOURCES
+Sales  = Sales_Ops_2026.xlsx
+Budget = Program_Budget_2026.xlsx
+
+IMAGES
+logo        = company_logo.png
+warehouse   = fulfilment_centre.png
+context     = context_view.png
+integration = integration_view.png
+
+SLIDE 1 – Title
+LAYOUT: Title
+KEY MESSAGE: Order Platform Modernization – Q3 Update
+CONTENT:
+- Steering committee, October 2026
+NOTES:
+SAY: Good morning. This is our third-quarter update on the order platform modernization.
+
+SLIDE 2 – Agenda
+LAYOUT: Agenda
+KEY MESSAGE: Four things to cover today.
+CONTENT:
+- Where revenue stands
+- Program spend against budget
+- How the new platform fits together
+- The decision we need from you
+NOTES:
+SAY: We will look at revenue, then spend, then the architecture, and finish with the one decision we need today.
+
+SLIDE 3 – Revenue vs target {#revenue}
+LAYOUT: Chart + points
+KEY MESSAGE: Q3 beat target by 12%.
+CHART: Bar chart comparing Revenue › Actual with Revenue › Target for each Quarter.
+DATA: Sales › Orders: Quarter, Revenue › Actual, Revenue › Target
+CONTENT:
+- Every quarter grew on the last
+- Q3 is the best quarter so far
+NOTES:
+BEAT 1
+ON: chart
+SAY: Revenue grew every quarter this year.
+BEAT 2
+ON: chart › Q3
+SAY: Q3 is the standout – twelve percent above target.
+HIGHLIGHT: twelve percent
+VIDEO:
+SHOW: A rising arrow over Q3
+
+SLIDE 4 – Revenue by region
+LAYOUT: Chart
+KEY MESSAGE: Two regions bring in over half of revenue.
+CHART: Pie chart of total Revenue › Actual by Region. Show the top 5 regions; group the rest as Other.
+DATA: Sales › Orders: Region, Revenue › Actual
+NOTES:
+SAY: Ontario and Quebec together bring in more than half of our revenue.
+
+SLIDE 5 – Orders by channel
+LAYOUT: Table
+KEY MESSAGE: Online orders now lead in every region but one.
+CHART: Pivot table. Rows: Region. Columns: Channel. Values: sum of Orders.
+DATA: Sales › Orders: Region, Channel, Orders
+
+SLIDE 6 – Spend vs budget
+LAYOUT: Chart + points
+KEY MESSAGE: Spend is 4% under budget while revenue keeps growing.
+CHART: Clustered bar chart of Planned and Actual spend by Quarter.
+DATA: Budget › Budget: Quarter, Planned, Actual
+DATA: Sales › Orders: Quarter, Revenue › Actual
+MATCH ON: Quarter
+CONTENT:
+- Spend tracks the plan every quarter
+- Integration is the only overrun
+NOTES:
+SAY: Overall we have spent four percent less than planned, while revenue kept growing.
+
+SLIDE 7 – Context view
+LAYOUT: Diagram
+KEY MESSAGE: The new platform sits between customers and the ERP.
+IMAGE: context, Redraw
+SIMPLIFY: Up to 6 boxes. Platform in the centre, users and external systems around it.
+NOTES:
+SAY: Here is the big picture. Customers and stores talk to one new order platform, which talks to the ERP.
+
+SLIDE 8 – Integration view
+LAYOUT: Diagram
+KEY MESSAGE: Orders now reach the ERP automatically, in seconds.
+IMAGE: integration, Redraw
+SIMPLIFY: Up to 5 boxes along the order flow only.
+NOTES:
+BEAT 1
+ON: box › Portal
+SAY: It starts when a customer places an order on the portal.
+BEAT 2
+ON: box › API Gateway
+SAY: The order goes through the API gateway, which checks it and routes it.
+BEAT 3
+ON: box › Order Service
+SAY: The order service confirms stock and payment.
+BEAT 4
+ON: box › ERP
+SAY: Finally it lands in the ERP – automatically, with nobody re-typing it.
+HIGHLIGHT: automatically
+
+SLIDE 9 – Milestones and next steps
+LAYOUT: Image + points
+KEY MESSAGE: The fulfilment centre opens in March.
+IMAGE: warehouse, left, Keep
+CONTENT:
+- Fulfilment centre opens in March
+- Phase 2 integration starts in April
+- Retire the legacy order system in June
+NOTES:
+BEAT 1
+ON: warehouse
+SAY: This is our new fulfilment centre, opening in March.
+BEAT 2
+ON: point 2
+SAY: In April we start phase two of the integration.
+BEAT 3
+ON: point 3
+SAY: And by June the legacy order system is switched off for good.
+
+SLIDE 10 – Decision needed
+LAYOUT: Closing
+KEY MESSAGE: Approve the phase 2 funding today.
+CONTENT:
+- Approve phase 2 funding of $1.2M
+- Confirm the June retirement date

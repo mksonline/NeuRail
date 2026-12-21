@@ -1,0 +1,34 @@
+/* The shared header, tiles, rows, pager and name buttons are styled by ListPage; these rules are the Assistants page's own. */
+
+.setup {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent-ink);
+}
+
+.setup ::deep .glyph {
+    font-size: 16px;
+}
+
+.model {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    overflow-wrap: anywhere;
+}
+
+.via {
+    font-size: 0.8rem;
+}
+
+.role {
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.none,
+.tile ::deep .none {
+    font-style: italic;
+}

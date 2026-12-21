@@ -1,0 +1,372 @@
+@using NeuRail.Core.Runs
+<aside class="inspector" aria-label="Step Inspector" id="inspector">
+    <header class="inspector-bar">
+        <MudText Typo="Typo.subtitle1" HtmlTag="h2" Class="title">Run</MudText>
+        <span class="spacer"></span>
+        @if (Run.IsRunning)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" OnClick="OnCancel" id="run-cancel">Cancel</MudButton>
+        }
+        else
+        {
+            @if (Run.Mode == RunMode.Draft && Run.RunId is not null)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.TaskAlt" OnClick="OnRenderFinal" id="run-final"
+                           title="Run again as final: every round, every format, saved under the real names.">Render final</MudButton>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="RunAllAsync" id="run-start">@RunLabel</MudButton>
+            @if (Session.DraftProfiles.Count > 0)
+            {
+                <MudMenu Icon="@Icons.Material.Filled.ArrowDropDown" AriaLabel="Run mode" Dense="true" id="run-mode" title="@ModeTitle">
+                    <MudMenuItem OnClick="@(() => ChooseMode(RunMode.Draft))" id="run-mode-draft" Icon="@(Session.RunMode == RunMode.Draft ? Icons.Material.Filled.Check : null)">Draft: quick and cheap</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => ChooseMode(RunMode.Final))" id="run-mode-final" Icon="@(Session.RunMode == RunMode.Final ? Icons.Material.Filled.Check : null)">Final</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => ChooseMode(RunMode.PlanPreview))" id="run-mode-plan" Icon="@(Session.RunMode == RunMode.PlanPreview ? Icons.Material.Filled.Check : null)">Preview plan: save nothing</MudMenuItem>
+                </MudMenu>
+            }
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="OnClose" aria-label="Close the run panel" id="inspector-close" />
+    </header>
+    <div class="inspector-options">
+        <MudSwitch T="bool" Value="UseCache" ValueChanged="UseCacheChanged" Color="Color.Primary" id="use-cache"
+                   Label="Reuse cached steps" title="Steps whose inputs and properties haven't changed reuse their last result." />
+        @if (Session.Pins.Count > 0)
+        {
+            <MudSwitch T="bool" Value="Session.UsePins" ValueChanged="@((bool on) => Session.UsePins = on)" Color="Color.Primary" id="use-pins"
+                       Label="Use pins" title="Widgets whose outputs are pinned don't run; the run takes their pinned sample data." />
+        }
+        @if (Session.Model.HasBreakpoints)
+        {
+            <MudSwitch T="bool" Value="StopAtBreakpoints" ValueChanged="StopAtBreakpointsChanged" Color="Color.Primary" id="stop-at-breakpoints"
+                       Label="Stop at breakpoints" title="The run pauses at widgets with a breakpoint, so you can step through it." />
+        }
+    </div>
+    @if (Run.Stored is { } stored)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="stored-run" id="stored-run" ContentAlignment="HorizontalAlignment.Left">
+            Showing the stored run from @RunMonitor.When(stored.StartedAt).
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearStored" id="stored-clear">Clear</MudButton>
+        </MudAlert>
+    }
+    @if (CompareChoices.Count > 0)
+    {
+        <div class="compare-pick">
+            <MudSelect T="Guid?" Value="Session.Compare?.Stored?.Id" ValueChanged="CompareAsync" Label="Compare with a stored run" Dense="true" Margin="Margin.Dense"
+                       Clearable="true" id="compare-with">
+                @foreach (var choice in CompareChoices)
+                {
+                    <MudSelectItem T="Guid?" Value="@choice.Id">@ChoiceText(choice)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    }
+    <MudText Typo="Typo.body2" Class="run-status" role="status" id="run-status">@StatusText</MudText>
+    @if (Run.IsRunning)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+
+    @if (Run.Results.Count > 0)
+    {
+        <section class="results" aria-label="Results" id="run-results">
+            @foreach (var result in Run.Results)
+            {
+                <div class="result">
+                    <div class="result-head">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@(result.Title ?? LabelOf(result.WidgetId))</MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => CopyAsync(result.Text))"
+                                       aria-label="@($"Copy the result of {LabelOf(result.WidgetId)}")" Class="copy" />
+                    </div>
+                    @if (result.Image is not null)
+                    {
+                        @* A chart's SVG is shown as an image, never inline: an image can't run script or reach the page. *@
+                        <img class="result-chart" src="@result.Image.DataUri" alt="@(result.Title ?? "Chart")" />
+                    }
+                    else
+                    {
+                        <pre class="result-text">@result.Text</pre>
+                    }
+                </div>
+            }
+        </section>
+    }
+
+    <MudTabs ActivePanelIndex="Tab" ActivePanelIndexChanged="TabChanged" Elevation="0" Class="tabs" TabPanelsClass="tab-panel">
+        <MudTabPanel Text="Console">
+            <div class="filters">
+                <MudSelect T="string" Value="_widgetFilter" ValueChanged="SetWidgetFilter" Label="Widget" Dense="true" Margin="Margin.Dense" Clearable="true" id="console-widget">
+                    @foreach (var (id, label) in Widgets)
+                    {
+                        <MudSelectItem T="string" Value="@id">@label</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="RunLevel?" Value="_levelFilter" ValueChanged="SetLevelFilter" Label="Level" Dense="true" Margin="Margin.Dense" Clearable="true" id="console-level">
+                    <MudSelectItem T="RunLevel?" Value="RunLevel.Info">Info</MudSelectItem>
+                    <MudSelectItem T="RunLevel?" Value="RunLevel.Warning">Warning</MudSelectItem>
+                    <MudSelectItem T="RunLevel?" Value="RunLevel.Error">Error</MudSelectItem>
+                </MudSelect>
+                <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
+            </div>
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" @bind-Developer="_developer"
+                          OnControl="OnControl" OnShowStep="ShowStepAsync" />
+        </MudTabPanel>
+        <MudTabPanel Text="Step">
+            @if (SelectedLabel is null)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="step-empty">Select a widget on the canvas, or a line in the Console, to see its step.</MudText>
+            }
+            else
+            {
+                <div class="step-head">
+                    <MudText Typo="Typo.subtitle2" HtmlTag="h3" id="step-title">@SelectedLabel</MudText>
+                    <span class="spacer"></span>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Replay"
+                               OnClick="RunStepAsync" Disabled="Run.IsRunning" id="run-step" title="Runs this widget again, reusing the cached results of the widgets before it.">Run this step</MudButton>
+                </div>
+                @if (Session.Selected is { } selectedId && Session.Model.Find(selectedId) is { } selectedNode)
+                {
+                    <PinPanel Node="selectedNode" />
+                }
+                @if (SelectedStep is not { } step)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="step-not-run">This widget hasn't run yet.</MudText>
+                }
+                else
+                {
+                    <dl class="facts" id="step-facts">
+                        <dt>Status</dt><dd id="step-status">@StatusName(step.Status)</dd>
+                        <dt>Time</dt><dd>@Seconds(step.ElapsedMilliseconds)</dd>
+                        <dt>Why it ran</dt><dd id="step-cache">@WhyText(step)</dd>
+                        @if (StepWhyText.Tokens(step.Metrics.Usage) is { } tokens)
+                        {
+                            <dt>Tokens</dt><dd id="step-tokens">@tokens</dd>
+                        }
+                    </dl>
+                    @if (step.Message is not null)
+                    {
+                        <MudAlert Severity="@MessageSeverity(step.Status)" Dense="true" Class="step-message">
+                            @step.Message @step.Recommendation
+                        </MudAlert>
+                    }
+                    @if (SelectedItems.Count > 0)
+                    {
+                        <h4 class="sub">By item</h4>
+                        <ol class="items" id="step-items" aria-label="Steps by item">
+                            @foreach (var item in SelectedItems)
+                            {
+                                <li @key="item.Index" class="@ItemClass(item)">
+                                    <strong>Item @(item.Index + 1)</strong> · @ItemText(item)
+                                </li>
+                            }
+                        </ol>
+                    }
+                    <h4 class="sub">Inputs</h4>
+                    @if (step.Inputs.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">None.</MudText>
+                    }
+                    @foreach (var input in step.Inputs)
+                    {
+                        <div class="value" data-kind="input">
+                            <div class="value-head"><strong>@input.PortId</strong> from @SourceOf(input) · @input.DataType · @input.Size characters</div>
+                            <pre class="preview">@input.Text</pre>
+                        </div>
+                    }
+                    @if (step.Parameters.Count > 0)
+                    {
+                        <h4 class="sub">Parameters</h4>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">Bound beside the query, never written into it.</MudText>
+                        @foreach (var parameter in step.Parameters)
+                        {
+                            <div class="value" data-kind="parameter">
+                                <div class="value-head"><strong>@parameter.Name</strong> from @parameter.Filled</div>
+                                <pre class="preview">@parameter.Value</pre>
+                            </div>
+                        }
+                    }
+                    <h4 class="sub">Outputs</h4>
+                    @if (step.Outputs.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">None.</MudText>
+                    }
+                    @foreach (var output in step.Outputs)
+                    {
+                        <div class="value" data-kind="output">
+                            <div class="value-head"><strong>@output.PortId</strong> · @output.DataType
+                                @if (output.FileId is { } fileId)
+                                {
+                                    <a class="download" href="@NeuRailApi.DownloadUri(Session.ProjectId, fileId)" download>Download</a>
+                                }
+                            </div>
+                            <pre class="preview">@output.Text</pre>
+                        </div>
+                    }
+                }
+            }
+        </MudTabPanel>
+        <MudTabPanel Text="@IssuesTitle">
+            @if (Session.Check is { } check)
+            {
+                <section class="check" aria-label="Check" id="check-result">
+                    <h3 class="sub">Check</h3>
+                    <MudText Typo="Typo.body2" id="check-summary">@CheckSummary(check)</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary" id="check-estimate">@EstimateText(check.Estimate)</MudText>
+                    @IssueList(CheckIssues(check), "check-issues")
+                </section>
+                <h3 class="sub">Last run</h3>
+            }
+            @if (Run.Issues.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="issues-empty">No issues in the last run.</MudText>
+            }
+            @IssueList(Run.Issues, "issues")
+        </MudTabPanel>
+        <MudTabPanel Text="Chat">
+            <div class="chat" id="chat">
+                @if (!HasChat)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-hint">
+                        Add a Chat widget, link a Data Source's Knowledge to it and leave its Question unlinked, then ask here.
+                    </MudText>
+                }
+                @if (Session.Chat.Entries.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-empty">
+                        @(Preferences.Current.RememberChats
+                            ? "Each message runs the workflow. Memory is on: the conversation is remembered until you delete it in Settings."
+                            : "Each message runs the workflow. The conversation is forgotten when this page closes; turn on Settings → Remember chats to keep it.")
+                    </MudText>
+                }
+                <ol class="chat-turns" aria-label="Conversation" id="chat-turns">
+                    @for (var i = 0; i < Session.Chat.Entries.Count; i++)
+                    {
+                        var index = i;
+                        var entry = Session.Chat.Entries[index];
+                        <li class="chat-turn" @key="index">
+                            <div class="chat-question">@entry.Question</div>
+                            @if (entry.Answer is { } answer)
+                            {
+                                <div class="chat-answer">
+                                    <pre class="chat-text">@answer.Text</pre>
+                                    @if (answer.Citations.Count > 0)
+                                    {
+                                        <ul class="citations" aria-label="Sources">
+                                            @foreach (var citation in answer.Citations)
+                                            {
+                                                var open = _openCitations.Contains((index, citation.Number));
+                                                <li class="citation">
+                                                    <button type="button" class="link" aria-expanded="@(open ? "true" : "false")"
+                                                            @onclick="@(() => ToggleCitation(index, citation.Number))">[@citation.Number] @citation.Source</button>
+                                                    @if (open)
+                                                    {
+                                                        <blockquote class="passage">@citation.Passage</blockquote>
+                                                        <button type="button" class="link small" @onclick="@(() => ShowStepAsync(entry.WidgetId))">Show the step</button>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true" Class="chat-error">@entry.Error</MudAlert>
+                            }
+                        </li>
+                    }
+                </ol>
+                @if (Run.IsRunning && Tab == ChatTab)
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="chat-thinking" />
+                }
+                <div class="chat-compose">
+                    <MudTextField T="string" @bind-Value="_chatMessage" Immediate="true" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Placeholder="Ask about the knowledge linked to Chat" OnKeyDown="ChatKeyAsync" Disabled="@(!HasChat)"
+                                  MaxLength="@ChatRequestDto.MaxMessageLength" aria-label="Message" id="chat-message" />
+                    <div class="chat-actions">
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="NewChat" Disabled="@(Run.IsRunning || Session.Chat.Entries.Count == 0)" id="chat-new">New chat</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="SendChatAsync"
+                                   Disabled="@(Run.IsRunning || !HasChat || string.IsNullOrWhiteSpace(_chatMessage))" id="chat-send">Send</MudButton>
+                    </div>
+                </div>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="Decisions">
+            <DecisionsView />
+        </MudTabPanel>
+        <MudTabPanel Text="@ArtifactsTitle">
+            <ArtifactsView />
+        </MudTabPanel>
+        @if (Session.Compare is { } other)
+        {
+            <MudTabPanel Text="Compare">
+                <div class="compare-head">
+                    <MudText Typo="Typo.body2" id="compare-title">@CompareTitle(other)</MudText>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => CompareAsync(null))" id="compare-stop">Stop comparing</MudButton>
+                </div>
+                @if (Comparison.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary hint">No step ran in either run.</MudText>
+                }
+                <ul class="compare" aria-label="Steps compared" id="compare">
+                    @foreach (var row in Comparison)
+                    {
+                        <li class="@(row.Changed ? "compare-row changed" : "compare-row")" @key="row.WidgetId" data-changed="@(row.Changed ? "true" : "false")">
+                            <div class="compare-title">
+                                <button type="button" class="link" @onclick="@(() => ShowStepAsync(row.WidgetId))" title="Show this step">@row.Label</button>
+                                <span class="spacer"></span>
+                                <MudChip T="string" Size="Size.Small" Color="@(row.Changed ? Color.Warning : Color.Default)">@(row.Changed ? "Changed" : "Same")</MudChip>
+                            </div>
+                            <div class="compare-cols">
+                                @foreach (var (side, step, results) in new[] { ("This run", row.Current, row.CurrentResults), ("Other run", row.Other, row.OtherResults) })
+                                {
+                                    <div class="compare-col">
+                                        <div class="value-head">@side · @SideText(step)</div>
+                                        @if (row.Changed && step is not null)
+                                        {
+                                            @foreach (var output in step.Outputs)
+                                            {
+                                                <pre class="preview">@output.Text</pre>
+                                            }
+
+                                            @foreach (var result in results)
+                                            {
+                                                <pre class="preview result">@result</pre>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </MudTabPanel>
+        }
+    </MudTabs>
+</aside>
+
+@code {
+    // The Issues list, shared by Check and the last run.
+    private RenderFragment IssueList(IReadOnlyList<RunIssue> issues, string id) => __builder =>
+    {
+        <ul class="issues" aria-label="Issues" id="@id">
+            @foreach (var item in issues)
+            {
+                <li class="issue">
+                    <MudIcon Icon="@IconOf(item.Issue.Severity)" Color="@ColorOf(item.Issue.Severity)" Size="Size.Small" aria-label="@item.Issue.Severity.ToString()" role="img" />
+                    <div class="issue-body">
+                        <div class="issue-head">@item.Issue.Code@(item.WidgetId is { } widget ? $" · {LabelOf(widget)}" : string.Empty)</div>
+                        <div>@item.Issue.Message</div>
+                        @if (item.Issue.Recommendation is { } recommendation)
+                        {
+                            <div class="mud-text-secondary">→ @recommendation</div>
+                        }
+                    </div>
+                    @if (item.WidgetId is { } widgetId)
+                    {
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowStepAsync(widgetId))">Show step</MudButton>
+                    }
+                </li>
+            }
+        </ul>
+    };
+}

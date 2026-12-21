@@ -1,0 +1,36 @@
+/* The shared header, tiles, rows, pager, name buttons, chips and references are styled by ListPage; these rules are the
+   API Keys page's own. */
+
+/* The value is never in the browser: a fixed mask with a lock stands in for it. */
+.secret {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent-ink);
+}
+
+.secret .mask {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    letter-spacing: 1px;
+}
+
+.secret ::deep .lock {
+    font-size: 16px;
+}
+
+.none,
+.tile ::deep .none {
+    font-style: italic;
+}
+
+/* A long description keeps to one line on a tile; the list view's column wraps it, up to three lines. */
+.row .text {
+    display: -webkit-box;
+    max-width: 360px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+}

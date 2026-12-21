@@ -1,0 +1,17 @@
+/* The shared header, tiles, rows, pager, name buttons, chips and references are styled by ListPage; these rules are the
+   Variables page's own. */
+
+.runtime,
+.tile ::deep .runtime {
+    font-style: italic;
+}
+
+/* A long value keeps to one line on a tile; the list view's column wraps it, up to three lines. */
+.row .value {
+    display: -webkit-box;
+    max-width: 360px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+}

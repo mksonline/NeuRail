@@ -1,0 +1,16 @@
+.text-field {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.text-field ::deep .mud-input-control {
+    flex: 1;
+    margin: 0;
+}
+
+.tools {
+    display: flex;
+    flex-direction: column;
+    padding-top: 2px;
+}

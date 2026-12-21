@@ -42,6 +42,7 @@ Follow-ups from earlier iterations and consolidation-review findings handled in 
 
 ## 9. Tests and quality
 Special test needs, fixtures, coverage notes.
+**Speed and cost (DEC-090):** per milestone, the time from an edit to a result, what a rerun reuses, and the model tokens and render time of its demo (`scripts/devspeed.cs`).
 
 ## 10. Security, privacy and legal
 New threats and controls; licences of new packages.
@@ -56,7 +57,7 @@ New threats and controls; licences of new packages.
 <!-- Append only, one line per session: YYYY-MM-DD · M# · what changed · demo result · next step -->
 
 ## 14. Outcome (filled at close)
-- **Summary** (≤ 5 lines, copied to the index):
+- **Summary** (≤ 5 lines; condensed to ≤ 2 lines for the index):
 - **Changes vs plan:**
 - **Decisions:** DEC-…
 - **Follow-ups:**

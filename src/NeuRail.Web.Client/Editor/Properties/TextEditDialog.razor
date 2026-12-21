@@ -1,0 +1,45 @@
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_text" Lines="16" Variant="Variant.Outlined" Immediate="true" AutoFocus="true"
+                      Class="long-text" aria-label="@Title" id="long-text" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="long-text-cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Done" id="long-text-done">Done</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private string _text = string.Empty;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The text to edit.</summary>
+    [Parameter]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>What is being edited, for the text area's accessible name.</summary>
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Opens the dialog.</summary>
+    /// <param name="dialogs">The dialog service.</param>
+    /// <param name="title">The dialog's title.</param>
+    /// <param name="text">The text to edit.</param>
+    /// <returns>The edited text, or <see langword="null"/> when cancelled.</returns>
+    public static async Task<string?> ShowAsync(IDialogService dialogs, string title, string text)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        var parameters = new DialogParameters<TextEditDialog> { { dialog => dialog.Text, text }, { dialog => dialog.Title, title } };
+        var reference = await dialogs.ShowAsync<TextEditDialog>(title, parameters, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        return await reference.Result is { Canceled: false, Data: string edited } ? edited : null;
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _text = Text;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private void Done() => Dialog.Close(DialogResult.Ok(_text));
+}

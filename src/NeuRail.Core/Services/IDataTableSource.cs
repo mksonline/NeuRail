@@ -1,0 +1,65 @@
+using NeuRail.Core.Data;
+using NeuRail.Core.Widgets;
+
+namespace NeuRail.Core.Services;
+
+/// <summary>
+/// Reads tables from databases and CSV files (R2.10), so the Data Table widget gets rows without I/O of its own. Widgets
+/// reach it through <see cref="IWidgetContext.Services"/>. Reads are scoped to the run's workspace, read-only, capped in
+/// rows and time, and a statement that isn't a single read is refused before it reaches a database.
+/// </summary>
+public interface IDataTableSource
+{
+    /// <summary>Reads a table.</summary>
+    /// <param name="query">What to read.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The rows, typed, at most <see cref="DataTableQuery.MaxRows"/>; <see cref="Table.Truncated"/> when the source had more.</returns>
+    /// <exception cref="WidgetException">The connection or file doesn't exist, the statement is refused, or the read failed or took too long.</exception>
+    Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken);
+}
+
+/// <summary>What <see cref="IDataTableSource"/> reads: a database credential with a table or a <c>SELECT</c>, or a CSV file in a store.</summary>
+public sealed record DataTableQuery
+{
+    /// <summary>The longest statement, in characters.</summary>
+    public const int MaxSqlLength = 20_000;
+
+    /// <summary>A database credential; empty when reading a CSV file.</summary>
+    public CredentialRef Connection { get; init; }
+
+    /// <summary>The store holding the CSV file, by name, when <see cref="Connection"/> is empty.</summary>
+    public string? Store { get; init; }
+
+    /// <summary>The CSV file inside <see cref="Store"/>.</summary>
+    public string? Path { get; init; }
+
+    /// <summary>A table (or view) to read whole; the alternative to <see cref="Sql"/>.</summary>
+    public string? Table { get; init; }
+
+    /// <summary>One read-only statement, starting with <c>SELECT</c> or <c>WITH</c>; the alternative to <see cref="Table"/>.</summary>
+    public string? Sql { get; init; }
+
+    /// <summary>Values for named parameters in <see cref="Sql"/>, such as <c>@client</c>; bound by NeuRail, never pasted into the text.</summary>
+    public IReadOnlyDictionary<string, object?> Parameters { get; init; } = new Dictionary<string, object?>();
+
+    /// <summary>The most rows to read, from 1 to <see cref="TableLimits.MaxRows"/>.</summary>
+    public int MaxRows { get; init; } = 1_000;
+
+    /// <summary>The longest the read may take.</summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The name of the table read; when empty, the table's or file's name.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>
+    /// The workspace ontology the statement must stay inside, by name without <c>$onto:</c>; when set, the read is
+    /// refused unless every table, column and join is a confirmed thing, detail or link of it (FCH7407, FCH7408).
+    /// </summary>
+    public string? Ontology { get; init; }
+
+    /// <summary>
+    /// Gets the source's floor (spec §5.5b): no column is labelled below it, so its values are masked as the label says.
+    /// <see langword="null"/> when the source has none.
+    /// </summary>
+    public Sensitivity? Floor { get; init; }
+}

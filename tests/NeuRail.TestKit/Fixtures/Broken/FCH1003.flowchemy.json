@@ -1,0 +1,9 @@
+// FCH1003: written by a newer NeuRail (format version 2).
+{
+  "format": "flowchemy.project",
+  "formatVersion": 2,
+  "name": "From the future",
+  "workflows": [
+    { "id": "main", "name": "Main", "widgets": [], "links": [] }
+  ]
+}

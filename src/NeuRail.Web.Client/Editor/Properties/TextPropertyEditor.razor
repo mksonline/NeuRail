@@ -1,0 +1,15 @@
+@inherits PropertyEditorBase
+
+<div class="text-field">
+    <MudTextField T="string" Value="@Text" ValueChanged="SetText" InputId="@FieldId" Placeholder="@Property.Placeholder"
+                  Lines="@(Multiline ? 3 : 1)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="nodrag"
+                  Error="@(ErrorText is not null)" ErrorText="@ErrorText" />
+    <div class="tools">
+        <ReferencePicker Field="@Property.Label" Groups="@Groups" OnPick="InsertAsync" />
+        @if (Multiline)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.OpenInFull" Size="Size.Small" OnClick="ExpandAsync"
+                           aria-label="@($"Open a larger editor for {Property.Label}")" />
+        }
+    </div>
+</div>

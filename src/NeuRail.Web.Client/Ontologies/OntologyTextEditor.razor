@@ -1,0 +1,23 @@
+@* The Advanced view's text editor (M11.2b fallback for Monaco): a plain textarea over an underline layer that holds the
+   same text, so problems show as wavy lines in place. Both grow to the text, so one scroll box moves them together and
+   no script is needed. *@
+<div class="onto-editor @(Disabled ? "disabled" : null)">
+    <div class="gutter" aria-hidden="true">
+        @for (var i = 0; i < _lines.Count; i++)
+        {
+            var number = i + 1;
+            <div class="@GutterClass(number)" @key="number">@number</div>
+        }
+    </div>
+    <div class="layers">
+        <pre class="backdrop" aria-hidden="true">@foreach (var line in _lines)
+{@foreach (var piece in line)
+{@if (piece.Severity is { } severity)
+{<span class="@($"problem {SeverityClass(severity)}")">@piece.Text</span>}
+else
+{@piece.Text}}@("\n")}</pre>
+        <textarea id="@Id" class="input" rows="@Rows" cols="@Columns" wrap="off" spellcheck="false" autocomplete="off"
+                  aria-label="@Label" aria-describedby="@DescribedBy" aria-invalid="@(Model.Errors > 0 ? "true" : "false")"
+                  disabled="@Disabled" value="@_value" @oninput="OnInputAsync"></textarea>
+    </div>
+</div>

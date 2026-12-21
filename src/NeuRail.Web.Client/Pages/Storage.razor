@@ -1,0 +1,71 @@
+@page "/settings/storage"
+@attribute [Authorize]
+@inherits ApiPageBase
+
+<PageTitle>Storage · NeuRail</PageTitle>
+
+<SettingsPage Icon="@Icons.Material.Filled.Storage" Title="Storage" Description="What NeuRail keeps so it doesn't redo work: parsed files, frozen answers and drawings. Clearing a project's cache only means its next run makes them again.">
+    @if (Error is not null)
+    {
+        <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+    }
+
+    @if (Message is not null)
+    {
+        <MudAlert Severity="Severity.Success" id="cleared">@Message</MudAlert>
+    }
+
+    @if (Usage is null)
+    {
+        @if (Error is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+        }
+    }
+    else
+    {
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.h6" HtmlTag="h2" id="usage-title">Usage</MudText>
+            <MudText Typo="Typo.body1" id="usage-total">@ReadableSize(Usage.KeptBytes) of @ReadableSize(Usage.QuotaBytes) used · @ReadableSize(Usage.TrashBytes) in the trash, deleted after 7 days</MudText>
+            <MudProgressLinear Value="@Percent" Color="@(Percent > 90 ? Color.Warning : Color.Primary)" Class="mt-2" aria-labelledby="usage-total" />
+        </MudPaper>
+
+        @if (Usage.Items.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary" id="storage-empty">Nothing is kept yet. Runs keep what they make here.</MudText>
+        }
+        else
+        {
+            @foreach (var project in Projects)
+            {
+                <section aria-label="@project.Name" class="storage-project" @key="project.Id">
+                    <MudPaper Outlined="true" Class="pa-4">
+                        <div class="storage-project-head">
+                            <MudText Typo="Typo.h6" HtmlTag="h2">@project.Name</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@ReadableSize(project.Bytes)</MudText>
+                            <MudSpacer />
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="Busy" OnClick="@(() => ClearAsync(project.Id, true))" Class="clear-renders">Clear renders</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="Busy" OnClick="@(() => ClearAsync(project.Id, false))" Class="clear-all">Clear everything</MudButton>
+                        </div>
+                        <MudSimpleTable Dense="true" Class="storage-table">
+                            <thead>
+                                <tr><th>Widget</th><th>Kind</th><th>Count</th><th>Size</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in project.Items)
+                                {
+                                    <tr>
+                                        <td>@item.Widget</td>
+                                        <td>@item.Folder / @item.Kind</td>
+                                        <td>@item.Count</td>
+                                        <td>@ReadableSize(item.Bytes)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudPaper>
+                </section>
+            }
+        }
+    }
+</SettingsPage>

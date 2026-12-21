@@ -1,0 +1,18 @@
+@inherits PropertyEditorBase
+
+<MudNumericField T="double?" Value="@Number" ValueChanged="SetNumber" InputId="@FieldId" Placeholder="@(Property.Placeholder ?? "Default")"
+                 Min="@Property.Min" Max="@Property.Max" Step="@(IsWhole ? 1 : 0.1)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                 Error="@(ErrorText is not null)" ErrorText="@ErrorText" HideSpinButtons="false" />
+
+@code {
+    private bool IsWhole => Property.ValueType == "integer";
+
+    private double? Number => JsonNumbers.TryGetDouble(Value, out var number) ? number : null;
+
+    private void SetNumber(double? number) => Set(number switch
+    {
+        null => null,
+        { } whole when IsWhole => System.Text.Json.Nodes.JsonValue.Create((long)Math.Round(whole)),
+        { } value => System.Text.Json.Nodes.JsonValue.Create(value),
+    });
+}

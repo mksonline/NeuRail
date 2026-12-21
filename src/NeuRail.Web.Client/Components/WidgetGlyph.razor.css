@@ -1,0 +1,18 @@
+/* The icon sits on a disc of its accent; --glyph-size sets the disc, the icon keeps MudBlazor's small size. */
+.widget-glyph {
+    --accent-ink: color-mix(in srgb, var(--accent, var(--mud-palette-primary)) 60%, var(--mud-palette-text-primary));
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--glyph-size, 30px);
+    height: var(--glyph-size, 30px);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent, var(--mud-palette-primary)) 16%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, var(--mud-palette-primary)) 30%, transparent);
+    color: var(--accent-ink);
+}
+
+.widget-glyph ::deep .mud-icon-root {
+    font-size: calc(var(--glyph-size, 30px) * 0.6);
+}
