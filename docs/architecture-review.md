@@ -149,7 +149,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 **Area** UX · **Impact** M · **Cost** L · **Risk** Low. Names are your call (section 5).
 
 - **Now.** The panel matches one substring against name, category and description (`WidgetPanel.razor.cs:60-76`). `[Widget]` has no keywords. Category order comes from the colour dictionary, which puts Flow, the home of Start, tenth of eleven (`CategoryColors.cs:13-23`). Expert-only widgets are a hard-coded list (`WidgetPanel.razor.cs:20`). Inputs, Logic and Numbers hold one widget each. (V)
-- **Instead.** `Keywords` on `[Widget]` and the descriptor ("csv, excel, sql, database" for Data Table). Token search ranked by name, then keyword, then description. Category order and an audience (Designer or Expert) from metadata. Fewer categories, named by task, in the order a flow is built. Rank the picker that opens when a link is dropped on the canvas.
+- **Instead.** `Keywords` on `[Widget]` and the descriptor ("csv, sql, database, table" for Data Table; not "excel", which it doesn't read, see F15). Token search ranked by name, then keyword, then description. Category order and an audience (Designer or Expert) from metadata. Fewer categories, named by task, in the order a flow is built. Rank the picker that opens when a link is dropped on the canvas.
 - **Why.** A business user searches for "excel" or "ai", not for "Loaders" or "LLM".
 
 ### F7. Loops are refused, but the refusal doesn't show where
