@@ -48,6 +48,12 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
     /// <summary>The id of Flite, the local voice of the media widgets (M13.2).</summary>
     public const string Flite = "flite";
 
+    /// <summary>The id of the operating system's own voices (M13.4d): Windows voices through Windows PowerShell 5.1, or macOS <c>say</c>.</summary>
+    public const string SystemVoice = "system-voice";
+
+    /// <summary>The id of the local voice the media widgets use (M13.4d): the system's voices, else Flite. Derived, never probed.</summary>
+    public const string LocalVoice = "local-voice";
+
     /// <summary>The id of the operating system's network isolation for tools.</summary>
     public const string NetworkIsolation = "network-isolation";
 
@@ -55,6 +61,9 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
     public static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
+
+    // Windows PowerShell 5.1 loading System.Speech can take far longer than a version flag, above all on a cold start.
+    private static readonly TimeSpan VoiceProbeTimeout = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IReadOnlyList<ComponentStatus>? _cached;
@@ -86,6 +95,13 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
         new(Flite, "Flite", "Speaks Doodle Video and Audio Narration on this server (English voices slt and rms).",
             "Install Flite (CMU) from the system's package manager or a build from the Flite project, and put it on the PATH. Or use an OpenAI-compatible speech credential.",
             [("flite", ["--version"])]),
+        new(SystemVoice, "System voices", "Speak Doodle Video and Audio Narration on this server: Windows voices (System.Speech in Windows PowerShell 5.1) or macOS's say.",
+            "Windows: add voices under Settings › Time & Language › Speech. macOS: voices under System Settings › Accessibility › Spoken Content. Linux uses Flite instead.",
+            OperatingSystem.IsWindows() ? [("powershell", ["-NoProfile", "-NonInteractive", "-Command", Media.SystemSpeechEngine.WindowsListCommand])]
+            : OperatingSystem.IsMacOS() ? [("say", ["-v", "?"])]
+            : []),
+        new(LocalVoice, "Local voice", "The voice Doodle Video and Audio Narration use when the Voice source is Local: the system voices, else Flite.",
+            "Windows and macOS have voices built in. Linux: install Flite. Or use an OpenAI-compatible speech credential.", []),
         new(NetworkIsolation, "Network isolation for tools", "Keeps tools without network permission off the network.",
             "Linux: allow unprivileged user namespaces (unshare). macOS: sandbox-exec is built in. Windows has none; see Flowchemy:Tools:AllowWithoutNetworkIsolation.",
             OperatingSystem.IsLinux() ? [("unshare", ["--user", "--map-root-user", "--net", "true"])]
@@ -119,7 +135,7 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
             var found = new List<ComponentStatus>();
             foreach (var component in Components)
             {
-                found.Add(await DetectAsync(component, cancellationToken).ConfigureAwait(false));
+                found.Add(component.Id == LocalVoice ? LocalVoiceStatus(found) : await DetectAsync(component, cancellationToken).ConfigureAwait(false));
             }
 
             _cached = found;
@@ -136,8 +152,31 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
     /// <param name="id">The component's id.</param>
     /// <param name="cancellationToken">Cancels the detection.</param>
     /// <returns>Its status, or <see langword="null"/> for an id the detector doesn't know.</returns>
-    public async Task<ComponentStatus?> FindAsync(string id, CancellationToken cancellationToken) =>
-        (await DetectAsync(false, cancellationToken).ConfigureAwait(false)).FirstOrDefault(status => status.Component.Id == id);
+    public async Task<ComponentStatus?> FindAsync(string id, CancellationToken cancellationToken)
+    {
+        var statuses = await DetectAsync(false, cancellationToken).ConfigureAwait(false);
+        return statuses.FirstOrDefault(status => status.Component.Id == id) ?? (id == LocalVoice ? LocalVoiceStatus(statuses) : null);
+    }
+
+    /// <summary>The local voice from the system voices and Flite: the system's first, as the media widgets choose.</summary>
+    /// <param name="statuses">What was detected.</param>
+    /// <returns>The local voice's status, naming the voice.</returns>
+    internal static ComponentStatus LocalVoiceStatus(IReadOnlyList<ComponentStatus> statuses)
+    {
+        var component = Components.First(item => item.Id == LocalVoice);
+        if (statuses.FirstOrDefault(status => status.Component.Id == SystemVoice) is { Found: true } system)
+        {
+            var name = OperatingSystem.IsMacOS() ? "macOS voices" : "Windows voices";
+            return new ComponentStatus(component, true, system.Version is { } count ? $"{name} ({count.Split(' ')[0]})" : name, system.Command, system.ExecutablePath);
+        }
+
+        if (statuses.FirstOrDefault(status => status.Component.Id == Flite) is { Found: true } flite)
+        {
+            return new ComponentStatus(component, true, flite.Version is { } version ? $"Flite {version}" : "Flite", flite.Command, flite.ExecutablePath);
+        }
+
+        return new ComponentStatus(component, false, null, null, null);
+    }
 
     private static async Task<ComponentStatus> DetectAsync(EnvironmentComponent component, CancellationToken cancellationToken)
     {
@@ -148,12 +187,24 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
                 continue;
             }
 
-            var (exitCode, output) = await ProbeAsync(path, arguments, cancellationToken).ConfigureAwait(false);
+            var (exitCode, output) = await ProbeAsync(path, arguments, component.Id == SystemVoice ? VoiceProbeTimeout : ProbeTimeout, cancellationToken).ConfigureAwait(false);
             if (component.Id == NetworkIsolation)
             {
                 if (exitCode == 0)
                 {
                     return new ComponentStatus(component, true, null, command, path);
+                }
+
+                continue;
+            }
+
+            // The system voices are found when at least one is installed; the count stands in for a version.
+            if (component.Id == SystemVoice)
+            {
+                var voices = OperatingSystem.IsMacOS() ? Media.SystemSpeechEngine.ParseMac(output).Count : Media.SystemSpeechEngine.ParseWindows(output).Count;
+                if (exitCode == 0 && voices > 0)
+                {
+                    return new ComponentStatus(component, true, voices == 1 ? "1 voice" : $"{voices} voices", command, path);
                 }
 
                 continue;
@@ -212,7 +263,7 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
         return null;
     }
 
-    private static async Task<(int ExitCode, string Output)> ProbeAsync(string path, string[] arguments, CancellationToken cancellationToken)
+    private static async Task<(int ExitCode, string Output)> ProbeAsync(string path, string[] arguments, TimeSpan limit, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(path)
         {
@@ -228,7 +279,7 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ProbeTimeout);
+        timeout.CancelAfter(limit);
         Process? process = null;
         try
         {

@@ -23,7 +23,7 @@ namespace NeuRail.Widgets.Media;
 [Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
-[Requires("flite", Optional = true, Purpose = "The local voice.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
+[Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows and macOS, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
 public sealed class AudioNarrationWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -77,7 +77,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     public VoiceGender Voice { get; set; } = VoiceGender.Female;
 
     /// <summary>An OpenAI-compatible speech credential; empty for the local voice.</summary>
-    [Property("Voice source", Description = "Empty: the local voice (Flite). Or an OpenAI-compatible credential with a speech endpoint; Confidential text needs a local one.")]
+    [Property("Voice source", Description = "Empty: the local voice (the system voices on Windows and macOS, Flite on Linux). Or an OpenAI-compatible credential with a speech endpoint; Confidential text needs a local one.")]
     public CredentialRef VoiceSource { get; set; }
 
     /// <summary>How closely the narration follows the text.</summary>
@@ -230,11 +230,7 @@ public sealed class AudioNarrationWidget : WidgetBase
         // Audio per chapter, kept; joined frame by frame without re-encoding (R3.25).
         var format = mode == RunMode.Final ? Mp3Format.Final : Mp3Format.Draft;
         var audio = new ChapterAudio(context, encoder, voices, sensitivity);
-        var parts = new List<ReadOnlyMemory<byte>>(chosen.Count);
-        for (var index = 0; index < chosen.Count; index++)
-        {
-            parts.Add(await audio.ChapterAsync(chosen[index], index == 0, notes.Pronunciations, rate, language, format, cancellationToken));
-        }
+        List<ReadOnlyMemory<byte>> parts = [.. (await audio.ChaptersAsync(chosen, notes.Pronunciations, rate, language, format, cancellationToken)).Select(mp3 => (ReadOnlyMemory<byte>)mp3)];
 
         var (joined, pieces) = Mp3File.Join(parts);
         var starts = Starts([.. pieces.Select(piece => piece.Duration.TotalSeconds)]);

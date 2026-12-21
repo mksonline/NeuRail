@@ -23,7 +23,7 @@ namespace NeuRail.Widgets.Media;
 [Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
     Description = "Makes a whiteboard video with a voice and captions from a deck package, drawing each point as it is said.")]
 [Requires("ffmpeg", Purpose = "Encodes the video.", Alternative = "Install FFmpeg on the server and put it on the PATH.")]
-[Requires("flite", Optional = true, Purpose = "The local voice.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
+[Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows and macOS, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
 public sealed class DoodleVideoWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -83,7 +83,7 @@ public sealed class DoodleVideoWidget : WidgetBase
     public VoiceGender Voice { get; set; } = VoiceGender.Female;
 
     /// <summary>An OpenAI-compatible speech credential; empty for the local voice.</summary>
-    [Property("Voice source", Description = "Empty: the local voice (Flite). Or an OpenAI-compatible credential with a speech endpoint; Confidential decks need a local one.")]
+    [Property("Voice source", Description = "Empty: the local voice (the system voices on Windows and macOS, Flite on Linux). Or an OpenAI-compatible credential with a speech endpoint; Confidential decks need a local one.")]
     public CredentialRef VoiceSource { get; set; }
 
     /// <summary>Whether to make captions.</summary>
@@ -213,7 +213,7 @@ public sealed class DoodleVideoWidget : WidgetBase
         var source = VoiceSource.IsEmpty ? SpeechSource.Local : new SpeechSource(VoiceSource);
         await voices.ChooseAsync(source, Voice, language, mode == RunMode.Draft, cancellationToken);
         await StopOnErrorsAsync(context, findings, sensitivity, cancellationToken);
-        var clips = new Dictionary<(string Scene, int Beat), BeatVoice>();
+        var said = new List<((string Scene, int Beat) Id, BeatRequest Request)>();
         foreach (var draft in chosen)
         {
             for (var index = 0; index < draft.Beats.Count; index++)
@@ -221,10 +221,12 @@ public sealed class DoodleVideoWidget : WidgetBase
                 var spoken = draft.Beats[index].Beat.Spoken;
                 if (spoken.Length > 0)
                 {
-                    clips[(draft.Scene.Id, index)] = await voices.SayAsync(spoken, draft.Scene.Special.Pronunciations, TimingPlanner.SceneRate(draft.Scene, rate), language, $"{draft.Scene.Id}-b{index + 1}", ClipName(draft.Scene, index), cancellationToken);
+                    said.Add(((draft.Scene.Id, index), new BeatRequest(spoken, draft.Scene.Special.Pronunciations, TimingPlanner.SceneRate(draft.Scene, rate), language, $"{draft.Scene.Id}-b{index + 1}", ClipName(draft.Scene, index))));
                 }
             }
         }
+
+        var clips = said.Select(beat => beat.Id).Zip(await voices.SayAllAsync([.. said.Select(beat => beat.Request)], cancellationToken)).ToDictionary(pair => pair.First, pair => pair.Second);
 
         var timed = TimingPlanner.Lay(chosen, (draft, index) => clips.TryGetValue((draft.Scene.Id, index), out var clip) ? clip.Audio : new BeatAudio(TimeSpan.Zero, [], null));
         if (mode == RunMode.Draft)

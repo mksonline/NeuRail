@@ -612,7 +612,7 @@ public sealed class AudioNarrationWidgetTests
         var descriptor = WidgetDescriptor.Create<AudioNarrationWidget>();
 
         Assert.Equal((AudioNarrationWidget.TypeId, "Media"), (descriptor.TypeId, descriptor.Category));
-        Assert.Equal([("ffmpeg", false), ("flite", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
+        Assert.Equal([("ffmpeg", false), ("local-voice", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
         Assert.NotNull(descriptor.DraftProfile);
         Assert.Equal(["deck"], descriptor.Inputs.Select(port => port.Id));
         Assert.False(descriptor.Inputs[0].Required);

@@ -20,6 +20,15 @@ internal sealed record BeatAudio(TimeSpan Duration, IReadOnlyList<WordTiming> Wo
 /// <param name="Wav">The clip's samples.</param>
 internal sealed record BeatVoice(BeatAudio Audio, WavAudio Wav);
 
+/// <summary>One beat to say.</summary>
+/// <param name="Spoken">The spoken text (captions keep it).</param>
+/// <param name="Pronunciations">Say it like this respellings.</param>
+/// <param name="Rate">The rate.</param>
+/// <param name="Language">The words' language.</param>
+/// <param name="Subject">The clip's artifact subject.</param>
+/// <param name="Clip">The clip's name in the render plan.</param>
+internal sealed record BeatRequest(string Spoken, IReadOnlyList<Pronunciation> Pronunciations, double Rate, string Language, string Subject, string Clip);
+
 /// <summary>
 /// The media widgets' voice stage (M13.2 plan §5 "Voice choice", "Spoken text", §12 D2, D3, D11, D12; shared with Audio
 /// Narration in M13.3): picks the engine and voice, refuses a hosted voice for Confidential words before any call
@@ -38,6 +47,12 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
 
     /// <summary>The artifact kind of a voice clip.</summary>
     public const string Kind = "voice";
+
+    /// <summary>
+    /// How many beats are said at once (M13.4d): a local voice starts a program per beat, and Windows' speech engine alone
+    /// takes seconds to start, so beats overlap; requests still start in order.
+    /// </summary>
+    public const int Concurrency = 4;
 
     private bool _estimated;
 
@@ -80,14 +95,14 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
             engine = await engines.GetAsync(SpeechSource.Local, cancellationToken);
             if (engine is null)
             {
-                context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, "This draft uses your chosen voice source, because no local voice (Flite) is installed.", null));
+                context.RaiseTrace(TraceEntry.Create(TraceKind.Decision, "This draft uses your chosen voice source, because no local voice is installed.", null));
             }
         }
 
         engine ??= engines is null ? null : await engines.GetAsync(source, cancellationToken);
         if (engine is null)
         {
-            findings.Error(0, IssueCodes.NoVoiceEngine, $"{widget} has no voice: no local voice (Flite) is installed and no voice source is chosen.", "Install Flite on the server, or choose an OpenAI-compatible speech credential as the Voice source.");
+            findings.Error(0, IssueCodes.NoVoiceEngine, $"{widget} has no voice: no local voice is installed and no voice source is chosen.", "Add a system voice (Windows, macOS) or install Flite (Linux) on the server, or choose an OpenAI-compatible speech credential as the Voice source.");
             return false;
         }
 
@@ -102,57 +117,133 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
         return Voice is not null;
     }
 
-    /// <summary>Says one beat, or reuses its kept clip.</summary>
-    /// <param name="spoken">The spoken text (captions keep it).</param>
-    /// <param name="pronunciations">Say it like this respellings.</param>
-    /// <param name="rate">The scene's rate.</param>
-    /// <param name="language">The words' language.</param>
-    /// <param name="subject">The clip's artifact subject.</param>
-    /// <param name="clip">The clip's name in the render plan.</param>
+    /// <summary>
+    /// Says beats, or reuses their kept clips: kept clips are looked up and new ones kept one at a time, while the voice
+    /// says up to <see cref="Concurrency"/> new beats at once (each text once), started in order.
+    /// </summary>
+    /// <param name="beats">The beats.</param>
     /// <param name="cancellationToken">Cancels the synthesis.</param>
-    /// <returns>The clip.</returns>
-    /// <exception cref="WidgetException">The beat is too long, or the engine failed.</exception>
-    public async Task<BeatVoice> SayAsync(string spoken, IReadOnlyList<Pronunciation> pronunciations, double rate, string language, string subject, string clip, CancellationToken cancellationToken)
+    /// <returns>Each beat's clip, in order.</returns>
+    /// <exception cref="WidgetException">A beat is too long, or the engine failed.</exception>
+    public async Task<IReadOnlyList<BeatVoice>> SayAllAsync(IReadOnlyList<BeatRequest> beats, CancellationToken cancellationToken)
     {
         var engine = Engine ?? throw new InvalidOperationException("Choose an engine first.");
-        var said = Respell(spoken, pronunciations);
-        if (said.Length > SpeechRequest.MaxTextLength)
+        var said = new string[beats.Count];
+        var keys = new ArtifactKey[beats.Count];
+        var reused = new WavAudio?[beats.Count];
+        for (var index = 0; index < beats.Count; index++)
         {
-            throw new WidgetException($"A beat of \"{subject}\" is longer than {SpeechRequest.MaxTextLength} characters.", "Split its SAY text into BEATs.");
+            var beat = beats[index];
+            said[index] = Respell(beat.Spoken, beat.Pronunciations);
+            if (said[index].Length > SpeechRequest.MaxTextLength)
+            {
+                throw new WidgetException($"A beat of \"{beat.Subject}\" is longer than {SpeechRequest.MaxTextLength} characters.", "Split its SAY text into BEATs.");
+            }
+
+            keys[index] = ArtifactKey.Create(Kind, Version, new JsonObject
+            {
+                ["text"] = said[index],
+                ["voice"] = Voice!.Id,
+                ["engine"] = engine.Name,
+                ["rate"] = beat.Rate,
+                ["language"] = beat.Language,
+                ["label"] = sensitivity?.ToString(), // a clip made under a lower label is never reused for a higher one
+            });
+            if (await context.Artifacts.TryGetAsync(keys[index], cancellationToken) is { } artifact)
+            {
+                reused[index] = await ReadAsync(artifact, cancellationToken);
+            }
         }
 
-        var key = ArtifactKey.Create(Kind, Version, new JsonObject
+        // Each new text is said once, even when beats repeat it.
+        var first = new Dictionary<ArtifactKey, int>();
+        for (var index = 0; index < beats.Count; index++)
         {
-            ["text"] = said,
-            ["voice"] = Voice!.Id,
-            ["engine"] = engine.Name,
-            ["rate"] = rate,
-            ["language"] = language,
-            ["label"] = sensitivity?.ToString(), // a clip made under a lower label is never reused for a higher one
-        });
-        WavAudio wav;
-        IReadOnlyList<WordTiming>? engineWords = null;
-        if (await context.Artifacts.TryGetAsync(key, cancellationToken) is { } kept && await ReadAsync(kept, cancellationToken) is { } reused)
-        {
-            wav = reused;
-            ClipsReused++;
-        }
-        else
-        {
-            using var output = new MemoryStream();
-            var made = await engine.SynthesizeAsync(new SpeechRequest(said, Voice.Id, language) { Rate = rate }, output, cancellationToken);
-            var bytes = output.ToArray();
-            wav = WavAudio.Read(bytes);
-            CharactersSent += said.Length;
-            ClipsMade++;
-            engineWords = made.Timings == WordTimingSource.Engine ? made.Words : null;
-            await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, subject, Kind, "audio/wav", bytes) { Key = key, Sensitivity = sensitivity }, cancellationToken);
+            if (reused[index] is null)
+            {
+                first.TryAdd(keys[index], index);
+            }
         }
 
-        // Engine timings count only when the text sent is the caption text; else each word gets its share of the clip.
-        var words = engineWords is not null && said == spoken ? engineWords : WordTimings.Estimate(spoken, wav.Duration);
-        _estimated |= engineWords is null || said != spoken;
-        return new BeatVoice(new BeatAudio(wav.Duration, words, clip), wav);
+        var made = await SynthesizeAsync(engine, [.. first.Values.Select(index => new SpeechRequest(said[index], Voice!.Id, beats[index].Language) { Rate = beats[index].Rate })], cancellationToken);
+        var clips = first.Keys.Zip(made).ToDictionary(pair => pair.First, pair => pair.Second);
+        var voices = new List<BeatVoice>(beats.Count);
+        var kept = new HashSet<ArtifactKey>();
+        for (var index = 0; index < beats.Count; index++)
+        {
+            var beat = beats[index];
+            WavAudio wav;
+            IReadOnlyList<WordTiming>? engineWords = null;
+            if (reused[index] is { } clip)
+            {
+                wav = clip;
+                ClipsReused++;
+            }
+            else
+            {
+                var (bytes, spoken) = clips[keys[index]];
+                wav = WavAudio.Read(bytes);
+                engineWords = spoken.Timings == WordTimingSource.Engine ? spoken.Words : null;
+                if (kept.Add(keys[index]))
+                {
+                    CharactersSent += said[index].Length;
+                    ClipsMade++;
+                    await context.Artifacts.PutAsync(new ArtifactDraft(ArtifactFolder.Renders, beat.Subject, Kind, "audio/wav", bytes) { Key = keys[index], Sensitivity = sensitivity }, cancellationToken);
+                }
+                else
+                {
+                    ClipsReused++;
+                }
+            }
+
+            // Engine timings count only when the text sent is the caption text; else each word gets its share of the clip.
+            var words = engineWords is not null && said[index] == beat.Spoken ? engineWords : WordTimings.Estimate(beat.Spoken, wav.Duration);
+            _estimated |= engineWords is null || said[index] != beat.Spoken;
+            voices.Add(new BeatVoice(new BeatAudio(wav.Duration, words, beat.Clip), wav));
+        }
+
+        return voices;
+    }
+
+    // Starts each request in order, at most Concurrency at a time; the first failure stops starting more and is thrown.
+    private static async Task<(byte[] Bytes, SpeechClip Clip)[]> SynthesizeAsync(ISpeechEngine engine, IReadOnlyList<SpeechRequest> requests, CancellationToken cancellationToken)
+    {
+        using var gate = new SemaphoreSlim(Concurrency);
+        using var failed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var tasks = new List<Task<(byte[], SpeechClip)>>(requests.Count);
+        async Task<(byte[], SpeechClip)> SayAsync(SpeechRequest request)
+        {
+            try
+            {
+                using var output = new MemoryStream();
+                var clip = await engine.SynthesizeAsync(request, output, failed.Token);
+                return (output.ToArray(), clip);
+            }
+            catch
+            {
+                await failed.CancelAsync();
+                throw;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        try
+        {
+            foreach (var request in requests)
+            {
+                await gate.WaitAsync(failed.Token);
+                tasks.Add(SayAsync(request));
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // A request failed: its exception is thrown below.
+        }
+
+        return await Task.WhenAll(tasks);
     }
 
     /// <summary>Replaces each Say it like this word, as a whole word, by its respelling.</summary>

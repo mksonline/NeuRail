@@ -88,6 +88,9 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     /// <summary>Whether the pinned environment reports FFmpeg and Flite as installed (the media widgets' demos).</summary>
     public bool MediaTools { get; init; }
 
+    /// <summary>Whether the app detects this machine's real programs (FFmpeg, voices) instead of a pinned environment: the opt-in real-tools demo.</summary>
+    public bool RealTools { get; init; }
+
     /// <summary>Extra service replacements, such as fake voices and video encoders, applied after the app's own.</summary>
     public Action<IServiceCollection>? ExtraServices { get; init; }
 
@@ -243,7 +246,11 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IMailSender>(Mail);
-            services.AddSingleton(PinnedEnvironment(NetworkIsolation, MediaTools));
+            if (!RealTools)
+            {
+                services.AddSingleton(PinnedEnvironment(NetworkIsolation, MediaTools));
+            }
+
             ExtraServices?.Invoke(services);
             if (ChatClients is { } chatClients)
             {

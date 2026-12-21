@@ -51,26 +51,42 @@ internal sealed class ChapterAudio(IWidgetContext context, IAudioEncoder encoder
     public static double PauseBefore(int index, ScriptLine line, bool firstChapter) =>
         index == 0 ? (firstChapter ? FirstPause : ChapterPause) : line.StartsParagraph ? ParagraphPause : LinePause;
 
-    /// <summary>A chapter's MP3: its lines said, joined with pauses and encoded, or the kept file reused.</summary>
-    /// <param name="chapter">The chapter.</param>
-    /// <param name="firstChapter">Whether it is the first one heard.</param>
+    /// <summary>
+    /// The chapters' MP3s: every chapter's lines said as one batch (so a local voice overlaps them), then each chapter's
+    /// clips joined with pauses and encoded, or its kept file reused.
+    /// </summary>
+    /// <param name="chapters">The chapters, in the order heard.</param>
     /// <param name="pronunciations">Say it like this respellings.</param>
     /// <param name="rate">The speaking rate.</param>
     /// <param name="language">The language.</param>
     /// <param name="format">The MP3 format.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The chapter's MP3 bytes.</returns>
-    public async Task<byte[]> ChapterAsync(ScriptChapter chapter, bool firstChapter, IReadOnlyList<Pronunciation> pronunciations, double rate, string language, Mp3Format format, CancellationToken cancellationToken)
+    /// <returns>Each chapter's MP3 bytes, in order.</returns>
+    public async Task<IReadOnlyList<byte[]>> ChaptersAsync(IReadOnlyList<ScriptChapter> chapters, IReadOnlyList<Pronunciation> pronunciations, double rate, string language, Mp3Format format, CancellationToken cancellationToken)
     {
-        var parts = new List<(TimeSpan, WavAudio)>(chapter.Lines.Count);
-        for (var index = 0; index < chapter.Lines.Count; index++)
+        var said = await voices.SayAllAsync(
+            [.. chapters.SelectMany(chapter => chapter.Lines.Select((line, index) => new BeatRequest(line.Spoken, pronunciations, rate, language, $"{chapter.Subject}-l{index + 1}", $"audio/{chapter.Subject}-l{index + 1}.wav")))],
+            cancellationToken);
+        var mp3s = new List<byte[]>(chapters.Count);
+        var next = 0;
+        for (var number = 0; number < chapters.Count; number++)
         {
-            var line = chapter.Lines[index];
-            var name = $"{chapter.Subject}-l{index + 1}";
-            var voice = await voices.SayAsync(line.Spoken, pronunciations, rate, language, name, $"audio/{name}.wav", cancellationToken);
-            parts.Add((TimeSpan.FromSeconds(PauseBefore(index, line, firstChapter)), voice.Wav));
+            var chapter = chapters[number];
+            var parts = new List<(TimeSpan, WavAudio)>(chapter.Lines.Count);
+            for (var index = 0; index < chapter.Lines.Count; index++)
+            {
+                parts.Add((TimeSpan.FromSeconds(PauseBefore(index, chapter.Lines[index], number == 0)), said[next++].Wav));
+            }
+
+            mp3s.Add(await EncodeAsync(chapter, parts, format, cancellationToken));
         }
 
+        return mp3s;
+    }
+
+    // A chapter's clips joined with pauses and encoded once, or the kept file for the same samples reused.
+    private async Task<byte[]> EncodeAsync(ScriptChapter chapter, List<(TimeSpan, WavAudio)> parts, Mp3Format format, CancellationToken cancellationToken)
+    {
         var wav = WavAudio.Join(parts, 16000, 1, TimeSpan.FromSeconds(Tail)).ToWav();
         var key = ArtifactKey.Create(Kind, Version, new JsonObject
         {

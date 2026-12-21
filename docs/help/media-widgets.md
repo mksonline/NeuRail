@@ -390,7 +390,7 @@ Link the Presentation widget’s output to the Doodle Video widget, choose a voi
 |---|---|---|---|
 | Deck | Yes | Linked from the Presentation widget | – |
 | Voice | Yes | Male or Female | – |
-| Voice source | Optional | Local (Flite on the server), or an OpenAI-compatible speech credential | Local |
+| Voice source | Optional | Local (the server's own voices on Windows and macOS, Flite on Linux), or an OpenAI-compatible speech credential | Local |
 | Background music | Optional | An MP3, WAV or M4A file in the store, up to 50 MB | None |
 | Video storyboard | Optional | A text or Word file that changes the video only (below) | None |
 | Captions | Optional | On or Off | On |
@@ -444,7 +444,7 @@ SHOW: A happy customer holding a parcel, a clock showing "2 days".
 **What the server needs**
 
 - **FFmpeg** with an H.264 and the AAC encoder, installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
-- **A local voice**: Flite. Without it, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck never goes to a hosted voice.
+- **A local voice**: the Windows voices (System.Speech) or macOS voices on those servers, Flite on Linux; the Environment page’s Local voice row names it. Without one, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck never goes to a hosted voice.
 - **An installed font** (TrueType or OpenType): the deck theme’s font when it is installed, otherwise a common one such as Arial or DejaVu Sans. Letters are traced stroke by stroke as the voice speaks.
 
 **Preview, draft and final**
@@ -473,7 +473,7 @@ The Audio Narration widget makes an MP3 from either the Presentation widget’s 
 | Deck (input) or Document | One of the two | Link the Presentation widget’s Deck output, or pick a PDF, Word, PowerPoint, text, Markdown or saved web page (.html) file | – |
 | Store | Optional | The store with the document, notes and music | The deck’s store |
 | Voice | Optional | Female or Male | Female |
-| Voice source | Optional | Empty for the voice on the server (Flite), or an OpenAI-compatible speech credential | The server’s voice |
+| Voice source | Optional | Empty for the voice on the server (system voices, or Flite on Linux), or an OpenAI-compatible speech credential | The server’s voice |
 | Mode | Optional | As written, Narrated or Summary (below) | Narrated |
 | Part to narrate | Optional | Slides, pages or chapters, for example “pages 1–10”, “slides 3-6” or “chapters 2, 4” | Everything |
 | Target minutes | Optional | A length in minutes; Summary is sized to it, and every mode speaks up to 10 % faster or slower to come near it | Natural pace |
@@ -523,7 +523,7 @@ Skip leaves out every chapter whose title contains one of the names. Author goes
 **What the server needs**
 
 - **FFmpeg** with an MP3 encoder (the LAME encoder, libmp3lame), installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
-- **A local voice**: Flite. Without it, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck or document never goes to a hosted voice.
+- **A local voice**: the Windows voices (System.Speech) or macOS voices on those servers, Flite on Linux; the Environment page’s Local voice row names it. Without one, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck or document never goes to a hosted voice.
 
 **Preview, draft and final**
 
