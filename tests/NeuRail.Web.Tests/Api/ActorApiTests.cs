@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
 using NeuRail.Infrastructure.Audit;
@@ -18,7 +19,7 @@ namespace NeuRail.Web.Tests.Api;
 /// Who did it (R4.9 to R4.11): projects, workflows and runs keep the acting user's id, lifecycle events are audited with
 /// ids, hashes and statuses only (Q8), and the lists show a name only to the user's own workspace.
 /// </summary>
-public sealed class ActorApiTests : IAsyncLifetime
+public sealed partial class ActorApiTests : IAsyncLifetime
 {
     private const string Email = "ada@neurail.test";
     private readonly NeuRailAppFactory _factory = new() { ImportBytes = 64 * 1024, MaxRunsPerWorkspace = 2 };
@@ -257,9 +258,14 @@ public sealed class ActorApiTests : IAsyncLifetime
 
     private void AssertNoNames(AuditEvent row, params string[] content)
     {
-        var text = $"{row.Subject} {row.Details}";
+        // Ids and hashes are random hex, which now and then spells "ada" (seen in a project id), so they are taken out first:
+        // what is left is everything a name, an address or content could hide in.
+        var text = IdOrHash().Replace($"{row.Subject} {row.Details}", "#");
         Assert.All((string[])["ada", Email, "Hello World", .. content], word => Assert.DoesNotContain(word, text, StringComparison.OrdinalIgnoreCase));
     }
+
+    [GeneratedRegex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IdOrHash();
 
     private async Task RunAsync()
     {
