@@ -24,7 +24,7 @@ This is a stub: before the first release it becomes the full notices file, with 
 | PdfPig (UglyToad.PdfPig and its parts) | 0.1.16 | Apache-2.0 | yes |
 | DocumentFormat.OpenXml, DocumentFormat.OpenXml.Framework | 3.5.1 | MIT | yes |
 | Microsoft.Data.SqlClient, .Extensions.Abstractions, .Internal.Logging | 8.0.0 | MIT | yes |
-| YamlDotNet | 18.1.1 | MIT | yes (server and browser: the ontology parser) |
+| YamlDotNet | 18.1.2 | MIT | yes (server and browser: the ontology parser) |
 | Microsoft.Data.SqlClient.SNI.runtime | 8.0.0 | Microsoft Software License Terms (licence file in the package; accepted by the owner, DEC-071) | yes |
 | Microsoft.SqlServer.Server | 1.0.0 | MIT | yes |
 | Microsoft.Bcl.Cryptography | 10.0.16 | MIT | yes |
