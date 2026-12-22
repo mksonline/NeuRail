@@ -235,7 +235,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     // An identifier says which row is which, so it can't repeat or be empty. Compared as written: 007 and 7 differ.
     private static void CheckIdentifier(OntologyDocument document, string thing, Table table, List<ValidationIssue> issues)
     {
-        var identifier = document.SlotNamesOf(thing).FirstOrDefault(detail => document.SlotOf(thing, detail)?.Identifier == true);
+        var identifier = document.IdentifierOf(thing);
         if (identifier is null || table.IndexOf(document.SlotOf(thing, identifier)!.Annotation(OntologyAnnotations.Column) ?? identifier) is not (>= 0 and var column))
         {
             return;
@@ -328,7 +328,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     private static OntologyLinkMatch Match(
         OntologyDocument document, ColumnLabels labels, string thing, string link, int column, Table table, string target, Table targetTable, List<ValidationIssue> issues)
     {
-        var key = document.SlotNamesOf(target).FirstOrDefault(detail => document.SlotOf(target, detail)?.Identifier == true);
+        var key = document.IdentifierOf(target);
         var made = document.ValuesOf(target);
         var keyColumn = made is not null ? targetTable.IndexOf(made)
             : key is null ? -1

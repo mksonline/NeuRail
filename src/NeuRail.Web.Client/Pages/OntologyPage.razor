@@ -62,7 +62,7 @@
         </div>
 
         <div class="@($"graph-bench{(_wide ? " wide" : string.Empty)}")">
-            <OntologyGraphView @ref="_graph" Model="Model" Picture="Picture" Changed="OnChecked" @bind-Selection="Selection" Preview="_preview" Focused="@_focus" FocusedChanged="FocusAsync" Dragged="_dragged"
+            <OntologyGraphView @ref="_graph" Model="Model" Picture="Picture" Changed="OnChecked" @bind-Selection="Selection" Preview="_preview" Focused="@_focus" FocusedChanged="FocusAsync" @bind-Dragged="_dragged"
                                Answered="AnswerAsync" QuestionEnded="EndQuestionAsync" Checked="_dataChecked" LinkAdded="link => _drawn = link"
                                AddSource="ReadSourcesAsync" Disabled="Busy" />
             <OntologyPanel Model="Model" Picture="Picture" @bind-Selection="Selection" New="_drawn" Located="LocateAsync" OntologyId="Id" Report="Report" ReportHolds="_reportHolds"

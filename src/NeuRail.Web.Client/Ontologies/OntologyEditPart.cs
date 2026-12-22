@@ -63,6 +63,25 @@ public abstract class OntologyEditPart : ComponentBase
         return Problem;
     }
 
+    /// <summary>Makes a thing from a detail's column, as one step, and selects it.</summary>
+    /// <param name="thing">The thing that has the detail.</param>
+    /// <param name="detail">The detail.</param>
+    /// <param name="place">Where the new thing goes, by its name; <see langword="null"/> for a free place.</param>
+    /// <returns>Why it wasn't made, or <see langword="null"/>.</returns>
+    protected Task<string?> MakeThingAsync(string thing, string detail, Func<OntologyLayout, string, OntologyLayout>? place = null)
+    {
+        var made = string.Empty;
+        return EditAsync(
+            document =>
+            {
+                (document, made, _) = OntologyMapEdits.AddColumnThing(document, thing, detail);
+                return document;
+            },
+            $"Make {thing}'s {detail} a thing",
+            () => OntologySelection.OfThing(made),
+            place is null ? null : layout => place(layout, made));
+    }
+
     /// <summary>Removes a thing or a link. It asks first when something else goes with it, and offers Undo for six seconds.</summary>
     /// <param name="selection">What to remove.</param>
     /// <returns>A task that completes when it is gone, or was kept.</returns>

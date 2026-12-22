@@ -53,7 +53,7 @@ public sealed class OntologyGraphTests
         Assert.False(document.Classes.ContainsKey(circle.Node!));
         Assert.NotEqual((graph.Nodes[0].X, graph.Nodes[0].Y), (circle.X, circle.Y));
         Assert.Equal("EmpID is different on all 60 rows: is it the ID?", graph.Guesses[0].Sentence);
-        Assert.Equal("59 of 59 MgrID values are an EmpID: does an Employee link to an Employee?", graph.Guesses[1].Sentence);
+        Assert.Equal("59 of 59 MgrID values are an EmpID: does an Employee link to an Employee? EmpID becomes the ID.", graph.Guesses[1].Sentence);
         Assert.Equal("Designation has 6 values across 60 rows: make it a thing?", circle.Sentence);
     }
 

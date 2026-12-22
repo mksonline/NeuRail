@@ -1370,7 +1370,8 @@ export function attachGraph(root, dotnet, options) {
             return;
         }
 
-        if (event.key === "Delete") {
+        // On a proposal's buttons Delete does nothing: it isn't in the ontology, and what is selected isn't what has the focus.
+        if (event.key === "Delete" && !event.target.closest(".proposal")) {
             event.preventDefault();
             dotnet.invokeMethodAsync("DeletePressed", event.target.closest("[data-node]")?.dataset.node ?? null, event.target.closest("[data-chip]")?.dataset.chip ?? null);
             return;

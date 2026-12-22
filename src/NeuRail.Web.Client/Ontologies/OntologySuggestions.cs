@@ -38,10 +38,10 @@ public static class OntologySuggestions
 
         return suggestion.Kind switch
         {
-            OntologySuggestionKind.Identifier => IdOf(document, suggestion.Thing) is null,
+            OntologySuggestionKind.Identifier => document.IdentifierOf(suggestion.Thing) is null,
             OntologySuggestionKind.ThingFromColumn => OntologyMapEdits.WhyNotAThing(document, suggestion.Thing, suggestion.Detail) is null,
-            _ => suggestion.Target is { } target && (suggestion.NeedsIdentifier ?? IdOf(checkedOn, target)) is { } id && Same(target, id)
-                && (IdOf(document, target) is { } now ? now == id : suggestion.NeedsIdentifier is not null),
+            _ => suggestion.Target is { } target && (suggestion.NeedsIdentifier ?? checkedOn.IdentifierOf(target)) is { } id && Same(target, id)
+                && (document.IdentifierOf(target) is { } now ? now == id : suggestion.NeedsIdentifier is not null),
         };
 
         // The detail is there, is no link, and reads the column it read.
@@ -63,7 +63,7 @@ public static class OntologySuggestions
         {
             OntologySuggestionKind.Identifier => Text($"{suggestion.Detail} is different on all {suggestion.Checked:N0} rows: is it the ID?"),
             OntologySuggestionKind.ThingFromColumn => Text($"{suggestion.Detail} has {suggestion.Distinct:N0} values across {suggestion.Checked:N0} rows: make it a thing?"),
-            _ => Text($"{suggestion.Matched:N0} of {suggestion.Checked:N0} {suggestion.Detail} values are {A(suggestion.NeedsIdentifier ?? IdOf(document, suggestion.Target!) ?? "ID")}: does {A(suggestion.Thing)} link to {A(suggestion.Target!)}?"),
+            _ => Text($"{suggestion.Matched:N0} of {suggestion.Checked:N0} {suggestion.Detail} values are {A(suggestion.NeedsIdentifier ?? document.IdentifierOf(suggestion.Target!) ?? "ID")}: does {A(suggestion.Thing)} link to {A(suggestion.Target!)}?{(suggestion.NeedsIdentifier is { } id ? $" {id} becomes the ID." : string.Empty)}"),
         };
     }
 
@@ -98,7 +98,7 @@ public static class OntologySuggestions
                 (document, var made, var held) = OntologyMapEdits.AddColumnThing(document, suggestion.Thing, suggestion.Detail);
                 return (OntologyMapEdits.ConfirmLink(OntologyMapEdits.Confirm(document, made), suggestion.Thing, held, null), OntologySelection.OfThing(made));
             default:
-                if (suggestion.NeedsIdentifier is { } id && IdOf(document, suggestion.Target!) is null)
+                if (suggestion.NeedsIdentifier is { } id && document.IdentifierOf(suggestion.Target!) is null)
                 {
                     document = OntologyMapEdits.SetIdentifier(document, suggestion.Target!, id);
                 }
@@ -107,9 +107,6 @@ public static class OntologySuggestions
                 return (OntologyMapEdits.ConfirmLink(document, suggestion.Thing, link, (double)suggestion.Matched / suggestion.Checked), OntologySelection.OfLink(suggestion.Thing, link));
         }
     }
-
-    private static string? IdOf(OntologyDocument document, string thing) =>
-        document.Classes.ContainsKey(thing) ? document.SlotNamesOf(thing).FirstOrDefault(detail => document.SlotOf(thing, detail)?.Identifier == true) : null;
 
     private static string A(string name) => $"{(name is [var first, ..] && "AEIOU".Contains(char.ToUpperInvariant(first), StringComparison.Ordinal) ? "an" : "a")} {name}";
 

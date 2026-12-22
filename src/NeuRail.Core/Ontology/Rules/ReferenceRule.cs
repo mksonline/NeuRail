@@ -170,7 +170,7 @@ internal sealed class ReferenceRule : IOntologyRule
     }
 
     internal static bool HasIdentifier(OntologyDocument document, string className) =>
-        document.SlotNamesOf(className).Any(slot => document.SlotOf(className, slot)?.Identifier == true);
+        document.IdentifierOf(className) is not null;
 
     private static void Sources(OntologyDocument document, OntologyValidationContext context, List<ValidationIssue> issues)
     {

@@ -170,6 +170,39 @@ public sealed class OntologyPagePlayTests : ClientTestContext
     }
 
     [Fact]
+    public void Ask_TextThatDoesntReadForAMoment_StaysOnTheText()
+    {
+        var cut = Open(OntologySamples.HrYaml);
+        cut.On("#map-question", each => each.Input("who reports to Priya Shah?"));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#question-details")));
+        cut.On(screen => screen.FindAll(".panel .mud-tab")[1].Click());
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#ontology-text")));
+
+        cut.On("#ontology-text", each => each.Input("classes: ["));
+        cut.WaitForAssertion(() => Assert.Null(Model(cut).Document));
+        cut.On("#ontology-text", each => each.Input(OntologySamples.HrYaml + "\n"));
+
+        cut.WaitForAssertion(() => Assert.NotNull(Model(cut).Document));
+        Assert.Contains("mud-tab-active", cut.FindAll(".panel .mud-tab")[1].ClassList);
+        Assert.NotEmpty(cut.FindAll(".node.quiet"));
+    }
+
+    [Fact]
+    public void Ask_TwoThingsThatReadTheSame_BothAreListed()
+    {
+        const string Thing = "slots: [code], annotations: { neurail.source: db, neurail.table: ";
+        var cut = Open($"name: x\nclasses:\n  Gamma: {{ {Thing}g }} }}\n  Alpha: {{ {Thing}t }} }}\n  Beta: {{ {Thing}t }} }}\nslots:\n  code: {{}}\n");
+
+        cut.On("#map-question", each => each.Input("alpha and beta"));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("#question-reads li").Count));
+        cut.On("#map-question", each => each.Input("gamma, alpha and beta"));
+
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("#question-reads li").Count));
+        cut.On("#map-question", each => each.Input("beta and alpha"));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("#question-reads li").Count));
+    }
+
+    [Fact]
     public async Task Ask_Escape_EndsIt()
     {
         var cut = Open(OntologySamples.HrYaml);

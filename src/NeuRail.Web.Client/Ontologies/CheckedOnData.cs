@@ -42,7 +42,7 @@ public sealed record CheckedOnData(OntologySampleReport Report, OntologyDocument
             return null;
         }
 
-        var key = document.SlotNamesOf(link.Range!).FirstOrDefault(detail => document.SlotOf(link.Range!, detail)?.Identifier == true);
+        var key = document.IdentifierOf(link.Range!);
         return (link.Range, OntologyMapEdits.MatchColumn(document, match.Thing, match.Link), key is null ? null : OntologyMapEdits.ColumnOf(key, document.SlotOf(link.Range!, key)!),
             document.HomeOf(match.Thing), document.HomeOf(link.Range!));
     }

@@ -103,7 +103,7 @@ public sealed partial class LinkDetails
     private IReadOnlyList<string> IdChoices => Column is null || Document.HomeOf(Thing) is null || Document.HomeOf(Edge.Target) is null || Key is not null ? []
         : [.. Document.SlotNamesOf(Edge.Target).Where(detail => Document.SlotOf(Edge.Target, detail) is { } slot && !Document.IsLink(slot))];
 
-    private string? Key => Document.SlotNamesOf(Edge.Target).FirstOrDefault(detail => Document.SlotOf(Edge.Target, detail)?.Identifier == true);
+    private string? Key => Document.IdentifierOf(Edge.Target);
 
     private bool CanSwap => Thing != Edge.Target && Document.ValuesOf(Edge.Target) is null;
 

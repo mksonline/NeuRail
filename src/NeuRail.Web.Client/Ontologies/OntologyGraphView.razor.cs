@@ -105,7 +105,7 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     /// <returns>A task that completes when the page knows.</returns>
     [JSInvokable]
     public Task NodeMoved(string node, double x, double y) => Graph?.Tiles.FirstOrDefault(tile => tile.Key == node) is { } tile
-        ? BoxMoved(tile.Source, x - tile.X, y - tile.Y)
+        ? BoxMoved(tile.Source, Steps(x - tile.X), Steps(y - tile.Y))
         : PlaceAsync(Picture.Moved(node, x, y), $"Move {node}");
 
     /// <summary>A box was moved with everything in it.</summary>
@@ -276,14 +276,17 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
         // A thing that an edit just added, wherever it was made, is brought into view.
         _show = _drawn is not null && Selection is { Kind: OntologySelectionKind.Thing, Thing: { } thing } && _drawn.Nodes.All(node => node.Thing != thing) ? thing : null;
         Arrive(_drawn, Graph);
-        if (_drawn is { Nodes.Count: > 0 } && _drawn.Nodes.Any(node => node.State == GraphState.Draft) && Graph is { Nodes.Count: > 0 } now && now.Nodes.All(node => node.State == GraphState.Confirmed)
-            && now.Nodes.Any(node => _confirmedNow.Contains(node.Thing)))
+        // The links count too: Chat doesn't use one that is still a draft.
+        if (_confirmedNow.Count > 0 && Graph is { } now && now.Nodes.All(node => node.State == GraphState.Confirmed) && now.Edges.All(edge => edge.State == GraphState.Confirmed))
         {
             _ = SayEverythingAsync();
         }
 
         _drawn = Graph;
     }
+
+    // A tile stands in the middle of its box, which can be half a step off the grid; its things stay on it.
+    private static double Steps(double by) => Math.Round(by / GraphLayout.Grid, MidpointRounding.AwayFromZero) * GraphLayout.Grid;
 
     private static string Css(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 

@@ -114,7 +114,7 @@ public static partial class OntologyCommands
         {
             return Thing(identifies, "owner") is not { } owner ? Unknown(identifies, "owner")
                 : OfDetail(document, identifies, "detail", (thing, detail) => new OntologyProposal(
-                    $"{detail} is the ID of {thing}{(document.SlotNamesOf(thing).FirstOrDefault(name => name != detail && document.SlotOf(thing, name)?.Identifier == true) is { } now ? $", in place of {now}" : string.Empty)}", doc => OntologyMapEdits.SetIdentifier(doc, thing, detail), [thing]), owner);
+                    $"{detail} is the ID of {thing}{(document.IdentifierOf(thing) is { } now && now != detail ? $", in place of {now}" : string.Empty)}", doc => OntologyMapEdits.SetIdentifier(doc, thing, detail), [thing]), owner);
         }
 
         if (MakeLine().Match(text) is { Success: true } make)

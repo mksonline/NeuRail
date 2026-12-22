@@ -34,7 +34,7 @@ table of at least 20 rows it suggests what the columns' names can't tell:
 |---|---|
 | *EmpID is different on all 60 rows: is it the ID?* | EmpID identifies the thing. |
 | *Designation has 6 values across 60 rows: make it a thing?* | Designation becomes a circle, linked to where it came from. |
-| *59 of 59 MgrID values are an EmpID: does an Employee link to an Employee?* | The link is drawn and confirmed. |
+| *59 of 59 MgrID values are an EmpID: does an Employee link to an Employee?* | The link is drawn and confirmed. If EmpID isn't the ID yet, it becomes the ID. |
 
 Each is dashed in purple on the graph with a **✓** and a **✗**, and listed in the panel. A suggestion is a guess from
 counts, so read it before you accept it. One you dismiss doesn't come back. Confidential columns are never suggested.

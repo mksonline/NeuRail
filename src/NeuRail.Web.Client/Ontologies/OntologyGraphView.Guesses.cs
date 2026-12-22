@@ -45,6 +45,10 @@ public sealed partial class OntologyGraphView
     [Parameter]
     public DraggedDetail? Dragged { get; set; }
 
+    /// <summary>Raised when it was dropped here.</summary>
+    [Parameter]
+    public EventCallback<DraggedDetail?> DraggedChanged { get; set; }
+
     /// <summary>Raised when someone accepts or dismisses something proposed.</summary>
     [Parameter]
     public EventCallback<GraphAnswer> Answered { get; set; }
@@ -127,17 +131,11 @@ public sealed partial class OntologyGraphView
             return;
         }
 
+        // The drop ends the drag here: the panel's row, which would say so, can be gone by then.
+        await DraggedChanged.InvokeAsync(null);
         var at = _canvas is null ? null : await _canvas.InvokeAsync<CanvasPoint?>("toWorld", args.ClientX, args.ClientY);
-        string? made = null;
-        Say(await EditAsync(
-            now =>
-            {
-                (now, made, _) = OntologyMapEdits.AddColumnThing(now, dragged.Thing, dragged.Detail);
-                return now;
-            },
-            $"Make {dragged.Thing}'s {dragged.Detail} a thing",
-            () => OntologySelection.OfThing(made!),
-            layout => at is null ? layout : layout.With(made!, new Api.ThingPlace(OnGrid(at.X), OnGrid(at.Y), layout.Things.Count % ThingColours.Count))));
+        Say(await MakeThingAsync(dragged.Thing, dragged.Detail, (layout, made) =>
+            at is null ? layout : layout.With(made, new Api.ThingPlace(OnGrid(at.X), OnGrid(at.Y), layout.Things.Count % ThingColours.Count))));
     }
 
     // Circles that weren't there the last time come in: one made from a column out of the circle it was in, others where they are.

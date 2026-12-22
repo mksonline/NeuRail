@@ -124,4 +124,4 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 - `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu, Windows and macOS, and enforces the coverage gates on Ubuntu.
 
 ## 12. Approved, not built yet
-What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here.
+What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. Nothing at present.

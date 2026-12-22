@@ -62,9 +62,10 @@ public sealed partial class OntologyBar
 
     private static string CommandHint => OntologyCommands.Examples[0];
 
+    // A text that doesn't read for a moment, while it is typed, doesn't end the question: what it showed stays until it reads.
     /// <inheritdoc />
     protected override Task OnParametersSetAsync() =>
-        _question is not null && !ReferenceEquals(_previewed, Document) ? AskAsync(_question) : Task.CompletedTask;
+        _question is not null && Document is not null && !ReferenceEquals(_previewed, Document) ? AskAsync(_question) : Task.CompletedTask;
 
     /// <summary>Clears the question, as someone who is done with it does.</summary>
     /// <returns>A task that completes when the page knows.</returns>

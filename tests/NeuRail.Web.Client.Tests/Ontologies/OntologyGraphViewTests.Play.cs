@@ -10,7 +10,10 @@ namespace NeuRail.Web.Client.Tests.Ontologies;
 /// <content>What the graph does beyond editing (M18.4): a tried question, suggestions, the focus on one thing, collapsed boxes, the small map and what moves.</content>
 public sealed partial class OntologyGraphViewTests
 {
-    private static string DraftHr { get; } = OntologySamples.HrYaml.Replace("status: confirmed", "status: draft", StringComparison.Ordinal);
+    // Both things are drafts; the links between them are confirmed.
+    private static string DraftHr { get; } = OntologySamples.HrYaml
+        .Replace("neurail.table: Employees, neurail.status: confirmed", "neurail.table: Employees, neurail.status: draft", StringComparison.Ordinal)
+        .Replace("neurail.values_of: Designation, neurail.status: confirmed", "neurail.values_of: Designation, neurail.status: draft", StringComparison.Ordinal);
 
     [Fact]
     public async Task Ask_LightsThePacksThingsAndQuietsTheRest_AndEscapeEndsIt()
@@ -89,7 +92,7 @@ public sealed partial class OntologyGraphViewTests
         cut.On(".graph-canvas", each => each.Drop());
         Assert.Single(_model.Document!.Classes);
 
-        cut.Render(again => again.Add(view => view.Dragged, new DraggedDetail("Employee", "LastName")));
+        cut.Render(again => again.Add(view => view.Dragged, new DraggedDetail("Employee", "LastName")).Add(view => view.DraggedChanged, dragged => cut.Render(more => more.Add(view => view.Dragged, dragged))));
         await cut.Find(".graph-canvas").DropAsync(new() { ClientX = 700, ClientY = 500 });
 
         cut.WaitForAssertion(() => Assert.Contains("LastName", _model.Document!.Classes.Keys));
@@ -97,6 +100,8 @@ public sealed partial class OntologyGraphViewTests
         Assert.Equal(OntologySelection.OfThing("LastName"), _selection);
         Assert.Contains("just-arrived", cut.Find("[data-node='LastName']").ClassList);
         Assert.Contains("--from-x:", cut.Find("[data-node='LastName']").GetAttribute("style"), StringComparison.Ordinal);
+        // The drag is over, though the row it began on is gone and can't say so.
+        Assert.DoesNotContain("taking", cut.Find(".graph-canvas").ClassList);
     }
 
     [Theory]
@@ -123,6 +128,30 @@ public sealed partial class OntologyGraphViewTests
 
         cut.WaitForAssertion(() => Assert.Contains("Chat understands everything on this map.", cut.Find("#graph-everything").TextContent, StringComparison.Ordinal));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#graph-everything")), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Confirm_LastThingWithADraftLink_WaitsForTheLink()
+    {
+        var cut = Show("""
+            name: x
+            classes:
+              Order: { slots: [no, shop], annotations: { neurail.source: db, neurail.table: orders, neurail.status: draft } }
+              Shop: { slots: [code], annotations: { neurail.source: db, neurail.table: shops } }
+            slots:
+              no: { identifier: true }
+              code: { identifier: true }
+              shop: { range: Shop, annotations: { neurail.status: draft } }
+            """);
+
+        await cut.Find("[aria-label='Confirm Order']").ClickAsync(new());
+        Assert.True(_model.Document!.IsConfirmed("Order"));
+        Assert.Empty(cut.FindAll("#graph-everything"));
+
+        _model.Apply(document => OntologyMapEdits.ConfirmLink(document, "Order", "shop", null), "Confirm");
+        _picture.Update(_model, _report);
+        cut.Render(_ => { });
+        Assert.NotNull(cut.Find("#graph-everything"));
     }
 
     [Fact]

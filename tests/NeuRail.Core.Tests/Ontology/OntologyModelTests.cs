@@ -115,6 +115,27 @@ public sealed class OntologyModelTests
     }
 
     [Fact]
+    public void IdentifierOf_InheritedNoneOrUnknown_SaysWhich()
+    {
+        var document = OntologySerializer.Read("""
+            name: x
+            classes:
+              Person: { slots: [code, name] }
+              Employee: { is_a: Person, slots: [badge] }
+              Town: { slots: [name] }
+            slots:
+              code: { identifier: true }
+              name: {}
+              badge: {}
+            """).Document!;
+
+        Assert.Equal("code", document.IdentifierOf("Person"));
+        Assert.Equal("code", document.IdentifierOf("Employee"));
+        Assert.Null(document.IdentifierOf("Town"));
+        Assert.Null(document.IdentifierOf("Nobody"));
+    }
+
+    [Fact]
     public void ValuesOf_PlainThing_IsNull()
     {
         var hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;

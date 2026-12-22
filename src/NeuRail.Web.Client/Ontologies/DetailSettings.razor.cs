@@ -159,18 +159,7 @@ public sealed partial class DetailSettings
     private Task<string?> SetPatternAsync(string pattern) => SetAsync(
         document => OntologyMapEdits.SetSlot(document, Thing, Detail, slot => slot with { Pattern = pattern.Length == 0 ? null : pattern }), $"Change what {Thing}'s {Detail} looks like");
 
-    private Task MakeThingAsync()
-    {
-        string? made = null;
-        return EditAsync(
-            document =>
-            {
-                (document, made, _) = OntologyMapEdits.AddColumnThing(document, Thing, Detail);
-                return document;
-            },
-            $"Make {Thing}'s {Detail} a thing",
-            () => OntologySelection.OfThing(made!));
-    }
+    private Task MakeThingAsync() => MakeThingAsync(Thing, Detail);
 
     private async Task RemoveDetailAsync()
     {

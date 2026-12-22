@@ -64,7 +64,7 @@ public static partial class OntologyMapEdits
             return null;
         }
 
-        var key = document.SlotNamesOf(owner).FirstOrDefault(detail => document.SlotOf(owner, detail)?.Identifier == true);
+        var key = document.IdentifierOf(owner);
         var details = MatchChoices(document, item, null).Where(detail => document.SlotOf(item, detail)!.Identifier != true).ToList();
         var stem = owner.ToLower(CultureInfo.InvariantCulture);
         return details.FirstOrDefault(detail => key is not null && string.Equals(detail, key, StringComparison.OrdinalIgnoreCase))
@@ -181,7 +181,7 @@ public static partial class OntologyMapEdits
         var target = slot.Range!;
         return new[] { thing, target }.FirstOrDefault(end => document.HomeOf(end) is null) is { } empty ? $"{empty} has no data yet, so there is nothing to match."
             : MatchColumn(document, thing, link) is null ? $"Say which detail of {thing} it is matched on."
-            : !document.SlotNamesOf(target).Any(name => document.SlotOf(target, name)?.Identifier == true) ? $"{target} has no ID, so nothing says which {target} a value means."
+            : document.IdentifierOf(target) is null ? $"{target} has no ID, so nothing says which {target} a value means."
             : null;
     }
 

@@ -118,6 +118,11 @@ public sealed record OntologyDocument
         return names;
     }
 
+    /// <summary>The detail that says which one a row is: the first of a class's slots that is an identifier.</summary>
+    /// <param name="className">The class's name.</param>
+    /// <returns>The slot's name, or <see langword="null"/> when the class has none, or is unknown.</returns>
+    public string? IdentifierOf(string className) => SlotNamesOf(className).FirstOrDefault(slot => SlotOf(className, slot)?.Identifier == true);
+
     /// <summary>The column a thing is made from: one of the thing per distinct, non-empty value of it (<see cref="OntologyAnnotations.ValuesOf"/>).</summary>
     /// <param name="className">The class's name.</param>
     /// <returns>The column, or <see langword="null"/> for a thing that is its table's rows, or an unknown class.</returns>

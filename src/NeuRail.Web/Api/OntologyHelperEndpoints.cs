@@ -162,7 +162,7 @@ internal static class OntologyHelperEndpoints
 
         return !IsConfidential(suggestion.Thing, suggestion.Detail)
             && (suggestion.Target is not { } target
-                || !IsConfidential(target, suggestion.NeedsIdentifier ?? sent.SlotNamesOf(target).FirstOrDefault(detail => sent.SlotOf(target, detail)?.Identifier == true)));
+                || !IsConfidential(target, suggestion.NeedsIdentifier ?? sent.IdentifierOf(target)));
     }
 
     private static OntologyPeekCell Stricter(Dictionary<string, Sensitivity> saved, OntologyPeekCell cell)

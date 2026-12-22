@@ -89,7 +89,7 @@ internal static class OntologySuggestionFinder
     // document's order. A price or a moment can differ on every row without saying which row it is.
     private static Dictionary<string, (Candidate Detail, OntologySuggestion Suggestion)> Identifiers(OntologyDocument document, IEnumerable<Candidate> candidates) =>
         candidates.GroupBy(each => each.Thing, StringComparer.Ordinal)
-            .Where(group => !document.SlotNamesOf(group.Key).Any(detail => document.SlotOf(group.Key, detail)?.Identifier == true))
+            .Where(group => document.IdentifierOf(group.Key) is null)
             .Select(group => group
                 .Where(each => each.Facts.Values.Count == each.Table.Rows.Count && each.Facts.Distinct == each.Facts.Values.Count && (each.Facts.IsWhole || each.Facts.IsText))
                 .OrderByDescending(each => LooksLikeKey(each.Detail)).ThenByDescending(each => each.Facts.IsWhole)
@@ -131,7 +131,7 @@ internal static class OntologySuggestionFinder
             {
                 targets.Add(new Target(thing, suggested.Detail.Table, suggested.Detail.Column, suggested.Detail.Facts, suggested.Detail.Detail));
             }
-            else if (document.SlotNamesOf(thing).FirstOrDefault(detail => document.SlotOf(thing, detail)?.Identifier == true) is { } identifier
+            else if (document.IdentifierOf(thing) is { } identifier
                 && document.SlotOf(thing, identifier) is { } slot
                 && table.IndexOf(document.ValuesOf(thing) ?? slot.Annotation(OntologyAnnotations.Column) ?? identifier) is >= 0 and var column
                 && MayShow(labels, personal, thing, identifier, slot, table, column))

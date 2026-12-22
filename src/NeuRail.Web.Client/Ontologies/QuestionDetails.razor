@@ -34,13 +34,14 @@
     {
         <h3>What it would read</h3>
         <ul class="plain" id="question-reads">
-            @foreach (var read in Preview.Reads)
+            @* By place: two things on one table can read the same. *@
+            @foreach (var (at, read) in Preview.Reads.Index())
             {
-                <li @key="read"><code>@read</code></li>
+                <li @key="@($"read-{at}")"><code>@read</code></li>
             }
-            @foreach (var reason in Preview.NotRead)
+            @foreach (var (at, reason) in Preview.NotRead.Index())
             {
-                <li @key="reason" class="quiet">Not read: @reason.</li>
+                <li @key="@($"not-{at}")" class="quiet">Not read: @reason.</li>
             }
         </ul>
     }
