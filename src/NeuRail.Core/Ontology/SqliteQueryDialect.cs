@@ -119,6 +119,12 @@ public sealed class SqliteQueryDialect : IQueryDialect
                     i++;
                 }
 
+                // SQLite reads on to the \n: a lone \r would show the check text the database takes as a comment.
+                if (i < query.Length && query[i] == '\r' && !At(query, i + 1, '\n'))
+                {
+                    return (tokens, Unreadable("A -- comment ends with a lone carriage return, which databases read differently."));
+                }
+
                 tokens.Add(new QueryToken(QueryTokenKind.Comment, query[start..i], start, query[(start + 2)..i]));
             }
             else if (c == '/' && At(query, i + 1, '*'))
@@ -161,7 +167,7 @@ public sealed class SqliteQueryDialect : IQueryDialect
                 var inner = query[(start + 1)..(i - 1)];
                 // SQLite reads a quoted text next to a dot as a name ('customers'.'email'), so it is one here too: the
                 // ontology check and the result labels then see the column it reads.
-                var dotted = (tokens.Count > 0 && tokens[^1].Text == ".") || NextIsDot(query, i);
+                var dotted = (tokens.FindLast(token => token.Kind != QueryTokenKind.Comment)?.Text == ".") || NextIsDot(query, i);
                 tokens.Add(c == '\'' && !dotted
                     ? new QueryToken(QueryTokenKind.Text, query[start..i], start, inner.Replace("''", "'", StringComparison.Ordinal))
                     : new QueryToken(QueryTokenKind.QuotedName, query[start..i], start, close == ']' ? inner : inner.Replace(new string(close, 2), close.ToString(), StringComparison.Ordinal)));
@@ -324,12 +330,27 @@ public sealed class SqliteQueryDialect : IQueryDialect
 
     private static bool At(string text, int index, char c) => index < text.Length && text[index] == c;
 
-    // Whether the next character that isn't white space is a dot.
+    // Whether the next character that isn't white space or in a comment is a dot.
     private static bool NextIsDot(string text, int index)
     {
-        while (index < text.Length && char.IsWhiteSpace(text[index]))
+        while (index < text.Length)
         {
-            index++;
+            if (char.IsWhiteSpace(text[index]))
+            {
+                index++;
+            }
+            else if (text[index] == '-' && At(text, index + 1, '-'))
+            {
+                index = text.IndexOf('\n', index) is >= 0 and var line ? line : text.Length;
+            }
+            else if (text[index] == '/' && At(text, index + 1, '*'))
+            {
+                index = text.IndexOf("*/", index + 2, StringComparison.Ordinal) is >= 0 and var close ? close + 2 : text.Length;
+            }
+            else
+            {
+                break;
+            }
         }
 
         return At(text, index, '.');

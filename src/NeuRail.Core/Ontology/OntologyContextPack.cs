@@ -258,6 +258,11 @@ public static class OntologyContextPackBuilder
 
     // What the ontology says is one line of the pack: a line break in a name, a wording or a meaning would let it write
     // lines of its own.
+    // A document with errors can still be saved, so a title or alias can be far longer than the validator allows.
+    private static string Alias(string alias) => Cut(alias, OntologyLimits.MaxNameLength);
+
+    private static string Cut(string text, int length) => text.Length <= length ? text : string.Concat(text.AsSpan(0, length - 1), "…");
+
     private static string OneLine(string text) =>
         OntologyNames.IsOneLine(text) ? text : string.Concat(text.Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c));
 
@@ -267,7 +272,7 @@ public static class OntologyContextPackBuilder
         var line = new StringBuilder("- ").Append(thing);
         if (definition.Aliases.Count > 0)
         {
-            line.Append(" (also ").AppendJoin(", ", definition.Aliases).Append(')');
+            line.Append(" (also ").AppendJoin(", ", definition.Aliases.Select(Alias)).Append(')');
         }
 
         if (definition.Description is { Length: > 0 } meaning)
@@ -304,7 +309,10 @@ public static class OntologyContextPackBuilder
             line.Append(". Details: ").AppendJoin(", ", details);
         }
 
-        if (document.HomeOf(thing) is { Column: { } column } home)
+        // Its column is named only where a confirmed detail reads it: a draft's column stays out.
+        if (document.HomeOf(thing) is { Column: { } column } home
+            && document.SlotNamesOf(thing).Any(detail => document.IsConfirmed(thing, detail)
+                && string.Equals(document.SlotOf(thing, detail)!.Annotation(OntologyAnnotations.Column) ?? detail, column, StringComparison.OrdinalIgnoreCase)))
         {
             line.Append(". One per distinct value of ").Append(home.Table).Append('.').Append(column).Append(", in ").Append(home.Source);
         }
@@ -323,7 +331,7 @@ public static class OntologyContextPackBuilder
     // " (identifier, integer; also employee number)", or nothing.
     private static string Notes(string notes, IReadOnlyList<string> aliases)
     {
-        var also = aliases.Count == 0 ? string.Empty : $"also {string.Join(", ", aliases)}";
+        var also = aliases.Count == 0 ? string.Empty : $"also {string.Join(", ", aliases.Select(Alias))}";
         return notes.Length == 0 && also.Length == 0 ? string.Empty
             : $" ({notes}{(notes.Length > 0 && also.Length > 0 ? "; " : string.Empty)}{also})";
     }
@@ -339,7 +347,7 @@ public static class OntologyContextPackBuilder
                 .Where(each => each.slot is not null && document.IsLink(each.slot) && included.Contains(each.slot.Range!) && document.IsConfirmed(thing, each.detail))
                 .Select(each => new OntologyPackLink(thing, each.detail, each.slot!.Range!, each.slot.Multivalued == true)
                 {
-                    Title = string.IsNullOrWhiteSpace(each.slot.Title) ? null : each.slot.Title.Trim(),
+                    Title = string.IsNullOrWhiteSpace(each.slot.Title) ? null : Cut(each.slot.Title.Trim(), OntologyLimits.MaxTitleLength),
                     Role = OntologyNames.Same(each.detail, each.slot.Range!) ? null : OntologyNames.Words(each.detail),
                 })),
         ];
@@ -357,7 +365,7 @@ public static class OntologyContextPackBuilder
     private static string JoinHint(OntologyDocument document, OntologyPackLink link)
     {
         var column = document.SlotOf(link.From, link.Name)?.Annotation(OntologyAnnotations.Column) ?? link.Name;
-        var identifier = document.SlotNamesOf(link.To).FirstOrDefault(detail => document.SlotOf(link.To, detail)?.Identifier == true);
+        var identifier = document.SlotNamesOf(link.To).FirstOrDefault(detail => document.SlotOf(link.To, detail)?.Identifier == true && document.IsConfirmed(link.To, detail));
         if (identifier is null)
         {
             return string.Empty;

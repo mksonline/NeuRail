@@ -44,9 +44,13 @@ internal static class OntologyHelperEndpoints
 
         // A link's sample pair is masked as Peek masks: by the saved label too, so lowering one without saving shows nothing more.
         var report = await checker.CheckAsync(document, cancellationToken);
-        return TypedResults.Ok(OntologySerializer.Read(saved.Document, saved.Format).Document is { } before
-            ? report with { Links = [.. report.Links.Select(link => Stricter(before, document, link))] }
-            : report);
+        if (OntologySerializer.Read(saved.Document, saved.Format).Document is not { } before)
+        {
+            return TypedResults.Ok(report);
+        }
+
+        var labels = OntologyLabels.SavedLabels(before, document);
+        return TypedResults.Ok(report with { Links = [.. report.Links.Select(link => Stricter(labels, document, link))] });
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyPeek>>> PeekAsync(
@@ -128,7 +132,7 @@ internal static class OntologyHelperEndpoints
 
     // The first cell is the link's value, the rest are the target's row. The value is the target's identifier, so it is
     // hidden where that is.
-    private static OntologyLinkMatch Stricter(OntologyDocument saved, OntologyDocument sent, OntologyLinkMatch match)
+    private static OntologyLinkMatch Stricter(Func<string, Dictionary<string, Sensitivity>> saved, OntologyDocument sent, OntologyLinkMatch match)
     {
         if (match.Pair is not { Count: > 0 } pair)
         {
@@ -136,8 +140,8 @@ internal static class OntologyHelperEndpoints
         }
 
         var value = pair[0];
-        var target = OntologyLabels.SavedLabels(saved, sent, match.Target);
-        value = Stricter(OntologyLabels.SavedLabels(saved, sent, match.Thing), value);
+        var target = saved(match.Target);
+        value = Stricter(saved(match.Thing), value);
         foreach (var (_, label) in target.Where(each => sent.SlotOf(match.Target, each.Key)?.Identifier == true))
         {
             value = Stricter(new Dictionary<string, Sensitivity> { [value.Detail] = label }, value);

@@ -12,50 +12,6 @@ namespace NeuRail.Core.Ontology;
 /// </summary>
 public sealed class OntologyQueryRule : IQueryGuardRule
 {
-    // SQL words that never name a column where they stand.
-    private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "GLOB", "BETWEEN", "CASE", "WHEN", "THEN",
-        "ELSE", "END", "AS", "ON", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "USING", "GROUP",
-        "BY", "ORDER", "ASC", "DESC", "LIMIT", "OFFSET", "TOP", "DISTINCT", "ALL", "HAVING", "UNION", "EXCEPT", "INTERSECT",
-        "WITH", "RECURSIVE", "VALUES", "EXISTS", "ANY", "SOME", "TRUE", "FALSE", "OVER", "PARTITION", "COLLATE", "ESCAPE",
-        "APPLY", "INTERVAL", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP",
-    };
-
-    // Words SQL uses for types, date parts and clauses that a table may also use as column names (date, text, year, first):
-    // checked as a column wherever a column can stand, and skipped elsewhere (CAST(x AS date), NULLS FIRST, 5 ROWS).
-    private static readonly HashSet<string> SoftWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "PERCENT", "TIES", "FETCH", "NEXT", "FIRST", "LAST", "ROWS", "ROW", "ONLY", "NULLS", "RANGE", "PRECEDING", "FOLLOWING",
-        "UNBOUNDED", "CURRENT", "NOCASE", "WINDOW", "FILTER", "WITHIN", "NOLOCK", "READUNCOMMITTED", "INT", "INTEGER", "BIGINT",
-        "SMALLINT", "TINYINT", "DECIMAL", "NUMERIC", "FLOAT", "REAL", "DOUBLE", "PRECISION", "MONEY", "BIT", "CHAR", "VARCHAR",
-        "NCHAR", "NVARCHAR", "TEXT", "NTEXT", "DATE", "TIME", "TIMESTAMP", "DATETIME", "DATETIME2", "SMALLDATETIME",
-        "DATETIMEOFFSET", "UNIQUEIDENTIFIER", "BLOB", "BOOLEAN", "MAX", "YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "DAYOFYEAR",
-        "WEEKDAY", "HOUR", "MINUTE", "SECOND", "MILLISECOND", "YY", "YYYY", "QQ", "MM", "WK", "WW", "DD", "DW", "DY", "HH", "MI",
-        "SS", "MS",
-    };
-
-    // Functions whose first argument is a type or a date part, not a column: CONVERT(int, x), DATEADD(day, 1, d).
-    private static readonly HashSet<string> TypeFirst = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CONVERT", "TRY_CONVERT", "DATEPART", "DATENAME", "DATEADD", "DATEDIFF", "DATEDIFF_BIG", "DATETRUNC", "DATE_BUCKET", "EXTRACT",
-    };
-
-    // After these words or symbols, a word stands where a column can.
-    private static readonly HashSet<string> BeforeColumn = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ",", "(", "=", "==", "<", ">", "<=", ">=", "<>", "!=", "+", "-", "*", "/", "%", "||", "&", "|", "^", "~", "<<", ">>",
-        "SELECT", "DISTINCT", "ALL", "WHERE", "AND", "OR", "NOT", "ON", "HAVING", "WHEN", "THEN", "ELSE", "CASE", "BY", "BETWEEN",
-        "LIKE", "GLOB", "IN", "IS",
-    };
-
-    // After these, a ( opens a list or a subquery, not a function's arguments.
-    private static readonly HashSet<string> NotFunctions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IN", "EXISTS", "ON", "AS", "FROM", "JOIN", "VALUES", "OVER", "AND", "OR", "NOT", "WHERE", "SELECT", "WHEN", "THEN",
-        "ELSE", "HAVING", "BY", "UNION", "ALL", "ANY", "SOME", "WITH", "APPLY", "USING",
-    };
-
     private readonly OntologyDocument _document;
     private readonly string? _source;
     private readonly bool _isFile;
@@ -99,9 +55,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(thing);
-        return _document.Classes.Find(thing) is { } definition && Counts(definition)
-            && definition.Annotation(OntologyAnnotations.Table) is { } own
-            && (_isFile ? string.Equals(own, table, StringComparison.OrdinalIgnoreCase) : SameTable(own.Split('.'), table.Split('.')))
+        return (_isFile ? FileThings(table) : Things(table.Split('.'))) is { } things && things.Names.Contains(thing)
             ? new OntologyThingRead([.. ColumnList(thing)], _document.ValuesOf(thing) is not null)
             : null;
     }
@@ -111,7 +65,10 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     {
         ArgumentNullException.ThrowIfNull(analysis);
         var tokens = analysis.Tokens.Where(token => token.Kind != QueryTokenKind.Comment).ToList();
-        var read = Read(tokens);
+
+        // * reads every column, confirmed or not, so it is refused: the query must name confirmed details.
+        var star = HasStar(tokens);
+        var read = OntologyQueryReader.Read(tokens);
         if (read.Refusals.Count > 0)
         {
             return [ValidationIssue.Error(IssueCodes.QueryOutsideOntology, read.Refusals[0], "Write a plain SELECT on confirmed things; name tables without quotes or parentheses.")];
@@ -137,16 +94,18 @@ public sealed class OntologyQueryRule : IQueryGuardRule
                     twice ??= things;
                 }
 
+                // With an alias, the table's own name means nothing here: customers.x then belongs to a query further out.
                 table.Block.Tables.Add(things);
                 table.Block.Aliases[table.Alias ?? table.Name[^1]] = things;
-                table.Block.Aliases.TryAdd(table.Name[^1], things);
             }
             else
             {
                 issues.Add(ValidationIssue.Error(
                     IssueCodes.QueryOutsideOntology,
                     $"The query reads {string.Join('.', table.Name)}, which isn't a confirmed thing of the ontology.",
-                    "Confirm the thing on the Ontologies page or the Data Map first; drafts can't be read."));
+                    FitsSeveral(table.Name)
+                        ? "Write the table with its schema, such as dbo.orders: the ontology has several tables of that name."
+                        : "Confirm the thing on the Ontologies page or the Data Map first; drafts can't be read."));
             }
         }
 
@@ -155,8 +114,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
             return issues;
         }
 
-        // * reads every column, confirmed or not, so it is refused: the query must name confirmed details.
-        if (HasStar(tokens))
+        if (star)
         {
             return [ValidationIssue.Error(
                 IssueCodes.QueryOutsideOntology,
@@ -166,7 +124,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
 
         foreach (var column in read.Columns)
         {
-            if (!(column.Qualifier is null ? BareAllowed(column) : QualifiedAllowed(column)))
+            if (!(column.Literal && !NamesAColumn(column.Column)) && !(column.Qualifier is null ? BareAllowed(column) : QualifiedAllowed(column)))
             {
                 issues.Add(ValidationIssue.Error(
                     IssueCodes.QueryOutsideOntology,
@@ -199,7 +157,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     // table, the name must be a confirmed column of a thing on one of that level's tables; a level that reads only CTEs and
     // subqueries passes it outward, since their columns were checked inside them. An output name (AS total) counts only
     // as an ORDER BY item of its own, where SQL takes it before a column.
-    private static bool BareAllowed(ColumnRead column)
+    private static bool BareAllowed(OntologyQueryReader.ColumnRead column)
     {
         if (column.OrderItem && column.Block.Outputs.Contains(column.Column))
         {
@@ -218,7 +176,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     }
 
     // t.column: t is the nearest table alias, CTE or subquery of that name, from the column's level outward.
-    private static bool QualifiedAllowed(ColumnRead column)
+    private static bool QualifiedAllowed(OntologyQueryReader.ColumnRead column)
     {
         for (var block = column.Block; block is not null; block = block.Parent)
         {
@@ -231,7 +189,12 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         return false;
     }
 
-    // A * that selects columns (SELECT *, t.*, a, *), not a product (a * b) nor COUNT(*).
+    // TRUE and FALSE are values in SQLite, unless the table has a column of that name, which then wins.
+    private bool NamesAColumn(string word) =>
+        _document.Classes.Keys.SelectMany(thing => _document.SlotNamesOf(thing).Select(name => _document.SlotOf(thing, name)?.Annotation(OntologyAnnotations.Column) ?? name))
+            .Contains(word, StringComparer.OrdinalIgnoreCase);
+
+    // A * that selects columns (SELECT *, t.*, a, *), not a product (a * b) nor COUNT(*). CHECKSUM(*) reads every column.
     private static bool HasStar(List<QueryToken> tokens)
     {
         for (var i = 0; i < tokens.Count; i++)
@@ -246,10 +209,12 @@ public sealed class OntologyQueryRule : IQueryGuardRule
             if (before is null || before.Text is "," or "." || before.Is("SELECT") || before.Is("DISTINCT") || before.Is("ALL")
                 || after is null || after.Text == "," || after.Is("FROM"))
             {
-                if (before?.Text != "(" || after?.Text != ")")
-                {
-                    return true;
-                }
+                return true;
+            }
+
+            if (before.Text == "(" && (after.Text != ")" || i < 2 || !(tokens[i - 2].Is("COUNT") || tokens[i - 2].Is("COUNT_BIG"))))
+            {
+                return true;
             }
         }
 
@@ -261,33 +226,37 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     // A file has no schema: jan.2026.csv isn't feb.2026.csv, though their last two parts agree.
     private TableThings? FileThings(string file) => Things(file, table => string.Equals(table, file, StringComparison.OrdinalIgnoreCase));
 
-    // Every confirmed thing on one table. "orders" matches both dbo.orders and old.orders, which are two tables: the one
-    // written like the query counts, else the first, never both, so one's confirmed column can't open the other's draft.
+    // Every confirmed thing on one table. "orders" fits both dbo.orders and old.orders, which are two tables, and only the
+    // database knows which one it reads: unless a confirmed thing's table is written like the query, it is refused, also
+    // when just one of them is confirmed, so one table's confirmed column can't open the other's draft.
     private TableThings? Things(string written, Func<string, bool> isTable)
     {
-        var matches = _document.Classes
-            .Where(pair => Counts(pair.Value))
-            .Select(pair => (Name: pair.Key, Table: pair.Value.Annotation(OntologyAnnotations.Table)))
-            .Where(each => each.Table is not null && isTable(each.Table))
-            .ToList();
-        if (matches.Count == 0)
-        {
-            return null;
-        }
-
-        bool Is(string? table, string other) => string.Equals(table, other, StringComparison.OrdinalIgnoreCase);
-        var table = (matches.Find(each => Is(each.Table, written)).Table ?? matches[0].Table)!;
-        var names = matches.Where(each => Is(each.Table, table)).Select(each => each.Name).ToList();
-        return new TableThings(
-            table,
+        var matches = Tables(isTable);
+        var confirmed = matches.Where(each => _document.Classes[each.Name].IsConfirmed).ToList();
+        var table = confirmed.Find(each => string.Equals(each.Table, written, StringComparison.OrdinalIgnoreCase)).Table
+            ?? (matches.DistinctBy(each => each.Table, StringComparer.OrdinalIgnoreCase).Count() == 1 ? matches[0].Table : null);
+        var names = confirmed.Where(each => string.Equals(each.Table, table, StringComparison.OrdinalIgnoreCase)).Select(each => each.Name).ToList();
+        return names.Count == 0 ? null : new TableThings(
+            table!,
             names,
             names.Find(name => _document.ValuesOf(name) is null) ?? names[0],
             names.SelectMany(ColumnList).ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
 
-    // Only confirmed things of the source the query runs on.
-    private bool Counts(OntologyClass thing) =>
-        thing.IsConfirmed && (_source is null || string.Equals(thing.Annotation(OntologyAnnotations.Source), _source, StringComparison.OrdinalIgnoreCase));
+    private bool FitsSeveral(IReadOnlyList<string> name) =>
+        Tables(table => SameTable(table.Split('.'), name)).DistinctBy(each => each.Table, StringComparer.OrdinalIgnoreCase).Count() > 1;
+
+    // The things of this source, drafts too, whose table fits.
+    private List<(string Name, string Table)> Tables(Func<string, bool> isTable) =>
+    [
+        .. _document.Classes.Where(pair => IsHere(pair.Value))
+            .Select(pair => (Name: pair.Key, Table: pair.Value.Annotation(OntologyAnnotations.Table)!))
+            .Where(each => each.Table is not null && isTable(each.Table)),
+    ];
+
+    // Only things of the source the query runs on.
+    private bool IsHere(OntologyClass thing) =>
+        (_source is null || string.Equals(thing.Annotation(OntologyAnnotations.Source), _source, StringComparison.OrdinalIgnoreCase));
 
     // dbo.orders matches orders and dbo.orders; two schemas must agree.
     private static bool SameTable(IReadOnlyList<string> table, IReadOnlyList<string> query) =>
@@ -297,8 +266,9 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     // A thing's confirmed details by column, and the columns of its confirmed links (a link without a column has none).
     // A thing made from a column has that column only, whatever else a document with errors gives it.
     private IEnumerable<string> ColumnList(string thing) =>
-        _document.SlotNamesOf(thing).Where(name => _document.IsConfirmed(thing, name))
+        _document.SlotNamesOf(thing)
             .Select(name => (Name: name, Slot: _document.SlotOf(thing, name)!))
+            .Where(each => each.Slot is not null && _document.IsConfirmed(each.Slot))
             .Where(each => !_document.IsLink(each.Slot) || each.Slot.Annotation(OntologyAnnotations.Column) is not null)
             .Select(each => each.Slot.Annotation(OntologyAnnotations.Column) ?? each.Name)
             .Where(column => _document.ValuesOf(thing) is not { } only || string.Equals(column, only, StringComparison.OrdinalIgnoreCase))
@@ -308,8 +278,8 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     // employee's designation, says nothing about two employees.
     private bool IsLinkedToItself(TableThings table)
     {
-        var rows = table.Names.Where(name => _document.ValuesOf(name) is null).ToList();
-        return rows.Any(from => rows.Any(to => Linked(from, to)));
+        var rows = table.Names.Where(name => _document.ValuesOf(name) is null).ToHashSet(StringComparer.Ordinal);
+        return rows.SelectMany(LinkedFrom).Any(rows.Contains);
     }
 
     // The tables must be connected by confirmed links between their things, whichever way each link points.
@@ -320,7 +290,8 @@ public sealed class OntologyQueryRule : IQueryGuardRule
             return null;
         }
 
-        bool AreLinked(TableThings a, TableThings b) => a.Names.Any(from => b.Names.Any(to => Linked(from, to) || Linked(to, from)));
+        var linked = tables.ToDictionary(table => table, table => table.Names.SelectMany(LinkedFrom).ToHashSet(StringComparer.Ordinal));
+        bool AreLinked(TableThings a, TableThings b) => linked[a].Overlaps(b.Names) || linked[b].Overlaps(a.Names);
         var reached = new List<TableThings> { tables[0] };
         for (var grew = true; grew;)
         {
@@ -336,319 +307,15 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         return left.Count == 0 ? null : $"{string.Join(", ", reached.Select(table => table.Main))} and {string.Join(", ", left.Select(table => table.Main))}";
     }
 
-    private bool Linked(string from, string to) =>
-        _document.SlotNamesOf(from).Any(slot => _document.SlotOf(from, slot) is { Range: { } range } link && range == to && _document.IsLink(link) && _document.IsConfirmed(from, slot));
-
-    // Reads the query as nested SELECT blocks: each block's tables (after FROM, JOIN and APPLY) and their aliases, its
-    // subqueries' aliases, its output names, and its column references. CTEs count only from a leading WITH; anything
-    // the reader can't place safely is refused (a CTE inside a subquery, a table in parentheses or in quotes).
-    private static Reading Read(List<QueryToken> tokens)
-    {
-        var reading = new Reading();
-        var parens = new Stack<Paren>();
-        Block? current = null;
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            var token = tokens[i];
-            if (token.Text == "(")
-            {
-                var name = i > 0 && IsName(tokens[i - 1]) && !NotFunctions.Contains(tokens[i - 1].Text) ? tokens[i - 1].Value : null;
-                var subquery = i + 1 < tokens.Count && (tokens[i + 1].Is("SELECT") || tokens[i + 1].Is("WITH"));
-                parens.Push(new Paren(subquery ? null : name, reading.Derived.Contains(i), current));
-                continue;
-            }
-
-            if (token.Text == ")")
-            {
-                if (parens.TryPop(out var paren))
-                {
-                    current = paren.Saved;
-                    if (paren.Derived)
-                    {
-                        i = Derived(tokens, i + 1, current, reading) - 1;
-                    }
-                }
-
-                continue;
-            }
-
-            if (token.Is("SELECT"))
-            {
-                current = new Block(parens.TryPeek(out var outer) ? outer.Saved : null, parens.Count);
-                continue;
-            }
-
-            if (current is not null && token.Is("ORDER") && i + 1 < tokens.Count && tokens[i + 1].Is("BY") && parens.Count == current.Depth)
-            {
-                current.InOrderBy = true;
-            }
-            else if (current is not null && parens.Count == current.Depth && (token.Is("LIMIT") || token.Is("OFFSET") || token.Is("FETCH")))
-            {
-                current.InOrderBy = false;
-            }
-
-            var inFunction = parens.TryPeek(out var top) && top.Function is not null;
-            if (token.Is("AS") && i + 1 < tokens.Count && tokens[i + 1].Text == "(")
-            {
-                // A CTE: name AS ( or name(a, b) AS (. Only a leading WITH defines them, never one inside a subquery.
-                if (parens.Count > 0 || !tokens[0].Is("WITH"))
-                {
-                    reading.Refusals.Add("The query defines a CTE inside a subquery; with an ontology, put every CTE in the leading WITH.");
-                }
-                else if (i > 0 && IsName(tokens[i - 1]))
-                {
-                    reading.Ctes.TryAdd(tokens[i - 1].Value, i - 1);
-                }
-                else if (i > 0 && tokens[i - 1].Text == ")" && Cte(tokens, i - 1) is { } cte)
-                {
-                    reading.Ctes.TryAdd(cte.Name, cte.At);
-                }
-
-                continue;
-            }
-
-            if (token.Is("AS") && i + 1 < tokens.Count && IsName(tokens[i + 1]))
-            {
-                // A type in CAST(x AS date) names nothing; elsewhere AS gives an output name.
-                if (!inFunction && current is not null)
-                {
-                    current.Outputs.Add(tokens[i + 1].Value);
-                }
-
-                i++;
-                continue;
-            }
-
-            if ((token.Is("FROM") && !inFunction) || token.Is("JOIN") || token.Is("APPLY"))
-            {
-                i = Tables(tokens, i + 1, current, reading) - 1;
-                continue;
-            }
-
-            if (current is null || !IsName(token) || Keywords.Contains(token.Text) || (i + 1 < tokens.Count && tokens[i + 1].Text == "("))
-            {
-                continue;
-            }
-
-            if (i + 2 < tokens.Count && tokens[i + 1].Text == "." && IsName(tokens[i + 2]))
-            {
-                reading.Columns.Add(new ColumnRead(token.Value, tokens[i + 2].Value, current, false));
-                i += 2;
-                while (i + 2 < tokens.Count && tokens[i + 1].Text == "." && IsName(tokens[i + 2]))
-                {
-                    i += 2;
-                }
-
-                continue;
-            }
-
-            if ((i > 0 && tokens[i - 1].Text == ".") || (SoftWords.Contains(token.Text) && !StandsAsColumn(tokens, i, top, inFunction)))
-            {
-                continue;
-            }
-
-            reading.Columns.Add(new ColumnRead(null, token.Value, current, current.InOrderBy && parens.Count == current.Depth && OrderItem(tokens, i)));
-        }
-
-        return reading;
-    }
-
-    // Whether a type, date-part or clause word stands where a column can: after a comparison, a comma, SELECT, WHERE and
-    // the like, or after FROM inside EXTRACT(YEAR FROM day); not as CONVERT's or DATEADD's first argument, nor in a window
-    // frame (UNBOUNDED PRECEDING, CURRENT ROW).
-    private static bool StandsAsColumn(List<QueryToken> tokens, int i, Paren? paren, bool inFunction)
-    {
-        if (i == 0)
-        {
-            return false;
-        }
-
-        var before = tokens[i - 1];
-        if (before.Text == "(" && paren?.Function is { } function && TypeFirst.Contains(function))
-        {
-            return false;
-        }
-
-        if ((tokens[i].Is("UNBOUNDED") || tokens[i].Is("CURRENT")) && i + 1 < tokens.Count
-            && (tokens[i + 1].Is("PRECEDING") || tokens[i + 1].Is("FOLLOWING") || tokens[i + 1].Is("ROW")))
-        {
-            return false;
-        }
-
-        return BeforeColumn.Contains(before.Text) || (inFunction && before.Is("FROM"));
-    }
-
-    // An ORDER BY item that is only a name: ORDER BY total, or , total DESC.
-    private static bool OrderItem(List<QueryToken> tokens, int i)
-    {
-        var before = tokens[i - 1];
-        if (!(before.Is("BY") || before.Text == ","))
-        {
-            return false;
-        }
-
-        if (i + 1 >= tokens.Count)
-        {
-            return true;
-        }
-
-        var after = tokens[i + 1];
-        return after.Text is "," or ")" or ";" || after.Is("ASC") || after.Is("DESC") || after.Is("LIMIT") || after.Is("OFFSET")
-            || after.Is("FETCH") || after.Is("NULLS") || after.Is("COLLATE");
-    }
-
-    // A CTE with a column list, name(a, b) AS (…): the name before the list and where it stands.
-    private static (string Name, int At)? Cte(List<QueryToken> tokens, int close)
-    {
-        var depth = 0;
-        for (var i = close; i >= 0; i--)
-        {
-            depth += tokens[i].Text == ")" ? 1 : tokens[i].Text == "(" ? -1 : 0;
-            if (depth != 0)
-            {
-                continue;
-            }
-
-            return i == 0 || !IsName(tokens[i - 1]) || Keywords.Contains(tokens[i - 1].Text) ? null : (tokens[i - 1].Value, i - 1);
-        }
-
-        return null;
-    }
-
-    // Reads "name [AS] [alias] [, …]" from a FROM, or one from a JOIN or APPLY; returns where it stopped. A subquery is
-    // left for the main scan, which reads its alias when it closes; any other ( or a name in quotes is refused.
-    private static int Tables(List<QueryToken> tokens, int at, Block? block, Reading reading)
-    {
-        while (at < tokens.Count)
-        {
-            if (tokens[at].Text == "(")
-            {
-                if (at + 1 < tokens.Count && (tokens[at + 1].Is("SELECT") || tokens[at + 1].Is("WITH")))
-                {
-                    reading.Derived.Add(at);
-                }
-                else
-                {
-                    reading.Refusals.Add("The query reads a table in parentheses; with an ontology, name each table plainly.");
-                }
-
-                return at;
-            }
-
-            if (tokens[at].Kind == QueryTokenKind.Text)
-            {
-                reading.Refusals.Add($"The query names a table in quotes ('{tokens[at].Value}'); with an ontology, name it plainly or in double quotes.");
-                return at;
-            }
-
-            if (!IsName(tokens[at]) || Keywords.Contains(tokens[at].Text))
-            {
-                return at;
-            }
-
-            if (block is null)
-            {
-                reading.Refusals.Add("The query reads a table outside a SELECT.");
-                return at;
-            }
-
-            var start = at;
-            var name = new List<string> { tokens[at].Value };
-            at++;
-            while (at + 1 < tokens.Count && tokens[at].Text == "." && IsName(tokens[at + 1]))
-            {
-                name.Add(tokens[at + 1].Value);
-                at += 2;
-            }
-
-            var alias = Alias(tokens, ref at);
-            reading.Tables.Add(new TableRead(name, alias, start, block));
-            if (at < tokens.Count && tokens[at].Is("WITH") && at + 1 < tokens.Count && tokens[at + 1].Text == "(")
-            {
-                // A table hint, WITH (NOLOCK): skip it.
-                while (at < tokens.Count && tokens[at].Text != ")")
-                {
-                    at++;
-                }
-
-                at++;
-            }
-
-            if (at < tokens.Count && tokens[at].Text == ",")
-            {
-                at++;
-                continue;
-            }
-
-            return at;
-        }
-
-        return at;
-    }
-
-    // After a subquery in FROM closes: its alias, an optional column list, and the rest of the FROM list.
-    private static int Derived(List<QueryToken> tokens, int at, Block? block, Reading reading)
-    {
-        var alias = Alias(tokens, ref at);
-        if (alias is null || block is null)
-        {
-            reading.Refusals.Add("A subquery in FROM needs an alias.");
-            return at;
-        }
-
-        block.Aliases[alias] = null;
-        if (at < tokens.Count && tokens[at].Text == "(")
-        {
-            while (at < tokens.Count && tokens[at].Text != ")")
-            {
-                at++;
-            }
-
-            at++;
-        }
-
-        return at < tokens.Count && tokens[at].Text == "," ? Tables(tokens, at + 1, block, reading) : at;
-    }
-
-    private static string? Alias(List<QueryToken> tokens, ref int at)
-    {
-        if (at + 1 < tokens.Count && tokens[at].Is("AS") && IsName(tokens[at + 1]))
-        {
-            at += 2;
-            return tokens[at - 1].Value;
-        }
-
-        if (at < tokens.Count && IsName(tokens[at]) && !Keywords.Contains(tokens[at].Text) && !SoftWords.Contains(tokens[at].Text))
-        {
-            at++;
-            return tokens[at - 1].Value;
-        }
-
-        return null;
-    }
-
-    private static bool IsName(QueryToken token) => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName;
-
-    // One SELECT: its enclosing block, how deep its parentheses are, and what it reads and names.
-    private sealed class Block(Block? parent, int depth)
-    {
-        public Block? Parent { get; } = parent;
-
-        public int Depth { get; } = depth;
-
-        // Alias or table name to the things on its table; null for a CTE or a subquery.
-        public Dictionary<string, TableThings?> Aliases { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        public List<TableThings> Tables { get; } = [];
-
-        public HashSet<string> Outputs { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        public bool InOrderBy { get; set; }
-    }
+    // The things a confirmed thing's confirmed links point to.
+    private IEnumerable<string> LinkedFrom(string thing) =>
+        _document.SlotNamesOf(thing).Select(name => _document.SlotOf(thing, name))
+            .Where(slot => slot is not null && _document.IsLink(slot) && _document.IsConfirmed(slot))
+            .Select(slot => slot!.Range!);
 
     // The confirmed things on one table, the one its rows are (or the first), and the columns they allow together.
     // A class, so two reads of one table are one object.
-    private sealed class TableThings(string table, IReadOnlyList<string> names, string main, HashSet<string> columns)
+    internal sealed class TableThings(string table, IReadOnlyList<string> names, string main, HashSet<string> columns)
     {
         public string Table { get; } = table;
 
@@ -657,25 +324,6 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         public string Main { get; } = main;
 
         public HashSet<string> Columns { get; } = columns;
-    }
-
-    private sealed record Paren(string? Function, bool Derived, Block? Saved);
-
-    private sealed record TableRead(List<string> Name, string? Alias, int At, Block Block);
-
-    private sealed record ColumnRead(string? Qualifier, string Column, Block Block, bool OrderItem);
-
-    private sealed class Reading
-    {
-        public List<TableRead> Tables { get; } = [];
-
-        public Dictionary<string, int> Ctes { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        public HashSet<int> Derived { get; } = [];
-
-        public List<ColumnRead> Columns { get; } = [];
-
-        public List<string> Refusals { get; } = [];
     }
 }
 

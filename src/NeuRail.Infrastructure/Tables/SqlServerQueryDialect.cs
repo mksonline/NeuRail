@@ -52,6 +52,20 @@ public sealed class SqlServerQueryDialect : IQueryDialect
             };
         }
 
+        // Whether a lone \r ends a -- comment is for the server to say, so the check never has to guess what it reads.
+        if (tokens.Exists(token => token.Kind == QueryTokenKind.Comment && token.Text.StartsWith("--", StringComparison.Ordinal)
+            && token.Start + token.Text.Length < query.Length && query[token.Start + token.Text.Length] == '\r'
+            && (token.Start + token.Text.Length + 1 == query.Length || query[token.Start + token.Text.Length + 1] != '\n')))
+        {
+            return new QueryAnalysis
+            {
+                Tokens = tokens,
+                Statements = [],
+                Issues = [ValidationIssue.Error(
+                    IssueCodes.QueryUnreadable, "A -- comment ends with a lone carriage return, which databases read differently.", "End the line with a line feed, then run again.")],
+            };
+        }
+
         var statements = script.Batches.SelectMany(batch => batch.Statements).Select(Classify).ToList();
         var inside = new Inside();
         foreach (var statement in script.Batches.SelectMany(batch => batch.Statements).Where(statement => statement is SelectStatement { Into: null }))

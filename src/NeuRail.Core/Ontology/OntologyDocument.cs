@@ -84,11 +84,12 @@ public sealed record OntologyDocument
             return true;
         }
 
-        if (!SlotNamesOf(className).Contains(slotName, StringComparer.Ordinal) || SlotOf(className, slotName) is not { } slot)
-        {
-            return false;
-        }
+        return SlotNamesOf(className).Contains(slotName, StringComparer.Ordinal) && SlotOf(className, slotName) is { } slot && IsConfirmed(slot);
+    }
 
+    // The status of a slot already found on a confirmed thing, for loops over all of a thing's slots.
+    internal bool IsConfirmed(OntologySlot slot)
+    {
         var status = slot.Annotation(OntologyAnnotations.Status);
         return IsLink(slot)
             ? OntologyAnnotations.IsConfirmed(status, true) && Classes[slot.Range!].IsConfirmed
@@ -101,10 +102,11 @@ public sealed record OntologyDocument
     public IReadOnlyList<string> SlotNamesOf(string className)
     {
         var names = new List<string>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var current = Classes.Find(className); current is not null && seen.Count < Classes.Count + 1;)
         {
-            names.AddRange(current.Slots.Where(name => !names.Contains(name, StringComparer.Ordinal)));
+            names.AddRange(current.Slots.Where(known.Add));
             if (current.IsA is not { } parent || !seen.Add(parent))
             {
                 break;

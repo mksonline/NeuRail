@@ -45,6 +45,33 @@ public sealed class OntologySampleThingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CheckAndPeek_AHostileDocument_StayQuick()
+    {
+        // 500 things that each inherit 2,000 details of one column: a million details in half a megabyte.
+        var details = Enumerable.Range(0, 2_000).Select(i => $"d{i}").ToList();
+        var annotations = "annotations: { neurail.source: hr-db, neurail.table: Employees }";
+        var yaml = new StringBuilder("name: hostile\nclasses:\n  Base:\n    slots: [").AppendJoin(", ", details).Append("]\n    ").Append(annotations).Append('\n');
+        for (var i = 1; i < 500; i++)
+        {
+            yaml.Append("  T").Append(i).Append(": { is_a: Base, ").Append(annotations).Append(" }\n");
+        }
+
+        yaml.Append("slots:\n");
+        details.ForEach(detail => yaml.Append("  ").Append(detail).Append(": { annotations: { neurail.column: LastName } }\n"));
+        var document = OntologySerializer.Read(yaml.ToString()).Document!;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await using var scope = _host.CreateScope();
+        var checker = scope.ServiceProvider.GetRequiredService<IOntologySampleChecker>();
+
+        var report = await checker.CheckAsync(document, Token);
+        var peek = await checker.PeekAsync(document, "T499", Token);
+
+        Assert.Contains(report.Issues, issue => issue.Message.StartsWith("The check stopped at", StringComparison.Ordinal));
+        Assert.Equal(2_000, peek.Rows[0].Count);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"It took {clock.Elapsed}.");
+    }
+
+    [Fact]
     public async Task CheckAsync_LinkToAThingMadeFromItsColumn_AlwaysMatches()
     {
         var report = await CheckAsync(HrFiles.Ontology);

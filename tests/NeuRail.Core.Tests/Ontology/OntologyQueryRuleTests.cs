@@ -263,7 +263,7 @@ public sealed class OntologyQueryRuleTests
     [Fact]
     public void Check_SameTableNameInTwoSchemas_NeverReadsThemAsOne()
     {
-        // dbo's Salary is a draft and old's is confirmed: a query that says only Employees must not get both columns.
+        // A query that says only Employees doesn't say which table it reads, so it gets neither's columns.
         var twoSchemas = OntologySerializer.Read("""
             classes:
               Now:
@@ -278,7 +278,8 @@ public sealed class OntologyQueryRuleTests
             """.ReplaceLineEndings("\n")).Document!;
         var rule = new OntologyQueryRule(twoSchemas, "db");
 
-        Assert.Equal(["name"], rule.ConfirmedColumns("Employees"));
+        Assert.Null(rule.ConfirmedColumns("Employees"));
+        Assert.Equal(["name"], rule.ConfirmedColumns("dbo.Employees"));
         Assert.Equal(["pay"], rule.ConfirmedColumns("old.Employees"));
         Assert.Contains(Check("SELECT pay FROM Employees", twoSchemas, "db"), issue => issue.Code == IssueCodes.QueryOutsideOntology);
         Assert.Contains(Check("SELECT pay FROM dbo.Employees", twoSchemas, "db"), issue => issue.Code == IssueCodes.QueryOutsideOntology);

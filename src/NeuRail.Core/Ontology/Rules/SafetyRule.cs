@@ -157,7 +157,7 @@ internal sealed class SafetyRule : IOntologyRule
             "This looks like a connection string, a password or a secret key; an ontology never holds one.",
             "Name the source instead (its database credential or $store:Name); secrets belong in Credentials or API Keys.").AtPath(path);
 
-    private static string Short(string text)
+    internal static string Short(string text)
     {
         var line = OntologyNames.IsOneLine(text) ? text : string.Concat(text.Select(c => OntologyNames.IsOneLine(c.ToString()) ? c : ' '));
         return line.Length <= 40 ? line : string.Concat(line.AsSpan(0, 39), "…");

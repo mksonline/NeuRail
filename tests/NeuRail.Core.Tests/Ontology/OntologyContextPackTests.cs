@@ -229,6 +229,28 @@ public sealed class OntologyContextPackTests
     }
 
     [Fact]
+    public void Build_DraftIdentifierOrColumn_IsNotNamed()
+    {
+        static OntologyDocument Draft(OntologyDocument document, string slot) =>
+            document with { Slots = document.Slots.SetItem(slot, document.Slots[slot].WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Draft)) };
+
+        Assert.DoesNotContain("EmpID", OntologyContextPackBuilder.Build(Draft(Hr, "emp_id"), "who reports to Priya Shah?").Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("distinct value", OntologyContextPackBuilder.Build(Draft(Hr, "designation_name"), "which designations are there").Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_TitleOrAliasPastTheLimit_IsCut()
+    {
+        // A document with errors can be saved, so the pack can't count on the validator's limits.
+        var manager = Hr.Slots["manager"] with { Title = new string('t', 5_000), Aliases = [new string('a', 5_000)] };
+
+        var pack = OntologyContextPackBuilder.Build(Hr with { Slots = Hr.Slots.SetItem("manager", manager) }, "employee");
+
+        Assert.Contains(new string('t', OntologyLimits.MaxTitleLength - 1) + "…", pack.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('a', OntologyLimits.MaxNameLength), pack.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_LinkWithoutATitle_IsTodaysLine()
     {
         var plain = Hr with { Slots = Hr.Slots.SetItem("manager", Hr.Slots["manager"] with { Title = null, Aliases = [] }) };

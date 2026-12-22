@@ -135,6 +135,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-127](decisions/DEC-127.md) | 2026-12-22 | Accepted | Audit rows keep no client address | Security |
 | [DEC-128](decisions/DEC-128.md) | 2026-12-22 | Accepted | One class per database engine | Data |
 | [DEC-129](decisions/DEC-129.md) | 2026-12-22 | Accepted | Data Table reads Excel sheets, simply and strictly | Data |
+| [DEC-130](decisions/DEC-130.md) | 2026-12-22 | Accepted | QueryGuard's ontology check places every name of a query, or refuses the query | Security |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

@@ -119,20 +119,21 @@ internal sealed class ContradictionRule : IOntologyRule
 
         var details = document.SlotNamesOf(name);
         var column = document.ValuesOf(name);
+        var shown = SafetyRule.Short(column ?? string.Empty);
         var slot = details.Count == 1 ? document.SlotOf(name, details[0]) : null;
         var (problem, advice) = column is null ? ("doesn't name one", "Write the column's name, or remove neurail.values_of.")
-            : details.Count != 1 ? ($"has {details.Count} details and links", $"Keep the one detail that reads {column}; other details belong to the thing its table's rows are.")
+            : details.Count != 1 ? ($"has {details.Count} details and links", $"Keep the one detail that reads {shown}; other details belong to the thing its table's rows are.")
             : slot is null ? (null, null)
-            : document.IsLink(slot) ? ($"has the link {details[0]}", $"Give it one detail that reads {column} instead; links belong to the thing its table's rows are.")
+            : document.IsLink(slot) ? ($"has the link {details[0]}", $"Give it one detail that reads {shown} instead; links belong to the thing its table's rows are.")
             : !string.Equals(slot.Annotation(OntologyAnnotations.Column) ?? details[0], column, StringComparison.OrdinalIgnoreCase)
-                ? ($"its detail {details[0]} reads {slot.Annotation(OntologyAnnotations.Column) ?? details[0]}", $"Set {details[0]}'s neurail.column to {column}.")
+                ? ($"its detail {details[0]} reads {SafetyRule.Short(slot.Annotation(OntologyAnnotations.Column) ?? details[0])}", $"Set {details[0]}'s neurail.column to {shown}.")
             : slot.Identifier != true ? ($"its detail {details[0]} isn't the identifier", $"Set identifier: true on {details[0]}.")
             : ((string?)null, (string?)null);
         if (problem is not null)
         {
             issues.Add(ValidationIssue.Error(
                 IssueCodes.OntologyValuesOfShape,
-                column is null ? $"{name} is made from a column, but {problem}." : $"{name} is made from the column {column}, but {problem}.",
+                column is null ? $"{name} is made from a column, but {problem}." : $"{name} is made from the column {shown}, but {problem}.",
                 advice!).AtPath($"classes.{name}.annotations.{OntologyAnnotations.ValuesOf}"));
         }
     }
@@ -162,8 +163,8 @@ internal sealed class ContradictionRule : IOntologyRule
                     issues.Add(ValidationIssue.Error(
                         IssueCodes.OntologyAliasReused,
                         string.Equals(owner, aliases[i], StringComparison.OrdinalIgnoreCase)
-                            ? $"{slotName}'s alias {aliases[i]} is the name of another detail or link of {name}."
-                            : $"The alias {aliases[i]} belongs to both {owner} and {slotName} of {name}.",
+                            ? $"{slotName}'s alias {SafetyRule.Short(aliases[i])} is the name of another detail or link of {name}."
+                            : $"The alias {SafetyRule.Short(aliases[i])} belongs to both {owner} and {slotName} of {name}.",
                         "Give each word to one detail or link of a thing.").AtPath($"{path}.aliases[{i}]"));
                 }
             }

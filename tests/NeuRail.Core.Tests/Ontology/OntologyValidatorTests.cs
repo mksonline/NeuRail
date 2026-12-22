@@ -358,6 +358,15 @@ public sealed class OntologyValidatorTests
     }
 
     [Fact]
+    public void Check_ValuesOfALongColumn_IsShortenedInTheMessage()
+    {
+        var issue = Single(ValuesOf("a", "  a: { identifier: true }\n", new string('x', 5_000)), IssueCodes.OntologyValuesOfShape);
+
+        Assert.True(issue.Message.Length < 200, issue.Message);
+        Assert.True(issue.Recommendation!.Length < 200, issue.Recommendation);
+    }
+
+    [Fact]
     public void Check_ValuesOfColumnInAnotherCase_IsFine() =>
         Assert.Empty(OntologyValidator.Default.Validate(OntologySerializer.Read(ValuesOf("a", "  a: { identifier: true, annotations: { neurail.column: TITLE } }\n")).Document!));
 

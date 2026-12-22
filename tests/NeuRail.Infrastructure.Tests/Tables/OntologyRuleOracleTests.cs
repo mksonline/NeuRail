@@ -1,0 +1,132 @@
+using NeuRail.Core.Ontology;
+using NeuRail.Core.Validation;
+using Microsoft.Data.Sqlite;
+using SQLitePCL;
+
+namespace NeuRail.Infrastructure.Tests.Tables;
+
+/// <summary>
+/// The ontology check against SQLite itself (DEC-130): queries made by mixing the pieces of real ones, each compiled with
+/// SQLite's authorizer, which names every column a statement reads. Whatever the check lets through may read only
+/// confirmed columns. The seed is fixed, so a failure repeats; its query goes to <c>OntologyQueryBypassTests</c>.
+/// </summary>
+public sealed class OntologyRuleOracleTests
+{
+    private const int Queries = 200_000;
+
+    private static readonly SqliteQueryDialect Sqlite = new();
+
+    private static readonly OntologyDocument Invoices = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("invoices.ontology.yaml")).Document!;
+
+    private static readonly HashSet<string> Confirmed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "customers.id", "customers.name", "customers.email", "invoices.id", "invoices.customer_id", "invoices.amount", "invoices.issued",
+    };
+
+    private static readonly string[] Starts =
+    [
+        "SELECT name FROM customers",
+        "SELECT c . name , i . amount FROM customers AS c JOIN invoices AS i ON i . customer_id = c . id",
+        "WITH c AS ( SELECT 1 AS one ) SELECT one FROM c",
+        "WITH c AS ( SELECT name AS phone FROM customers ) SELECT c . phone FROM c",
+        "SELECT d . k FROM ( SELECT name AS k FROM customers ) AS d , customers AS x",
+        "SELECT name FROM customers WHERE id IN ( SELECT customer_id FROM invoices ) ORDER BY name LIMIT 5",
+        "SELECT sum ( amount ) OVER ( PARTITION BY customer_id ORDER BY issued ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS s FROM invoices",
+        "SELECT CASE WHEN id > 1 THEN name ELSE email END AS n FROM customers UNION ALL SELECT issued FROM invoices",
+        "SELECT ( SELECT max ( amount ) FROM invoices AS i WHERE i . customer_id = c . id ) AS m FROM customers AS c",
+        "SELECT CAST ( amount AS date ) , name IS NOT DISTINCT FROM email FROM invoices JOIN customers ON customers . id = customer_id",
+        "SELECT DISTINCT ( VALUES ( 0 ) UNION SELECT name FROM customers ) AS v",
+        "SELECT name FROM customers GROUP BY name HAVING count ( * ) > 1 ORDER BY 1 DESC NULLS LAST",
+    ];
+
+    private static readonly string[] Pieces =
+    [
+        "phone", "date", "left", "top", "current", "like", "offset", "payments", "payment_id", "customers", "invoices", "c", "x", "d", "main",
+        "name", "id", "amount", "one", "k", "'customers'", "'phone'", "\"phone\"", "[date]", "`phone`", "'payments'", "/* n */", "-- n\n", ".", ",", "(", ")", "*",
+        "+", "=", "||", "->", "1", "SELECT", "FROM", "JOIN", "LEFT", "OUTER", "CROSS", "NATURAL", "USING", "ON", "AS", "WHERE", "AND", "NOT", "IN", "IS",
+        "DISTINCT", "UNION", "ALL", "VALUES", "ORDER", "GROUP", "BY", "LIMIT", "WINDOW", "OVER", "FILTER", "PARTITION", "ROW", "ROWS", "NULLS", "FIRST",
+        "INDEXED", "COLLATE", "NOCASE", "ESCAPE", "LIKE", "BETWEEN", "CASE", "WHEN", "THEN", "END", "EXISTS", "WITH", "count", "max", "trim", "extract",
+        "( SELECT 1 AS phone )", ", payments", "( SELECT payment_id FROM payments )", ". phone", "c , payments", "main . customers", "AS customers",
+        "NATURAL JOIN c", "JOIN c x", "JOIN customers x ON 1", "NOT INDEXED", "WINDOW payments AS ( ORDER BY 1 )", "UNION ALL SELECT payment_id FROM payments",
+        "IS DISTINCT FROM", "OVER ( ORDER BY 1 )", "FROM customers", "FROM payments",
+    ];
+
+    [Fact]
+    public void Check_WhateverPasses_ReadsOnlyConfirmedColumns()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using (var create = connection.CreateCommand())
+        {
+            create.CommandText = """
+                CREATE TABLE customers (id, name, email, phone, date, "left", "top", "current", "like", "offset");
+                CREATE TABLE invoices (id, customer_id, amount, issued, phone, date);
+                CREATE TABLE payments (payment_id, name, id);
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var reads = new List<string>();
+        raw.sqlite3_set_authorizer(connection.Handle!, (_, action, table, column, _, _) =>
+        {
+            if (action == raw.SQLITE_READ)
+            {
+                reads.Add($"{table}.{column}");
+            }
+
+            return raw.SQLITE_OK;
+        }, null);
+        var options = new QueryGuardOptions { RowsCapped = true, Rules = [new OntologyQueryRule(Invoices, "invoices")] };
+        var random = new Random(20261222);
+        var passed = 0;
+        var leaks = new List<string>();
+        for (var i = 0; i < Queries; i++)
+        {
+            var query = Next(random);
+            reads.Clear();
+            var status = raw.sqlite3_prepare_v2(connection.Handle!, query, out var statement);
+            statement?.Dispose();
+            if (status != raw.SQLITE_OK || QueryGuard.Check(query, Sqlite, options).Any(issue => issue.Severity == IssueSeverity.Error))
+            {
+                continue;
+            }
+
+            passed++;
+
+            // A table read for no column, as COUNT(*) does, comes with an empty one, and so does a CTE.
+            var leak = reads.Find(read => read.EndsWith('.') ? read == "payments." : !Confirmed.Contains(read));
+            if (leak is not null)
+            {
+                leaks.Add($"{leak} ← {query.ReplaceLineEndings("\\n")}");
+            }
+        }
+
+        Assert.True(leaks.Count == 0, string.Join(Environment.NewLine, leaks.OrderBy(leak => leak.Length).Take(15)));
+        Assert.True(passed > 1_000, $"Only {passed} queries passed, too few to say anything.");
+    }
+
+    // A real query with one to four pieces added, swapped or dropped.
+    private static string Next(Random random)
+    {
+        var tokens = Starts[random.Next(Starts.Length)].Split(' ').ToList();
+        for (var changes = random.Next(1, 5); changes > 0; changes--)
+        {
+            var at = random.Next(1, tokens.Count + 1);
+            var piece = Pieces[random.Next(Pieces.Length)];
+            switch (random.Next(5))
+            {
+                case 0 when at < tokens.Count:
+                    tokens.RemoveAt(at);
+                    break;
+                case 1 or 2 when at < tokens.Count:
+                    tokens[at] = piece;
+                    break;
+                default:
+                    tokens.Insert(at, piece);
+                    break;
+            }
+        }
+
+        return string.Join(' ', tokens);
+    }
+}

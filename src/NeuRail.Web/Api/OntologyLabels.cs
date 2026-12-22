@@ -59,9 +59,22 @@ internal static class OntologyLabels
     /// <param name="sent">The editor's document, maybe not saved.</param>
     /// <param name="thing">The thing in the sent document, maybe not saved.</param>
     /// <returns>The saved labels by detail name.</returns>
-    public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing)
+    public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing) =>
+        SavedLabels(Saved.Of(saved), sent, thing);
+
+    /// <summary><see cref="SavedLabels(OntologyDocument, OntologyDocument, string)"/> for many things of one document: each is worked out once.</summary>
+    /// <param name="saved">The saved document.</param>
+    /// <param name="sent">The editor's document, maybe not saved.</param>
+    /// <returns>A thing's saved labels by detail name.</returns>
+    public static Func<string, Dictionary<string, Sensitivity>> SavedLabels(OntologyDocument saved, OntologyDocument sent)
     {
         var old = Saved.Of(saved);
+        var known = new Dictionary<string, Dictionary<string, Sensitivity>>(StringComparer.Ordinal);
+        return thing => known.TryGetValue(thing, out var labels) ? labels : known[thing] = SavedLabels(old, sent, thing);
+    }
+
+    private static Dictionary<string, Sensitivity> SavedLabels(Saved old, OntologyDocument sent, string thing)
+    {
         var labels = new Dictionary<string, Sensitivity>(StringComparer.Ordinal);
         foreach (var detail in sent.Classes.ContainsKey(thing) ? sent.SlotNamesOf(thing) : [])
         {

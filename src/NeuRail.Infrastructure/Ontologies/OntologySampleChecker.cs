@@ -1,6 +1,7 @@
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -20,6 +21,9 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     // Below this share a link's overlap is a warning.
     private const double LowOverlap = 0.5;
 
+    // The most details and links one check looks at, inherited ones counted for each thing: 500 things can each inherit 2,000.
+    internal const int MaxDetails = 10_000;
+
     /// <inheritdoc />
     public async Task<OntologySampleReport> CheckAsync(OntologyDocument document, CancellationToken cancellationToken)
     {
@@ -28,6 +32,8 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var issues = new List<ValidationIssue>();
         var links = new List<OntologyLinkMatch>();
         var values = new List<OntologyValueCount>();
+        var labels = new ColumnLabels(document);
+        var looked = 0;
         foreach (var (name, thing) in document.Classes)
         {
             var table = await ReadAsync(name, thing, read, issues, cancellationToken).ConfigureAwait(false);
@@ -49,6 +55,16 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
 
             foreach (var detail in document.SlotNamesOf(name))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (++looked > MaxDetails)
+                {
+                    issues.Add(ValidationIssue.Warning(
+                        IssueCodes.OntologySampleUnreadable,
+                        $"The check stopped at {name}: it looks at {MaxDetails} details and links at most.",
+                        "Split the ontology, or give things fewer inherited details.").AtPath($"classes.{name}"));
+                    return new OntologySampleReport(links, issues) { Values = values };
+                }
+
                 var slot = document.SlotOf(name, detail)!;
                 var column = table.IndexOf(slot.Annotation(OntologyAnnotations.Column) ?? detail);
                 if (column < 0)
@@ -83,7 +99,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
                 if (document.IsLink(slot) && document.Classes.Find(slot.Range!) is { } target
                     && await ReadAsync(slot.Range!, target, read, issues, cancellationToken).ConfigureAwait(false) is { } targetTable)
                 {
-                    links.Add(Match(document, name, detail, column, table, slot.Range!, targetTable, issues));
+                    links.Add(Match(document, labels, name, detail, column, table, slot.Range!, targetTable, issues));
                 }
             }
         }
@@ -103,11 +119,12 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var table = await tables.ReadAsync(query, cancellationToken).ConfigureAwait(false);
         // A thing made from a column shows values that differ, not the first rows that repeat one.
         var rows = column is null ? table.Rows : table.IndexOf(column) is >= 0 and var index ? Distinct(table, index) : [];
-        return new OntologyPeek(thing, [.. rows.Take(IOntologySampleChecker.PeekRows).Select(row => Cells(document, thing, table, row))]);
+        var labels = new ColumnLabels(document);
+        return new OntologyPeek(thing, [.. rows.Take(IOntologySampleChecker.PeekRows).Select(row => Cells(document, labels, thing, table, row))]);
     }
 
     /// <summary>The cells of one row, in the thing's detail order, Confidential ones masked.</summary>
-    internal static IReadOnlyList<OntologyPeekCell> Cells(OntologyDocument document, string thing, Table table, IReadOnlyList<object?> row) =>
+    private static IReadOnlyList<OntologyPeekCell> Cells(OntologyDocument document, ColumnLabels labels, string thing, Table table, IReadOnlyList<object?> row) =>
     [
         .. document.SlotNamesOf(thing)
             .Select(detail => (detail, slot: document.SlotOf(thing, detail)!))
@@ -116,7 +133,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             .Where(each => each.index >= 0)
             .Select(each =>
             {
-                var label = LabelOn(document, thing, table.Columns[each.index], SensitivityOf(each.detail, each.slot, table.Columns[each.index]));
+                var label = labels.On(thing, table.Columns[each.index], SensitivityOf(each.detail, each.slot, table.Columns[each.index]));
                 var value = row[each.index];
                 return new OntologyPeekCell(each.detail, IsEmpty(value) ? null : label == Sensitivity.Confidential ? OntologyPeekCell.Mask : Table.CellText(value), label);
             }),
@@ -154,19 +171,42 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             : column.Sensitivity ?? Sensitivity.Internal);
     }
 
-    // A column several details read, of one thing or of several on the table, shows by the strictest of their labels.
-    private static Sensitivity LabelOn(OntologyDocument document, string thing, TableColumn column, Sensitivity label)
+    // A column several details read, of one thing or of several on the table, shows by the strictest of their labels. The
+    // details are gathered once per document and each column's label worked out once: a thing can have thousands.
+    private sealed class ColumnLabels(OntologyDocument document)
     {
-        if (document.HomeOf(thing) is not { } home)
+        private readonly Lazy<ILookup<(string Table, string Column), (string Detail, OntologySlot Slot)>> _details = new(() => document.Classes.Keys
+            .Select(thing => (thing, table: TableOf(document, thing)))
+            .Where(each => each.table is not null)
+            .SelectMany(each => document.SlotNamesOf(each.thing).Select(detail => (each.table, detail, slot: document.SlotOf(each.thing, detail)!)))
+            .Where(each => each.slot is not null)
+            .Distinct()
+            .ToLookup(each => (each.table!, (each.slot.Annotation(OntologyAnnotations.Column) ?? each.detail).ToUpperInvariant()), each => (each.detail, each.slot)));
+
+        private readonly Dictionary<(string Table, string Column, Sensitivity? Own), Sensitivity> _labels = [];
+
+        public Sensitivity On(string thing, TableColumn column, Sensitivity label)
         {
-            return label;
+            if (TableOf(document, thing) is not { } table)
+            {
+                return label;
+            }
+
+            var key = (table, column.Name.ToUpperInvariant(), column.Sensitivity);
+            if (!_labels.TryGetValue(key, out var strictest))
+            {
+                strictest = _details.Value[(key.table, key.Item2)].Aggregate(
+                    Sensitivity.Public, (so, each) => SensitivityHints.Stricter(so, SensitivityOf(each.Detail, each.Slot, column)));
+                _labels[key] = strictest;
+            }
+
+            return SensitivityHints.Stricter(label, strictest);
         }
 
-        return document.Classes.Keys
-            .Where(other => document.HomeOf(other) is { } its && (its with { Column = null }).Equals(home with { Column = null }))
-            .SelectMany(other => document.SlotNamesOf(other).Select(detail => (detail, slot: document.SlotOf(other, detail)!)))
-            .Where(each => string.Equals(each.slot.Annotation(OntologyAnnotations.Column) ?? each.detail, column.Name, StringComparison.OrdinalIgnoreCase))
-            .Aggregate(label, (strictest, each) => SensitivityHints.Stricter(strictest, SensitivityOf(each.detail, each.slot, column)));
+        // The table's own name without its schema, as reads match it (Employees is dbo.Employees); a store's file by its whole name.
+        private static string? TableOf(OntologyDocument document, string thing) =>
+            document.HomeOf(thing) is not { } home ? null
+            : $"{home.Source}|{(ReferenceSyntax.Store.HasReferences(home.Source) ? home.Table : home.Table.Split('.')[^1])}".ToUpperInvariant();
     }
 
     // The first row of each different, non-empty value of a column.
@@ -267,7 +307,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     }
 
     private static OntologyLinkMatch Match(
-        OntologyDocument document, string thing, string link, int column, Table table, string target, Table targetTable, List<ValidationIssue> issues)
+        OntologyDocument document, ColumnLabels labels, string thing, string link, int column, Table table, string target, Table targetTable, List<ValidationIssue> issues)
     {
         var key = document.SlotNamesOf(target).FirstOrDefault(detail => document.SlotOf(target, detail)?.Identifier == true);
         var made = document.ValuesOf(target);
@@ -289,16 +329,16 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var first = values.FirstOrDefault(value => targets.ContainsKey(Key(value)));
         var pair = first is null
             ? null
-            : (IReadOnlyList<OntologyPeekCell>)[Shown(first), .. Cells(document, target, targetTable, targets[Key(first)])];
+            : (IReadOnlyList<OntologyPeekCell>)[Shown(first), .. Cells(document, labels, target, targetTable, targets[Key(first)])];
         var match = new OntologyLinkMatch(thing, link, target, values.Count, matched, pair) { Empty = table.Rows.Count - values.Count, Always = always };
 
         // The link's value is the target's identifier: it shows only where both columns may.
         OntologyPeekCell Shown(object value)
         {
             var own = table.Columns[column];
-            var label = LabelOn(document, thing, own, SensitivityOf(link, document.SlotOf(thing, link)!, own));
+            var label = labels.On(thing, own, SensitivityOf(link, document.SlotOf(thing, link)!, own));
             var there = targetTable.Columns[keyColumn];
-            label = SensitivityHints.Stricter(label, LabelOn(document, target, there, there.Sensitivity ?? Sensitivity.Internal));
+            label = SensitivityHints.Stricter(label, labels.On(target, there, there.Sensitivity ?? Sensitivity.Internal));
             return new OntologyPeekCell(link, label == Sensitivity.Confidential ? OntologyPeekCell.Mask : Table.CellText(value), label);
         }
         if (target == thing && keyColumn >= 0 && document.SlotOf(thing, link)!.Multivalued != true)
