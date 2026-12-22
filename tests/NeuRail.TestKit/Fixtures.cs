@@ -20,7 +20,7 @@ public static class Fixtures
 
     /// <summary>The ontology fixtures (M11.2b), by file name: every one must round-trip YAML → JSON → YAML exactly.</summary>
     public static IReadOnlyList<string> Ontologies { get; } =
-        ["sales.ontology.yaml", "invoices.ontology.yaml", "kitchen-sink.ontology.yaml", "minimal.ontology.json"];
+        ["sales.ontology.yaml", "invoices.ontology.yaml", "kitchen-sink.ontology.yaml", "minimal.ontology.json", "hr.ontology.yaml"];
 
     /// <summary>
     /// The Iteration 3 file widgets at version 1, which saved to stores (M13.4): reading it with the widget migrations

@@ -134,7 +134,7 @@ public static class OntologyDiff
         return scope.Kind switch
         {
             OntologyScopeKind.Whole => true,
-            OntologyScopeKind.Thing => scope.Name is { } name && (Pairs(document, suggested).ContainsKey(name) || suggested.Classes.ContainsKey(name)),
+            OntologyScopeKind.Thing => scope.Name is { } name && (Pairs(document, suggested).ContainsKey(name) || (suggested.Classes.ContainsKey(name) && !document.Classes.ContainsKey(name))),
             OntologyScopeKind.Source => suggested.Classes.Values.Any(thing => SameText(thing.Annotation(OntologyAnnotations.Source), scope.Name)),
             _ => scope.Name is { } slot && suggested.Slots.ContainsKey(slot),
         };
@@ -167,32 +167,30 @@ public static class OntologyDiff
             ? OntologyScope.Link(name)
             : OntologyScope.Detail(document.Classes.FirstOrDefault(pair => pair.Value.Slots.Contains(name, StringComparer.Ordinal)).Key, name);
 
-    // Each document thing and the suggested thing it stands for: by name, or by the source and table it lives in.
+    // Each document thing and the suggested thing it stands for: by name, or by where it lives.
     private static Dictionary<string, string> Pairs(OntologyDocument document, OntologyDocument suggested)
     {
         var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
         var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in document.Classes.Keys.Where(suggested.Classes.ContainsKey))
+        // A thing made from a column never stands for its table's rows, whatever it is called.
+        foreach (var name in document.Classes.Keys.Where(name => suggested.Classes.ContainsKey(name) && document.ValuesOf(name) is null == suggested.ValuesOf(name) is null))
         {
             pairs[name] = name;
             taken.Add(name);
         }
 
-        foreach (var (name, thing) in document.Classes.Where(pair => !pairs.ContainsKey(pair.Key)))
+        foreach (var name in document.Classes.Keys.Where(name => !pairs.ContainsKey(name)))
         {
-            var source = thing.Annotation(OntologyAnnotations.Source);
-            var table = thing.Annotation(OntologyAnnotations.Table);
-            if (source is null || table is null)
+            if (document.HomeOf(name) is not { } home)
             {
                 continue;
             }
 
-            var matches = suggested.Classes.Where(pair => !taken.Contains(pair.Key)
-                && SameText(pair.Value.Annotation(OntologyAnnotations.Source), source) && SameText(pair.Value.Annotation(OntologyAnnotations.Table), table)).ToList();
+            var matches = suggested.Classes.Keys.Where(other => !taken.Contains(other) && suggested.HomeOf(other)?.Equals(home) == true).ToList();
             if (matches.Count == 1)
             {
-                pairs[name] = matches[0].Key;
-                taken.Add(matches[0].Key);
+                pairs[name] = matches[0];
+                taken.Add(matches[0]);
             }
         }
 

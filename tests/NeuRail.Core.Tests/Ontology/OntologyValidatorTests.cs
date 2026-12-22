@@ -302,6 +302,65 @@ public sealed class OntologyValidatorTests
         Assert.Equal("X0001", Assert.Single(issues).Code);
     }
 
+    private static string ValuesOf(string slots, string definitions, string column = "Title") =>
+        $"classes:\n  T:\n    slots: [{slots}]\n    annotations: {{ neurail.source: db, neurail.table: t, neurail.values_of: {column} }}\nslots:\n{definitions}";
+
+    [Fact]
+    public void Validate_HrFixture_HasNoIssues() =>
+        Assert.Empty(OntologyValidator.Default.Check(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml"), OntologyFormat.Yaml).Issues);
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"   \"")]
+    [InlineData("\"a\\nb\"")]
+    [InlineData("\"a\\u2028b\"")]
+    [InlineData("1234567890123456789012345678901234567890123456789012345678901x")]
+    public void Check_TitleEmptyLongOrMultiline_IsAnError(string title)
+    {
+        var issue = Single($"slots:\n  a:\n    title: {title}\n", IssueCodes.OntologyTitleInvalid);
+
+        Assert.Equal(("slots.a.title", IssueSeverity.Error), (issue.Path, issue.Severity));
+        Assert.DoesNotContain('\n', issue.Message);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"a\\nb\"")]
+    public void Check_SlotAliasNotAName_FCH7110(string alias) =>
+        Assert.Equal("slots.a.aliases[0]", Single($"slots:\n  a: {{ aliases: [{alias}] }}\n", IssueCodes.OntologyInvalidName).Path);
+
+    [Fact]
+    public void Check_SlotAliasListedTwiceOrTakenByAnotherDetail_Warns()
+    {
+        Assert.Equal("slots.a.aliases[1]", Single("slots:\n  a: { aliases: [x, X] }\n", IssueCodes.OntologyRepeatedItem).Path);
+        Assert.Equal("slots.b.aliases[0]", Single("classes:\n  T: { slots: [a, b] }\n  U: { slots: [a, b] }\nslots:\n  a: { aliases: [x] }\n  b: { aliases: [X] }\n", IssueCodes.OntologyAliasReused).Path);
+        Assert.Contains("name of another", Single("classes:\n  T: { slots: [a, b] }\nslots:\n  a: {}\n  b: { aliases: [A] }\n", IssueCodes.OntologyAliasReused).Message, StringComparison.Ordinal);
+        Assert.Empty(OntologyValidator.Default.Validate(OntologySerializer.Read("classes:\n  T: { slots: [a] }\n  U: { slots: [b] }\nslots:\n  a: { aliases: [x] }\n  b: { aliases: [x] }\n").Document!));
+    }
+
+    [Fact]
+    public void Check_ValuesOfWithoutSourceOrTable_IsAnError() =>
+        Assert.Equal("classes.T.annotations.neurail.values_of", Single("classes:\n  T:\n    slots: [a]\n    annotations: { neurail.source: db, neurail.values_of: a }\nslots:\n  a: { identifier: true }\n", IssueCodes.OntologyValuesOfWithoutTable).Path);
+
+    [Theory]
+    [InlineData("a, b", "  a: { identifier: true, annotations: { neurail.column: Title } }\n  b: {}\n", "Title", "has 2 details and links")]
+    [InlineData("a", "  a: { range: T, identifier: true, annotations: { neurail.column: Title } }\n", "Title", "has the link a")]
+    [InlineData("a", "  a: { annotations: { neurail.column: Title } }\n", "Title", "isn't the identifier")]
+    [InlineData("a", "  a: { identifier: true }\n", "Title", "reads a")]
+    [InlineData("a", "  a: { identifier: true }\n", "\"\"", "doesn't name one")]
+    public void Check_ValuesOfWithTwoDetailsALinkOrNoIdentifier_IsAnError(string slots, string definitions, string column, string expected)
+    {
+        var issue = Single(ValuesOf(slots, definitions, column), IssueCodes.OntologyValuesOfShape);
+
+        Assert.Contains(expected, issue.Message, StringComparison.Ordinal);
+        Assert.Equal(IssueSeverity.Error, issue.Severity);
+        Assert.NotNull(issue.Recommendation);
+    }
+
+    [Fact]
+    public void Check_ValuesOfColumnInAnotherCase_IsFine() =>
+        Assert.Empty(OntologyValidator.Default.Validate(OntologySerializer.Read(ValuesOf("a", "  a: { identifier: true, annotations: { neurail.column: TITLE } }\n")).Document!));
+
     private sealed class NoDescriptionRule : IOntologyRule
     {
         public IEnumerable<ValidationIssue> Check(OntologyDocument document, OntologyValidationContext context) =>

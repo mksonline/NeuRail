@@ -466,6 +466,9 @@ public static class IssueCodes
     /// <summary>FCH7113: warning: an ontology list names the same item twice.</summary>
     public const string OntologyRepeatedItem = "FCH7113";
 
+    /// <summary>FCH7114: an ontology thing made from a column (<c>neurail.values_of</c>) names no source or no table.</summary>
+    public const string OntologyValuesOfWithoutTable = "FCH7114";
+
     /// <summary>FCH7201: an ontology slot's cardinality disagrees with itself or with a class's <c>slot_usage</c>.</summary>
     public const string OntologyCardinalityConflict = "FCH7201";
 
@@ -484,11 +487,23 @@ public static class IssueCodes
     /// <summary>FCH7206: an ontology class has more than one identifier.</summary>
     public const string OntologyTwoIdentifiers = "FCH7206";
 
-    /// <summary>FCH7207: an ontology alias is used by two things, or is another thing's name.</summary>
+    /// <summary>
+    /// FCH7207: an ontology alias is used by two things, or is another thing's name; or, within one thing, by two of its
+    /// details and links.
+    /// </summary>
     public const string OntologyAliasReused = "FCH7207";
 
     /// <summary>FCH7208: an ontology identifier holds many values, so it can't identify one thing.</summary>
     public const string OntologyIdentifierMultivalued = "FCH7208";
+
+    /// <summary>
+    /// FCH7209: an ontology thing made from a column (<c>neurail.values_of</c>) isn't exactly one detail that reads the
+    /// column and is the identifier.
+    /// </summary>
+    public const string OntologyValuesOfShape = "FCH7209";
+
+    /// <summary>FCH7210: an ontology <c>title</c> is empty, longer than 60 characters or more than one line.</summary>
+    public const string OntologyTitleInvalid = "FCH7210";
 
     /// <summary>FCH7301: real data breaks an ontology rule on a sample, such as a required detail that is empty in some rows (a warning).</summary>
     public const string OntologySampleRuleBroken = "FCH7301";
@@ -501,6 +516,12 @@ public static class IssueCodes
 
     /// <summary>FCH7304: a detail's sample values look sensitive (emails, phone or card numbers) but it isn't Confidential (a warning).</summary>
     public const string OntologyValuesLookSensitive = "FCH7304";
+
+    /// <summary>FCH7305: a thing's identifier repeats or is empty in some of the rows read (a warning), so a link may find the wrong row.</summary>
+    public const string OntologyIdentifierNotUnique = "FCH7305";
+
+    /// <summary>FCH7306: rows lead back to themselves through a link from a thing to itself (a warning), such as two people who report to each other.</summary>
+    public const string OntologySelfLinkLoop = "FCH7306";
 
     /// <summary>
     /// FCH7601: a detail's sensitivity was lowered by a user (a warning that can't be suppressed while the override stands,

@@ -170,4 +170,48 @@ public sealed class OntologyDiffTests
     [Fact]
     public void Reset_SomethingNeverSuggested_ChangesNothing() =>
         Assert.Same(Edited, OntologyDiff.Reset(Edited, Suggested, OntologyScope.ForThing("Note")));
+
+    private static readonly OntologyDocument Hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;
+
+    // NeuRail's guess for one Employees table: one thing, under another name than the user's.
+    private static readonly OntologyDocument HrSuggested = Read("""
+        classes:
+          Person:
+            slots: [emp_id]
+            annotations: { neurail.source: HR-DB, neurail.table: employees, neurail.status: draft }
+        slots:
+          emp_id: { range: integer }
+        """);
+
+    [Fact]
+    public void Compare_ThingMadeFromAColumn_IsAddedNotPairedWithItsTable()
+    {
+        // Designation comes first, so by source and table alone it would take Person.
+        var document = Hr with { Classes = OntologyMap.Of(("Designation", Hr.Classes["Designation"]), ("Employee", Hr.Classes["Employee"])) };
+
+        var changes = OntologyDiff.Compare(document, HrSuggested);
+
+        Assert.Contains(changes, change => change is { Kind: OntologyChangeKind.Added, Scope.Name: "Designation" });
+        Assert.Contains(changes, change => change is { Kind: OntologyChangeKind.Changed, Scope.Name: "Employee" });
+        Assert.DoesNotContain(changes, change => change is { Kind: OntologyChangeKind.Removed, Scope.Kind: OntologyScopeKind.Thing });
+        Assert.False(OntologyDiff.CanReset(document, HrSuggested, OntologyScope.ForThing("Designation")));
+    }
+
+    [Fact]
+    public void Compare_ColumnThingNamedLikeTheSuggestion_IsNotPairedWithIt()
+    {
+        var document = Hr with { Classes = OntologyMap.Of(("Person", Hr.Classes["Designation"])) };
+
+        Assert.Contains(OntologyDiff.Compare(document, HrSuggested), change => change is { Kind: OntologyChangeKind.Added, Scope.Name: "Person" });
+        Assert.Same(document, OntologyDiff.Reset(document, HrSuggested, OntologyScope.ForThing("Person")));
+    }
+
+    [Fact]
+    public void Reset_RowThingRenamed_StillPairsByItsHome()
+    {
+        var reset = OntologyDiff.Reset(Hr, HrSuggested, OntologyScope.ForThing("Employee"));
+
+        Assert.False(reset.Classes["Employee"].IsConfirmed);
+        Assert.Equal(Hr.Classes["Designation"], reset.Classes["Designation"]);
+    }
 }

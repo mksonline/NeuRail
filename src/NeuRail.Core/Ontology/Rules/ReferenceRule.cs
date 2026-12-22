@@ -25,6 +25,11 @@ internal sealed class ReferenceRule : IOntologyRule
             }
         }
 
+        foreach (var (name, slot) in document.Slots)
+        {
+            Repeated(slot.Aliases, $"slots.{name}.aliases", "alias", issues);
+        }
+
         foreach (var (name, type) in document.Types)
         {
             if (type.TypeOf is { } typeOf && !OntologySymbols.BuiltInTypes.Contains(typeOf))
@@ -60,6 +65,14 @@ internal sealed class ReferenceRule : IOntologyRule
 
         Repeated(thing.Slots, $"{path}.slots", "slot", issues);
         Repeated(thing.Aliases, $"{path}.aliases", "alias", issues);
+        if (thing.Annotations.ContainsKey(OntologyAnnotations.ValuesOf) && document.HomeOf(name) is null)
+        {
+            issues.Add(ValidationIssue.Error(
+                IssueCodes.OntologyValuesOfWithoutTable,
+                $"{name} is made from a column, but doesn't say of which table.",
+                $"Give {name} the neurail.source and neurail.table of the thing whose column it is.").AtPath($"{path}.annotations.{OntologyAnnotations.ValuesOf}"));
+        }
+
         for (var i = 0; i < thing.Slots.Count; i++)
         {
             if (!symbols.Slots.Contains(thing.Slots[i]))
@@ -82,6 +95,7 @@ internal sealed class ReferenceRule : IOntologyRule
                     $"Add {slotName} to {name}'s slots, or remove it from slot_usage.").AtPath($"{path}.slot_usage.{slotName}"));
             }
 
+            Repeated(usage.Aliases, $"{path}.slot_usage.{slotName}.aliases", "alias", issues);
             if (usage.Range is { } range && !symbols.IsRange(range))
             {
                 issues.Add(UndefinedRange($"{path}.slot_usage.{slotName}.range", range, symbols));

@@ -21,6 +21,9 @@ public static class OntologyLimits
     /// <summary>How deep mappings and lists may nest.</summary>
     public const int MaxDepth = 64;
 
+    /// <summary>The longest <see cref="OntologySlot.Title"/>.</summary>
+    public const int MaxTitleLength = 60;
+
     /// <summary>The longest class, slot, type, enum or annotation name.</summary>
     public const int MaxNameLength = 128;
 }

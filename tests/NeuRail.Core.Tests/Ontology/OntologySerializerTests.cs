@@ -51,6 +51,36 @@ public sealed class OntologySerializerTests
     }
 
     [Fact]
+    public void Read_SlotTitleAndAliases_AreTypedNotExtra()
+    {
+        var read = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml"));
+
+        Assert.Empty(read.Issues);
+        var manager = read.Document!.Slots["manager"];
+        Assert.Equal("reports to", manager.Title);
+        Assert.Equal(["boss", "line manager"], manager.Aliases);
+        Assert.Empty(manager.Extra);
+        Assert.Equal(["employee number"], read.Document.Slots["emp_id"].Aliases);
+    }
+
+    [Fact]
+    public void Write_SlotTitleAndAliases_RoundTripInYamlAndJson()
+    {
+        var document = OntologySerializer.Read("classes:\n  A:\n    slots: [b]\n    slot_usage:\n      b: { title: owns, aliases: [\"yes\", x] }\nslots:\n  b: { title: has, aliases: [c d], range: A }\n").Document!;
+
+        foreach (var format in (OntologyFormat[])[OntologyFormat.Yaml, OntologyFormat.Json])
+        {
+            var again = OntologySerializer.Read(OntologySerializer.Write(document, format), format);
+            Assert.Empty(again.Issues);
+            Assert.Equal(document, again.Document);
+        }
+
+        Assert.Contains("title: has", OntologySerializer.Write(document, OntologyFormat.Yaml), StringComparison.Ordinal);
+        Assert.NotEqual(document, document with { Slots = document.Slots.SetItem("b", document.Slots["b"] with { Aliases = [] }) });
+        Assert.NotEqual(document, document with { Slots = document.Slots.SetItem("b", document.Slots["b"] with { Title = "is" }) });
+    }
+
+    [Fact]
     public void Read_SpecExample_TypesEveryKnownKey()
     {
         var document = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("sales.ontology.yaml")).Document!;

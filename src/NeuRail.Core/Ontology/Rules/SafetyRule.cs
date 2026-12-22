@@ -48,6 +48,24 @@ internal sealed class SafetyRule : IOntologyRule
     {
         Annotations(slot.Annotations, $"{path}.annotations", issues);
         Pattern(slot.Pattern, $"{path}.pattern", issues);
+        if (slot.Title is { } title && (title.Trim().Length is 0 or > OntologyLimits.MaxTitleLength || !OntologyNames.IsOneLine(title.Trim())))
+        {
+            issues.Add(ValidationIssue.Error(
+                IssueCodes.OntologyTitleInvalid,
+                title.Trim().Length == 0 ? "The title is empty." : $"The title \"{Short(title.Trim())}\" is too long or isn't one line.",
+                $"Write 1 to {OntologyLimits.MaxTitleLength} characters on one line, such as \"reports to\", or remove it.").AtPath($"{path}.title"));
+        }
+
+        for (var i = 0; i < slot.Aliases.Count; i++)
+        {
+            if (!IsValidName(slot.Aliases[i]) || !OntologyNames.IsOneLine(slot.Aliases[i]))
+            {
+                issues.Add(ValidationIssue.Error(
+                    IssueCodes.OntologyInvalidName,
+                    slot.Aliases[i].Length == 0 ? "An alias is empty." : $"The alias \"{Short(slot.Aliases[i])}\" is too long or holds control characters.",
+                    $"Use 1 to {OntologyLimits.MaxNameLength} characters without line breaks or tabs.").AtPath($"{path}.aliases[{i}]"));
+            }
+        }
     }
 
     private static void Names(IEnumerable<string> names, string section, List<ValidationIssue> issues)
@@ -139,5 +157,9 @@ internal sealed class SafetyRule : IOntologyRule
             "This looks like a connection string, a password or a secret key; an ontology never holds one.",
             "Name the source instead (its database credential or $store:Name); secrets belong in Credentials or API Keys.").AtPath(path);
 
-    private static string Short(string text) => text.Length <= 40 ? text : string.Concat(text.AsSpan(0, 39), "…");
+    private static string Short(string text)
+    {
+        var line = OntologyNames.IsOneLine(text) ? text : string.Concat(text.Select(c => OntologyNames.IsOneLine(c.ToString()) ? c : ' '));
+        return line.Length <= 40 ? line : string.Concat(line.AsSpan(0, 39), "…");
+    }
 }

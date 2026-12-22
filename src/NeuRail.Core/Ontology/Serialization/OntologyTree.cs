@@ -37,6 +37,8 @@ internal static class OntologyTree
 
     private static OntologyValue Slot(OntologySlot value) => new Builder()
         .Text("description", value.Description)
+        .Text("title", value.Title)
+        .Texts("aliases", value.Aliases)
         .Text("range", value.Range)
         .Boolean("identifier", value.Identifier)
         .Boolean("required", value.Required)

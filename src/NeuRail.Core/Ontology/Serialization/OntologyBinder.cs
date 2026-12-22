@@ -104,6 +104,8 @@ internal sealed class OntologyBinder
             result = name switch
             {
                 "description" => result with { Description = Text(value, at) },
+                "title" => result with { Title = Text(value, at) },
+                "aliases" => result with { Aliases = Texts(value, at) },
                 "range" => result with { Range = Text(value, at) },
                 "identifier" => result with { Identifier = Boolean(value, at) },
                 "required" => result with { Required = Boolean(value, at) },

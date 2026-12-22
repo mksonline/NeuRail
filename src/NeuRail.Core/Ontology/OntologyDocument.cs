@@ -116,6 +116,20 @@ public sealed record OntologyDocument
         return names;
     }
 
+    /// <summary>The column a thing is made from: one of the thing per distinct, non-empty value of it (<see cref="OntologyAnnotations.ValuesOf"/>).</summary>
+    /// <param name="className">The class's name.</param>
+    /// <returns>The column, or <see langword="null"/> for a thing that is its table's rows, or an unknown class.</returns>
+    public string? ValuesOf(string className) =>
+        Classes.Find(className)?.Annotation(OntologyAnnotations.ValuesOf)?.Trim() is { Length: > 0 } column ? column : null;
+
+    /// <summary>Where a thing lives: its source, its table, and its column when it is made from one.</summary>
+    /// <param name="className">The class's name.</param>
+    /// <returns>The home, or <see langword="null"/> when the class is unknown or names no source or table.</returns>
+    public OntologyHome? HomeOf(string className) =>
+        Classes.Find(className) is { } thing && thing.Annotation(OntologyAnnotations.Source) is { Length: > 0 } source && thing.Annotation(OntologyAnnotations.Table) is { Length: > 0 } table
+            ? new OntologyHome(source, table, ValuesOf(className))
+            : null;
+
     /// <inheritdoc />
     public bool Equals(OntologyDocument? other) =>
         other is not null && Id == other.Id && Name == other.Name && Description == other.Description && Imports.SequenceEqual(other.Imports)
@@ -179,6 +193,15 @@ public sealed record OntologySlot
     /// <summary>What it holds, in plain words.</summary>
     public string? Description { get; init; }
 
+    /// <summary>
+    /// For a link, what its arrow says, such as "reports to": 1 to <see cref="OntologyLimits.MaxTitleLength"/> characters
+    /// on one line. A detail keeps one too, unused.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>Other words for it: "employee number" for a detail, "boss" for a link.</summary>
+    public IReadOnlyList<string> Aliases { get; init; } = [];
+
     /// <summary>Its type (<c>string</c>, <c>integer</c>…), an enum, or for a link the class it points to.</summary>
     public string? Range { get; init; }
 
@@ -217,7 +240,10 @@ public sealed record OntologySlot
     /// <returns>The new slot.</returns>
     public OntologySlot WithAnnotation(string key, string? value) => this with { Annotations = OntologyAnnotations.Set(Annotations, key, value) };
 
-    /// <summary>This slot with another's settings laid over it: each setting the other has wins.</summary>
+    /// <summary>
+    /// This slot with another's settings laid over it: each setting the other has wins. An empty list of
+    /// <see cref="Aliases"/> counts as none set, so it leaves this slot's.
+    /// </summary>
     /// <param name="usage">The narrowing, such as a class's <c>slot_usage</c> entry.</param>
     /// <returns>The combined slot.</returns>
     public OntologySlot Over(OntologySlot usage)
@@ -232,6 +258,8 @@ public sealed record OntologySlot
         return this with
         {
             Description = usage.Description ?? Description,
+            Title = usage.Title ?? Title,
+            Aliases = usage.Aliases.Count > 0 ? usage.Aliases : Aliases,
             Range = usage.Range ?? Range,
             Identifier = usage.Identifier ?? Identifier,
             Required = usage.Required ?? Required,
@@ -245,12 +273,12 @@ public sealed record OntologySlot
 
     /// <inheritdoc />
     public bool Equals(OntologySlot? other) =>
-        other is not null && Description == other.Description && Range == other.Range && Identifier == other.Identifier && Required == other.Required
+        other is not null && Description == other.Description && Title == other.Title && Aliases.SequenceEqual(other.Aliases) && Range == other.Range && Identifier == other.Identifier && Required == other.Required
         && Multivalued == other.Multivalued && MinimumCardinality == other.MinimumCardinality && MaximumCardinality == other.MaximumCardinality
         && Pattern == other.Pattern && Annotations.Equals(other.Annotations) && Extra.Equals(other.Extra);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Description, Range, Identifier, Required, Multivalued);
+    public override int GetHashCode() => HashCode.Combine(Description, Title, Aliases.Count, Range, Identifier, Required, Multivalued);
 }
 
 /// <summary>A type derived from one of LinkML's built-in types (spec §5.4: built-ins only).</summary>

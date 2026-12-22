@@ -93,6 +93,54 @@ public sealed class OntologyModelTests
     }
 
     [Fact]
+    public void Over_UsageTitleAndAliases_WinWhenSet()
+    {
+        var slot = new OntologySlot { Title = "has", Aliases = ["a"] };
+
+        Assert.Equal(("owns", "b"), (slot.Over(new() { Title = "owns", Aliases = ["b"] }).Title, slot.Over(new() { Aliases = ["b"] }).Aliases.Single()));
+        Assert.Equal(slot, slot.Over(new OntologySlot()));
+    }
+
+    [Fact]
+    public void HomeOf_SourceTableAndColumn_CompareWithoutCase()
+    {
+        var hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;
+
+        Assert.Equal(new OntologyHome("HR-DB", "employees", null), hr.HomeOf("Employee"));
+        Assert.Equal(new OntologyHome("hr-db", "Employees", "DESIGNATION"), hr.HomeOf("Designation"));
+        Assert.Equal(new OntologyHome("HR-DB", "employees", null).GetHashCode(), hr.HomeOf("Employee")!.Value.GetHashCode());
+        Assert.NotEqual(hr.HomeOf("Employee"), hr.HomeOf("Designation"));
+        Assert.Null(hr.HomeOf("Nobody"));
+        Assert.Null((hr with { Classes = hr.Classes.SetItem("Employee", hr.Classes["Employee"].WithAnnotation(OntologyAnnotations.Table, null)) }).HomeOf("Employee"));
+    }
+
+    [Fact]
+    public void ValuesOf_PlainThing_IsNull()
+    {
+        var hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;
+
+        Assert.Equal("Designation", hr.ValuesOf("Designation"));
+        Assert.Null(hr.ValuesOf("Employee"));
+        Assert.Null(hr.ValuesOf("Nobody"));
+    }
+
+    [Theory]
+    [InlineData("line_manager", "Line manager")]
+    [InlineData("lineManager", "Line manager")]
+    [InlineData("LineManager", "Line manager")]
+    [InlineData("_a__b_", "A b")]
+    [InlineData("", "")]
+    public void Words_SnakeAndCamel_ReadAsWords(string name, string expected) => Assert.Equal(expected, OntologyNames.Words(name));
+
+    [Fact]
+    public void Same_IgnoresCaseUnderscoresAndSpaces()
+    {
+        Assert.True(OntologyNames.Same("line_manager", "Line Manager"));
+        Assert.True(OntologyNames.Same("OrderItem", "order_item"));
+        Assert.False(OntologyNames.Same("manager", "Employee"));
+    }
+
+    [Fact]
     public void WithAnnotation_SetsAndRemoves()
     {
         var thing = new OntologyClass().WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Draft);
