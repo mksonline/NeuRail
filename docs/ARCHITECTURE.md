@@ -106,7 +106,8 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 | A property editor (UI) | a component derived from `PropertyEditorBase`, registered with `PropertyEditorRegistry.Register<T>(key)` | No |
 | A custom node look (UI) | node renderer for a widget type | No |
 | An output viewer (UI) | output renderer for a data type | No |
-| A database provider | EF Core provider + migrations project, chosen by configuration | No |
+| A database engine to read tables from | a `DatabaseEngine` (Infrastructure `Tables/Engines`, internal) with its `IQueryDialect`; `services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, MyEngine>())` (DEC-128) | No |
+| A database provider for NeuRail's own data | EF Core provider + migrations project, chosen by configuration | No |
 | A widget upgrade (its stored properties change) | `IWidgetMigration`, with a fixture of the old version (`docs/WIDGET_GUIDE.md`) | No |
 | A file-format version | not built: `formatVersion` 1 is the only one; a version 2 brings the reader's migration and its fixture test | Yes |
 
@@ -123,7 +124,6 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 
 ## 12. Approved, not built yet
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here.
-- **Database engines (Iteration 5, M18; review F15).** One contract per engine in place of branching on the engine's name in `DataTableSource` and the credential kind; SQLite and SQL Server move onto it; Excel sheets become a table source. Its plan is written when M18 starts.
 - **Ontology: the model says what the graph shows (Iteration 5, M18.1; DEC-124).** Changes §7's Ontologies, QueryGuard and Chat over tables: a thing made from a column (`neurail.values_of`), several things on one table in `OntologyQueryRule` and in the reads (`DataTableQuery.Thing`), a link's wording (`title`) and aliases on slots, a self-join that needs a confirmed link, the context pack worded from them, and two more checks on data (an ID that repeats, rows that form a loop). Plan: `docs/superpowers/plans/2026-12-22-m18.1-plan.md`.
 - **Ontology graph editor (Iteration 5, M18.2 to M18.4; DEC-125).** Changes §8 and §7's Data Map: a graph of circles, arrows and a box per source with a side panel (Details, YAML / JSON, Problems) replaces `OntologyMapView` and `MapLayout`; `js/canvas.js` shares its pan, zoom, drag and keyboard linking with it (DEC-004 stands, no new package); the layout is stored beside the document on `OntologyRecord`; Check on data suggests an ID, a thing made from a column and links (M18.4). Plans: `docs/superpowers/plans/2026-12-22-m18.2-plan.md` to `2026-12-22-m18.4-plan.md`.
 - Design for both: `docs/superpowers/specs/2026-12-21-ontology-graph-editor-design.md`. What to build and in which order: `docs/iteration/iteration_5_2026-12-22.md`.

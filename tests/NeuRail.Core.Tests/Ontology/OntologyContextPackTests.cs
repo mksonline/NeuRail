@@ -114,11 +114,30 @@ public sealed class OntologyContextPackTests
 
         var (reads, skipped) = OntologyContextPackBuilder.Reads(document, ["Loose", "Empty", "Doc", "Sheet"], null, "o", 10);
 
-        Assert.Equal(["Loose: no source or table", "Empty: no confirmed details", "Doc: only CSV files are read as tables"], skipped);
+        Assert.Equal(["Loose: no source or table", "Empty: no confirmed details", "Doc: only CSV files and Excel sheets are read as tables"], skipped);
         var sheet = Assert.Single(reads);
         Assert.Equal("Docs", sheet.Query.Store);
         Assert.Equal("data/sales.CSV", sheet.Query.Path);
     }
+
+    [Theory]
+    [InlineData("a/book.xlsx#Orders", "a/book.xlsx", "Orders")]
+    [InlineData("book.XLSX#Q1 #2", "book.XLSX", "Q1 #2")]
+    [InlineData("q#1.xlsx#b.xlsx#c", "q#1.xlsx", "b.xlsx#c")]
+    public void QueryFor_SheetInAStore_ReadsThatSheet(string table, string path, string sheet)
+    {
+        var query = OntologyContextPackBuilder.QueryFor("$store:Docs", table, 5)!;
+
+        Assert.Equal((path, sheet), (query.Path, query.Sheet));
+        Assert.Equal(table, SheetPath.Join(path, sheet));
+    }
+
+    [Theory]
+    [InlineData("book.xlsx")]
+    [InlineData("book.xlsx#")]
+    [InlineData("notes.docx#Orders")]
+    public void QueryFor_FileThatIsNotOneTable_IsSkipped(string table) =>
+        Assert.Null(OntologyContextPackBuilder.QueryFor("$store:Docs", table, 5));
 
     [Fact]
     public void QueryFor_TsvInAStore_IsAFileRead()

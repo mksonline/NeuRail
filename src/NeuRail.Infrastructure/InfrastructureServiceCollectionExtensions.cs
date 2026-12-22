@@ -89,6 +89,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Core.Ontology.SqliteQueryDialect>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Tables.SqlServerQueryDialect>());
         services.TryAddScoped<DocumentStores.StoreFileReader>();
+        services.TryAddScoped<Tables.TableFileReader>();
         services.TryAddScoped<Tables.DataTableSource>();
         services.TryAddScoped<IDataTableSource>(provider => provider.GetRequiredService<Tables.DataTableSource>());
         services.TryAddScoped<Ontologies.DatabaseOntologyIntrospector>();

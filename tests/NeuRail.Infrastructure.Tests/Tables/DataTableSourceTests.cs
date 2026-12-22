@@ -3,6 +3,7 @@ using System.Text;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
@@ -336,6 +337,56 @@ public sealed class DataTableSourceTests : IAsyncLifetime
             [("region", ColumnType.Text), ("quarter", ColumnType.Text), ("day", ColumnType.Date), ("amount", ColumnType.Number), ("won", ColumnType.YesNo)],
             table.Columns.Select(column => (column.Name, column.Type)));
         Assert.Equal(["North", "Q4", null, 300m, true], table.Rows[2]);
+    }
+
+    [Fact]
+    public async Task ReadAsync_Sheet_TypesAndTagsItsColumnsAsACsvs()
+    {
+        _stores.Files["book.xlsx"] = Workbooks.Create(
+            ("Sales", Workbooks.Row(1, "region")),
+            ("People", Workbooks.Row(1, "name", "email", "reference") + Workbooks.Row(2, "Ana", "ana@example.com", "4111 1111 1111 1111") + Workbooks.Row(3, "Bo", "bo@example.com", "5500 0000 0000 0004") + Workbooks.Row(4, "Cy", "cy@example.com", "4012 8888 8888 1881") + Workbooks.Row(5, "Di", "di@example.com", "4111 1111 1111 1111")));
+
+        var table = await ReadAsync(new DataTableQuery { Store = "$store:Data", Path = "\\book.xlsx", Sheet = "people", MaxRows = 3 });
+
+        Assert.Equal(("People", 3, true), (table.Name, table.Rows.Count, table.Truncated));
+        Assert.Equal([("name", null), ("email", Sensitivity.Confidential), ("reference", Sensitivity.Confidential)], table.Columns.Select(column => (column.Name, column.Sensitivity)));
+    }
+
+    [Fact]
+    public async Task ReadAsync_SheetWithNoSavedValues_ReportsTheCellsAndNoValue()
+    {
+        _stores.Files["book.xlsx"] = Workbooks.Create(("Sales", Workbooks.Row(1, "region", "secret") + "<row r=\"2\"><c r=\"A2\"><f>CONCAT(\"sesame\")</f></c><c r=\"B2\"><v>1</v></c></row>"));
+        var reported = new List<ValidationIssue>();
+
+        var table = await ReadAsync(new DataTableQuery { Store = "Data", Path = "book.xlsx", Report = reported.Add });
+        await ReadAsync(new DataTableQuery { Store = "Data", Path = "book.xlsx" });
+
+        Assert.Null(table.Rows[0][0]);
+        var issue = Assert.Single(reported);
+        Assert.Equal((IssueCodes.CellsWithoutValue, IssueSeverity.Warning), (issue.Code, issue.Severity));
+        Assert.Equal("1 cell of the sheet \"Sales\" of \"book.xlsx\" was read as empty: A2. Each holds an error or a formula with no saved value.", issue.Message);
+        Assert.DoesNotContain("sesame", issue.Message + issue.Recommendation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadAsync_SheetWithAMergedHeader_IsRefusedWithAdvice()
+    {
+        _stores.Files["book.xlsx"] = Workbooks.Create(("Sales", $"<sheetData>{Workbooks.Row(1, "Client", null)}{Workbooks.Row(2, "id", "name")}</sheetData><mergeCells><mergeCell ref=\"A1:B1\"/></mergeCells>"));
+
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Store = "Data", Path = "book.xlsx" }));
+
+        Assert.Contains("has merged cells", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(TableFileReader.HeaderAdvice, exception.Recommendation);
+    }
+
+    [Theory]
+    [InlineData("old.xls")]
+    [InlineData("macros.xlsm")]
+    public async Task ReadAsync_OtherExcelFiles_AreRefused(string path)
+    {
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Store = "Data", Path = path }));
+
+        Assert.Equal(($"\"{path}\" isn't a CSV or .xlsx file.", "Pick a file ending in .csv, .tsv, .xlsx."), (exception.Message, exception.Recommendation));
     }
 
     [Fact]

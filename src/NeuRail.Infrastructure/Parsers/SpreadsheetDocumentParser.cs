@@ -24,35 +24,6 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
         return new Document(fileName, text);
     }
 
-    /// <summary>Reads the first rows of every visible sheet, for the ontology introspector.</summary>
-    /// <param name="content">The workbook.</param>
-    /// <param name="fileName">Its name, for messages.</param>
-    /// <param name="maxRows">The most rows to read from each sheet.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>Each sheet's name and rows, in workbook order.</returns>
-    internal static Task<List<(string Sheet, List<IReadOnlyList<string>> Rows)>> SheetsAsync(Stream content, string fileName, int maxRows, CancellationToken cancellationToken) =>
-        OfficePackage.ReadAsync(content, fileName, "Excel", stream => SpreadsheetDocument.Open(stream, false, OfficePackage.Settings), (workbook, token) =>
-        {
-            var sheets = new List<(string, List<IReadOnlyList<string>>)>();
-            var part = workbook.WorkbookPart;
-            if (part?.Workbook?.Sheets is not { } all)
-            {
-                return sheets;
-            }
-
-            var strings = XlsxCells.Strings(part);
-            var formats = XlsxCells.Formats(part.WorkbookStylesPart?.Stylesheet);
-            foreach (var sheet in all.Elements<Sheet>())
-            {
-                if (sheet.State?.Value != SheetStateValues.Hidden && sheet.Id?.Value is { } id && part.GetPartById(id) is WorksheetPart worksheet)
-                {
-                    sheets.Add((sheet.Name?.Value ?? "Sheet", Rows(worksheet, strings, formats, token, maxRows)));
-                }
-            }
-
-            return sheets;
-        }, cancellationToken);
-
     private static string Read(SpreadsheetDocument workbook, CancellationToken cancellationToken)
     {
         var text = new DocumentText(ParserLimits.MaxCharacters);
@@ -78,12 +49,12 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
         return text.ToString();
     }
 
-    private static List<IReadOnlyList<string>> Rows(WorksheetPart worksheet, List<string> strings, List<string?> formats, CancellationToken cancellationToken, int maxRows = int.MaxValue)
+    private static List<IReadOnlyList<string>> Rows(WorksheetPart worksheet, List<string> strings, List<string?> formats, CancellationToken cancellationToken)
     {
         var rows = new List<IReadOnlyList<string>>();
         var characters = 0;
         using var reader = OpenXmlReader.Create(worksheet);
-        while (rows.Count < maxRows && reader.Read() && characters < ParserLimits.MaxCharacters)
+        while (reader.Read() && characters < ParserLimits.MaxCharacters)
         {
             if (reader.ElementType != typeof(Row) || !reader.IsStartElement)
             {

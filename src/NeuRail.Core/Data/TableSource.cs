@@ -8,7 +8,7 @@ namespace NeuRail.Core.Data;
 /// <param name="Source">
 /// The source as <c>neurail.source</c> names it: a database credential's name, or <c>$store:Name</c> for a file.
 /// </param>
-/// <param name="Table">The table, view or file path inside the source; <see langword="null"/> for a query.</param>
+/// <param name="Table">The table, view or file path inside the source, with its sheet for a workbook (<see cref="SheetPath"/>); <see langword="null"/> for a query.</param>
 /// <param name="Ontology">The ontology's name, without <c>$onto:</c>, or <see langword="null"/>.</param>
 public sealed record TableSource(string Source, string? Table = null, string? Ontology = null)
 {

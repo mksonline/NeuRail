@@ -283,6 +283,8 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 - **Why.** The brief lists four causes of invalidation. Two of them, widget logic and model identity, depend today on someone remembering. Kept results are also the largest run-cost saving on a single GPU.
 
 ### F15. Database sources need one engine abstraction
+> **First half built (Iteration 5, M18, 2026-12-22; DEC-128, DEC-129):** SQLite and SQL Server are one class each on `DatabaseEngine`, and Data Table reads Excel sheets. PostgreSQL, graph sources and the use of the change token are open (M44). "Now" below is the state before.
+
 **Area** Data sources · **Impact** H · **Cost** M · **Risk** Regression in the two working engines. The QueryGuard tests are the safety net.
 
 - **Now.** `IQueryDialect` is the only per-engine interface. The rest branches on the engine's name: the two engines are named 66 times in 13 files, mostly in `DataTableSource` and `DatabaseCredentialKind` (one example is the `engine switch` at `DataTableSource.cs:372`). Data Table reads CSV and TSV (`DataTableSource.cs:50`), SQLite and SQL Server. Excel is read by the ontology introspector (`OntologyIntrospectors.cs:177`) and by Presentation's slide data, and not by Data Table. There is nothing for PostgreSQL, Snowflake, Oracle, Neo4j or Cypher. (V)

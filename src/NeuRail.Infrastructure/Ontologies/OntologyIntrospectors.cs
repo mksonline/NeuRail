@@ -2,10 +2,7 @@ using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
-using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.DocumentStores;
-using NeuRail.Infrastructure.Parsers;
 using NeuRail.Infrastructure.Tables;
 using NeuRail.Infrastructure.Tables.Engines;
 
@@ -87,21 +84,18 @@ internal sealed class DatabaseOntologyIntrospector(DataTableSource tables) : Sch
 }
 
 /// <summary>
-/// Reads a CSV or Excel file in a document store: one thing per file (CSV) or per visible sheet (Excel), with the
+/// Reads a CSV or Excel file in a document store: one thing per file (CSV) or per sheet (Excel), with the
 /// header row's names as details, typed from the first rows. Files have no keys, so nothing is an identifier or a link.
 /// </summary>
-/// <param name="files">Reads store files, up to the store file limit.</param>
-/// <param name="stores">The workspace's document stores, for Excel files.</param>
-internal sealed class FileOntologyIntrospector(StoreFileReader files, IDocumentStores stores) : SchemaIntrospector
+/// <param name="files">Reads the files, as Data Table does.</param>
+internal sealed class FileOntologyIntrospector(TableFileReader files) : SchemaIntrospector
 {
     /// <summary>The rows read to type the columns.</summary>
     public const int SampleRows = 200;
 
-    private static readonly string[] Extensions = [".csv", ".tsv", ".xlsx"];
-
     /// <inheritdoc />
     public override bool CanRead(OntologySource source) =>
-        source?.Kind == OntologySourceKind.File && source.Path is { } path && Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+        source?.Kind == OntologySourceKind.File && TableFiles.CanRead(source.Path);
 
     /// <summary>How long one file may take to read, as a database read.</summary>
     public static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(30);
@@ -131,29 +125,17 @@ internal sealed class FileOntologyIntrospector(StoreFileReader files, IDocumentS
             throw new WidgetException("Give a store and a CSV or Excel file in it.", "Pick a .csv, .tsv or .xlsx file.");
         }
 
-        if (string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
-        {
-            await using var content = await stores.OpenReadAsync(store, path, cancellationToken).ConfigureAwait(false);
-            var sheets = await SpreadsheetDocumentParser.SheetsAsync(content, path, SampleRows + 1, cancellationToken).ConfigureAwait(false);
-            return ([.. sheets.Where(sheet => sheet.Rows.Count > 0).Select(sheet => Draft($"{path}#{sheet.Sheet}", sheet.Rows))], []);
-        }
-
-        var raw = await files.ReadTextAsync(store, path, cancellationToken).ConfigureAwait(false);
-        var separator = string.Equals(Path.GetExtension(path), ".tsv", StringComparison.OrdinalIgnoreCase) ? '\t' : CsvDocumentParser.DetectSeparator(raw);
-        var rows = CsvDocumentParser.Parse(raw, separator, ParserLimits.MaxCharacters, SampleRows + 1);
-        return (rows.Count == 0 ? [] : [Draft(path, rows)], []);
+        var read = await files.ReadAllAsync(store, path, SampleRows, cancellationToken).ConfigureAwait(false);
+        return ([.. read.Select(Draft)], []);
     }
 
     // Types the columns the way a Data Table read will, so the draft's ranges match what Calculate sees.
-    private static DraftTable Draft(string table, List<IReadOnlyList<string>> rows)
-    {
-        var typed = TableBuilder.Build(table, rows[0], [], [.. rows.Skip(1).Select(row => row.Cast<object?>().ToArray())], false);
-        return new DraftTable(table, [.. typed.Columns.Select(column => new DraftColumn(column.Name, column.Type switch
+    private static DraftTable Draft(TableFile file) =>
+        new(file.Key, [.. file.ToTable().Columns.Select(column => new DraftColumn(column.Name, column.Type switch
         {
             ColumnType.Number => "decimal",
             ColumnType.Date => "date",
             ColumnType.YesNo => "boolean",
             _ => null,
         }))]);
-    }
 }

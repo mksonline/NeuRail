@@ -9,7 +9,6 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.DocumentStores;
-using NeuRail.Infrastructure.Parsers;
 using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -17,15 +16,16 @@ using Microsoft.Extensions.Logging;
 namespace NeuRail.Infrastructure.Tables;
 
 /// <summary>
-/// Reads tables for the Data Table widget (R2.10) from the current workspace: a CSV file in a document store, or a
-/// database through a database credential, whose engine opens it (<see cref="DatabaseEngine"/>, DEC-128). Every statement
+/// Reads tables for the Data Table widget (R2.10) from the current workspace: a CSV file or an Excel sheet in a document
+/// store (<see cref="TableFileReader"/>), or a database through a database credential, whose engine opens it (<see cref="DatabaseEngine"/>, DEC-128). Every statement
 /// passes <see cref="QueryGuard"/> in its engine's dialect first, at this one place, and its parameters are bound, never
 /// pasted into the text. Then the connection itself is read-only. Reads stop at the row cap and the time limit.
 /// </summary>
 /// <param name="db">The workspace-scoped database.</param>
 /// <param name="kinds">The credential kinds.</param>
 /// <param name="vault">Decrypts credential secrets.</param>
-/// <param name="files">Reads store files, up to the store file limit, which also caps a SQLite or CSV file.</param>
+/// <param name="files">Reads store files, up to the store file limit, for an engine whose database is one.</param>
+/// <param name="tableFiles">Reads CSV files and Excel sheets.</param>
 /// <param name="ontologies">The workspace's ontologies, for a read that must stay inside one.</param>
 /// <param name="logger">The logger: ids and counts only.</param>
 internal sealed partial class DataTableSource(
@@ -33,12 +33,10 @@ internal sealed partial class DataTableSource(
     CredentialKindRegistry kinds,
     CredentialVault vault,
     StoreFileReader files,
+    TableFileReader tableFiles,
     IOntologies ontologies,
     ILogger<DataTableSource> logger) : IDataTableSource
 {
-    /// <summary>The file types read as CSV.</summary>
-    public static readonly IReadOnlyList<string> CsvExtensions = [".csv", ".tsv"];
-
     /// <inheritdoc />
     public async Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
     {
@@ -49,11 +47,20 @@ internal sealed partial class DataTableSource(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
-            var (table, tokens) = query.Connection.IsEmpty
-                ? (await ReadCsvAsync(query, maxRows, linked.Token).ConfigureAwait(false), null)
-                : await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
+            Table table;
+            var named = query.Table;
+            IReadOnlyList<QueryToken>? tokens = null;
+            if (query.Connection.IsEmpty)
+            {
+                (table, named) = await ReadFileAsync(query, maxRows, linked.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                (table, tokens) = await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
+            }
+
             Log.Read(logger, table.Rows.Count, table.Columns.Count, table.Truncated);
-            return await LabelAsync(query, table, tokens, linked.Token).ConfigureAwait(false);
+            return await LabelAsync(query, table, named, tokens, linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -61,37 +68,40 @@ internal sealed partial class DataTableSource(
         }
     }
 
-    private async Task<Table> ReadCsvAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
+    // The table, and how neurail.table names what was read: a workbook read with no sheet named still has one.
+    private async Task<(Table Table, string Key)> ReadFileAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
     {
-        var (store, path) = StoreFileReader.Locate(query.Store, query.Path, CsvExtensions, "a CSV file");
-        var raw = await files.ReadTextAsync(store, path, cancellationToken).ConfigureAwait(false);
-        var separator = string.Equals(Path.GetExtension(path), ".tsv", StringComparison.OrdinalIgnoreCase) ? '\t' : CsvDocumentParser.DetectSeparator(raw);
-
-        // The header, the rows kept and one more, to know whether the file had more.
-        var rows = CsvDocumentParser.Parse(raw, separator, ParserLimits.MaxCharacters, maxRows + 2);
-        if (rows.Count == 0)
+        var (store, path) = StoreFileReader.Locate(query.Store, query.Path, TableFiles.Extensions, "a CSV or .xlsx file");
+        var file = await tableFiles.ReadAsync(store, path, query.Sheet, maxRows, cancellationToken).ConfigureAwait(false);
+        if (file.Problem is { } problem)
         {
-            throw new WidgetException($"\"{path}\" has no rows.", "Pick a CSV file whose first line names the columns.");
+            throw new WidgetException(problem, TableFileReader.HeaderAdvice);
         }
 
-        var header = rows[0];
-        var body = rows.Skip(1).Take(maxRows).Select(row => row.Cast<object?>().ToArray()).ToList();
-        var table = TableBuilder.Build(query.Name ?? path, header, [], body, rows.Count - 1 > maxRows);
-        return await ConfirmedOnlyAsync(query, store, path, table, cancellationToken).ConfigureAwait(false);
+        if (file.UnreadCount > 0)
+        {
+            query.Report?.Invoke(ValidationIssue.Warning(
+                IssueCodes.CellsWithoutValue,
+                $"{file.UnreadCount} {(file.UnreadCount == 1 ? "cell" : "cells")} of the sheet \"{file.Name}\" of \"{path}\" {(file.UnreadCount == 1 ? "was" : "were")} read as empty: "
+                    + $"{string.Join(", ", file.Unread)}{(file.UnreadCount > file.Unread.Count ? ", …" : string.Empty)}. Each holds an error or a formula with no saved value.",
+                "Open the workbook in Excel, fix the cells that show an error, and save it so its formulas have values."));
+        }
+
+        return (await ConfirmedOnlyAsync(query, store, file.Key, file.ToTable(query.Name), cancellationToken).ConfigureAwait(false), file.Key);
     }
 
-    // A CSV read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
-    // the file must be a confirmed thing of the store, and its draft or unknown columns are dropped.
-    private async Task<Table> ConfirmedOnlyAsync(DataTableQuery query, string store, string path, Table table, CancellationToken cancellationToken)
+    // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
+    // the file or sheet must be a confirmed thing of the store, and its draft or unknown columns are dropped.
+    private async Task<Table> ConfirmedOnlyAsync(DataTableQuery query, string store, string key, Table table, CancellationToken cancellationToken)
     {
         if (await OntologyRuleAsync(query, ReferenceSyntax.Store.Reference(store), cancellationToken).ConfigureAwait(false) is not { } rule)
         {
             return table;
         }
 
-        var columns = rule.ConfirmedColumns(path) is { Count: > 0 } confirmed
+        var columns = rule.ConfirmedColumns(key) is { Count: > 0 } confirmed
             ? confirmed
-            : throw new WidgetException($"{path} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
+            : throw new WidgetException($"{key} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
         var kept = table.Columns.Select((column, index) => (column, index)).Where(each => columns.Contains(each.column.Name, StringComparer.OrdinalIgnoreCase)).ToList();
         return new Table(
             table.Name,
@@ -132,13 +142,12 @@ internal sealed partial class DataTableSource(
     // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
     // for its detail (or a name that looks personal) and the source's floor, so every text made from the table masks it.
     // With no ontology the columns are tagged by their names and the values read (DEC-108).
-    private async Task<Table> LabelAsync(DataTableQuery query, Table table, IReadOnlyList<QueryToken>? tokens, CancellationToken cancellationToken)
+    private async Task<Table> LabelAsync(DataTableQuery query, Table table, string? named, IReadOnlyList<QueryToken>? tokens, CancellationToken cancellationToken)
     {
         Dictionary<string, Sensitivity>? labels = null;
         if (!string.IsNullOrWhiteSpace(query.Ontology) && await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false) is { } document)
         {
             var source = query.Connection.IsEmpty ? ReferenceSyntax.Store.Reference(query.Store ?? string.Empty) : query.Connection.Name;
-            var named = query.Connection.IsEmpty ? query.Path : query.Table;
             labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
             var stated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (thing, definition) in document.Classes)

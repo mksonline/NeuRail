@@ -250,6 +250,12 @@ public static class IssueCodes
     /// <summary>FCH6013: a widget didn't finish within the time limit of a step (runs only, R4.15).</summary>
     public const string WidgetTimedOut = "FCH6013";
 
+    /// <summary>
+    /// FCH6014: a warning after a step: cells of an Excel sheet were read as empty because they hold an error or a formula
+    /// with no saved value; it names the cells, never what is in them (runs only, DEC-129).
+    /// </summary>
+    public const string CellsWithoutValue = "FCH6014";
+
     /// <summary>FCH8001: an error: the storyboard still has an OPEN ITEMS list from the AI assistant's draft (M13.1) (runs only).</summary>
     public const string StoryboardOpenItems = "FCH8001";
 

@@ -1,10 +1,11 @@
 using NeuRail.Core.Data;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Services;
 
 /// <summary>
-/// Reads tables from databases and CSV files (R2.10), so the Data Table widget gets rows without I/O of its own. Widgets
+/// Reads tables from databases, CSV files and Excel sheets (R2.10), so the Data Table widget gets rows without I/O of its own. Widgets
 /// reach it through <see cref="IWidgetContext.Services"/>. Reads are scoped to the run's workspace, read-only, capped in
 /// rows and time, and a statement that isn't a single read is refused before it reaches a database.
 /// </summary>
@@ -18,20 +19,23 @@ public interface IDataTableSource
     Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken);
 }
 
-/// <summary>What <see cref="IDataTableSource"/> reads: a database credential with a table or a <c>SELECT</c>, or a CSV file in a store.</summary>
+/// <summary>What <see cref="IDataTableSource"/> reads: a database credential with a table or a <c>SELECT</c>, or a CSV file or an Excel sheet in a store.</summary>
 public sealed record DataTableQuery
 {
     /// <summary>The longest statement, in characters.</summary>
     public const int MaxSqlLength = 20_000;
 
-    /// <summary>A database credential; empty when reading a CSV file.</summary>
+    /// <summary>A database credential; empty when reading a file.</summary>
     public CredentialRef Connection { get; init; }
 
-    /// <summary>The store holding the CSV file, by name, when <see cref="Connection"/> is empty.</summary>
+    /// <summary>The store holding the file, by name, when <see cref="Connection"/> is empty.</summary>
     public string? Store { get; init; }
 
-    /// <summary>The CSV file inside <see cref="Store"/>.</summary>
+    /// <summary>The CSV or .xlsx file inside <see cref="Store"/>.</summary>
     public string? Path { get; init; }
+
+    /// <summary>The sheet of an .xlsx file, by name in any case; empty for the first one.</summary>
+    public string? Sheet { get; init; }
 
     /// <summary>A table (or view) to read whole; the alternative to <see cref="Sql"/>.</summary>
     public string? Table { get; init; }
@@ -70,4 +74,10 @@ public sealed record DataTableQuery
     /// holds, such as the ontology sample check: there a hint would stand in the way of the ontology's own label.
     /// </summary>
     public bool TagByHints { get; init; } = true;
+
+    /// <summary>
+    /// Told what a read left out that its rows don't show, such as a workbook's cells with no saved value (FCH6014);
+    /// <see langword="null"/> when nobody asks. An issue names places, never values.
+    /// </summary>
+    public Action<ValidationIssue>? Report { get; init; }
 }

@@ -133,6 +133,8 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-125](decisions/DEC-125.md) | 2026-12-21 | Accepted | The ontology is edited as a graph: circles, arrows and a side panel replace the card map | Editor and UI |
 | [DEC-126](decisions/DEC-126.md) | 2026-12-21 | Accepted | Iteration 5 is database engines and the ontology graph editor | Process |
 | [DEC-127](decisions/DEC-127.md) | 2026-12-22 | Accepted | Audit rows keep no client address | Security |
+| [DEC-128](decisions/DEC-128.md) | 2026-12-22 | Accepted | One class per database engine | Data |
+| [DEC-129](decisions/DEC-129.md) | 2026-12-22 | Accepted | Data Table reads Excel sheets, simply and strictly | Data |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

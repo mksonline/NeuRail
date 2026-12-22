@@ -122,6 +122,22 @@ public sealed class DataTableWidgetTests
         Assert.True(source.Query.Connection.IsEmpty);
     }
 
+    [Theory]
+    [InlineData(" Orders ", "Orders", "book.xlsx#Orders")]
+    [InlineData(" ", null, "book.xlsx")]
+    public async Task Execute_Sheet_GoesWithTheReadAndTheSource(string sheet, string? asked, string table)
+    {
+        var source = new FakeSource();
+        var harness = new WidgetTestHarness<DataTableWidget>(w => { w.Store = "$store:Data"; w.Path = "book.xlsx"; w.Sheet = sheet; }, services => services.AddSingleton<IDataTableSource>(source));
+
+        await harness.RunAsync(Token);
+        source.Query!.Report!(ValidationIssue.Warning(IssueCodes.CellsWithoutValue, "A2", "Save it."));
+
+        Assert.Equal(asked, source.Query.Sheet);
+        Assert.Equal(new TableSource("$store:Data", table), harness.Output(w => w.Source));
+        Assert.Equal(IssueCodes.CellsWithoutValue, Assert.Single(harness.Context.Reported).Code);
+    }
+
     [Fact]
     public async Task Execute_OnlySourceLinked_DescribesTheTableWithoutReadingIt()
     {
@@ -187,6 +203,16 @@ public sealed class DataTableWidgetTests
     public void Validate_CsvFile_IsFine() =>
         Assert.Empty(new DataTableWidget { Store = "$store:Data", Path = "sales.csv" }.Validate());
 
+    [Theory]
+    [InlineData("book.XLSX")]
+    [InlineData("$var:Book")]
+    public void Validate_SheetOfAWorkbookOrAPathAVariableFills_IsFine(string path) =>
+        Assert.Empty(new DataTableWidget { Store = "$store:Data", Path = path, Sheet = "Orders" }.Validate());
+
+    [Fact]
+    public void Widget_Sheet_RoundTripsThroughJson() =>
+        WidgetAssert.RoundTrips<DataTableWidget>(w => { w.Store = "$store:Data"; w.Path = "book.xlsx"; w.Sheet = "Orders #2"; });
+
     public static TheoryData<DataTableWidget, string, string> Problems => new()
     {
         { new DataTableWidget(), IssueCodes.RequiredPropertyMissing, "connection" },
@@ -196,6 +222,9 @@ public sealed class DataTableWidgetTests
         { new DataTableWidget { Store = "Data", Path = "a.csv" }, IssueCodes.InvalidPropertyValue, "store" },
         { new DataTableWidget { Store = "$store:Data" }, IssueCodes.RequiredPropertyMissing, "path" },
         { new DataTableWidget { Path = "a.csv" }, IssueCodes.RequiredPropertyMissing, "store" },
+        { new DataTableWidget { Sheet = "Orders" }, IssueCodes.RequiredPropertyMissing, "store" },
+        { new DataTableWidget { Store = "$store:Data", Path = "a.csv", Sheet = "Orders" }, IssueCodes.InvalidPropertyValue, "sheet" },
+        { new DataTableWidget { Connection = new("Db"), TableName = "t", Sheet = "Orders" }, IssueCodes.InvalidPropertyValue, "connection" },
         { new DataTableWidget { Connection = new("Db"), Query = new QueryText("SELECT " + new string('a', DataTableQuery.MaxSqlLength)) }, IssueCodes.InvalidPropertyValue, "query" },
         { new DataTableWidget { Connection = new("Db"), TableName = "t", Name = "2 bad" }, IssueCodes.InvalidPropertyValue, "name" },
         { new DataTableWidget { Connection = new("Db"), TableName = "t", Ontology = "Billing" }, IssueCodes.InvalidPropertyValue, "ontology" },
