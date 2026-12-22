@@ -4,10 +4,10 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.DocumentStores;
 using NeuRail.Infrastructure.Parsers;
 using NeuRail.Infrastructure.Tables;
+using NeuRail.Infrastructure.Tables.Engines;
 
 namespace NeuRail.Infrastructure.Ontologies;
 
@@ -40,56 +40,14 @@ internal abstract class SchemaIntrospector : IOntologyIntrospector
 }
 
 /// <summary>
-/// Reads a SQLite or SQL Server database credential's tables, columns, primary keys and foreign keys with fixed
-/// statements of NeuRail's own (never user text) on the same read-only connection a Data Table read uses: SQLite's
-/// <c>sqlite_master</c> with <c>pragma_table_info</c> and <c>pragma_foreign_key_list</c>; SQL Server's
-/// <c>INFORMATION_SCHEMA</c> views only (DEC-075).
+/// Reads a database credential's tables, columns, primary keys and foreign keys with its engine's fixed statements
+/// (<see cref="DatabaseSchemaQueries"/>, never user text) on the same read-only connection a Data Table read uses.
 /// </summary>
 /// <param name="tables">The Data Table source, which opens the connection.</param>
 internal sealed class DatabaseOntologyIntrospector(DataTableSource tables) : SchemaIntrospector
 {
     /// <summary>The most columns read from one source.</summary>
     public const int MaxRows = OntologyLimits.MaxSlots * 2;
-
-    internal static readonly IReadOnlyList<string> SqliteStatements =
-    [
-        """
-        SELECT m.name AS table_name, p.name AS column_name, p.type AS column_type, p.pk AS pk, p."notnull" AS not_null
-        FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS p
-        WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\_%' ESCAPE '\'
-        ORDER BY m.name, p.cid
-        """,
-        """
-        SELECT m.name AS table_name, f."from" AS column_name, f."table" AS target_table
-        FROM sqlite_master AS m JOIN pragma_foreign_key_list(m.name) AS f
-        WHERE m.type = 'table'
-        ORDER BY m.name, f.id, f.seq
-        """,
-    ];
-
-    internal static readonly IReadOnlyList<string> SqlServerStatements =
-    [
-        """
-        SELECT c.TABLE_SCHEMA + '.' + c.TABLE_NAME AS table_name, c.COLUMN_NAME AS column_name, c.DATA_TYPE AS column_type,
-            CASE WHEN k.COLUMN_NAME IS NULL THEN 0 ELSE 1 END AS pk, CASE WHEN c.IS_NULLABLE = 'NO' THEN 1 ELSE 0 END AS not_null
-        FROM INFORMATION_SCHEMA.COLUMNS AS c
-        LEFT JOIN (
-            SELECT u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME
-            FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS AS t
-            JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = t.CONSTRAINT_NAME
-            WHERE t.CONSTRAINT_TYPE = 'PRIMARY KEY') AS k
-            ON k.TABLE_SCHEMA = c.TABLE_SCHEMA AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME
-        ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION
-        """,
-        """
-        SELECT f.TABLE_SCHEMA + '.' + f.TABLE_NAME AS table_name, f.COLUMN_NAME AS column_name, p.TABLE_SCHEMA + '.' + p.TABLE_NAME AS target_table
-        FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r
-        JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME
-        JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS p
-            ON p.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND p.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND p.ORDINAL_POSITION = f.ORDINAL_POSITION
-        ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, f.ORDINAL_POSITION
-        """,
-    ];
 
     /// <inheritdoc />
     public override bool CanRead(OntologySource source) => source?.Kind == OntologySourceKind.Database;
@@ -98,16 +56,12 @@ internal sealed class DatabaseOntologyIntrospector(DataTableSource tables) : Sch
     public override async Task<(IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links)> ReadAsync(OntologySource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var (engine, results) = await tables.ReadFixedAsync(
-            source.Name,
-            engine => engine == DatabaseCredentialKind.SqlServer ? SqlServerStatements : SqliteStatements,
-            MaxRows,
-            cancellationToken).ConfigureAwait(false);
-        return Read(engine, results[0], results[1]);
+        var (engine, columns, links) = await tables.ReadSchemaAsync(source.Name, MaxRows, cancellationToken).ConfigureAwait(false);
+        return Read(engine, columns, links);
     }
 
     /// <summary>Turns the two schema results into tables and links.</summary>
-    internal static (IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links) Read(string engine, Table columns, Table keys)
+    internal static (IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links) Read(DatabaseEngine engine, Table columns, Table keys)
     {
         var found = new List<DraftTable>();
         foreach (var group in Rows(columns).GroupBy(row => row["table_name"], StringComparer.Ordinal))
@@ -116,7 +70,7 @@ internal sealed class DatabaseOntologyIntrospector(DataTableSource tables) : Sch
             var primary = rows.Count(row => row["pk"] is not ("0" or ""));
             found.Add(new DraftTable(group.Key, [.. rows.Select(row => new DraftColumn(
                 row["column_name"],
-                Range(engine, row["column_type"]),
+                engine.RangeOf(row["column_type"]),
                 Identifier: primary == 1 && row["pk"] is not ("0" or ""),
                 Required: row["not_null"] is "1" or "True" or "true"))]));
         }
@@ -130,37 +84,6 @@ internal sealed class DatabaseOntologyIntrospector(DataTableSource tables) : Sch
     private static IEnumerable<Dictionary<string, string>> Rows(Table table) =>
         table.Rows.Select(row => table.Columns.Select((column, i) => (column.Name, Value: Convert.ToString(row[i], CultureInfo.InvariantCulture) ?? string.Empty))
             .ToDictionary(cell => cell.Name, cell => cell.Value, StringComparer.OrdinalIgnoreCase));
-
-    /// <summary>The LinkML type for a declared column type; <see langword="null"/> for text.</summary>
-    internal static string? Range(string engine, string declared)
-    {
-        var type = declared.ToUpperInvariant();
-        if (engine == DatabaseCredentialKind.SqlServer)
-        {
-            return type switch
-            {
-                "BIT" => "boolean",
-                "DATE" => "date",
-                "DATETIME" or "DATETIME2" or "SMALLDATETIME" or "DATETIMEOFFSET" => "datetime",
-                "TINYINT" or "SMALLINT" or "INT" or "BIGINT" => "integer",
-                "DECIMAL" or "NUMERIC" or "MONEY" or "SMALLMONEY" => "decimal",
-                "FLOAT" or "REAL" => "float",
-                _ => null,
-            };
-        }
-
-        return type switch
-        {
-            _ when type.Contains("BOOL", StringComparison.Ordinal) => "boolean",
-            _ when type.Contains("DATETIME", StringComparison.Ordinal) || type.Contains("TIMESTAMP", StringComparison.Ordinal) => "datetime",
-            _ when type.Contains("DATE", StringComparison.Ordinal) => "date",
-            _ when type.Contains("CHAR", StringComparison.Ordinal) || type.Contains("CLOB", StringComparison.Ordinal) || type.Contains("TEXT", StringComparison.Ordinal) => null,
-            _ when type.Contains("INT", StringComparison.Ordinal) => "integer",
-            _ when type.Contains("REAL", StringComparison.Ordinal) || type.Contains("FLOA", StringComparison.Ordinal) || type.Contains("DOUB", StringComparison.Ordinal) => "float",
-            _ when type.Contains("DEC", StringComparison.Ordinal) || type.Contains("NUM", StringComparison.Ordinal) => "decimal",
-            _ => null,
-        };
-    }
 }
 
 /// <summary>

@@ -30,8 +30,6 @@ namespace NeuRail.Web.Api;
 /// </summary>
 internal static class RunGuards
 {
-    private static readonly Dictionary<string, string> NoSecrets = [];
-
     /// <summary>
     /// Query properties (C4, DEC-075): each property whose type is <see cref="QueryText"/> passes
     /// <see cref="QueryGuard"/> in the dialect of the widget's database credential, on Check and before a run, with the
@@ -41,11 +39,11 @@ internal static class RunGuards
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog, which says which properties are queries.</param>
     /// <param name="db">The workspace-scoped database, for each credential's engine.</param>
-    /// <param name="dialects">QueryGuard's dialects, one per engine.</param>
+    /// <param name="databases">The database credential kind, which knows each engine's dialect.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The issues, at the query property's path.</returns>
     public static async Task<List<ValidationIssue>> QueriesAsync(
-        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, IEnumerable<IQueryDialect> dialects, CancellationToken cancellationToken)
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, DatabaseCredentialKind databases, CancellationToken cancellationToken)
     {
         var queries = new List<(string Path, string Text, string? Credential, string? Ontology)>();
         for (var i = 0; i < workflow.Widgets.Count; i++)
@@ -63,15 +61,7 @@ internal static class RunGuards
             return [];
         }
 
-        var names = queries.Select(query => query.Credential).OfType<string>().Distinct().ToList();
-        var rows = await db.Credentials.AsNoTracking()
-            .Where(row => names.Contains(row.Name) && row.Kind == DatabaseCredentialKind.KindId)
-            .Select(row => new { row.Name, row.Settings })
-            .ToListAsync(cancellationToken);
-        var engines = rows.ToDictionary(
-            row => row.Name,
-            row => DatabaseCredentialKind.Engine(new CredentialValues(JsonSerializer.Deserialize<Dictionary<string, string>>(row.Settings) ?? [], NoSecrets)),
-            StringComparer.OrdinalIgnoreCase);
+        var credentials = await DatabaseCredentials.FindAsync(db, queries.Select(query => query.Credential).OfType<string>(), cancellationToken);
         // An ontology that doesn't exist or doesn't read is reported by the references check, and the read refuses it.
         var ontologyNames = queries.Select(query => query.Ontology).OfType<string>().Distinct().ToList();
         var ontologies = new Dictionary<string, OntologyDocument>(StringComparer.OrdinalIgnoreCase);
@@ -87,7 +77,7 @@ internal static class RunGuards
         foreach (var (path, text, credential, ontology) in queries)
         {
             // An unknown or missing credential is reported by the references check; the read refuses it too.
-            if (credential is null || !engines.TryGetValue(credential, out var engine) || dialects.FirstOrDefault(each => each.Id == engine) is not { } dialect)
+            if (credential is null || !credentials.TryGetValue(credential, out var values) || databases.DialectOf(values) is not { } dialect)
             {
                 continue;
             }
@@ -166,6 +156,7 @@ internal static class RunGuards
     /// <param name="catalog">The widget catalog.</param>
     /// <param name="db">The workspace-scoped database.</param>
     /// <param name="credentials">The credential service, which knows which credentials are local.</param>
+    /// <param name="databases">The database credential kind, which knows which store a database's file is in.</param>
     /// <param name="configuration">The project's Configuration, for its default assistant.</param>
     /// <param name="environment">The server's components: a tool without network permission counts as one with network
     /// where the server can't keep it off the network.</param>
@@ -173,14 +164,14 @@ internal static class RunGuards
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>One issue per property that would send confidential content outside.</returns>
     public static async Task<List<ValidationIssue>> ConfidentialAsync(
-        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialService credentials, ProjectConfiguration? configuration,
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialService credentials, DatabaseCredentialKind databases, ProjectConfiguration? configuration,
         EnvironmentDetector environment, IssueSeverity severity, CancellationToken cancellationToken)
     {
-        // A SQLite database credential reads a file in a store, so the store's label travels with it.
+        // A database that is a file in a store reads that store, so the store's label travels with it.
         var summaries = await credentials.ListAsync(cancellationToken);
         var databaseStores = summaries
             .Where(summary => summary.Kind == DatabaseCredentialKind.KindId)
-            .Select(summary => (summary.Name, Store: DatabaseCredentialKind.StoreName(new CredentialValues(summary.Settings, NoSecrets))))
+            .Select(summary => (summary.Name, Store: databases.StoreName(DatabaseCredentials.WithoutSecrets(summary.Settings))))
             .Where(item => item.Store is not null)
             .ToDictionary(item => item.Name, item => item.Store!, StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> StoresOf(PropertyDescriptor property, JsonNode? value) => property.Editor switch

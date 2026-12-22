@@ -380,8 +380,8 @@ public sealed class DataTableSourceTests : IAsyncLifetime
     [Fact]
     public void Statement_TableName_IsQuotedForTheEngine()
     {
-        Assert.Equal("SELECT * FROM \"main\".\"Invoices\"", DataTableSource.Statement(new DataTableQuery { Table = "main.Invoices" }, "sqlite"));
-        Assert.Equal("SELECT * FROM [dbo].[Invoices]", DataTableSource.Statement(new DataTableQuery { Table = "dbo.Invoices" }, "sqlserver"));
+        Assert.Equal("SELECT * FROM \"main\".\"Invoices\"", DataTableSource.Statement(new DataTableQuery { Table = "main.Invoices" }, Engines.Sqlite));
+        Assert.Equal("SELECT * FROM [dbo].[Invoices]", DataTableSource.Statement(new DataTableQuery { Table = "dbo.Invoices" }, Engines.SqlServer));
     }
 
     private async Task<Table> ReadAsync(DataTableQuery query)
@@ -407,22 +407,6 @@ public sealed class DataTableSourceTests : IAsyncLifetime
         public string Id => SqliteQueryDialect.DialectId;
 
         public QueryAnalysis Analyze(string query) => new() { Tokens = [], Statements = [new QueryStatement(QueryStatementKind.Read, "SELECT", 0)] };
-    }
-
-    /// <summary>One store's files as bytes.</summary>
-    private sealed class ByteStores : IDocumentStores
-    {
-        public Dictionary<string, byte[]> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        public Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<StoreItem>>([.. Files.Keys.Select(path => new StoreItem(path, false, null))]);
-
-        public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken) =>
-            Files.TryGetValue(path, out var bytes)
-                ? Task.FromResult<Stream>(new MemoryStream(bytes, writable: false))
-                : throw new WidgetException($"The store has no file \"{path}\".");
-
-        public Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
 

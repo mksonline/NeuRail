@@ -96,7 +96,7 @@ public sealed class TableBuilderTests
     [InlineData("xml", ColumnType.Text)]
     [InlineData("varbinary", null)]
     public void SqlServerHint_DeclaredType_GivesTheColumnType(string declared, ColumnType? expected) =>
-        Assert.Equal(expected, DataTableSource.SqlServerHint(declared));
+        Assert.Equal(expected, Engines.SqlServer.ColumnTypeOf(declared));
 
     [Theory]
     [InlineData("BOOLEAN", ColumnType.YesNo)]
@@ -112,5 +112,5 @@ public sealed class TableBuilderTests
     [InlineData("BLOB", null)]
     [InlineData("", null)]
     public void SqliteHint_DeclaredType_GivesTheColumnType(string declared, ColumnType? expected) =>
-        Assert.Equal(expected, DataTableSource.SqliteHint(declared));
+        Assert.Equal(expected, Engines.Sqlite.ColumnTypeOf(declared));
 }

@@ -8,6 +8,7 @@ using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Ontologies;
+using NeuRail.Infrastructure.Tests.Tables;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -284,7 +285,7 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
     [InlineData("sqlserver", "real", "float")]
     [InlineData("sqlserver", "nvarchar", null)]
     public void Range_DeclaredType_IsTheLinkMLType(string engine, string declared, string? expected) =>
-        Assert.Equal(expected, DatabaseOntologyIntrospector.Range(engine, declared));
+        Assert.Equal(expected, Engines.All.Find(engine)!.RangeOf(declared));
 
     [Fact]
     public void Add_SameColumnNameWithAnotherDefinition_IsNamedAfterItsThing()
@@ -317,7 +318,7 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
         ]);
         var keys = new Table("Schema", [new("table_name", ColumnType.Text), new("column_name", ColumnType.Text), new("target_table", ColumnType.Text)], [["dbo.lines", "order_id", "dbo.orders"]]);
 
-        var (tables, links) = DatabaseOntologyIntrospector.Read("sqlserver", columns, keys);
+        var (tables, links) = DatabaseOntologyIntrospector.Read(Engines.SqlServer, columns, keys);
 
         Assert.Equal(["dbo.orders", "dbo.lines"], tables.Select(table => table.Table));
         Assert.True(tables[0].Columns[0].Identifier);

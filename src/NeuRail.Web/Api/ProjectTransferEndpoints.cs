@@ -6,6 +6,7 @@ using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Audit;
+using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Storage;
 using NeuRail.Web.Client.Api;
@@ -213,6 +214,7 @@ internal static class ProjectTransferEndpoints
         var read = ProjectSerializer.Read(text, options);
         var issues = read.Issues.ToList();
         var widgetIssues = new List<ValidationIssue>();
+        var databases = context.RequestServices.GetRequiredService<DatabaseCredentialKind>();
         if (read.Project is { } project)
         {
             if (project.Description?.Length > Project.MaxDescriptionLength)
@@ -228,7 +230,7 @@ internal static class ProjectTransferEndpoints
                 var validated = validator.Validate(project.Workflows[i]).Select(issue => issue.AtPath(prefix + issue.Path)).ToList();
                 widgetIssues.AddRange(validated);
                 issues.AddRange(validated);
-                issues.AddRange(await WorkflowReferences.CheckAsync(project.Workflows[i], catalog, db, IssueSeverity.Warning, prefix, cancellationToken, project.Configuration));
+                issues.AddRange(await WorkflowReferences.CheckAsync(project.Workflows[i], catalog, db, databases, IssueSeverity.Warning, prefix, cancellationToken, project.Configuration));
             }
 
             if (await db.Projects.CountAsync(cancellationToken) >= ProjectEndpoints.MaxPerWorkspace)
