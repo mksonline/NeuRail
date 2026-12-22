@@ -54,6 +54,9 @@ public sealed class OntologyEditorModel
     /// <summary>The problems, errors first.</summary>
     public IReadOnlyList<OntologyProblem> Problems { get; private set; } = [];
 
+    /// <summary>Where each part of the document is written, from the last read.</summary>
+    public OntologyPositions Positions { get; private set; } = OntologyPositions.None;
+
     /// <summary>Whether the text differs from the text saved.</summary>
     public bool IsDirty => !string.Equals(Text, SavedText, StringComparison.Ordinal) || Format != SavedFormat;
 
@@ -272,6 +275,7 @@ public sealed class OntologyEditorModel
         var context = new OntologyValidationContext { Sources = Sources, Suggested = Suggested };
         var result = OntologyValidator.Default.Check(text, format, context);
         Document = result.Document;
+        Positions = result.Positions;
         Problems = [.. result.Issues.Select(issue => new OntologyProblem(issue, result.Positions.Find(issue.Path)))];
     }
 

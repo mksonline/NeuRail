@@ -1,0 +1,32 @@
+@* A link in the panel: its sentence, its two ends, how rows match, and how well they did on real data. *@
+<div class="link-details" id="link-details">
+    <p class="sentence" id="link-sentence">@Edge.Sentence</p>
+    <p class="state" id="link-state">@StateText</p>
+    <dl class="facts">
+        <div><dt>From</dt><dd><button type="button" class="end" @onclick="() => SelectionChanged.InvokeAsync(OntologySelection.OfThing(Thing))"><span class="dot" style="@DotStyle(Thing)" aria-hidden="true"></span>@Thing</button></dd></div>
+        <div><dt>To</dt><dd><button type="button" class="end" @onclick="() => SelectionChanged.InvokeAsync(OntologySelection.OfThing(Edge.Target))"><span class="dot" style="@DotStyle(Edge.Target)" aria-hidden="true"></span>@Edge.Target</button></dd></div>
+        <div><dt>Wording</dt><dd>@Edge.Wording</dd></div>
+        <div><dt>How many</dt><dd>@(Slot.Multivalued == true ? "Many" : "One")@(Slot.Required == true ? ", and there must be one" : string.Empty)</dd></div>
+        @if (Edge.Role is { } role)
+        {
+            <div><dt>The far end is</dt><dd>the @role</dd></div>
+        }
+        <div><dt>Matched on</dt><dd id="link-match-on">@MatchedOn</dd></div>
+        @if (Slot.Aliases.Count > 0)
+        {
+            <div><dt>Also called</dt><dd>@string.Join(", ", Slot.Aliases)</dd></div>
+        }
+    </dl>
+    <h3>On real data</h3>
+    @if (Ratio is { } ratio)
+    {
+        <div class="@($"measure {(ratio >= 0.5 ? "good" : "low")}")" id="link-measure">
+            <span class="measure-bar" aria-hidden="true"><span style="@($"width:{OntologyMapView.Percent(ratio)}")"></span></span>
+            <span>@MatchText(ratio)</span>
+        </div>
+    }
+    else
+    {
+        <p class="quiet" id="link-unmeasured">Not measured yet. Check on data, with nothing selected, shows how many rows match.</p>
+    }
+</div>

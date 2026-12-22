@@ -1,0 +1,77 @@
+@* What is selected on the graph (spec §6.3): Details, the whole text with the selection's lines marked, and its problems. *@
+<aside class="panel" aria-label="@Heading">
+    <header class="panel-head">
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" OnClick="BackAsync" Disabled="@(_back.Count == 0)" aria-label="Back to what was selected before" id="panel-back" />
+        @if (Node is { } node)
+        {
+            <span class="dot" style="@DotStyle(node.Thing)" aria-hidden="true"></span>
+        }
+        <h2 id="panel-title">@Heading</h2>
+        @if (Selection.Kind != OntologySelectionKind.None)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.MyLocation" Size="Size.Small" OnClick="() => Located.InvokeAsync(Selection)" aria-label="Show it on the graph" id="panel-locate" />
+        }
+    </header>
+    <MudTabs Elevation="0" Rounded="true" KeepPanelsAlive="true" MinimumTabWidth="80px" TabPanelsClass="panel-body" @bind-ActivePanelIndex="Tab" id="panel-tabs">
+        <MudTabPanel Text="Details">
+            <div class="details-tab" @key="Selection">
+                @if (Document is null)
+                {
+                    <p class="quiet" id="panel-unreadable">Fix the text to see the details.</p>
+                }
+                else if (Selection.Kind == OntologySelectionKind.Thing)
+                {
+                    <ThingDetails Document="Document" Graph="Graph!" Thing="@(Selection.Thing!)" DotStyle="DotStyle" SelectionChanged="SelectionChanged" />
+                }
+                else if (Selection.Kind == OntologySelectionKind.Link)
+                {
+                    <LinkDetails Document="Document" Graph="Graph!" Thing="@(Selection.Thing!)" Link="@(Selection.Link!)" Report="Report" DotStyle="DotStyle" SelectionChanged="SelectionChanged" />
+                }
+                else if (Selection.Kind == OntologySelectionKind.IsA)
+                {
+                    <p class="sentence" id="kind-sentence">Each @Selection.Thing is a kind of @Document.Classes[Selection.Thing!].IsA.</p>
+                    <p class="quiet">It has every detail of that thing. Change it in the text, at <code>is_a</code>.</p>
+                }
+                else
+                {
+                    <OntologyOverview Document="Document" Graph="Graph!" DotStyle="DotStyle" SelectionChanged="SelectionChanged" Checking="_checking" CheckProblem="@_checkProblem"
+                                      Report="Report" Check="CheckAsync" CanCheck="@(!Disabled && Model.Document is not null)" />
+                }
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="YAML / JSON">
+            <div class="text-tab">
+                @if (_textOpened)
+                {
+                    <OntologyTextEditor Model="Model" Checked="Changed" Disabled="Disabled" Focus="_focus" OnScreen="@(Tab == TextTab)" LineClicked="LineClickedAsync" DescribedBy="@(Tab == ProblemsTab ? "panel-problems" : null)" />
+                }
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="@ProblemsTitle">
+            @if (Tab != ProblemsTab)
+            {
+                @* Built when someone opens it: a large ontology can have hundreds. *@
+            }
+            else if (Shown.Count == 0)
+            {
+                <p class="quiet" id="panel-no-problems">@(Selection.Kind == OntologySelectionKind.None ? "No problems." : "No problems here.")</p>
+            }
+            else
+            {
+                var groups = Groups;
+                @foreach (var group in groups)
+                {
+                    @if (group.Key.Length > 0)
+                    {
+                        <h3 class="group">@group.Key</h3>
+                    }
+                    <OntologyProblemList Problems="group" Id="@(ReferenceEquals(group, groups[0]) ? "panel-problems" : null)" Chosen="ChooseAsync" />
+                }
+            }
+            @if (Tab == ProblemsTab && Elsewhere > 0)
+            {
+                <MudButton Size="Size.Small" OnClick="() => SelectionChanged.InvokeAsync(OntologySelection.Whole)" id="panel-elsewhere">@ElsewhereText</MudButton>
+            }
+        </MudTabPanel>
+    </MudTabs>
+</aside>

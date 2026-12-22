@@ -78,6 +78,14 @@
     align-items: start;
 }
 
+/* The graph and its panel share one height, so the page itself doesn't scroll while someone moves around the graph. */
+.graph-bench {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    gap: 16px;
+    height: clamp(420px, calc(100vh - 330px), 900px);
+}
+
 .side {
     position: sticky;
     top: 72px;
@@ -85,54 +93,11 @@
     overflow: auto;
 }
 
-.problems,
 .cards,
 .changes {
     margin: 0;
     padding: 0;
     list-style: none;
-}
-
-.problems .problem {
-    padding: 8px 0 8px 12px;
-    border-left: 3px solid var(--onto-mark, var(--mud-palette-lines-default));
-}
-
-.problems .problem + .problem {
-    margin-top: 6px;
-}
-
-.problem.error {
-    --onto-mark: var(--mud-palette-error);
-}
-
-.problem.warning {
-    --onto-mark: var(--mud-palette-warning);
-}
-
-.problem.info {
-    --onto-mark: var(--mud-palette-info);
-}
-
-.where {
-    display: flex;
-    gap: 8px;
-    font-size: 0.75rem;
-    color: var(--mud-palette-text-secondary);
-}
-
-.where code {
-    color: var(--mud-palette-text-primary);
-    font-weight: 600;
-}
-
-.message {
-    font-size: 0.875rem;
-}
-
-.fix {
-    margin-top: 2px;
-    font-size: 0.8125rem;
 }
 
 .compare-head {
@@ -193,6 +158,12 @@
 
     .workbench {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .graph-bench {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 60vh auto;
+        height: auto;
     }
 
     .side {

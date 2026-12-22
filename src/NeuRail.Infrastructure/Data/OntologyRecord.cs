@@ -18,6 +18,9 @@ public sealed class OntologyRecord : IWorkspaceOwned
     /// <summary>The longest user name kept in <see cref="UpdatedBy"/>.</summary>
     public const int MaxUpdatedByLength = 256;
 
+    /// <summary>The largest picture stored, in characters.</summary>
+    public const int MaxLayoutLength = 64 * 1024;
+
     /// <summary>The ontology id.</summary>
     public Guid Id { get; set; }
 
@@ -41,6 +44,9 @@ public sealed class OntologyRecord : IWorkspaceOwned
 
     /// <summary>When the suggested baseline was last refreshed (UTC).</summary>
     public DateTime? SuggestedAt { get; set; }
+
+    /// <summary>Where the graph shows its things, as JSON with numbers and names only; <see langword="null"/> until someone moves one.</summary>
+    public string? Layout { get; set; }
 
     /// <summary>When the ontology was created (UTC).</summary>
     public DateTime CreatedAt { get; set; }

@@ -1,0 +1,75 @@
+@* The whole ontology in the panel: what Chat understands, Check on data, and every thing and link, so the graph can be read without seeing it. *@
+<div class="overview" id="overview">
+    <div class="coverage">
+        <svg viewBox="0 0 36 36" class="ring" aria-hidden="true">
+            <circle cx="18" cy="18" r="15.5" class="ring-track" />
+            <circle cx="18" cy="18" r="15.5" class="ring-fill" style="@RingStyle" />
+        </svg>
+        <span id="overview-coverage">@CoverageText</span>
+    </div>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="Check" Disabled="@(!CanCheck || Checking)" id="overview-check">@(Checking ? "Checking…" : "Check on data")</MudButton>
+    @if (CheckProblem is { } problem)
+    {
+        <p class="quiet" role="alert" id="overview-check-problem">@problem</p>
+    }
+    else if (Report is { } report)
+    {
+        <p class="quiet" role="status" id="overview-checked">@(report.Issues.Count == 0 ? "Checked on data: nothing to fix." : $"Checked on data: {OntologyGraph.Count(report.Issues.Count, "thing")} to look at.")</p>
+        @if (report.Issues.Count > 0)
+        {
+            <OntologyProblemList Id="overview-found" Problems="report.Issues.Select(issue => new OntologyProblem(issue, null))" />
+        }
+    }
+
+    @if (Sources.Count > 0)
+    {
+        <h3>Reads from</h3>
+        <ul class="plain" id="overview-sources">
+            @foreach (var box in Graph.Boxes)
+            {
+                <li @key="box.Source">@box.Label</li>
+            }
+        </ul>
+    }
+
+    <h3>Things</h3>
+    <ul class="rows" id="overview-things">
+        @foreach (var node in _allThings ? Graph.Nodes : Graph.Nodes.Take(First))
+        {
+            <li @key="node.Thing">
+                <button type="button" class="row" @onclick="() => SelectionChanged.InvokeAsync(OntologySelection.OfThing(node.Thing))">
+                    <span class="@($"dot {(node.State == GraphState.Draft ? "draft" : null)}")" style="@DotStyle(node.Thing)" aria-hidden="true"></span>
+                    <span class="grow">@node.Thing</span>
+                    <span class="quiet">@(node.State == GraphState.Confirmed ? "Confirmed" : "Draft")</span>
+                </button>
+            </li>
+        }
+    </ul>
+    @if (!_allThings && Graph.Nodes.Count > First)
+    {
+        <MudButton Size="Size.Small" OnClick="() => _allThings = true" id="overview-all-things">Show all @Graph.Nodes.Count things</MudButton>
+    }
+
+    @if (Graph.Edges.Count > 0)
+    {
+        <h3>Links</h3>
+        <ul class="rows" id="overview-links">
+            @foreach (var edge in _allLinks ? Graph.Edges : Graph.Edges.Take(First))
+            {
+                <li @key="edge.Key">
+                    <button type="button" class="row" @onclick="() => SelectionChanged.InvokeAsync(edge.Selection)">
+                        <span class="grow">@edge.Sentence</span>
+                        @if (edge.State == GraphState.Draft)
+                        {
+                            <span class="quiet">Draft</span>
+                        }
+                    </button>
+                </li>
+            }
+        </ul>
+        @if (!_allLinks && Graph.Edges.Count > First)
+        {
+            <MudButton Size="Size.Small" OnClick="() => _allLinks = true" id="overview-all-links">Show all @Graph.Edges.Count links</MudButton>
+        }
+    }
+</div>

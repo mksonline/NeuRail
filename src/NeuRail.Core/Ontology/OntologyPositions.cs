@@ -49,6 +49,22 @@ public sealed class OntologyPositions
     /// <returns>The span of the key, or of its value or enclosing part when the key wasn't read.</returns>
     public OntologySpan? FindKey(string? path) => path is not null && _keys.TryGetValue(path, out var span) ? span : Find(path);
 
+    /// <summary>The part a line is about, for a click on its number: the first part that starts on it; failing that, the innermost part it is inside.</summary>
+    /// <param name="line">The line, from 1.</param>
+    /// <returns>The path, such as <c>classes.Customer</c>; <see langword="null"/> when nothing was read there.</returns>
+    public string? PathAt(int line)
+    {
+        // "slots: [a, b]" starts classes.X.slots before its items, so the first column wins. A block's value starts at
+        // its first key ("classes" at "Employee:"), so a key wins over a value there.
+        var keys = _keys.Where(each => each.Key.Length > 0);
+        var spans = _values.Where(each => each.Key.Length > 0);
+        return keys.Select(each => (each.Key, each.Value, Order: 0)).Concat(spans.Select(each => (each.Key, each.Value, Order: 1)))
+                .Where(each => each.Value.Line == line).OrderBy(each => each.Value.Column).ThenBy(each => each.Order).ThenBy(each => each.Key.Length)
+                .Select(each => each.Key).FirstOrDefault()
+            ?? spans.Where(each => each.Value.Line < line && line <= each.Value.EndLine).OrderByDescending(each => each.Value.Line).ThenByDescending(each => each.Key.Length)
+                .Select(each => each.Key).FirstOrDefault();
+    }
+
     internal static string Parent(string path)
     {
         if (path.EndsWith(']'))

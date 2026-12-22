@@ -329,6 +329,43 @@ public sealed class OntologySerializerTests
     }
 
     [Theory]
+    [InlineData(OntologyFormat.Yaml, "  manager:", "slots.manager")]
+    [InlineData(OntologyFormat.Yaml, "    title: reports to", "slots.manager.title")]
+    [InlineData(OntologyFormat.Yaml, "  Employee:", "classes.Employee")]
+    [InlineData(OntologyFormat.Yaml, "    slots: [emp_id", "classes.Employee.slots")]
+    [InlineData(OntologyFormat.Yaml, "  first_name: {", "slots.first_name")]
+    [InlineData(OntologyFormat.Json, "    \"manager\": {", "slots.manager")]
+    public void PathAt_LineInsideAClassOrSlot_GivesItsPath(OntologyFormat format, string starts, string expected)
+    {
+        var text = NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml");
+        if (format == OntologyFormat.Json)
+        {
+            text = OntologySerializer.Write(OntologySerializer.Read(text).Document!, OntologyFormat.Json);
+        }
+
+        var line = Array.FindIndex(text.Split('\n'), each => each.StartsWith(starts, StringComparison.Ordinal)) + 1;
+
+        Assert.Equal(expected, OntologySerializer.Read(text, format).Positions.PathAt(line));
+    }
+
+    [Fact]
+    public void PathAt_ALineWithNothingOfItsOwn_IsThePartAroundIt()
+    {
+        var read = OntologySerializer.Read("{\n \"classes\": {\n  \"A\": {\n   \"slots\": [\n    \"a\"\n   ]\n  }\n }\n}\n");
+
+        Assert.Equal("classes.A.slots", read.Positions.PathAt(6));
+        Assert.Equal("classes.A", read.Positions.PathAt(7));
+    }
+
+    [Fact]
+    public void PathAt_LineOutsideEverything_IsNull()
+    {
+        Assert.Null(OntologySerializer.Read("name: a\n").Positions.PathAt(0));
+        Assert.Null(OntologySerializer.Read("name: a\n\n\n").Positions.PathAt(9));
+        Assert.Null(OntologyPositions.None.PathAt(1));
+    }
+
+    [Theory]
     [InlineData("  { \"a\": 1 }", OntologyFormat.Json)]
     [InlineData("\uFEFF{}", OntologyFormat.Json)]
     [InlineData("name: a", OntologyFormat.Yaml)]

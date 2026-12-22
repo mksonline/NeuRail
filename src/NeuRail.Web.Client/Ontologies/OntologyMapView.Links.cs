@@ -133,7 +133,7 @@ public sealed partial class OntologyMapView
         }
         catch (Exception exception) when (exception is ApiException or ArgumentException)
         {
-            builder.Note = exception is ApiException api ? Message(api) : exception.Message;
+            builder.Note = exception is ApiException api ? api.Explanation : exception.Message;
         }
         finally
         {

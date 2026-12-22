@@ -21,7 +21,6 @@ public sealed partial class OntologyMapView
     private PeekState? _peek;
     private OntologySampleReport? _report;
     private QuestionPreview? _preview;
-    private string? _question;
     private string? _renaming;
     private string _renameText = string.Empty;
     private string? _describing;
@@ -29,10 +28,8 @@ public sealed partial class OntologyMapView
     private string _lowerReason = string.Empty;
     private string _describeText = string.Empty;
     private string? _why;
-    private string? _command;
-    private string? _commandProblem;
+    private string? _problem;
     private bool _checking;
-    private readonly List<OntologyProposal> _proposals = [];
 
     // Cached per document, so a pointer move doesn't lay the map out again.
     private OntologyDocument? _laidOut;
@@ -98,18 +95,6 @@ public sealed partial class OntologyMapView
 
     private string CanvasStyle => Css($"width:{Width:0}px;height:{Height:0}px");
 
-    private string CommandHint => OntologyCommands.Examples[0];
-
-    private string? Question
-    {
-        get => _question;
-        set
-        {
-            _question = value;
-            _preview = Document is null ? null : QuestionPreview.Of(Document, value);
-        }
-    }
-
     private int Confirmed => Document?.Classes.Values.Count(thing => thing.IsConfirmed) ?? 0;
 
     private int Total => Document?.Classes.Count ?? 0;
@@ -123,12 +108,12 @@ public sealed partial class OntologyMapView
     // Things NeuRail suggested that the map doesn't have (blue, "new in source").
     private IReadOnlyList<string> Fresh => Document is null || Model.Suggested is null
         ? []
-        : [.. Model.Suggested.Classes.Keys.Where(name => !Document.Classes.ContainsKey(name) && !Document.Classes.Keys.Any(thing => SameHome(Document, thing, Model.Suggested, name)))];
+        : OntologyGraph.NotOnTheMap(Document, Model.Suggested);
 
     // Things the saved document has and the map doesn't (struck through, red).
     private IReadOnlyList<string> Removed => Document is null || Model.SavedDocument is not { } saved
         ? []
-        : [.. saved.Classes.Keys.Where(name => !Document.Classes.ContainsKey(name) && !Document.Classes.Keys.Any(thing => SameHome(Document, thing, saved, name)))];
+        : OntologyGraph.NotOnTheMap(Document, saved);
 
     /// <summary>A share as a whole percentage, such as <c>97%</c>.</summary>
     /// <param name="share">The share, from 0 to 1.</param>
@@ -172,7 +157,6 @@ public sealed partial class OntologyMapView
                 .Select(each => (each.name, ThingLook.IsConfidential(each.name, each.slot)))
                 .ToList(),
             StringComparer.Ordinal);
-        _preview = _question is null ? null : QuestionPreview.Of(Document, _question);
     }
 
     private IReadOnlyList<(string Name, bool Confidential)> DetailsOf(string thing) => _details.TryGetValue(thing, out var details) ? details : [];
@@ -195,7 +179,7 @@ public sealed partial class OntologyMapView
                 : OntologyChangeKind.Changed;
     }
 
-    private bool Lit(string thing) => _preview?.Things.Contains(thing) == true && !string.IsNullOrWhiteSpace(_question);
+    private bool Lit(string thing) => _preview?.Things.Contains(thing) == true;
 
     private string CardClass(string name, OntologyClass thing) =>
         $"card{(thing.IsConfirmed ? string.Empty : " draft")}{(Lit(name) ? " lit" : string.Empty)}{(_peek?.Thing == name || _why == name ? " raised" : string.Empty)}"
@@ -225,7 +209,7 @@ public sealed partial class OntologyMapView
         }
         catch (ArgumentException exception)
         {
-            _commandProblem = exception.Message;
+            _problem = exception.Message;
         }
     }
 
@@ -368,7 +352,7 @@ public sealed partial class OntologyMapView
         {
             if (_peek?.Thing == thing)
             {
-                _peek = _peek with { Error = Message(exception) };
+                _peek = _peek with { Error = exception.Explanation };
             }
         }
     }
@@ -379,20 +363,17 @@ public sealed partial class OntologyMapView
         try
         {
             _report = await Ontologies.CheckOntologySamplesAsync(OntologyId, new OntologySampleDto(Model.Text, Model.Format), CancellationToken.None);
-            _commandProblem = null;
+            _problem = null;
         }
         catch (ApiException exception)
         {
-            _commandProblem = Message(exception);
+            _problem = exception.Explanation;
         }
         finally
         {
             _checking = false;
         }
     }
-
-    private static string Message(ApiException exception) =>
-        exception.Errors.Count > 0 ? string.Join(" ", exception.Errors.SelectMany(problem => problem.Value)) : exception.Message;
 
     private sealed record PeekState(string Thing, IReadOnlyList<IReadOnlyList<OntologyPeekCell>>? Rows = null, string? Error = null);
 }

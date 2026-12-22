@@ -1,0 +1,56 @@
+@* A thing in the panel: what one row is, where it lives, its details as a table, and its links as sentences. *@
+<div class="thing-details" id="thing-details">
+    <p class="state" id="thing-state">@(Definition.IsConfirmed ? "Confirmed: Chat uses it." : "A draft: Chat ignores it.")</p>
+    <p class="@(Definition.Description is null ? "quiet" : null)" id="thing-meaning">@(Definition.Description ?? "Nobody has said what one row is.")</p>
+    <dl class="facts">
+        @if (Definition.Aliases.Count > 0)
+        {
+            <div><dt>Also called</dt><dd>@string.Join(", ", Definition.Aliases)</dd></div>
+        }
+        <div><dt>Lives in</dt><dd id="thing-home">@Home</dd></div>
+        @if (Definition.IsA is { } parent)
+        {
+            <div><dt>A kind of</dt><dd>@parent</dd></div>
+        }
+    </dl>
+
+    <h3>Details</h3>
+    @if (Details.Count == 0)
+    {
+        <p class="quiet">No details yet.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table id="thing-table">
+                <thead><tr><th scope="col">Detail</th><th scope="col">Column</th><th scope="col">Kind</th><th scope="col">Marked as</th></tr></thead>
+                <tbody>
+                    @foreach (var detail in Details)
+                    {
+                        <tr @key="detail.Name"><th scope="row">@detail.Name</th><td>@detail.Column</td><td>@detail.Kind</td><td>@detail.Marks</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (Links.Count > 0)
+    {
+        <h3>Links</h3>
+        <ul class="rows" id="thing-links">
+            @foreach (var edge in Links)
+            {
+                <li @key="edge.Key">
+                    <button type="button" class="row" @onclick="() => SelectionChanged.InvokeAsync(edge.Selection)">
+                        <span class="dot" style="@DotStyle(edge.Thing == Thing ? edge.Target : edge.Thing)" aria-hidden="true"></span>
+                        <span class="grow">@edge.Sentence</span>
+                        @if (edge.State == GraphState.Draft)
+                        {
+                            <span class="quiet">Draft</span>
+                        }
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+</div>

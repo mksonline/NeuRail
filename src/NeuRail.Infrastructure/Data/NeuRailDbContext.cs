@@ -361,6 +361,7 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             ontology.Property(row => row.Format).HasConversion<string>().HasMaxLength(8);
             ontology.Property(row => row.Document).HasMaxLength(Core.Ontology.OntologyLimits.MaxBytes);
             ontology.Property(row => row.Suggested).HasMaxLength(Core.Ontology.OntologyLimits.MaxBytes);
+            ontology.Property(row => row.Layout).HasMaxLength(OntologyRecord.MaxLayoutLength);
             ontology.Property(row => row.UpdatedBy).HasMaxLength(OntologyRecord.MaxUpdatedByLength);
             ontology.Property(row => row.Version).IsConcurrencyToken();
             ontology.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();

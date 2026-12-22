@@ -15,6 +15,9 @@ public enum OntologyView
     /// <summary>The Data Map only (Simple view).</summary>
     Map,
 
+    /// <summary>The graph with its panel.</summary>
+    Graph,
+
     /// <summary>The map above the text, both live.</summary>
     Both,
 
@@ -29,8 +32,14 @@ public enum OntologyView
 /// opened. When workflows use the ontology, a warning names them before anything is saved. This is the Advanced view's
 /// fallback: Monaco needs a CSP change (blob: workers and eval), which waits for the owner.
 /// </summary>
-public sealed partial class OntologyPage
+public sealed partial class OntologyPage : IAsyncDisposable
 {
+    private OntologyGraphView? _graph;
+    private IReadOnlyList<string>? _lit;
+    private string? _checkedText;
+    private bool _dataChecked;
+    private OntologyLayout? _unsavedLayout;
+    private CancellationTokenSource? _layoutPause;
     private IReadOnlyList<OntologyThingChanges> _changes = [];
 
     /// <summary>The ontology id from the address.</summary>
@@ -46,9 +55,19 @@ public sealed partial class OntologyPage
     [Inject]
     private OntologyMapLaunch Launch { get; set; } = default!;
 
-    /// <summary>The view from the address: <c>map</c>, <c>text</c>, or both when absent.</summary>
+    /// <summary>The view from the address: <c>map</c>, <c>graph</c>, <c>text</c>, or map and text when absent.</summary>
     [SupplyParameterFromQuery(Name = "view")]
     public string? ViewName { get; set; }
+
+    /// <summary>How long after the last move the graph's picture is saved.</summary>
+    [Parameter]
+    public TimeSpan LayoutPause { get; set; } = TimeSpan.FromSeconds(2);
+
+    private OntologyPicture Picture { get; } = new();
+
+    private OntologySelection Selection { get; set; } = OntologySelection.Whole;
+
+    private OntologySampleReport? Report { get; set; }
 
     private OntologyView View { get; set; } = OntologyView.Both;
 
@@ -105,17 +124,6 @@ public sealed partial class OntologyPage
 
     private string SuggestedAt => Ontology?.SuggestedAt is { } at ? $" from {ListPage.Updated(at)}" : string.Empty;
 
-    /// <summary>Where a problem is, for the list: its line and column, or its path when it has no place in the text.</summary>
-    /// <param name="problem">The problem.</param>
-    /// <returns>The text.</returns>
-    internal static string Where(OntologyProblem problem)
-    {
-        ArgumentNullException.ThrowIfNull(problem);
-        return problem.Span is { } span
-            ? string.Create(CultureInfo.InvariantCulture, $"Line {span.Line}, column {span.Column}")
-            : problem.Issue.Path ?? "The whole ontology";
-    }
-
     /// <inheritdoc />
     protected override async Task LoadAsync()
     {
@@ -131,10 +139,12 @@ public sealed partial class OntologyPage
         View = ViewName switch
         {
             "map" => OntologyView.Map,
+            "graph" => OntologyView.Graph,
             "text" => OntologyView.Text,
             _ => OntologyView.Both,
         };
         (Launched, ReturnUrl) = Launch.Take(Id);
+        Picture.Load(OntologyLayout.Read(ontology.Layout));
         Show(ontology);
         try
         {
@@ -189,8 +199,7 @@ public sealed partial class OntologyPage
         return exception.Status switch
         {
             409 => "Someone saved a newer version while you were editing. Copy your changes, open the ontology again and add them back.",
-            _ when exception.Errors.Count > 0 => string.Join(" ", exception.Errors.SelectMany(problem => problem.Value)),
-            _ => exception.Message,
+            _ => exception.Explanation,
         };
     }
 
@@ -221,7 +230,75 @@ public sealed partial class OntologyPage
         OnChecked();
     }
 
-    private void OnChecked() => _changes = Model.Changes();
+    /// <summary>Saves a picture that waits for its pause, then cancels the page's calls.</summary>
+    /// <returns>A task that completes when the picture is saved.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        _layoutPause?.Cancel();
+        await SaveLayoutAsync();
+    }
+
+    private void OnChecked()
+    {
+        _changes = Model.Changes();
+        Picture.Update(Model);
+        if (Picture.Document is { } document && !Selection.IsIn(document))
+        {
+            Selection = OntologySelection.Whole;
+        }
+
+        if (_checkedText != Model.Text)
+        {
+            // What was measured was measured with another text.
+            Report = null;
+        }
+    }
+
+    private void OnDataChecked(OntologySampleReport? report) => (Report, _checkedText, _dataChecked) = (report, Model.Text, true);
+
+    private Task LocateAsync(OntologySelection selection) => _graph?.FlyToAsync(selection) ?? Task.CompletedTask;
+
+    private void Compare() => (View, Panel) = (OntologyView.Both, 1);
+
+    // The picture is no edit of the ontology: it saves itself once the moving stops, and says nothing.
+    private async Task OnLayoutChanged(OntologyLayout layout)
+    {
+        _unsavedLayout = layout;
+        _layoutPause?.Cancel();
+        _layoutPause = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(LayoutPause, _layoutPause.Token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await SaveLayoutAsync();
+    }
+
+    private async Task SaveLayoutAsync()
+    {
+        if (_unsavedLayout is not { } layout)
+        {
+            return;
+        }
+
+        try
+        {
+            await Ontologies.SaveOntologyLayoutAsync(Id, new OntologyLayoutDto(layout.Write()), CancellationToken.None);
+            if (ReferenceEquals(_unsavedLayout, layout))
+            {
+                _unsavedLayout = null;
+            }
+        }
+        catch (ApiException)
+        {
+            // It stays unsaved, and the next move tries again.
+        }
+    }
 
     private void SwitchTo(OntologyFormat format)
     {

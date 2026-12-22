@@ -121,6 +121,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "POST", "/api/v1/ontologies/check" },
         { "GET", $"/api/v1/ontologies/{Missing}" },
         { "PUT", $"/api/v1/ontologies/{Missing}" },
+        { "PUT", $"/api/v1/ontologies/{Missing}/layout" },
         { "DELETE", $"/api/v1/ontologies/{Missing}" },
         { "GET", $"/api/v1/ontologies/{Missing}/usage" },
         { "GET", $"/api/v1/ontologies/{Missing}/export" },
@@ -534,18 +535,19 @@ public sealed class ApiSecurityTests : IAsyncLifetime
     [Fact]
     public async Task OntologyCheck_TooManyRequests_Is429()
     {
-        // The ontology check shares the runs' budget (M12e).
-        await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3 };
+        // The editor checks as someone types, so the check has the editing budget and not the runs' smaller one (M18.2). Signing in takes three
+        // requests of the smaller one, so four answers can only come from the editing budget.
+        await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3, EditingRequestsPerMinute = 4 };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
         var ct = TestContext.Current.CancellationToken;
         var check = new NeuRail.Web.Client.Api.OntologyCheckDto("name: Sales", NeuRail.Core.Ontology.OntologyFormat.Yaml);
 
         var statuses = new List<HttpStatusCode>();
-        for (var attempt = 0; attempt < 4; attempt++)
+        for (var attempt = 0; attempt < 5; attempt++)
         {
             statuses.Add((await client.PostAsJsonAsync("api/v1/ontologies/check", check, ct)).StatusCode);
         }
 
-        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
     }
 }

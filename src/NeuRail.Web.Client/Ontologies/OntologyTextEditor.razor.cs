@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Validation;
+using NeuRail.Web.Client.Editor;
 
 namespace NeuRail.Web.Client.Ontologies;
 
@@ -7,8 +10,10 @@ namespace NeuRail.Web.Client.Ontologies;
 /// The ontology text editor: YAML or JSON in a monospace textarea with line numbers, problems underlined in place and
 /// marked in the gutter. Typing is checked after a short pause, with the same Core validator the server runs.
 /// </summary>
-public sealed partial class OntologyTextEditor : IDisposable
+public sealed partial class OntologyTextEditor : IAsyncDisposable
 {
+    private IJSObjectReference? _module;
+    private OntologySpan? _revealed;
     private CancellationTokenSource? _pause;
     private string _value = string.Empty;
     private string _shown = string.Empty;
@@ -44,15 +49,56 @@ public sealed partial class OntologyTextEditor : IDisposable
     [Parameter]
     public TimeSpan Pause { get; set; } = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>The lines to mark in the gutter and bring into view, such as those of what is selected on the graph.</summary>
+    [Parameter]
+    public OntologySpan? Focus { get; set; }
+
+    /// <summary>Whether the text is on screen; one in a tab that isn't open brings nothing into view until it is.</summary>
+    [Parameter]
+    public bool OnScreen { get; set; } = true;
+
+    /// <summary>Raised when someone clicks a line's number.</summary>
+    [Parameter]
+    public EventCallback<int> LineClicked { get; set; }
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
     private int Rows => Math.Max(_lines.Count + 1, 12);
 
     private int Columns => Math.Max(_lines.Count == 0 ? 0 : _lines.Max(line => line.Sum(piece => piece.Text.Length)) + 2, 60);
 
     /// <inheritdoc />
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _pause?.Cancel();
         _pause?.Dispose();
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone.
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Focus is null)
+        {
+            _revealed = null;
+        }
+        else if (OnScreen && Focus != _revealed)
+        {
+            _revealed = Focus;
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", WorkflowCanvas.ModulePath);
+            await _module.InvokeVoidAsync("reveal", $"{Id}-focus");
+        }
     }
 
     /// <inheritdoc />
@@ -73,7 +119,8 @@ public sealed partial class OntologyTextEditor : IDisposable
         _ => "info",
     };
 
-    private string GutterClass(int line) => _marks.TryGetValue(line, out var severity) ? $"line marked {SeverityClass(severity)}" : "line";
+    private string GutterClass(int line) =>
+        $"line{(_marks.TryGetValue(line, out var severity) ? $" marked {SeverityClass(severity)}" : string.Empty)}{(Focus is { } focus && line >= focus.Line && line <= focus.EndLine ? " chosen" : string.Empty)}";
 
     private async Task OnInputAsync(ChangeEventArgs args)
     {
@@ -91,9 +138,21 @@ public sealed partial class OntologyTextEditor : IDisposable
             return;
         }
 
+        await ReadAsync();
+    }
+
+    // Leaving the text ends the pause: what was typed counts before a click elsewhere does its work.
+    private Task OnLeftAsync()
+    {
+        _pause?.Cancel();
+        return string.Equals(_value, Model.Text, StringComparison.Ordinal) ? Task.CompletedTask : ReadAsync();
+    }
+
+    private Task ReadAsync()
+    {
         Model.Edit(_value);
         Refresh();
-        await Checked.InvokeAsync();
+        return Checked.InvokeAsync();
     }
 
     private void Refresh()

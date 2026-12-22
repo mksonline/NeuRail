@@ -1,0 +1,63 @@
+@* The bar under the picture of an ontology: edit by typing, and try a question. *@
+<div class="dock">
+    <div class="dock-box" aria-label="Edit by typing">
+        <MudTextField T="string" @bind-Value="_command" Label="Tell the map" Placeholder="@CommandHint" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      OnKeyDown="CommandKeyAsync" Disabled="Disabled" id="map-command" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.KeyboardReturn"
+                      OnAdornmentClick="ProposeAsync" AdornmentAriaLabel="Propose the change" />
+        @if ((_problem ?? Problem) is { } problem)
+        {
+            <p class="note" id="command-problem">@problem</p>
+        }
+        @if (_proposals.Count > 0)
+        {
+            <ul class="proposals" id="proposals" aria-label="Proposed changes">
+                @foreach (var proposal in _proposals)
+                {
+                    <li @key="proposal">
+                        <span>@proposal.Text</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="() => ApplyProposal(proposal)" Disabled="Disabled">Apply</MudButton>
+                        <MudButton Size="Size.Small" OnClick="() => _proposals.Remove(proposal)">Reject</MudButton>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+    <div class="dock-box" aria-label="Try a question">
+        <MudTextField T="string" Value="_question" ValueChanged="AskAsync" Label="Try a question" Placeholder="e.g. total invoiced for customers whose contract renews in March"
+                      Immediate="true" DebounceInterval="200" Variant="Variant.Outlined" Margin="Margin.Dense" id="map-question" />
+        @if (_preview is { } preview)
+        {
+            <p class="preview" id="question-preview" role="status">
+                @if (preview.Things.Count == 0)
+                {
+                    <span>No thing on the map matches these words yet. Add the words people use as "is also called".</span>
+                }
+                else
+                {
+                    <span>Would ask @string.Join(" and ", preview.Sources.Select(ThingLook.SourceName)) about @string.Join(", ", preview.Things)</span>
+                    @if (preview.Links.Count > 0)
+                    {
+                        <span>, joined on @string.Join(", ", preview.Links.Select(link => link.Sentence))</span>
+                    }
+                    <span>.</span>
+                    @if (preview.Unconfirmed.Count > 0)
+                    {
+                        <span class="note"> Not joined until confirmed: @string.Join(", ", preview.Unconfirmed.Select(link => link.Sentence)).</span>
+                    }
+                }
+            </p>
+            @if (preview.Queries.Count > 0)
+            {
+                <details class="explain" id="question-explain">
+                    <summary>Explain: what Chat would read</summary>
+                    <ul>
+                        @foreach (var query in preview.Queries)
+                        {
+                            <li><code>@query</code></li>
+                        }
+                    </ul>
+                </details>
+            }
+        }
+    </div>
+</div>

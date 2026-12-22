@@ -1,5 +1,6 @@
 // Writes the people example of the ontology demos into a folder: hr.db (one Employees table with no key declared),
-// people.csv (the same rows) and hr.ontology.yaml (what a person sees in it). Point a document store at the folder,
+// people.csv (the same rows), hr.ontology.yaml (what a person sees in it) and big.ontology.yaml (150 things and 300 links,
+// to try the graph's speed). Point a document store at the folder,
 // offer .db and .csv in it, add a SQLite database credential named hr-db for hr.db, and follow the demo in the M18.1 plan.
 // Usage: dotnet run scripts/make-ontology-demo.cs <folder>
 #:project ../src/NeuRail.Infrastructure/NeuRail.Infrastructure.csproj
@@ -26,6 +27,7 @@ Write("hr.db", path =>
 });
 Write("people.csv", path => File.WriteAllText(path, HrSample.Csv()));
 Write("hr.ontology.yaml", path => File.WriteAllText(path, Fixtures.ReadOntology("hr.ontology.yaml")));
+Write("big.ontology.yaml", path => File.WriteAllText(path, BigOntology.Yaml(150, 300)));
 Console.WriteLine($"Done: {folder}.");
 return 0;
 

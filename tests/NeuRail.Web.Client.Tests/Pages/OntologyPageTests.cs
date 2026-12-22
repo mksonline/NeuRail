@@ -185,10 +185,102 @@ public sealed class OntologyPageTests : ClientTestContext
         Assert.Equal("Not found", cut.Find("#error").TextContent.Trim());
     }
 
+    [Fact]
+    public void ViewToggle_Graph_ShowsTheGraphAndThePanel()
+    {
+        var ontology = Api.AddOntology("Billing", OntologySamples.Billing);
+        var cut = RenderPage(ontology.Id);
+        Assert.Empty(cut.FindAll(".graph-view"));
+
+        cut.Find("#view-graph").Click();
+
+        // The graph starts its module while it renders, so the next render can come a moment after the click.
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-node]")));
+        Assert.Equal("The whole ontology", cut.Find("#panel-title").TextContent);
+        Assert.NotNull(cut.Find("#map-command"));
+
+        cut.Find("#view-map").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".graph-view")));
+        Assert.NotEmpty(cut.FindAll(".card"));
+    }
+
+    [Fact]
+    public void Load_ViewGraph_OpensTheGraph()
+    {
+        var ontology = Api.AddOntology("Billing", OntologySamples.Billing);
+        Navigation.NavigateTo($"ontologies/{ontology.Id}?view=graph");
+
+        var cut = RenderPage(ontology.Id);
+
+        Assert.Equal("true", cut.Find("#view-graph").GetAttribute("aria-pressed"));
+        Assert.NotEmpty(cut.FindAll("[data-node]"));
+    }
+
+    [Fact]
+    public void Graph_TextEditedInThePanel_ChangesThePicture()
+    {
+        var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
+        var cut = RenderPage(ontology.Id);
+        cut.Find("#view-graph").Click();
+        cut.FindAll(".panel .mud-tab")[1].Click();
+
+        Type(cut, OntologySamples.HrYaml.Replace("title: reports to", "title: answers to", StringComparison.Ordinal));
+
+        cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("[data-chip]"), chip => chip.TextContent.Contains("answers to", StringComparison.Ordinal)));
+        Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
+    }
+
+    [Fact]
+    public async Task Layout_Moved_IsSavedAfterAPause()
+    {
+        var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
+        var cut = RenderPage(ontology.Id, TimeSpan.FromMilliseconds(20));
+        cut.Find("#view-graph").Click();
+        var graph = cut.FindComponent<Client.Ontologies.OntologyGraphView>();
+
+        await cut.InvokeAsync(() => graph.Instance.NodeMoved("Employee", 480, 312));
+
+        cut.WaitForAssertion(() => Assert.Equal((480d, 312d), (Api.SavedLayouts[^1].Things["Employee"].X, Api.SavedLayouts[^1].Things["Employee"].Y)));
+    }
+
+    [Fact]
+    public async Task Layout_NeverMarksTheOntologyUnsaved_AndLeavingSavesIt()
+    {
+        var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
+        var cut = RenderPage(ontology.Id, TimeSpan.FromMinutes(10));
+        cut.Find("#view-graph").Click();
+        var graph = cut.FindComponent<Client.Ontologies.OntologyGraphView>();
+
+        var moving = cut.InvokeAsync(() => graph.Instance.NodeMoved("Employee", 480, 312));
+
+        cut.WaitForAssertion(() => Assert.Contains("left:420px", cut.Find("[data-node='Employee']").GetAttribute("style"), StringComparison.Ordinal));
+        Assert.True(cut.Find("#save").HasAttribute("disabled"));
+        Assert.StartsWith("Saved", cut.Find("#save-state").TextContent, StringComparison.Ordinal);
+        Assert.Empty(Api.SavedLayouts);
+
+        await DisposeComponentsAsync();
+        await moving;
+
+        Assert.Equal(480, Assert.Single(Api.SavedLayouts).Things["Employee"].X);
+    }
+
+    [Fact]
+    public void Layout_Saved_OpensAsItWas()
+    {
+        var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
+        Api.OntologyList[^1] = ontology with { Layout = OntologyLayout.Empty.With("Employee", new ThingPlace(720, 240, 3)).Write() };
+        var cut = RenderPage(ontology.Id);
+
+        cut.Find("#view-graph").Click();
+
+        Assert.Contains("left:660px;top:180px", cut.Find("[data-node='Employee']").GetAttribute("style"), StringComparison.Ordinal);
+    }
+
     private static void Type(IRenderedComponent<OntologyPage> cut, string text) => cut.Find("#ontology-text").Input(text);
 
     // The samples live in "invoices": the workspace has that database, so the source check finds it.
-    private IRenderedComponent<OntologyPage> RenderPage(Guid id)
+    private IRenderedComponent<OntologyPage> RenderPage(Guid id, TimeSpan? layoutPause = null)
     {
         Api.Credentials.Add(new CredentialDto(Api.NextId(), "invoices", CredentialDto.DatabaseKind, new Dictionary<string, string>(), true, true, FakeNeuRailApi.Now));
         if (Popovers is null)
@@ -196,6 +288,6 @@ public sealed class OntologyPageTests : ClientTestContext
             Render<MudPopoverProvider>();
         }
 
-        return Render<OntologyPage>(parameters => parameters.Add(page => page.Id, id));
+        return Render<OntologyPage>(parameters => parameters.Add(page => page.Id, id).Add(page => page.LayoutPause, layoutPause ?? TimeSpan.FromSeconds(2)));
     }
 }
