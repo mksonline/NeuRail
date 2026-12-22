@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace NeuRail.Web.Tests;
@@ -30,6 +31,7 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     public const int HttpsPort = 7443;
 
     private readonly string _dataDirectory = Path.Join(Path.GetTempPath(), "neurail-web-tests", Guid.NewGuid().ToString("N"));
+    private TestServer? _testServer;
 
     public NeuRailAppFactory()
     {
@@ -272,9 +274,22 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     }
 
     /// <inheritdoc />
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        _testServer = host.GetTestServer();
+        return host;
+    }
+
+    /// <inheritdoc />
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
+        if (_testServer is not null)
+        {
+            RateLimiterRelease.Release(_testServer);
+        }
+
         SqliteConnection.ClearAllPools();
         TempFolder.DeleteQuietly(_dataDirectory);
     }
