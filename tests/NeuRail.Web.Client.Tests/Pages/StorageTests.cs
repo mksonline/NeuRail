@@ -42,7 +42,7 @@ public sealed class StorageTests : ClientTestContext
         var cut = Render<Storage>();
         cut.WaitForAssertion(() => cut.Find(".clear-renders"));
 
-        cut.Find(".clear-renders").Click();
+        cut.On(".clear-renders", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"ClearArtifacts {Reports}|True", Api.Calls));
         cut.WaitForAssertion(() => Assert.Contains("Cleared 2 artifacts (1 MB)", cut.Find("#cleared").TextContent, StringComparison.Ordinal));
@@ -56,7 +56,7 @@ public sealed class StorageTests : ClientTestContext
         var cut = Render<Storage>();
         cut.WaitForAssertion(() => cut.Find(".clear-all"));
 
-        cut.Find(".clear-all").Click();
+        cut.On(".clear-all", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"ClearArtifacts {Reports}|False", Api.Calls));
         cut.WaitForAssertion(() => cut.Find("#storage-empty"));

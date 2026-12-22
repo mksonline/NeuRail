@@ -21,7 +21,7 @@ public sealed class ToolConfirmDialogTests : ClientTestContext
         var confirming = InvokeConfirm();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#confirm-Count")));
         Assert.Contains("&lt;script&gt;", dialogs.Find("#confirm-Count").InnerHtml, StringComparison.Ordinal);
-        dialogs.Find("#tool-confirm-ok").Click();
+        dialogs.On("#tool-confirm-ok", each => each.Click());
 
         Assert.True(await confirming);
         Assert.Contains($"ConfirmTools {ProjectId} {tool.Id}", Api.Calls);
@@ -35,7 +35,7 @@ public sealed class ToolConfirmDialogTests : ClientTestContext
 
         var confirming = InvokeConfirm();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#tool-confirm-cancel")));
-        dialogs.Find("#tool-confirm-cancel").Click();
+        dialogs.On("#tool-confirm-cancel", each => each.Click());
 
         Assert.False(await confirming);
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("ConfirmTools", StringComparison.Ordinal));

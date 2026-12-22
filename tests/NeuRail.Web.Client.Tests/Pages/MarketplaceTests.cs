@@ -43,7 +43,7 @@ public sealed class MarketplaceTests : ClientTestContext
         Api.Templates.Add(Starter);
         var cut = RenderPage();
 
-        cut.Find("#use-hello-world").Click();
+        cut.On("#use-hello-world", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("UseTemplate hello-world", Api.Calls));
         var project = Assert.Single(Api.Projects);
@@ -58,7 +58,7 @@ public sealed class MarketplaceTests : ClientTestContext
         Api.ImportIssues.Add(ValidationIssue.Error(IssueCodes.InvalidFieldValue, "Choose a file.", null));
         var cut = RenderPage();
 
-        cut.Find("#use-hello-world").Click();
+        cut.On("#use-hello-world", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["Created \"Hello World\". Press Check to see the setting to fill in."], SnackbarMessages));
     }
@@ -70,7 +70,7 @@ public sealed class MarketplaceTests : ClientTestContext
         Api.Templates.Add(new TemplateDto(id.ToString(), "Mine", null, null, false, [], FakeNeuRailApi.Now));
         var dialogs = RenderHosts();
         var cut = Render<Marketplace>();
-        cut.Find($"#delete-{id}").Click();
+        cut.On($"#delete-{id}", each => each.Click());
 
         Button(dialogs, "Delete").Click();
 

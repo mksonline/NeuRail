@@ -45,7 +45,7 @@ public sealed class PropertyEditorTests : ClientTestContext
     {
         var cut = RenderField("fields", "path");
 
-        cut.Find("input").Change("docs/$var:Audience.md");
+        cut.On("input", each => each.Change("docs/$var:Audience.md"));
 
         Assert.Equal("docs/$var:Audience.md", Value("fields", "path"));
     }
@@ -56,7 +56,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         _model.SetProperty("fields", "path", JsonValue.Create("x"));
         var cut = RenderField("fields", "path");
 
-        cut.Find("input").Change(string.Empty);
+        cut.On("input", each => each.Change(string.Empty));
 
         Assert.False(_model.Find("fields")!.IsSet("path"));
     }
@@ -67,7 +67,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         _model.SetProperty("llm-chat", "model", JsonValue.Create("echo"));
         var cut = RenderField("llm-chat", "model");
 
-        cut.Find("input").Change(string.Empty);
+        cut.On("input", each => each.Change(string.Empty));
 
         Assert.Equal(string.Empty, Value("llm-chat", "model"));
         Assert.Contains("\"Model\" is required. Set it in the widget, or under \"model\" in the file. (FCH3004)", cut.Markup, StringComparison.Ordinal);
@@ -79,7 +79,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         RenderHosts();
         var cut = RenderField("fields", "path");
 
-        cut.Find("button[aria-label='Insert a reference into Path']").Click();
+        cut.On("button[aria-label='Insert a reference into Path']", each => each.Click());
 
         Assert.Equal(["$var:Audience", "$var:Tone"], Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
         MenuItem("$var:Tone").Click();
@@ -93,7 +93,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         _model.SetProperty("fields", "authorization", JsonValue.Create("Bearer"));
         var cut = RenderField("fields", "authorization");
 
-        cut.Find("button[aria-label='Insert a reference into Authorization']").Click();
+        cut.On("button[aria-label='Insert a reference into Authorization']", each => each.Click());
         MenuItem("$api:OpenAIKey").Click();
 
         Assert.Equal("Bearer $api:OpenAIKey", Value("fields", "authorization"));
@@ -106,7 +106,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         _session.SetResources([], [], WorkspaceNames.Of([], [], []));
         var cut = RenderField("fields", "path");
 
-        cut.Find("button[aria-label='Insert a reference into Path']").Click();
+        cut.On("button[aria-label='Insert a reference into Path']", each => each.Click());
 
         Assert.Contains("No variables yet. Add one on the Variables page.", Popovers.Markup, StringComparison.Ordinal);
     }
@@ -117,9 +117,9 @@ public sealed class PropertyEditorTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderField("prompt-template", "template");
 
-        cut.Find("button[aria-label='Open a larger editor for Template']").Click();
-        dialogs.Find("#long-text").Input("Write to {input}.");
-        dialogs.Find("#long-text-done").Click();
+        cut.On("button[aria-label='Open a larger editor for Template']", each => each.Click());
+        dialogs.On("#long-text", each => each.Input("Write to {input}."));
+        dialogs.On("#long-text-done", each => each.Click());
 
         Assert.Equal("Write to {input}.", Value("prompt-template", "template"));
     }
@@ -131,9 +131,9 @@ public sealed class PropertyEditorTests : ClientTestContext
         _model.SetProperty("prompt-template", "template", JsonValue.Create("Kept"));
         var cut = RenderField("prompt-template", "template");
 
-        cut.Find("button[aria-label='Open a larger editor for Template']").Click();
-        dialogs.Find("#long-text").Input("Lost");
-        dialogs.Find("#long-text-cancel").Click();
+        cut.On("button[aria-label='Open a larger editor for Template']", each => each.Click());
+        dialogs.On("#long-text", each => each.Input("Lost"));
+        dialogs.On("#long-text-cancel", each => each.Click());
 
         Assert.Equal("Kept", Value("prompt-template", "template"));
     }
@@ -150,7 +150,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         _session.View = EditorView.Expert;
         var cut = RenderField("llm-chat", "maxOutputTokens");
 
-        cut.Find("input").Change("512");
+        cut.On("input", each => each.Change("512"));
 
         Assert.Equal(512L, _model.Find("llm-chat")!.Properties["maxOutputTokens"]!.GetValue<long>());
         Assert.Equal("512", cut.Find("input").GetAttribute("value"));
@@ -161,10 +161,10 @@ public sealed class PropertyEditorTests : ClientTestContext
     {
         var cut = RenderField("llm-chat", "temperature");
 
-        cut.Find("input").Change("1.5");
+        cut.On("input", each => each.Change("1.5"));
         Assert.Equal(1.5, _model.Find("llm-chat")!.Properties["temperature"]!.GetValue<double>());
 
-        cut.Find("input").Change(string.Empty);
+        cut.On("input", each => each.Change(string.Empty));
         Assert.False(_model.Find("llm-chat")!.IsSet("temperature"));
     }
 
@@ -173,7 +173,7 @@ public sealed class PropertyEditorTests : ClientTestContext
     {
         var cut = RenderField("fields", "enabled");
 
-        cut.Find("input").Change(false);
+        cut.On("input", each => each.Change(false));
 
         Assert.False(_model.Find("fields")!.Properties["enabled"]!.GetValue<bool>());
     }
@@ -185,7 +185,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("fields", "tone");
 
         cut.Find(".mud-select-input").MouseDown();
-        Popovers.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "Very formal").Click();
+        Popovers.On(screen => screen.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "Very formal").Click());
 
         Assert.Equal("veryFormal", Value("fields", "tone"));
     }
@@ -199,7 +199,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         Assert.Equal("credentials", cut.Find("a[aria-label='Open the credentials for Connection']").GetAttribute("href"));
         cut.Find(".mud-select-input").MouseDown();
         Assert.Equal(["Echo", "Local Ollama"], Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
-        Popovers.FindAll(".mud-list-item")[1].Click();
+        Popovers.On(screen => screen.FindAll(".mud-list-item")[1].Click());
         Assert.Equal("Local Ollama", Value("llm-chat", "credential"));
     }
 
@@ -227,7 +227,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         cut.Find(".mud-select-input").MouseDown();
         // MudSelect opens its list and sets the value after Click returns, so both are waited for (Iteration 4 close).
         Popovers.WaitForAssertion(() => Assert.Contains("$store:Docs", Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim())));
-        Popovers.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "$store:Docs").Click();
+        Popovers.On(screen => screen.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "$store:Docs").Click());
 
         cut.WaitForAssertion(() => Assert.Equal("$store:Docs", Value("fields", "store")));
     }
@@ -294,7 +294,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("document-loader", "file");
 
         cut.Find(".mud-select-input").MouseDown();
-        Popovers.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "sample.md").Click();
+        Popovers.On(screen => screen.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "sample.md").Click());
 
         var file = _model.Find("document-loader")!.Properties["file"]!;
         Assert.Equal((_file.Id.ToString(), "sample.md"), (file["id"]!.GetValue<string>(), file["name"]!.GetValue<string>()));
@@ -318,13 +318,13 @@ public sealed class PropertyEditorTests : ClientTestContext
     {
         var cut = RenderField("prompt-template", "variables");
 
-        cut.Find("button.mud-button-root:not([aria-label])").Click();
-        cut.Find("input[aria-label='Variables: name 1']").Change("who");
-        cut.Find("input[aria-label='Variables: value 1']").Change("$api:OpenAIKey");
+        cut.On("button.mud-button-root:not([aria-label])", each => each.Click());
+        cut.On("input[aria-label='Variables: name 1']", each => each.Change("who"));
+        cut.On("input[aria-label='Variables: value 1']", each => each.Change("$api:OpenAIKey"));
         Assert.Equal("$api:OpenAIKey", _model.Find("prompt-template")!.Properties["variables"]!["who"]!.GetValue<string>());
         Assert.Contains("can't hold an API key", cut.Markup, StringComparison.Ordinal);
 
-        cut.Find("button[aria-label='Remove who']").Click();
+        cut.On("button[aria-label='Remove who']", each => each.Click());
         Assert.False(_model.Find("prompt-template")!.IsSet("variables"));
     }
 
@@ -333,8 +333,8 @@ public sealed class PropertyEditorTests : ClientTestContext
     {
         var cut = RenderField("prompt-template", "variables");
 
-        cut.Find("button.mud-button-root:not([aria-label])").Click();
-        cut.Find("input[aria-label='Variables: value 1']").Change("orphan");
+        cut.On("button.mud-button-root:not([aria-label])", each => each.Click());
+        cut.On("input[aria-label='Variables: value 1']", each => each.Change("orphan"));
 
         Assert.False(_model.Find("prompt-template")!.IsSet("variables"));
     }
@@ -346,13 +346,13 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("fields", "total");
         Assert.Contains("An expression: numbers", cut.Markup, StringComparison.Ordinal);
 
-        cut.Find("input").Input("round($api:OpenAIKey");
+        cut.On("input", each => each.Input("round($api:OpenAIKey"));
         cut.WaitForAssertion(() => Assert.Contains("can't read API keys", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
 
         cut.WaitForAssertion(() => Assert.Equal("round($api:OpenAIKey", Value("fields", "total")), TimeSpan.FromSeconds(5));
         _model.SetProperty("fields", "total", JsonValue.Create("2 *"));
         cut = RenderField("fields", "total");
-        cut.Find("button[aria-label='Insert a reference into Total']").Click();
+        cut.On("button[aria-label='Insert a reference into Total']", each => each.Click());
         Assert.DoesNotContain("$api:", Popovers.Markup, StringComparison.Ordinal);
         MenuItem("$var:Audience").Click();
 

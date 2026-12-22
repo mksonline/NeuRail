@@ -47,12 +47,12 @@ public sealed class AssistantsTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<AssistantsPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("GetCredentials", Api.Calls));
-        dialogs.Find("#assistant-name").Input("Reviewer");
-        dialogs.Find("#assistant-model").Input("llama3.2");
-        dialogs.Find("#assistant-save").Click();
+        dialogs.On("#assistant-name", each => each.Input("Reviewer"));
+        dialogs.On("#assistant-model", each => each.Input("llama3.2"));
+        dialogs.On("#assistant-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateAssistant Reviewer|Local|llama3.2|", Api.Calls));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".assistant")));
@@ -64,7 +64,7 @@ public sealed class AssistantsTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<AssistantsPage>().Find("#add").Click();
 
-        dialogs.Find("#assistant-name").Input("Reviewer");
+        dialogs.On("#assistant-name", each => each.Input("Reviewer"));
 
         Assert.True(dialogs.Find("#assistant-save").HasAttribute("disabled"));
         Assert.Empty(dialogs.FindAll("#assistant-test"));
@@ -77,9 +77,9 @@ public sealed class AssistantsTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<AssistantsPage>().Find("#add").Click();
 
-        dialogs.Find("#assistant-name").Input("reviewer");
-        dialogs.Find("#assistant-model").Input("m");
-        dialogs.Find("#assistant-save").Click();
+        dialogs.On("#assistant-name", each => each.Input("reviewer"));
+        dialogs.On("#assistant-model", each => each.Input("m"));
+        dialogs.On("#assistant-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("An assistant named \"reviewer\" already exists.", dialogs.Markup, StringComparison.Ordinal));
     }
@@ -91,12 +91,12 @@ public sealed class AssistantsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<AssistantsPage>();
 
-        cut.Find($"#edit-{assistant.Id}").Click();
+        cut.On($"#edit-{assistant.Id}", each => each.Click());
 
         var role = RoleCatalog.Find("critic")!;
         dialogs.WaitForAssertion(() => Assert.Equal(role.Dials.Count, dialogs.FindAll("#assistant-dials .dial").Count));
         Assert.Contains($"{role.Dials[0].Label}: {RoleDial.DefaultLevel} of {RoleDial.MaxLevel}", dialogs.Markup, StringComparison.Ordinal);
-        dialogs.Find("#assistant-test").Click();
+        dialogs.On("#assistant-test", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("“Hello!”", dialogs.Find("#assistant-test-result").TextContent, StringComparison.Ordinal));
         Assert.Contains($"TestAssistant {assistant.Id}", Api.Calls);
     }
@@ -108,7 +108,7 @@ public sealed class AssistantsTests : ClientTestContext
         Api.AssistantUsage[assistant.Id] = ["Essay"];
         var dialogs = RenderHosts();
         var cut = Render<AssistantsPage>();
-        cut.Find($"#delete-{assistant.Id}").Click();
+        cut.On($"#delete-{assistant.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("Essay", dialogs.Markup, StringComparison.Ordinal));
         Button(dialogs, "Delete").Click();

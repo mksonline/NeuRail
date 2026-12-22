@@ -59,7 +59,7 @@ public sealed class ExecutionsTests : ClientTestContext
         var run = Api.AddRun(_project);
         var dialogs = RenderHosts();
         var cut = Render<Executions>();
-        cut.Find("button[aria-label='Delete this run']").Click();
+        cut.On("button[aria-label='Delete this run']", each => each.Click());
 
         Button(dialogs, "Delete").Click();
 
@@ -100,7 +100,7 @@ public sealed class ExecutionsTests : ClientTestContext
         Assert.True(cut.Find("#delete-older").HasAttribute("disabled"));
 
         await cut.InvokeAsync(() => cut.FindComponent<MudDatePicker>().Instance.DateChanged.InvokeAsync(new DateTime(2026, 6, 1)));
-        cut.Find("#delete-older").Click();
+        cut.On("#delete-older", each => each.Click());
         Assert.Contains("Delete every run that started before", dialogs.Markup, StringComparison.Ordinal);
         Button(dialogs, "Delete").Click();
 
@@ -116,7 +116,7 @@ public sealed class ExecutionsTests : ClientTestContext
         var cut = Render<Executions>();
         await cut.InvokeAsync(() => cut.FindComponent<MudDatePicker>().Instance.DateChanged.InvokeAsync(new DateTime(2027, 1, 1)));
 
-        cut.Find("#delete-older").Click();
+        cut.On("#delete-older", each => each.Click());
         Button(dialogs, "Keep").Click();
 
         dialogs.WaitForAssertion(() => Assert.DoesNotContain("Delete older runs", dialogs.Markup, StringComparison.Ordinal));

@@ -72,7 +72,7 @@ public sealed class ProjectsTests : ClientTestContext
         Api.AddProject("Hello World");
         var cut = RenderProjects();
 
-        cut.Find("#view-list").Click();
+        cut.On("#view-list", each => each.Click());
 
         Assert.NotNull(cut.Find("#list"));
         Assert.Equal("false", cut.Find("#view-tiles").GetAttribute("aria-pressed"));
@@ -87,7 +87,7 @@ public sealed class ProjectsTests : ClientTestContext
         Api.AddProject("Hello World");
         var cut = RenderProjects();
 
-        cut.Find("#view-list").Click();
+        cut.On("#view-list", each => each.Click());
 
         Assert.NotNull(cut.Find("#list"));
         Assert.Equal("NeuRail can't reach the server.", cut.Find("#error").TextContent.Trim());
@@ -260,7 +260,7 @@ public sealed class ProjectsTests : ClientTestContext
         var cut = RenderProjects();
 
         Assert.Equal(["Demos"], cut.FindAll("#tiles .category").Select(chip => chip.TextContent));
-        cut.Find("#view-list").Click();
+        cut.On("#view-list", each => each.Click());
         Assert.Equal(["Demos"], cut.FindAll("#list .category").Select(chip => chip.TextContent));
     }
 
@@ -283,13 +283,13 @@ public sealed class ProjectsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
         OpenAddMenu(cut);
-        Popovers.Find("#add-blank").Click();
+        Popovers.On("#add-blank", each => each.Click());
 
-        dialogs.Find("#project-name").Input("  Hello World ");
-        dialogs.Find("#project-description").Change("First try");
-        dialogs.Find("#project-category").Input(" Demos ");
-        dialogs.Find("#project-category").Blur();
-        dialogs.Find("#project-save").Click();
+        dialogs.On("#project-name", each => each.Input("  Hello World "));
+        dialogs.On("#project-description", each => each.Change("First try"));
+        dialogs.On("#project-category", each => each.Input(" Demos "));
+        dialogs.On("#project-category", each => each.Blur());
+        dialogs.On("#project-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateProject Hello World|First try|Demos", Api.Calls));
         var created = Assert.Single(Api.Projects);
@@ -302,9 +302,9 @@ public sealed class ProjectsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
         OpenAddMenu(cut);
-        Popovers.Find("#add-blank").Click();
+        Popovers.On("#add-blank", each => each.Click());
 
-        dialogs.Find("#project-name").Input("   ");
+        dialogs.On("#project-name", each => each.Input("   "));
 
         Assert.True(dialogs.Find("#project-save").HasAttribute("disabled"));
     }
@@ -315,9 +315,9 @@ public sealed class ProjectsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
         OpenAddMenu(cut);
-        Popovers.Find("#add-blank").Click();
+        Popovers.On("#add-blank", each => each.Click());
 
-        dialogs.Find("#project-cancel").Click();
+        dialogs.On("#project-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#project-name")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("CreateProject", StringComparison.Ordinal));
@@ -330,10 +330,10 @@ public sealed class ProjectsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
         OpenAddMenu(cut);
-        Popovers.Find("#add-blank").Click();
+        Popovers.On("#add-blank", each => each.Click());
 
-        dialogs.Find("#project-name").Input("x");
-        dialogs.Find("#project-save").Click();
+        dialogs.On("#project-name", each => each.Input("x"));
+        dialogs.On("#project-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Enter a name of 1 to 100 characters.", cut.Find("#error").TextContent.Trim()));
     }
@@ -356,15 +356,15 @@ public sealed class ProjectsTests : ClientTestContext
         var project = Api.AddProject("Draft", "Old", category: "Demos");
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find($"#rename-{project.Id}").Click();
+        cut.On($"#rename-{project.Id}", each => each.Click());
 
         Assert.Equal("Draft", dialogs.Find("#project-name").GetAttribute("value"));
         Assert.Equal("Demos", dialogs.Find("#project-category").GetAttribute("value"));
-        dialogs.Find("#project-name").Input("Final");
-        dialogs.Find("#project-description").Change("  ");
-        dialogs.Find("#project-category").Input("Reports");
-        dialogs.Find("#project-category").Blur();
-        dialogs.Find("#project-save").Click();
+        dialogs.On("#project-name", each => each.Input("Final"));
+        dialogs.On("#project-description", each => each.Change("  "));
+        dialogs.On("#project-category", each => each.Input("Reports"));
+        dialogs.On("#project-category", each => each.Blur());
+        dialogs.On("#project-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Final", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal));
         Assert.Contains("UpdateProject Final||Reports", Api.Calls);
@@ -376,9 +376,9 @@ public sealed class ProjectsTests : ClientTestContext
         var project = Api.AddProject("Draft");
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find($"#rename-{project.Id}").Click();
+        cut.On($"#rename-{project.Id}", each => each.Click());
 
-        dialogs.Find("#project-cancel").Click();
+        dialogs.On("#project-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#project-name")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("UpdateProject", StringComparison.Ordinal));
@@ -390,7 +390,7 @@ public sealed class ProjectsTests : ClientTestContext
         var project = Api.AddProject("Doomed");
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find($"#delete-{project.Id}").Click();
+        cut.On($"#delete-{project.Id}", each => each.Click());
 
         Assert.Contains("Delete \"Doomed\" with its workflows and files?", dialogs.Markup, StringComparison.Ordinal);
         Button(dialogs, "Delete").Click();
@@ -405,7 +405,7 @@ public sealed class ProjectsTests : ClientTestContext
         var project = Api.AddProject("Precious");
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find($"#delete-{project.Id}").Click();
+        cut.On($"#delete-{project.Id}", each => each.Click());
 
         Button(dialogs, "Keep").Click();
 
@@ -424,7 +424,7 @@ public sealed class ProjectsTests : ClientTestContext
         await cut.InvokeAsync(() => pagination.Instance.SelectedChanged.InvokeAsync(2));
         var last = Assert.Single(cut.FindAll(".project"));
 
-        cut.Find($"#{last.QuerySelector("[id^=delete-]")!.Id}").Click();
+        cut.On($"#{last.QuerySelector("[id^=delete-]")!.Id}", each => each.Click());
         Button(dialogs, "Delete").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("Items 1 to 6 of 6", cut.Find("#range").TextContent));
@@ -513,7 +513,7 @@ public sealed class ProjectsTests : ClientTestContext
     // The click returns before the menu renders its items, so wait for them.
     private void OpenAddMenu(IRenderedComponent<Projects> cut)
     {
-        cut.Find("#add button").Click();
+        cut.On("#add button", each => each.Click());
         Popovers.WaitForElement("#add-template");
     }
 

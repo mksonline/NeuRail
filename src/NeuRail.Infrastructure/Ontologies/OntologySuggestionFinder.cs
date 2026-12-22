@@ -27,7 +27,7 @@ internal static class OntologySuggestionFinder
     private const decimal MaxCounting = 100;
 
     // The values compared with IDs in one check: with hundreds of things on one table, every number is an ID of all of them.
-    private const int MaxComparisons = 20_000_000;
+    internal const int MaxComparisons = 20_000_000;
 
     // A longer text is a sentence, not a key; comparing long texts with hundreds of things would take a check minutes.
     private const int MaxKeyLength = 100;
@@ -40,9 +40,10 @@ internal static class OntologySuggestionFinder
     /// <param name="rowsByThing">The rows read for each thing whose table could be read.</param>
     /// <param name="personal">Which columns' values look personal, as far as the check has looked.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="maxComparisons">How many values may be compared with IDs before the rest is left alone.</param>
     /// <returns>The suggestions, best first, and the things with too few rows to suggest anything.</returns>
     public static (IReadOnlyList<OntologySuggestion> Suggestions, IReadOnlyList<string> TooFewRows) Find(
-        OntologyDocument document, IReadOnlyDictionary<string, Table> rowsByThing, PersonalValues personal, CancellationToken cancellationToken = default)
+        OntologyDocument document, IReadOnlyDictionary<string, Table> rowsByThing, PersonalValues personal, CancellationToken cancellationToken = default, int maxComparisons = MaxComparisons)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(rowsByThing);
@@ -79,7 +80,7 @@ internal static class OntologySuggestionFinder
         }
 
         var identifiers = Identifiers(document, candidates);
-        var links = Links(document, rowsByThing, candidates, identifiers, facts, labels, personal, cancellationToken);
+        var links = Links(document, rowsByThing, candidates, identifiers, facts, labels, personal, maxComparisons, cancellationToken);
         var linked = links.Select(link => (link.Thing, link.Detail)).ToHashSet();
         var things = Things(document, candidates.Where(each => !linked.Contains((each.Thing, each.Detail)) && !IsIdentifier(identifiers, each)));
         return ([.. identifiers.Values.Select(each => each.Suggestion).Concat(links.Take(MaxLinks)).Concat(things).Take(MaxSuggestions)], tooFew);
@@ -122,6 +123,7 @@ internal static class OntologySuggestionFinder
         Dictionary<(Table Table, int Column), Facts> facts,
         ColumnLabels labels,
         PersonalValues personal,
+        int maxComparisons,
         CancellationToken cancellationToken)
     {
         var targets = new List<Target>();
@@ -145,7 +147,7 @@ internal static class OntologySuggestionFinder
             }
         }
 
-        var left = MaxComparisons;
+        var left = maxComparisons;
         var found = new List<(OntologySuggestion Link, int Rank)>();
         foreach (var each in candidates)
         {

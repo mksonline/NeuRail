@@ -47,7 +47,7 @@ public sealed class LiveTerminalTests : ClientTestContext
     {
         var developer = false;
         var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.DeveloperChanged, value => developer = value));
-        cut.Find("#detail-developer").Click();
+        cut.On("#detail-developer", each => each.Click());
         Assert.True(developer);
 
         cut.Render(p => p.Add(t => t.Developer, true));
@@ -67,8 +67,8 @@ public sealed class LiveTerminalTests : ClientTestContext
 
         Assert.Equal("Paused before Chat, item 2.", cut.Find("#pause-state").TextContent);
         JSInterop.VerifyFocusAsyncInvoke();
-        cut.Find("#pause-step").Click();
-        cut.Find("#pause-continue").Click();
+        cut.On("#pause-step", each => each.Click());
+        cut.On("#pause-continue", each => each.Click());
         Assert.Equal([RunCommand.Step, RunCommand.Continue], commands);
     }
 

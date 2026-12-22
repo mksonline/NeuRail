@@ -176,13 +176,29 @@ public sealed class OntologySuggestionFinderTests
     [Fact]
     public void Find_HundredsOfThingsWithTheSameNumbers_StaysQuick()
     {
-        var things = Enumerable.Range(0, 300).Select(n => Of($"T{n}", 1_000, ("Row_ID", i => 1_000 + i), ("Other_ID", i => 1_000 + (i % 500)), ("Third_ID", i => 1_000 + (i % 400)))).ToList();
+        // One table many things read, so the time is the comparing's and not the building's: slower machines, and the coverage run, have room.
+        var (_, table) = Of("T", 1_000, ("Row_ID", i => 1_000 + i), ("Other_ID", i => 1_000 + (i % 500)), ("Third_ID", i => 1_000 + (i % 400)));
+        var things = Enumerable.Range(0, 300).Select(n => new Sample($"T{n}", table)).ToList();
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
         var found = Find(things);
 
         Assert.Equal(20, found.Count);
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    [Theory]
+    [InlineData(OntologySuggestionFinder.MaxComparisons, 2)]
+    [InlineData(130, 1)]
+    [InlineData(50, 0)]
+    public void Find_ComparisonsUsedUp_LeavesTheRestAlone(int maxComparisons, int links)
+    {
+        // Each of the two columns takes 60 comparisons with the ID, and 9 more to count what they reach.
+        IReadOnlyList<Sample> people = [Of("Person", 60, ("EmpID", i => 101 + i), ("MgrID", i => 101 + (i % 9)), ("Buddy_ID", i => 101 + (i % 9)))];
+
+        var (found, _) = OntologySuggestionFinder.Find(Document(people), Rows(people), new OntologySampleChecker.PersonalValues(), TestContext.Current.CancellationToken, maxComparisons);
+
+        Assert.Equal(links, found.Count(each => each.Kind == Link));
     }
 
     [Fact]

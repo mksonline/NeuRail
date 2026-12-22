@@ -40,7 +40,7 @@ public sealed class ProjectChatTests : ClientTestContext
         var request = Assert.Single(Api.RunRequests);
         Assert.Equal(("Which contracts end in 2027?", 0, null), (request.Chat!.Message, request.Chat.History.Count, request.TargetWidgetId));
         Assert.Equal("[1] Contracts/acme.pdf, Page 3", cut.Find(".citation button").TextContent.Trim());
-        cut.Find(".citation button").Click();
+        cut.On(".citation button", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal("The Acme contract ends in 2027.", cut.Find(".passage").TextContent));
     }
 
@@ -91,7 +91,7 @@ public sealed class ProjectChatTests : ClientTestContext
             Assert.Empty(cut.FindAll("#chat-thinking"));
         });
 
-        cut.Find("#chat-new").Click();
+        cut.On("#chat-new", each => each.Click());
 
         Assert.Empty(cut.FindAll(".chat-turn"));
         Assert.NotNull(cut.Find("#chat-empty"));
@@ -106,7 +106,7 @@ public sealed class ProjectChatTests : ClientTestContext
         Send(cut, "Second?");
         WaitForAnswers(cut, 2);
 
-        cut.Find("#chat-new").Click();
+        cut.On("#chat-new", each => each.Click());
         Send(cut, "Third?");
         WaitForAnswers(cut, 1);
 
@@ -191,8 +191,8 @@ public sealed class ProjectChatTests : ClientTestContext
 
     private static void Send(IRenderedComponent<ProjectPage> cut, string message)
     {
-        cut.Find("#chat-message").Input(message);
-        cut.Find("#chat-send").Click();
+        cut.On("#chat-message", each => each.Input(message));
+        cut.On("#chat-send", each => each.Click());
     }
 
     private static void WaitForAnswers(IRenderedComponent<ProjectPage> cut, int count) =>
@@ -206,7 +206,7 @@ public sealed class ProjectChatTests : ClientTestContext
     {
         var cut = Render<ProjectPage>(parameters => parameters.Add(page => page.Id, _project.Id));
         cut.WaitForAssertion(() => cut.Find("#run"));
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
         // The tabs render after the run panel opens: wait for the Chat tab, then click it once.
         AngleSharp.Dom.IElement? chat = null;
         cut.WaitForAssertion(() => chat = cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat"));

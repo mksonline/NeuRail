@@ -41,7 +41,7 @@ public sealed class OntologyPropertyEditorTests : ClientTestContext
         _session.SetOntologies([Summary("Sales_report")]);
         var cut = RenderField(_map, "ontologyName");
 
-        cut.Find($"#{_map.Id}-ontologyName-new").Click();
+        cut.On($"#{_map.Id}-ontologyName-new", each => each.Click());
 
         await cut.WaitForAssertionAsync(() => Assert.Equal("$onto:Sales_report_2", _model.Find(_map.Id)!.Properties["ontologyName"]?.GetValue<string>()));
         Assert.True(_session.Ontologies!.ContainsKey("Sales_report_2"));
@@ -56,7 +56,7 @@ public sealed class OntologyPropertyEditorTests : ClientTestContext
         var cut = RenderField(_map, "ontologyName");
 
         Assert.Equal("Open the map (1 source)", cut.Find($"#{_map.Id}-ontologyName-open").TextContent.Trim());
-        cut.Find($"#{_map.Id}-ontologyName-open").Click();
+        cut.On($"#{_map.Id}-ontologyName-open", each => each.Click());
 
         Assert.EndsWith($"ontologies/{summary.Id}", Navigation.Uri, StringComparison.Ordinal);
         var (sources, _) = Services.GetRequiredService<OntologyMapLaunch>().Take(summary.Id);

@@ -47,12 +47,12 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
         Assert.NotNull(cut.Find("#inspector"));
         Assert.Empty(cut.FindAll("#run"));
         Assert.Equal("Press Run to run the workflow as it is on the canvas, unsaved changes included.", cut.Find("#run-status").TextContent);
-        cut.Find("#inspector-close").Click();
+        cut.On("#inspector-close", each => each.Click());
         Assert.Empty(cut.FindAll("#inspector"));
         Assert.NotNull(cut.Find("#run"));
     }
@@ -61,9 +61,9 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Run_Pressed_SendsTheCanvasAndShowsTheResultConsoleAndStepStates()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Finished in 1.6 s.", cut.Find("#run-status").TextContent));
         var request = Assert.Single(Api.RunRequests);
@@ -80,10 +80,10 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Run_CacheSwitchedOff_AsksForAFreshRun()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find(".inspector-options input").Change(false);
-        cut.Find("#run-start").Click();
+        cut.On(".inspector-options input", each => each.Change(false));
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).UseCache));
     }
@@ -92,14 +92,14 @@ public sealed class ProjectRunTests : ClientTestContext
     public void RunThisStep_OnTheSelectedWidget_RunsItWithCachedInputsAndShowsTheStep()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find(".inspector-options input").Change(false);
-        cut.Find("[data-node=llm]").Click();
+        cut.On("#run", each => each.Click());
+        cut.On(".inspector-options input", each => each.Change(false));
+        cut.On("[data-node=llm]", each => each.Click());
         StepTab(cut).Click();
         Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent);
         Assert.NotNull(cut.Find("#step-not-run"));
 
-        cut.Find("#run-step").Click();
+        cut.On("#run-step", each => each.Click());
 
         // The fake run reports no why (like a run stored before DEC-091): the step ran, without a reason.
         cut.WaitForAssertion(() => Assert.Equal("Ran.", cut.Find("#step-cache").TextContent));
@@ -120,11 +120,11 @@ public sealed class ProjectRunTests : ClientTestContext
             Why = new StepWhy(StepWhyKind.Changed) { Changed = ["input:prompt"] },
         };
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("[data-node=llm]").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("[data-node=llm]", each => each.Click());
         StepTab(cut).Click();
 
-        cut.Find("#run-step").Click();
+        cut.On("#run-step", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Ran because the input Prompt changed.", cut.Find("#step-cache").TextContent));
         Assert.Equal("412 tokens (380 in, 32 out)", cut.Find("#step-tokens").TextContent);
@@ -140,11 +140,11 @@ public sealed class ProjectRunTests : ClientTestContext
             Outputs = [new OutputPreview("deckFile", "file", "steering-q3.pptx (2 KB)") { FileId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301" }],
         };
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("[data-node=llm]").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("[data-node=llm]", each => each.Click());
         StepTab(cut).Click();
 
-        cut.Find("#run-step").Click();
+        cut.On("#run-step", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(
             $"api/v1/projects/{_project.Id}/artifacts/3f2504e0-4f89-11d3-9a0c-0305e82c3301/download",
@@ -157,7 +157,7 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        cut.Find("[data-node=llm] .run-to-here").Click();
+        cut.On("[data-node=llm] .run-to-here", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Single(Api.RunRequests));
         var request = Api.RunRequests[0];
@@ -168,11 +168,11 @@ public sealed class ProjectRunTests : ClientTestContext
     public void RunThisStep_FromTheInspector_DoesNotAskForRunToHere()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("[data-node=llm]").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("[data-node=llm]", each => each.Click());
         StepTab(cut).Click();
 
-        cut.Find("#run-step").Click();
+        cut.On("#run-step", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).RunToHere));
     }
@@ -183,11 +183,11 @@ public sealed class ProjectRunTests : ClientTestContext
         var index = Api.RunEvents.FindIndex(runEvent => runEvent is WidgetSucceeded { WidgetId: "llm" });
         Api.RunEvents[index] = ((WidgetSucceeded)Api.RunEvents[index]) with { Parameters = [new ParameterPreview("@p1", "{{item}}", "x' OR 1=1 --")] };
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("[data-node=llm]").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("[data-node=llm]", each => each.Click());
         StepTab(cut).Click();
 
-        cut.Find("#run-step").Click();
+        cut.On("#run-step", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("@p1 from {{item}}", cut.Find("[data-kind=parameter]").TextContent, StringComparison.Ordinal));
         Assert.Equal("x' OR 1=1 --", cut.Find("[data-kind=parameter] .preview").TextContent);
@@ -197,10 +197,10 @@ public sealed class ProjectRunTests : ClientTestContext
     public void StepTab_WidgetSelectedOnTheCanvas_ShowsItsStep()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
         StepTab(cut).Click();
 
-        cut.Find("[data-node=llm]").Click();
+        cut.On("[data-node=llm]", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent));
     }
@@ -209,7 +209,7 @@ public sealed class ProjectRunTests : ClientTestContext
     public void StepTab_WidgetHeaderPressedWithoutMoving_ShowsItsStep()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
         StepTab(cut).Click();
 
         cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.NodeClicked("llm"));
@@ -222,8 +222,8 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Console_LineOfAWidget_ShowsItsStep()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
 
         var line = cut.FindAll("#console button").Single(button => button.TextContent.EndsWith(" finished in 4 ms.", StringComparison.Ordinal));
@@ -239,12 +239,12 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Console_Search_FiltersTheLines()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
 
-        cut.Find("#console-search").Input("cached");
-        cut.Find("#console-search").Input("FCH6003");
+        cut.On("#console-search", each => each.Input("cached"));
+        cut.On("#console-search", each => each.Input("FCH6003"));
 
         cut.WaitForAssertion(() => Assert.Equal(["FCH6003: LLM Chat's output only repeats its input. Pick a real model."], cut.FindAll("#console li").Select(line => line.TextContent.Trim())));
     }
@@ -253,13 +253,13 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Issues_ShowStep_OpensTheWidgetsStep()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
-        cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Contains("Issues", StringComparison.Ordinal)).Click();
+        cut.On(screen => screen.FindAll(".mud-tab").Single(tab => tab.TextContent.Contains("Issues", StringComparison.Ordinal)).Click());
         Assert.Contains("FCH6003 · LLM Chat", cut.Find("#issues").TextContent, StringComparison.Ordinal);
 
-        cut.FindAll("#issues button").Single(button => button.TextContent.Trim() == "Show step").Click();
+        cut.On(screen => screen.FindAll("#issues button").Single(button => button.TextContent.Trim() == "Show step").Click());
 
         cut.WaitForAssertion(() => Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent));
     }
@@ -269,11 +269,11 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         RenderHosts();
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".result .copy")));
 
-        cut.Find(".result .copy").Click();
+        cut.On(".result .copy", each => each.Click());
 
         JSInterop.VerifyInvoke("navigator.clipboard.writeText");
         Assert.Equal(["Copied."], SnackbarMessages);
@@ -285,11 +285,11 @@ public sealed class ProjectRunTests : ClientTestContext
         JSInterop.SetupVoid("navigator.clipboard.writeText", _ => true).SetException(new Microsoft.JSInterop.JSException("Denied"));
         RenderHosts();
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".result .copy")));
 
-        cut.Find(".result .copy").Click();
+        cut.On(".result .copy", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["The browser didn't allow copying. Select the text and copy it instead."], SnackbarMessages));
     }
@@ -301,11 +301,11 @@ public sealed class ProjectRunTests : ClientTestContext
         Api.RunHold = hold.Task;
         Api.RunEvents.RemoveRange(4, 4);
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("run-running", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal));
 
-        cut.Find("#run-cancel").Click();
+        cut.On("#run-cancel", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("The run was cancelled.", cut.Find("#run-status").TextContent));
         Assert.DoesNotContain("run-running", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
@@ -316,9 +316,9 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         Api.RunEvents.RemoveAt(Api.RunEvents.Count - 1);
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("The run failed. See Issues.", cut.Find("#run-status").TextContent));
         Assert.Equal("The connection closed before the run finished. Run it again.", cut.FindAll("#console li")[^1].TextContent.Trim());
@@ -329,9 +329,9 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         Api.FailWith(nameof(IEditorApi.RunWorkflowAsync), new ApiException("Bad", 400, new Dictionary<string, string[]> { ["document"] = ["Send the workflow."] }));
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Send the workflow.", cut.FindAll("#console li")[^1].TextContent.Trim()));
     }
@@ -341,9 +341,9 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         Api.FailWith(nameof(IEditorApi.RunWorkflowAsync), new ApiException("Unauthorized", ApiException.Unauthorized));
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("account/login", Navigation.Uri, StringComparison.Ordinal));
     }
@@ -360,11 +360,11 @@ public sealed class ProjectRunTests : ClientTestContext
 
         dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
         dialogs.WaitForAssertion(() => Assert.Equal("hello.flowchemy.json", dialogs.Find("#import-name").TextContent));
-        dialogs.Find("#import").Click();
+        dialogs.On("#import", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("warnings", dialogs.Find("#report-title").TextContent, StringComparison.Ordinal));
         Assert.Equal("FCH5001 · warning · line 45, col 13 · workflows[0].widgets[2].properties.credential", dialogs.Find("#report code").TextContent);
-        dialogs.Find("#import-anyway").Click();
+        dialogs.On("#import-anyway", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.EndsWith($"/projects/{Api.Projects[^1].Id}", Navigation.Uri, StringComparison.Ordinal));
         Assert.Equal(["{ }", "{ }"], Api.Imports.Select(import => import.Text));
@@ -384,12 +384,12 @@ public sealed class ProjectRunTests : ClientTestContext
         dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-name")));
 
-        dialogs.Find("#import").Click();
+        dialogs.On("#import", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.StartsWith("The file has errors", dialogs.Find("#report-title").TextContent.Trim(), StringComparison.Ordinal));
         Assert.Empty(dialogs.FindAll("#import-anyway"));
         Assert.Contains("Did you mean flowchemy.prompt-template?", dialogs.Find("#report").TextContent, StringComparison.Ordinal);
-        dialogs.Find("#import-cancel").Click();
+        dialogs.On("#import-cancel", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#import-file")));
         Assert.Empty(Navigation.History);
     }
@@ -417,7 +417,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         OpenMenu(cut);
 
-        Popovers.Find("#export-menu").Click();
+        Popovers.On("#export-menu", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.EndsWith($"api/v1/projects/{_project.Id}/export", Navigation.Uri, StringComparison.Ordinal));
         Assert.Contains($"CheckExport {_project.Id}", Api.Calls);
@@ -434,7 +434,7 @@ public sealed class ProjectRunTests : ClientTestContext
         Api.FailWith(nameof(IEditorApi.CheckExportAsync), new ApiException("The export holds what looks like a secret. Move it to an API key.", 422));
         OpenMenu(cut);
 
-        Popovers.Find("#export-menu").Click();
+        Popovers.On("#export-menu", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["The export holds what looks like a secret. Move it to an API key."], SnackbarMessages));
         Assert.Equal(before, Navigation.Uri);
@@ -449,7 +449,7 @@ public sealed class ProjectRunTests : ClientTestContext
         Api.FailWith(nameof(IEditorApi.CheckExportAsync), new ApiException("Too many requests. Wait a minute and try again.", 429));
         OpenMenu(cut);
 
-        Popovers.Find("#export-menu").Click();
+        Popovers.On("#export-menu", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["Too many requests. Wait a minute and try again."], SnackbarMessages));
         Assert.Equal(before, Navigation.Uri);
@@ -460,11 +460,11 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         RenderHosts();
         var cut = RenderPage();
-        cut.Find("#add-widget").Click();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("#add-widget", each => each.Click());
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
         OpenMenu(cut);
 
-        Popovers.Find("#export-menu").Click();
+        Popovers.On("#export-menu", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["The export has the last saved version. Save first to include your latest changes."], SnackbarMessages));
     }
@@ -489,8 +489,8 @@ public sealed class ProjectRunTests : ClientTestContext
         var other = Api.AddProject("Other");
         Api.Workflows[other.Id] = (1, EditorModelTests.HelloWorld());
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
 
         cut.Render(parameters => parameters.Add(page => page.Id, other.Id));
@@ -506,9 +506,9 @@ public sealed class ProjectRunTests : ClientTestContext
         var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>&lt;script&gt;</text></svg>";
         Api.RunEvents.Insert(Api.RunEvents.Count - 1, new ResultPublished("llm", "Remaining by client", "chart", JsonSerializer.SerializeToElement(new Chart(spec, svg), JsonSerializerOptions.Web)));
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("img.result-chart")));
         var image = cut.Find("img.result-chart");
@@ -548,16 +548,16 @@ public sealed class ProjectRunTests : ClientTestContext
     private static AngleSharp.Dom.IElement StepTab(IRenderedComponent<ProjectPage> cut) =>
         cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Step");
 
-    private static void OpenMenu(IRenderedComponent<ProjectPage> cut) => cut.Find("button[aria-label='Project settings']").Click();
+    private static void OpenMenu(IRenderedComponent<ProjectPage> cut) => cut.On("button[aria-label='Project settings']", each => each.Click());
 
     [Fact]
     public void BreakpointToggle_OnACard_SetsItAndOffersStopAtBreakpoints()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
         Assert.Empty(cut.FindAll("#stop-at-breakpoints"));
 
-        cut.Find("[data-node=llm] .breakpoint").Click();
+        cut.On("[data-node=llm] .breakpoint", each => each.Click());
 
         Assert.Equal("true", cut.Find("[data-node=llm] .breakpoint").GetAttribute("aria-pressed"));
         Assert.NotNull(cut.Find("#stop-at-breakpoints"));
@@ -571,18 +571,18 @@ public sealed class ProjectRunTests : ClientTestContext
         Api.RunEvents.Clear();
         Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new RunPaused("llm", "before")]);
         var cut = RenderPage();
-        cut.Find("[data-node=llm] .breakpoint").Click();
-        cut.Find("#run").Click();
+        cut.On("[data-node=llm] .breakpoint", each => each.Click());
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-state").TextContent));
         Assert.True(Assert.Single(Api.RunRequests).StopAtBreakpoints);
         Assert.Contains("run-paused", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
-        cut.Find("#pause-step").Click();
-        cut.Find("#pause-step-into").Click();
-        cut.Find("#pause-continue").Click();
-        cut.Find("#pause-stop").Click();
+        cut.On("#pause-step", each => each.Click());
+        cut.On("#pause-step-into", each => each.Click());
+        cut.On("#pause-continue", each => each.Click());
+        cut.On("#pause-stop", each => each.Click());
         Assert.Equal(
             [("run-9", RunCommand.Step), ("run-9", RunCommand.StepInto), ("run-9", RunCommand.Continue), ("run-9", RunCommand.Stop)],
             Api.RunCommands);
@@ -598,15 +598,15 @@ public sealed class ProjectRunTests : ClientTestContext
         Api.RunEvents.Clear();
         Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new RunPaused("llm", "before")]);
         var cut = RenderPage();
-        cut.Find("[data-node=llm] .breakpoint").Click();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("[data-node=llm] .breakpoint", each => each.Click());
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-state").TextContent));
         var session = cut.FindComponent<StepInspector>().Instance.Session;
 
         cut.InvokeAsync(() => session.Model.SetProperty("llm", "model", "llama3.2"));
         cut.WaitForAssertion(() => Assert.Equal("Continue with my edits", cut.Find("#pause-continue").TextContent.Trim()));
-        cut.Find("#pause-continue").Click();
+        cut.On("#pause-continue", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("run-9", Assert.Single(Api.ContinuedEdits).RunId));
         Assert.Equal("llama3.2", Api.ContinuedEdits[0].Properties["model"]!.GetValue<string>());
@@ -624,14 +624,14 @@ public sealed class ProjectRunTests : ClientTestContext
         Api.RunEvents.Clear();
         Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new RunPaused("llm", "before")]);
         var cut = RenderPage();
-        cut.Find("[data-node=llm] .breakpoint").Click();
-        cut.Find("#run").Click();
-        cut.Find("#run-start").Click();
+        cut.On("[data-node=llm] .breakpoint", each => each.Click());
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pause-continue:not([disabled])")));
         var session = cut.FindComponent<StepInspector>().Instance.Session;
 
         cut.InvokeAsync(() => session.Model.SetProperty("llm", "model", "llama3.2"));
-        cut.Find("#pause-continue").Click();
+        cut.On("#pause-continue", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Single(Api.ContinuedEdits));
         Assert.DoesNotContain("Continued with your edits", cut.Find("#console").TextContent, StringComparison.Ordinal);
@@ -647,14 +647,14 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node=llm] .pin-mark")));
         Assert.Empty(cut.FindAll("[data-node=tone] .pin-mark"));
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.True(Assert.Single(Api.RunRequests).UsePins));
         // MudSwitch may put the id on its input or on a wrapper around it.
         var usePins = cut.Find("#use-pins");
         (usePins.TagName == "INPUT" ? usePins : usePins.QuerySelector("input")!).Change(false);
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(2, Api.RunRequests.Count));
         Assert.False(Api.RunRequests[1].UsePins);
@@ -664,9 +664,9 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Run_WithoutPins_DoesNotAskForThem()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).UsePins));
         Assert.Empty(cut.FindAll("#use-pins"));
@@ -676,19 +676,19 @@ public sealed class ProjectRunTests : ClientTestContext
     public void PinPanel_SampleTextPinned_IsKeptAndShown()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("[data-node=llm]").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("[data-node=llm]", each => each.Click());
         StepTab(cut).Click();
 
-        cut.Find("[data-port=response] .pin-edit").Click();
-        cut.Find(".pin-draft textarea").Change("A sample reply");
-        cut.Find(".pin-save").Click();
+        cut.On("[data-port=response] .pin-edit", each => each.Click());
+        cut.On(".pin-draft textarea", each => each.Change("A sample reply"));
+        cut.On(".pin-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("📌 A sample reply", cut.Find("[data-port=response] .pin-preview").TextContent, StringComparison.Ordinal));
         Assert.Equal(("llm", "response", "text"), (Api.Pins[0].Pin.WidgetId, Api.Pins[0].Pin.PortId, Api.Pins[0].Pin.DataType));
         Assert.NotNull(cut.Find("[data-node=llm] .pin-mark"));
 
-        cut.Find("[data-port=response] .pin-remove").Click();
+        cut.On("[data-port=response] .pin-remove", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(Api.Pins));
         Assert.Empty(cut.FindAll("[data-node=llm] .pin-mark"));
     }
@@ -697,11 +697,11 @@ public sealed class ProjectRunTests : ClientTestContext
     public void Run_StopAtBreakpointsSwitchedOff_DoesNotAskToPause()
     {
         var cut = RenderPage();
-        cut.Find("[data-node=llm] .breakpoint").Click();
-        cut.Find("#run").Click();
-        cut.Find("input#stop-at-breakpoints").Change(false);
+        cut.On("[data-node=llm] .breakpoint", each => each.Click());
+        cut.On("#run", each => each.Click());
+        cut.On("input#stop-at-breakpoints", each => each.Change(false));
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.False(Assert.Single(Api.RunRequests).StopAtBreakpoints));
     }

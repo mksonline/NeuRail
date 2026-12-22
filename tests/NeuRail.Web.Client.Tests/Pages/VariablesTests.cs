@@ -73,7 +73,7 @@ public sealed class VariablesTests : ClientTestContext
         Api.AddVariable("Audience", "World");
         var cut = RenderVariables();
 
-        cut.Find("#view-list").Click();
+        cut.On("#view-list", each => each.Click());
 
         Assert.NotNull(cut.Find("#list"));
         Assert.Equal(ListView.List, Assert.Single(Api.SavedPreferences).ProjectView);
@@ -123,12 +123,12 @@ public sealed class VariablesTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
-        dialogs.Find("#variable-name").Input(" Audience ");
-        dialogs.Find("#variable-value").Input("42");
+        dialogs.On("#variable-name", each => each.Input(" Audience "));
+        dialogs.On("#variable-value", each => each.Input("42"));
         Assert.Contains("Type: Number", dialogs.Markup, StringComparison.Ordinal);
-        dialogs.Find("#variable-save").Click();
+        dialogs.On("#variable-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateVariable Audience|Static|42", Api.Calls));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".variable")));
@@ -139,14 +139,14 @@ public sealed class VariablesTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
-        dialogs.Find("#variable-name").Input("Answer");
+        dialogs.On("#variable-name", each => each.Input("Answer"));
         var runtime = dialogs.FindComponents<MudRadio<VariableKind>>()[1];
         await dialogs.InvokeAsync(() => runtime.Find("input").Click());
         Assert.Empty(dialogs.FindAll("#variable-value"));
         Assert.NotNull(dialogs.Find("#variable-runtime-note"));
-        dialogs.Find("#variable-save").Click();
+        dialogs.On("#variable-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateVariable Answer|Runtime|", Api.Calls));
     }
@@ -159,7 +159,7 @@ public sealed class VariablesTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<VariablesPage>().Find("#add").Click();
 
-        dialogs.Find("#variable-name").Input(name);
+        dialogs.On("#variable-name", each => each.Input(name));
 
         Assert.Contains("Start with a letter or _", dialogs.Markup, StringComparison.Ordinal);
         Assert.True(dialogs.Find("#variable-save").HasAttribute("disabled"));
@@ -171,8 +171,8 @@ public sealed class VariablesTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<VariablesPage>().Find("#add").Click();
 
-        dialogs.Find("#variable-name").Input("Greeting");
-        dialogs.Find("#variable-value").Input("Hi $var:Audience");
+        dialogs.On("#variable-name", each => each.Input("Greeting"));
+        dialogs.On("#variable-value", each => each.Input("Hi $var:Audience"));
 
         Assert.Contains("$var: always starts a reference", dialogs.Markup, StringComparison.Ordinal);
         Assert.True(dialogs.Find("#variable-save").HasAttribute("disabled"));
@@ -184,10 +184,10 @@ public sealed class VariablesTests : ClientTestContext
         Api.AddVariable("Audience", "World");
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
-        dialogs.Find("#variable-name").Input("audience");
-        dialogs.Find("#variable-save").Click();
+        dialogs.On("#variable-name", each => each.Input("audience"));
+        dialogs.On("#variable-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("A variable named \"audience\" already exists.", dialogs.Markup, StringComparison.Ordinal));
         Assert.NotNull(dialogs.Find("#variable-name"));
@@ -200,7 +200,7 @@ public sealed class VariablesTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<VariablesPage>().Find("#add").Click();
 
-        dialogs.Find("#variable-cancel").Click();
+        dialogs.On("#variable-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#variable-name")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("CreateVariable", StringComparison.Ordinal));
@@ -212,13 +212,13 @@ public sealed class VariablesTests : ClientTestContext
         var variable = Api.AddVariable("Audience", "World");
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
-        cut.Find($"#edit-{variable.Id}").Click();
+        cut.On($"#edit-{variable.Id}", each => each.Click());
 
         Assert.Equal("Audience", dialogs.Find("#variable-name").GetAttribute("value"));
         Assert.Empty(dialogs.FindAll("#variable-renamed"));
-        dialogs.Find("#variable-name").Input("Reader");
+        dialogs.On("#variable-name", each => each.Input("Reader"));
         Assert.Contains("$var:Audience keep that name", dialogs.Find("#variable-renamed").TextContent, StringComparison.Ordinal);
-        dialogs.Find("#variable-save").Click();
+        dialogs.On("#variable-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Reader", Assert.Single(cut.FindAll(".variable")).TextContent, StringComparison.Ordinal));
         Assert.Contains("UpdateVariable Reader|Static|World", Api.Calls);
@@ -231,7 +231,7 @@ public sealed class VariablesTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
 
-        cut.Find(".tile-link").Click();
+        cut.On(".tile-link", each => each.Click());
 
         Assert.Equal("Audience", dialogs.Find("#variable-name").GetAttribute("value"));
     }
@@ -243,7 +243,7 @@ public sealed class VariablesTests : ClientTestContext
         Api.VariableUsage[variable.Id] = ["Hello World", "Report"];
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
-        cut.Find($"#delete-{variable.Id}").Click();
+        cut.On($"#delete-{variable.Id}", each => each.Click());
 
         Assert.Contains("These projects still use $var:Audience, which will stop working: Hello World, Report.", dialogs.Markup, StringComparison.Ordinal);
         Button(dialogs, "Delete").Click();
@@ -258,7 +258,7 @@ public sealed class VariablesTests : ClientTestContext
         var variable = Api.AddVariable("Audience", "World");
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
-        cut.Find($"#delete-{variable.Id}").Click();
+        cut.On($"#delete-{variable.Id}", each => each.Click());
 
         Assert.Contains("No saved project uses it.", dialogs.Markup, StringComparison.Ordinal);
         Button(dialogs, "Keep").Click();
@@ -275,7 +275,7 @@ public sealed class VariablesTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<VariablesPage>();
 
-        cut.Find($"#delete-{variable.Id}").Click();
+        cut.On($"#delete-{variable.Id}", each => each.Click());
 
         Assert.Equal("NeuRail can't reach the server.", cut.Find("#error").TextContent.Trim());
         Assert.DoesNotContain("Delete variable", dialogs.Markup, StringComparison.Ordinal);

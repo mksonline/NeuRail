@@ -34,7 +34,7 @@ public sealed class ProjectExecutionTests : ClientTestContext
             [new WidgetUpgradeDto("greeting", 1, 2)]);
         var cut = RenderPage();
 
-        cut.Find("button#check").Click();
+        cut.On("button#check", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#check-result")));
         Assert.Equal(4, Assert.Single(Api.Checks).Document.Widgets.Count);
@@ -53,7 +53,7 @@ public sealed class ProjectExecutionTests : ClientTestContext
         Api.FailWith(nameof(IEditorApi.CheckWorkflowAsync), new ApiException("Bad", 400, new Dictionary<string, string[]> { ["document"] = ["The workflow has no widgets."] }));
         var cut = RenderPage();
 
-        cut.Find("button#check").Click();
+        cut.On("button#check", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["The workflow has no widgets."], SnackbarMessages));
         Assert.Empty(cut.FindAll("#inspector"));
@@ -78,7 +78,7 @@ public sealed class ProjectExecutionTests : ClientTestContext
         Assert.Contains("Old step finished in 1 ms.", cut.Find("#console").TextContent, StringComparison.Ordinal);
         Assert.Contains("run-succeeded", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
 
-        cut.Find("#stored-clear").Click();
+        cut.On("#stored-clear", each => each.Click());
 
         Assert.Empty(cut.FindAll("#stored-run"));
         Assert.Empty(cut.FindAll("#console li"));
@@ -117,7 +117,7 @@ public sealed class ProjectExecutionTests : ClientTestContext
         Assert.Contains("ECHO: Hello", rows[1].TextContent, StringComparison.Ordinal);
         Assert.Contains("Compared with the stored run from", cut.Find("#compare-title").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#compare-stop").Click();
+        cut.On("#compare-stop", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#compare")));
     }
@@ -127,7 +127,7 @@ public sealed class ProjectExecutionTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
         // Found and clicked on the renderer's thread: the open menu can re-render in between (bUnit's advice for this race).
         MenuItem("Save as template");
         Popovers.InvokeAsync(() => Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == "Save as template").Click());
@@ -135,8 +135,8 @@ public sealed class ProjectExecutionTests : ClientTestContext
         dialogs.WaitForAssertion(() => Assert.Equal("Hello World", dialogs.Find("#project-name").GetAttribute("value")));
         Assert.Contains("Shown on the template's tile in the Marketplace", dialogs.Markup, StringComparison.Ordinal);
         Assert.Empty(Popovers.FindAll(".mud-menu-item"));
-        dialogs.Find("#project-name").Input("Greeter");
-        dialogs.Find("#project-save").Click();
+        dialogs.On("#project-name", each => each.Input("Greeter"));
+        dialogs.On("#project-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"SaveTemplate {_project.Id}|Greeter|First try|Demos", Api.Calls));
         Assert.Equal(["Saved \"Greeter\" to the Marketplace."], SnackbarMessages);

@@ -55,12 +55,12 @@ public sealed class ToolsTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<ToolsPage>();
-        cut.Find("#add-tool").Click();
+        cut.On("#add-tool", each => each.Click());
 
-        dialogs.Find("#tool-name").Input("Count");
-        dialogs.Find("#tool-inputs").Input("text: The text\ntone");
-        dialogs.Find("#tool-environment").Input("OPENAI_KEY = OpenAIKey");
-        dialogs.Find("#tool-save").Click();
+        dialogs.On("#tool-name", each => each.Input("Count"));
+        dialogs.On("#tool-inputs", each => each.Input("text: The text\ntone"));
+        dialogs.On("#tool-environment", each => each.Input("OPENAI_KEY = OpenAIKey"));
+        dialogs.On("#tool-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateTool Count", Api.Calls));
         var tool = Assert.Single(Api.Tools);
@@ -75,13 +75,13 @@ public sealed class ToolsTests : ClientTestContext
         var tool = AddTool();
         var dialogs = RenderHosts();
         var cut = Render<ToolsPage>();
-        cut.Find($"#edit-{tool.Id}").Click();
+        cut.On($"#edit-{tool.Id}", each => each.Click());
 
-        dialogs.Find("#tool-description").Input("Counts words");
-        dialogs.Find("#tool-save").Click();
+        dialogs.On("#tool-description", each => each.Input("Counts words"));
+        dialogs.On("#tool-save", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains($"UpdateTool {tool.Id}", Api.Calls));
-        dialogs.Find("#sample-text").Input("one two three");
-        dialogs.Find("#tool-test").Click();
+        dialogs.On("#sample-text", each => each.Input("one two three"));
+        dialogs.On("#tool-test", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("result:", dialogs.Find("#tool-test-result").TextContent, StringComparison.Ordinal));
         Assert.Contains("3", dialogs.Find("#tool-test-result").TextContent, StringComparison.Ordinal);
@@ -94,9 +94,9 @@ public sealed class ToolsTests : ClientTestContext
         Api.ToolTestResult = new ToolTestResultDto(false, new Dictionary<string, string>(), "Tools are turned off.", "Turn them on.");
         var dialogs = RenderHosts();
         var cut = Render<ToolsPage>();
-        cut.Find($"#edit-{tool.Id}").Click();
+        cut.On($"#edit-{tool.Id}", each => each.Click());
 
-        dialogs.Find("#tool-test").Click();
+        dialogs.On("#tool-test", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("Tools are turned off.", dialogs.Find("#tool-test-result").TextContent, StringComparison.Ordinal));
         Assert.Contains("Turn them on.", dialogs.Find("#tool-test-result").TextContent, StringComparison.Ordinal);
@@ -110,7 +110,7 @@ public sealed class ToolsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<ToolsPage>();
 
-        cut.Find($"#tool-{tool.Id} .name").Click();
+        cut.On($"#tool-{tool.Id} .name", each => each.Click());
 
         Assert.NotNull(dialogs.Find("#tool-read-only"));
         Assert.Empty(dialogs.FindAll("#tool-save"));
@@ -124,9 +124,9 @@ public sealed class ToolsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<ToolsPage>();
 
-        cut.Find($"#delete-{tool.Id}").Click();
+        cut.On($"#delete-{tool.Id}", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("Delete \"Count\"?", dialogs.Markup, StringComparison.Ordinal));
-        dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Delete").Click();
+        dialogs.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Delete").Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"DeleteTool {tool.Id}", Api.Calls));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#empty")));

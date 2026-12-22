@@ -48,8 +48,8 @@ public sealed class SearchIndexDialogTests : ClientTestContext
         Api.BuildProblems = [new IndexFileProblemDto("scan.pdf", "It has no text.")];
         var dialogs = Open();
 
-        dialogs.Find("#index-model").Change("nomic-embed-text");
-        dialogs.Find("#index-build").Click();
+        dialogs.On("#index-model", each => each.Change("nomic-embed-text"));
+        dialogs.On("#index-build", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("3 of 4 files indexed", dialogs.Find("#index-result").TextContent, StringComparison.Ordinal));
         Assert.Equal(
@@ -66,7 +66,7 @@ public sealed class SearchIndexDialogTests : ClientTestContext
         Api.SearchIndex = new SearchIndexDto("Local", "nomic-embed-text", FakeNeuRailApi.Now, 3, 12);
         var dialogs = Open();
 
-        dialogs.Find("#index-build").Click();
+        dialogs.On("#index-build", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#index-result")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("SetSearchIndex", StringComparison.Ordinal));
@@ -78,7 +78,7 @@ public sealed class SearchIndexDialogTests : ClientTestContext
         Api.SearchIndex = new SearchIndexDto("Local", "nomic-embed-text", FakeNeuRailApi.Now, 3, 12);
         var dialogs = Open();
 
-        dialogs.Find("#index-remove").Click();
+        dialogs.On("#index-remove", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("This store has no search index yet.", dialogs.Find("#index-status").TextContent));
         Assert.Contains($"RemoveSearchIndex {_store.Id}", Api.Calls);

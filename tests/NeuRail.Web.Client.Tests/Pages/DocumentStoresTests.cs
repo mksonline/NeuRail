@@ -50,7 +50,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         var tile = Assert.Single(cut.FindAll("#tiles .tile"));
         Assert.Contains("Not connected", tile.TextContent, StringComparison.Ordinal);
         Assert.Equal("OneDrive › whole drive", tile.QuerySelector(".location .path")?.TextContent);
-        cut.Find($"#connect-{store.Id}").Click();
+        cut.On($"#connect-{store.Id}", each => each.Click());
 
         Assert.EndsWith($"api/v1/document-stores/{store.Id}/connect", Navigation.Uri, StringComparison.Ordinal);
     }
@@ -140,14 +140,14 @@ public sealed class DocumentStoresTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<StoresPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
-        dialogs.Find("#store-name").Input(" Docs ");
-        dialogs.Find("#store-folder").Input("/Contracts/");
-        dialogs.Find("#store-file-types").Input(".md, .csv");
+        dialogs.On("#store-name", each => each.Input(" Docs "));
+        dialogs.On("#store-folder", each => each.Input("/Contracts/"));
+        dialogs.On("#store-file-types", each => each.Input(".md, .csv"));
         Assert.Contains("Used in a widget's store field as $store:Docs.", dialogs.Markup, StringComparison.Ordinal);
-        dialogs.Find("#store-save").Click();
+        dialogs.On("#store-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateDocumentStore Docs||Local|Documents|/Contracts/|False|False|.md,.csv", Api.Calls));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".store")));
@@ -160,7 +160,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         Render<StoresPage>().Find("#add").Click();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
-        dialogs.Find("#store-name").Input("Cloud");
+        dialogs.On("#store-name", each => each.Input("Cloud"));
         await dialogs.InvokeAsync(() => dialogs.FindComponent<MudRadioGroup<DocumentStoreKind>>().Instance.ValueChanged.InvokeAsync(DocumentStoreKind.OneDrive));
         foreach (var toggle in dialogs.FindComponents<MudSwitch<bool>>())
         {
@@ -169,7 +169,7 @@ public sealed class DocumentStoresTests : ClientTestContext
 
         Assert.Empty(dialogs.FindAll("#store-root"));
         Assert.Contains("press Connect", dialogs.Find("#store-kind-help").TextContent, StringComparison.Ordinal);
-        dialogs.Find("#store-save").Click();
+        dialogs.On("#store-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("CreateDocumentStore Cloud||OneDrive|||True|True|", Api.Calls));
     }
@@ -181,9 +181,9 @@ public sealed class DocumentStoresTests : ClientTestContext
         Render<StoresPage>().Find("#add").Click();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
-        dialogs.Find("#store-name").Input("Share");
+        dialogs.On("#store-name", each => each.Input("Share"));
         await dialogs.InvokeAsync(() => dialogs.FindComponent<MudRadioGroup<DocumentStoreKind>>().Instance.ValueChanged.InvokeAsync(DocumentStoreKind.Network));
-        dialogs.Find("#store-save").Click();
+        dialogs.On("#store-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains(Api.Calls, call => call.StartsWith("CreateDocumentStore Share||Network|Team share|", StringComparison.Ordinal)));
     }
@@ -209,11 +209,11 @@ public sealed class DocumentStoresTests : ClientTestContext
         Render<StoresPage>().Find("#add").Click();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
-        dialogs.Find("#store-name").Input("1st");
+        dialogs.On("#store-name", each => each.Input("1st"));
         Assert.Contains("Start with a letter or _", dialogs.Markup, StringComparison.Ordinal);
         Assert.True(dialogs.Find("#store-save").HasAttribute("disabled"));
-        dialogs.Find("#store-name").Input("docs");
-        dialogs.Find("#store-save").Click();
+        dialogs.On("#store-name", each => each.Input("docs"));
+        dialogs.On("#store-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("A document store named \"docs\" already exists.", dialogs.Markup, StringComparison.Ordinal));
     }
@@ -225,7 +225,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         Render<StoresPage>().Find("#add").Click();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
-        dialogs.Find("#store-cancel").Click();
+        dialogs.On("#store-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#store-name")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("CreateDocumentStore", StringComparison.Ordinal));
@@ -237,14 +237,14 @@ public sealed class DocumentStoresTests : ClientTestContext
         var store = Api.AddDocumentStore("Docs", folder: "Contracts");
         var dialogs = RenderHosts();
         var cut = Render<StoresPage>();
-        cut.Find($"#edit-{store.Id}").Click();
+        cut.On($"#edit-{store.Id}", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Equal("Docs", dialogs.Find("#store-name").GetAttribute("value")));
 
         Assert.Equal("Contracts", dialogs.Find("#store-folder").GetAttribute("value"));
         Assert.Contains("can't change", dialogs.Find("#store-kind-help").TextContent, StringComparison.Ordinal);
-        dialogs.Find("#store-name").Input("Papers");
+        dialogs.On("#store-name", each => each.Input("Papers"));
         Assert.Contains("$store:Docs keep that name", dialogs.Find("#store-renamed").TextContent, StringComparison.Ordinal);
-        dialogs.Find("#store-save").Click();
+        dialogs.On("#store-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"UpdateDocumentStore {store.Id}|Papers||Local|Documents|Contracts|False|False|.md,.txt", Api.Calls));
     }
@@ -275,16 +275,16 @@ public sealed class DocumentStoresTests : ClientTestContext
 
         dialogs.WaitForAssertion(() => Assert.Equal(2, dialogs.FindAll(".entry").Count));
         Assert.Contains("1.5 KB", dialogs.Markup, StringComparison.Ordinal);
-        dialogs.Find(".entry.folder").Click();
+        dialogs.On(".entry.folder", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("offer.md", dialogs.Markup, StringComparison.Ordinal));
         Assert.Equal("Documents › Contracts", dialogs.Find("#browse-location").TextContent.Trim());
-        dialogs.Find("#browse-up").Click();
+        dialogs.On("#browse-up", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#browse-up")));
-        dialogs.Find("#browse-test").Click();
+        dialogs.On("#browse-test", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("The folder doesn't exist.", dialogs.Find("#browse-test-result").TextContent.Trim()));
         Assert.Contains($"BrowseDocumentStore {store.Id}|Contracts", Api.Calls);
-        dialogs.Find("#browse-close").Click();
+        dialogs.On("#browse-close", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#browse-test")));
     }
 
@@ -316,7 +316,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         Api.DocumentStoreUsage[store.Id] = ["Hello World"];
         var dialogs = RenderHosts();
         var cut = Render<StoresPage>();
-        cut.Find($"#delete-{store.Id}").Click();
+        cut.On($"#delete-{store.Id}", each => each.Click());
 
         Assert.Contains("Delete document store", dialogs.Markup, StringComparison.Ordinal);
         Assert.Contains("These projects still use $store:Docs, which will stop working: Hello World.", dialogs.Markup, StringComparison.Ordinal);
