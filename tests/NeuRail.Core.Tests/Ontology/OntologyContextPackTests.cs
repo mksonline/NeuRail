@@ -45,6 +45,12 @@ public sealed class OntologyContextPackTests
     }
 
     [Fact]
+    public void Build_InvoicesFixture_GivesTheSameTextAsBefore() =>
+        Assert.Equal(
+            NeuRail.TestKit.Fixtures.ReadOntology("Written.invoices.pack.txt").ReplaceLineEndings("\n").TrimEnd('\n'),
+            OntologyContextPackBuilder.Build(Invoices, "total invoiced per customer").Text);
+
+    [Fact]
     public void Build_OverBudget_CutAndSaysSo()
     {
         var pack = OntologyContextPackBuilder.Build(Invoices, "customers and invoices", budgetTokens: 100);

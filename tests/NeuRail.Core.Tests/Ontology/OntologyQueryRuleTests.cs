@@ -132,6 +132,15 @@ public sealed class OntologyQueryRuleTests
         Assert.Equal(IssueCodes.QueryOutsideOntology, Assert.Single(Check("SELECT cust_no FROM other.cust_mstr", sales, "sales-db")).Code);
     }
 
+    [Theory]
+    [InlineData("SELECT c.name, i.amount FROM invoices i JOIN customers c ON c.id = i.customer_id", null)]
+    [InlineData("SELECT payment_id FROM payments", "FCH7407 The query reads payments, which isn't a confirmed thing of the ontology.")]
+    [InlineData("SELECT phone FROM customers", "FCH7407 The query reads the column phone, which isn't a confirmed detail or link of the ontology.")]
+    [InlineData("SELECT * FROM invoices", "FCH7407 The query reads every column (*), including ones the ontology hasn't confirmed.")]
+    [InlineData("SELECT c.phone FROM invoices i JOIN customers c ON c.id = i.customer_id", "FCH7407 The query reads the column c.phone, which isn't a confirmed detail or link of the ontology.")]
+    public void Check_InvoicesFixture_GivesTheSameIssuesAsBefore(string query, string? expected) =>
+        Assert.Equal(expected, Check(query).Where(issue => issue.Severity == IssueSeverity.Error).Select(issue => $"{issue.Code} {issue.Message}").SingleOrDefault());
+
     [Fact]
     public void Check_GuardErrorFirst_RuleDoesNotRun() =>
         Assert.Equal(IssueCodes.QueryNotARead, Assert.Single(Check("DELETE FROM payments")).Code);

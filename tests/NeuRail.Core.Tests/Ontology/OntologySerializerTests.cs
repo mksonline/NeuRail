@@ -35,6 +35,21 @@ public sealed class OntologySerializerTests
         Assert.DoesNotContain(fromJson.Issues, issue => issue.Severity == IssueSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("sales.ontology.yaml")]
+    [InlineData("invoices.ontology.yaml")]
+    [InlineData("kitchen-sink.ontology.yaml")]
+    [InlineData("minimal.ontology.json")]
+    public void Read_DocumentWithoutTheNewKeys_WritesTheSameText(string fixture)
+    {
+        // Pinned before M18.1: a document that uses none of its keys is written as it was before them.
+        var document = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology(fixture)).Document!;
+
+        Assert.Equal(
+            NeuRail.TestKit.Fixtures.ReadOntology($"Written.{fixture.Split('.')[0]}.written.yaml").ReplaceLineEndings("\n"),
+            OntologySerializer.Write(document, OntologyFormat.Yaml));
+    }
+
     [Fact]
     public void Read_SpecExample_TypesEveryKnownKey()
     {

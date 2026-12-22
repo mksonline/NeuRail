@@ -1,0 +1,55 @@
+id: https://neurail.local/onto/invoices
+name: invoices
+description: Invoices and the customers they bill.
+imports: ["linkml:types"]
+classes:
+  Customer:
+    description: One customer we bill.
+    slots: [id, name, email]
+    annotations:
+      neurail.source: invoices
+      neurail.table: customers
+      neurail.status: confirmed
+  Invoice:
+    description: One bill sent to one customer.
+    slots: [invoice_id, customer, amount, issued]
+    annotations:
+      neurail.source: invoices
+      neurail.table: invoices
+      neurail.status: confirmed
+  Payment:
+    description: A payment NeuRail found but nobody confirmed.
+    slots: [payment_id]
+    annotations:
+      neurail.source: invoices
+      neurail.table: payments
+      neurail.status: draft
+slots:
+  id:
+    range: integer
+    identifier: true
+  invoice_id:
+    range: integer
+    identifier: true
+    annotations:
+      neurail.column: id
+  payment_id:
+    range: integer
+    identifier: true
+    annotations:
+      neurail.column: id
+  name: {}
+  email:
+    annotations:
+      neurail.sensitivity: confidential
+  amount:
+    range: decimal
+  issued:
+    range: date
+  customer:
+    range: Customer
+    required: true
+    annotations:
+      neurail.column: customer_id
+      neurail.status: confirmed
+      neurail.match: "0.97"
