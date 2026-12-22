@@ -232,7 +232,7 @@ All additive unless marked.
 3. `OntologyQueryRule`: a table resolves to all its confirmed things; a way to ask for one thing's columns. **Behaviour change:** a self-join needs a confirmed link (§5.4).
 4. `DataTableQuery.Thing`.
 5. `OntologyContextPackBuilder`: `Touched`, the lines and the planned reads as in §5.8. `OntologyPackLink` gains its wording as an init property.
-6. `OntologySampleReport.Suggestions`, with a new record for one suggestion (its kind, thing, detail, target and counts).
+6. `OntologySampleReport.Suggestions`, with a new record for one suggestion (its kind, thing, detail, target and counts), and `OntologySampleReport.Values`: how many distinct values the rows read hold for each thing made from a column.
 7. Validator: checks for §5.3, §5.5 and §5.6 in the built-in rules, with new FCH7xxx codes in the catalogue.
 8. Server: `Layout` on the ontology row with its migration, in `OntologyDto`, and one endpoint to save it (authorized as an edit of the ontology, workspace-scoped, size-limited, on the editing rate limit; it doesn't change the document's version).
 9. No change to the workflow file, `formatVersion`, widget contracts or `IOntologyRule`.
@@ -278,7 +278,7 @@ The view switch (Map, Map and text, Text) goes away: the text is a tab of the pa
 Two words are kept apart on this screen. NeuRail's **guess** is what it drafts from the structure of the sources (today's suggested baseline); the header's Refresh suggestions becomes **Read sources again**. A **suggestion** comes from looking at values, on Check on data (§5.7).
 
 ### 6.2 The graph
-- **A circle per thing**: its name, and one quiet line under it ("4 details", "14 values", "no data yet"). Three sizes by how many links it has, so hubs stand out. A lock when a detail inside is Confidential. A badge with a count when it has problems.
+- **A circle per thing**: its name, and one quiet line under it ("4 details", "14 values", "no data yet"). A count of values comes from Check on data, since opening the map reads no values (§3); before a check the line says "values of Designation". Three sizes by how many links it has, so hubs stand out. A lock when a detail inside is Confidential. A badge with a count when it has problems.
 - **An arrow per link**, from the thing that holds the value to the thing it points at, so it reads as its sentence. A chip on it carries the wording, then the far end's name when it has one: `REPORTS TO Manager`. Hovering or selecting the chip shows the whole sentence: "Each Employee reports to one Employee, the Manager."
 - **A link to itself** is a loop on the circle. **Several links between the same two things** fan out as separate curves; several loops sit at different angles.
 - **A box per source**, dashed, labelled "hr-db · database" or "contracts · documents". Things with no data sit outside. A link across sources crosses the boxes. Dragging a box's label moves its things; a box can be collapsed to one tile with its count.
