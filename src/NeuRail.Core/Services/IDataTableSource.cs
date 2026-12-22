@@ -62,6 +62,14 @@ public sealed record DataTableQuery
     public string? Ontology { get; init; }
 
     /// <summary>
+    /// The thing of <see cref="Ontology"/> this read of a whole table or file is for, when several live on it: only its
+    /// confirmed details are read, and for a thing made from a column, each of its non-empty values once.
+    /// <see langword="null"/> reads the confirmed details of every thing there. Refused with <see cref="Sql"/>, or
+    /// without an ontology.
+    /// </summary>
+    public string? Thing { get; init; }
+
+    /// <summary>
     /// Gets the source's floor (spec §5.5b): no column is labelled below it, so its values are masked as the label says.
     /// <see langword="null"/> when the source has none.
     /// </summary>

@@ -169,4 +169,180 @@ public sealed class OntologyQueryRuleTests
         Assert.Equal(["id", "customer_id", "amount", "issued"], rule.ConfirmedColumns("main.invoices"));
         Assert.Null(rule.ConfirmedColumns("payments"));
     }
+
+    private static readonly OntologyDocument Hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;
+
+    private static OntologyDocument HrWith(string slot, string annotation, string? value) =>
+        Hr with { Slots = Hr.Slots.SetItem(slot, Hr.Slots[slot].WithAnnotation(annotation, value)) };
+
+    private static OntologyDocument HrWithClass(string thing, string annotation, string? value) =>
+        Hr with { Classes = Hr.Classes.SetItem(thing, Hr.Classes[thing].WithAnnotation(annotation, value)) };
+
+    private static ValidationIssue? Refusal(string query, OntologyDocument document) =>
+        Check(query, document, "hr-db").SingleOrDefault(issue => issue.Severity == IssueSeverity.Error);
+
+    [Fact]
+    public void ConfirmedColumns_TwoThingsOnATable_GivesTheirColumnsTogether()
+    {
+        var rule = new OntologyQueryRule(HrWith("designation", OntologyAnnotations.Status, OntologyAnnotations.Draft), "hr-db");
+
+        Assert.Equal(["EmpID", "FirstName", "LastName", "Salary", "MgrID", "Designation"], rule.ConfirmedColumns("employees"));
+        Assert.Equal(["EmpID", "FirstName", "LastName", "Salary", "Designation", "MgrID"], new OntologyQueryRule(Hr, "hr-db").ConfirmedColumns("main.Employees"));
+    }
+
+    [Fact]
+    public void ReadOf_RowThing_GivesItsColumnsOnly()
+    {
+        var read = new OntologyQueryRule(HrWith("designation", OntologyAnnotations.Status, OntologyAnnotations.Draft), "hr-db").ReadOf("Employees", "Employee")!;
+
+        Assert.Equal(["EmpID", "FirstName", "LastName", "Salary", "MgrID"], read.Columns);
+        Assert.False(read.Distinct);
+    }
+
+    [Fact]
+    public void ReadOf_ThingMadeFromAColumn_IsDistinct()
+    {
+        var read = new OntologyQueryRule(Hr, "HR-DB").ReadOf("dbo.employees", "Designation")!;
+
+        Assert.Equal(["Designation"], read.Columns);
+        Assert.True(read.Distinct);
+    }
+
+    [Fact]
+    public void ReadOf_ColumnThingWithMoreDetails_GivesItsColumnOnly()
+    {
+        // A document with errors can be saved: whatever else it lists, a thing made from a column is that column.
+        var wide = Hr with { Classes = Hr.Classes.SetItem("Designation", Hr.Classes["Designation"] with { Slots = ["designation_name", "salary"] }) };
+        var wrong = Hr with { Classes = Hr.Classes.SetItem("Designation", Hr.Classes["Designation"] with { Slots = ["salary"] }) };
+
+        Assert.Equal(["Designation"], new OntologyQueryRule(wide, "hr-db").ReadOf("Employees", "Designation")!.Columns);
+        Assert.Empty(new OntologyQueryRule(wrong, "hr-db").ReadOf("Employees", "Designation")!.Columns);
+    }
+
+    [Fact]
+    public void ReadOf_DraftOrUnknownThing_IsNull()
+    {
+        var draft = new OntologyQueryRule(HrWithClass("Designation", OntologyAnnotations.Status, OntologyAnnotations.Draft), "hr-db");
+
+        Assert.Null(draft.ReadOf("Employees", "Designation"));
+        Assert.Null(draft.ReadOf("Employees", "Nobody"));
+        Assert.Null(draft.ReadOf("Payroll", "Employee"));
+        Assert.Null(new OntologyQueryRule(Hr, "other").ReadOf("Employees", "Employee"));
+        Assert.Null(new OntologyQueryRule(HrWithClass("Employee", OntologyAnnotations.Table, null), "hr-db").ReadOf("Employees", "Employee"));
+    }
+
+    [Theory]
+    [InlineData("SELECT Designation FROM Employees")]
+    [InlineData("SELECT e.Designation, e.FirstName FROM Employees e")]
+    public void Check_ColumnOfTheSecondThing_Passes(string query) =>
+        Assert.Null(Refusal(query, HrWith("designation", OntologyAnnotations.Status, OntologyAnnotations.Draft)));
+
+    [Fact]
+    public void Check_TwoThingsOneDraft_OnlyTheConfirmedColumns()
+    {
+        var draft = HrWithClass("Designation", OntologyAnnotations.Status, OntologyAnnotations.Draft);
+        draft = draft with { Slots = draft.Slots.SetItem("designation", draft.Slots["designation"].WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Draft)) };
+
+        Assert.Null(Refusal("SELECT FirstName FROM Employees", draft));
+        Assert.Equal(IssueCodes.QueryOutsideOntology, Refusal("SELECT Designation FROM Employees", draft)!.Code);
+        Assert.Equal(IssueCodes.QueryOutsideOntology, Refusal("SELECT e.Designation FROM Employees e", draft)!.Code);
+    }
+
+    [Fact]
+    public void Check_SchemaQualifiedTable_FindsEveryThingOnIt()
+    {
+        var sales = OntologySerializer.Read(OntologySerializer.Write(Hr, OntologyFormat.Yaml).Replace("neurail.table: Employees", "neurail.table: dbo.Employees", StringComparison.Ordinal)).Document!;
+        var draftLink = sales with { Slots = sales.Slots.SetItem("designation", sales.Slots["designation"].WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Draft)) };
+
+        Assert.Equal("dbo.Employees", sales.Classes["Designation"].Annotation(OntologyAnnotations.Table));
+        Assert.Null(Refusal("SELECT FirstName, Designation FROM dbo.Employees", draftLink));
+        Assert.Null(Refusal("SELECT FirstName, Designation FROM Employees", draftLink));
+        Assert.Equal(IssueCodes.QueryOutsideOntology, Refusal("SELECT FirstName FROM old.Employees", draftLink)!.Code);
+    }
+
+    [Fact]
+    public void Check_SameTableNameInTwoSchemas_NeverReadsThemAsOne()
+    {
+        // dbo's Salary is a draft and old's is confirmed: a query that says only Employees must not get both columns.
+        var twoSchemas = OntologySerializer.Read("""
+            classes:
+              Now:
+                slots: [name]
+                annotations: { neurail.source: db, neurail.table: dbo.Employees, neurail.status: confirmed }
+              Before:
+                slots: [pay]
+                annotations: { neurail.source: db, neurail.table: old.Employees, neurail.status: confirmed }
+            slots:
+              name: {}
+              pay: {}
+            """.ReplaceLineEndings("\n")).Document!;
+        var rule = new OntologyQueryRule(twoSchemas, "db");
+
+        Assert.Equal(["name"], rule.ConfirmedColumns("Employees"));
+        Assert.Equal(["pay"], rule.ConfirmedColumns("old.Employees"));
+        Assert.Contains(Check("SELECT pay FROM Employees", twoSchemas, "db"), issue => issue.Code == IssueCodes.QueryOutsideOntology);
+        Assert.Contains(Check("SELECT pay FROM dbo.Employees", twoSchemas, "db"), issue => issue.Code == IssueCodes.QueryOutsideOntology);
+    }
+
+    [Theory]
+    [InlineData("SELECT e.FirstName, m.FirstName FROM Employees e JOIN Employees m ON e.MgrID = m.EmpID")]
+    [InlineData("SELECT e.FirstName, m.FirstName FROM Employees m JOIN Employees e ON m.EmpID = e.MgrID")]
+    [InlineData("SELECT e.FirstName FROM Employees e, main.Employees m WHERE e.MgrID = m.EmpID")]
+    public void Check_SelfJoinWithAConfirmedLink_Passes(string query) => Assert.Null(Refusal(query, Hr));
+
+    [Theory]
+    [InlineData("SELECT e.FirstName FROM Employees e JOIN Employees m ON e.LastName = m.LastName")]
+    [InlineData("SELECT e.FirstName FROM Employees e, Employees m WHERE e.LastName = m.LastName")]
+    [InlineData("SELECT e.FirstName FROM Employees e LEFT JOIN main.employees AS m ON e.LastName = m.LastName")]
+    [InlineData("SELECT x.FirstName FROM (SELECT e.FirstName FROM Employees e JOIN Employees m ON e.LastName = m.LastName) x")]
+    public void Check_SelfJoinWithoutALink_IsRefused(string query)
+    {
+        // The link to Designation is still confirmed: it doesn't connect two employees.
+        var issue = Refusal(query, Hr with { Classes = Hr.Classes.SetItem("Employee", Hr.Classes["Employee"] with { Slots = ["emp_id", "first_name", "last_name", "designation"] }) })!;
+
+        Assert.Equal(IssueCodes.QueryUnconfirmedLink, issue.Code);
+        Assert.Equal("The query joins Employees to itself, but no confirmed link connects Employee to itself.", issue.Message);
+        Assert.Contains("Draw and confirm", issue.Recommendation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_SelfJoinWithADraftLink_IsRefused() =>
+        Assert.Equal(
+            IssueCodes.QueryUnconfirmedLink,
+            Refusal("SELECT e.FirstName FROM Employees e JOIN Employees m ON e.LastName = m.LastName", HrWith("manager", OntologyAnnotations.Status, OntologyAnnotations.Draft))!.Code);
+
+    [Theory]
+    [InlineData("SELECT FirstName FROM Employees WHERE EmpID IN (SELECT MgrID FROM Employees)")]
+    [InlineData("SELECT FirstName FROM Employees e WHERE EXISTS (SELECT 1 FROM Employees m WHERE m.MgrID = e.EmpID)")]
+    [InlineData("WITH bosses AS (SELECT MgrID FROM Employees) SELECT e.FirstName FROM Employees e JOIN bosses b ON b.MgrID = e.EmpID")]
+    [InlineData("SELECT FirstName FROM Employees UNION SELECT LastName FROM Employees")]
+    public void Check_SameTableInASubqueryOrCte_PassesAsBefore(string query)
+    {
+        var noLink = Hr with
+        {
+            Classes = Hr.Classes.SetItem("Employee", Hr.Classes["Employee"] with { Slots = ["emp_id", "first_name", "last_name", "boss_id"] }),
+            Slots = Hr.Slots.SetItem("boss_id", new OntologySlot().WithAnnotation(OntologyAnnotations.Column, "MgrID")),
+        };
+
+        Assert.Null(Refusal(query, noLink));
+    }
+
+    [Fact]
+    public void Check_AnotherTableJoinedThroughAColumnThing_NeedsThatLink()
+    {
+        var offers = OntologySerializer.Read("""
+            classes:
+              Offer:
+                slots: [title]
+                annotations: { neurail.source: hr-db, neurail.table: Offers, neurail.status: confirmed }
+            slots:
+              title: { range: Designation, annotations: { neurail.column: Title, neurail.status: confirmed } }
+            """.ReplaceLineEndings("\n")).Document!;
+        var linked = Hr with { Classes = Hr.Classes.SetItem("Offer", offers.Classes["Offer"]), Slots = Hr.Slots.SetItem("title", offers.Slots["title"]) };
+        var unlinked = linked with { Slots = linked.Slots.SetItem("title", offers.Slots["title"] with { Range = null }) };
+        const string query = "SELECT o.Title, e.FirstName FROM Offers o JOIN Employees e ON e.Designation = o.Title";
+
+        Assert.Null(Refusal(query, linked));
+        Assert.Equal("The query joins Offer and Employee, but no confirmed link connects them.", Refusal(query, unlinked)!.Message);
+    }
 }

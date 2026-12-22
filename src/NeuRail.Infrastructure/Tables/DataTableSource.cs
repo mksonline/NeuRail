@@ -41,6 +41,11 @@ internal sealed partial class DataTableSource(
     public async Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (query.Thing is not null && (string.IsNullOrWhiteSpace(query.Ontology) || !string.IsNullOrWhiteSpace(query.Sql)))
+        {
+            throw new WidgetException("A read for one thing needs an ontology and a whole table or file, not a SELECT.", "Name the ontology and the table, or leave out the thing.");
+        }
+
         var maxRows = Math.Clamp(query.MaxRows, 1, TableLimits.MaxRows);
         var timeout = query.Timeout <= TimeSpan.Zero || query.Timeout > TimeSpan.FromMinutes(5) ? TimeSpan.FromSeconds(30) : query.Timeout;
         using var limit = new CancellationTokenSource(timeout);
@@ -72,10 +77,17 @@ internal sealed partial class DataTableSource(
     private async Task<(Table Table, string Key)> ReadFileAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
     {
         var (store, path) = StoreFileReader.Locate(query.Store, query.Path, TableFiles.Extensions, "a CSV or .xlsx file");
-        var file = await tableFiles.ReadAsync(store, path, query.Sheet, maxRows, cancellationToken).ConfigureAwait(false);
+        var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
+
+        // A thing made from a column is its values: they are looked for in as many rows as a read may take, then capped.
+        var isDistinct = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null;
+        var file = await tableFiles.ReadAsync(store, path, query.Sheet, isDistinct ? TableLimits.MaxRows : maxRows, cancellationToken).ConfigureAwait(false);
 
         // Before anything is said about its columns or cells, the ontology must allow the sheet.
-        var table = await ConfirmedOnlyAsync(query, store, file.Key, file.ToTable(query.Name), cancellationToken).ConfigureAwait(false);
+        var table = ontology is null
+            ? file.ToTable(query.Name)
+            : ConfirmedOnly(query, new OntologyQueryRule(ontology, ReferenceSyntax.Store.Reference(store)), file.Key, file.ToTable(query.Name));
+        table = isDistinct ? DistinctValues(table, maxRows) : table;
         if (file.Problem is { } problem)
         {
             throw new WidgetException(problem, TableFileReader.HeaderAdvice);
@@ -95,16 +107,11 @@ internal sealed partial class DataTableSource(
 
     // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
     // the file or sheet must be a confirmed thing of the store, and its draft or unknown columns are dropped.
-    private async Task<Table> ConfirmedOnlyAsync(DataTableQuery query, string store, string key, Table table, CancellationToken cancellationToken)
+    private static Table ConfirmedOnly(DataTableQuery query, OntologyQueryRule rule, string key, Table table)
     {
-        if (await OntologyRuleAsync(query, ReferenceSyntax.Store.Reference(store), cancellationToken).ConfigureAwait(false) is not { } rule)
-        {
-            return table;
-        }
-
-        var columns = rule.ConfirmedColumns(key) is { Count: > 0 } confirmed
+        var columns = (query.Thing is { } thing ? rule.ReadOf(key, thing)?.Columns : rule.ConfirmedColumns(key)) is { Count: > 0 } confirmed
             ? confirmed
-            : throw new WidgetException($"{key} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
+            : throw new WidgetException($"{Named(query, key)} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
         var kept = table.Columns.Select((column, index) => (column, index)).Where(each => columns.Contains(each.column.Name, StringComparer.OrdinalIgnoreCase)).ToList();
         return new Table(
             table.Name,
@@ -115,13 +122,25 @@ internal sealed partial class DataTableSource(
         };
     }
 
+    private static string Named(DataTableQuery query, string table) => query.Thing is { } thing ? $"{thing} on {table}" : table;
+
+    // Each non-empty value once, in the order read. Blank text is left out here, not in SQL, where <> '' also drops the
+    // number 0 on some engines.
+    private static Table DistinctValues(Table table, int maxRows)
+    {
+        var seen = new HashSet<object>();
+        var rows = table.Rows.Where(row => row is [{ } value] && !(value is string text && string.IsNullOrWhiteSpace(text)) && seen.Add(value)).ToList();
+        return new Table(table.Name, table.Columns, rows.Count > maxRows ? [.. rows.Take(maxRows)] : rows, table.Sources) { Truncated = table.Truncated || rows.Count > maxRows };
+    }
+
     // The table, and the tokens of a query the user wrote under an ontology, so its result is labelled by where its values
     // come from (ResultLabels).
     private async Task<(Table Table, IReadOnlyList<QueryToken>? Tokens)> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var (name, engine, values) = await OpenAsync(
             query.Connection.Name ?? string.Empty, "Create a database credential under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
-        var rule = await OntologyRuleAsync(query, name, cancellationToken).ConfigureAwait(false);
+        var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
+        var rule = ontology is null ? null : new OntologyQueryRule(ontology, name);
         var sql = Statement(query, engine, rule);
         // Every statement passes QueryGuard in its engine's dialect; an engine without one reads nothing (fail closed).
         var dialect = DialectOf(engine, name);
@@ -138,7 +157,7 @@ internal sealed partial class DataTableSource(
             Bind(command, query.Parameters);
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-        return (table, tokens);
+        return (query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table, tokens);
     }
 
     // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
@@ -222,22 +241,16 @@ internal sealed partial class DataTableSource(
     // ontology rule matches them, so a label can't be missed by how the name is written.
     private static string? Bare(string? name) => name?.Split('.')[^1].Trim().Trim('[', ']', '"', '`');
 
-    // The ontology check for a read that names an ontology; the source is the credential, as neurail.source names it.
-    private async Task<OntologyQueryRule?> OntologyRuleAsync(DataTableQuery query, string credential, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(query.Ontology))
-        {
-            return null;
-        }
-
-        var document = await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false)
-            ?? throw new WidgetException($"This workspace has no ontology named \"{query.Ontology}\".", "Add it on the Ontologies page, or clear the widget's ontology.");
-        return new OntologyQueryRule(document, credential);
-    }
+    // The ontology a read must stay inside; null when it names none.
+    private async Task<OntologyDocument?> OntologyAsync(DataTableQuery query, CancellationToken cancellationToken) =>
+        string.IsNullOrWhiteSpace(query.Ontology)
+            ? null
+            : await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false)
+                ?? throw new WidgetException($"This workspace has no ontology named \"{query.Ontology}\".", "Add it on the Ontologies page, or clear the widget's ontology.");
 
     /// <summary>
     /// The statement to run: the query's SELECT, or a SELECT of its table's columns: every column, or with an ontology,
-    /// only the columns it has confirmed.
+    /// only the columns it has confirmed, or those of the one thing the read is for.
     /// </summary>
     internal static string Statement(DataTableQuery query, DatabaseEngine engine, OntologyQueryRule? rule = null)
     {
@@ -263,15 +276,18 @@ internal sealed partial class DataTableSource(
 
         // With an ontology, the table must be a confirmed thing, and only its confirmed columns are read; the guard
         // still checks the statement built here.
-        var columns = rule.ConfirmedColumns(table) is { Count: > 0 } confirmed
+        var read = query.Thing is { } thing ? rule.ReadOf(table, thing) : new OntologyThingRead(rule.ConfirmedColumns(table) ?? [], false);
+        var columns = read is { Columns: { Count: > 0 } confirmed }
             ? confirmed
-            : throw new WidgetException($"{table} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Ontologies page first; drafts can't be read.");
+            : throw new WidgetException($"{Named(query, table)} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Ontologies page first; drafts can't be read.");
         if (!columns.All(IsSafeName))
         {
             throw new WidgetException($"The ontology {query.Ontology} names a column of {table} that can't be read safely.", "Column names can't hold quotes, brackets or ;. Fix the column on the Ontologies page.");
         }
 
-        return "SELECT " + string.Join(", ", columns.Select(engine.Quote)) + from;
+        return read.Distinct
+            ? $"SELECT DISTINCT {engine.Quote(columns[0])}{from} WHERE {engine.Quote(columns[0])} IS NOT NULL"
+            : "SELECT " + string.Join(", ", columns.Select(engine.Quote)) + from;
     }
 
     // A name an engine can quote as it is: nothing in it ends the quotes of any engine.

@@ -25,6 +25,9 @@ ok	SELECT client, amount FROM Invoices LIMIT 10 OFFSET 20
 ok	SELECT DISTINCT client FROM Invoices
 ok	SELECT i.client, c.region FROM Invoices i JOIN Clients c ON c.name = i.client WHERE i.paid = 0
 ok	SELECT i.client FROM Invoices i LEFT JOIN Clients c ON c.name = i.client WHERE c.name IS NULL
+ok	SELECT e.name, m.name FROM Employees e JOIN Employees m ON e.manager_id = m.id WHERE e.id > 0
+ok	SELECT name FROM Employees WHERE id IN (SELECT manager_id FROM Employees)
+ok	WITH bosses AS (SELECT manager_id FROM Employees) SELECT e.name FROM Employees e JOIN bosses b ON b.manager_id = e.id WHERE e.id > 0
 ok	SELECT client, count(*) FROM Invoices GROUP BY client HAVING count(*) > 2
 ok	SELECT client FROM Invoices WHERE amount BETWEEN 10 AND 20
 ok	SELECT client FROM Invoices WHERE client IN (SELECT name FROM Clients WHERE region = 'EU')

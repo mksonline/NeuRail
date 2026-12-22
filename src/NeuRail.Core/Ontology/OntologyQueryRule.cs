@@ -7,6 +7,8 @@ namespace NeuRail.Core.Ontology;
 /// read only tables that are confirmed things and columns that are their confirmed details and links (drafts don't
 /// count, FCH7407), and may join two things only when a confirmed link connects them (FCH7408). Tables match a thing's
 /// <c>neurail.table</c>, with or without its schema; columns match a slot's <c>neurail.column</c>, or its name.
+/// A table stands for every confirmed thing on it. Reading it twice in one FROM needs a confirmed link between its rows,
+/// such as an employee's manager (DEC-124).
 /// </summary>
 public sealed class OntologyQueryRule : IQueryGuardRule
 {
@@ -73,8 +75,8 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     }
 
     /// <summary>
-    /// The columns a whole-table read may select: the confirmed details of the thing the table is, and the columns of
-    /// its confirmed links, in the ontology's order.
+    /// The columns a whole-table read may select: the confirmed details of every confirmed thing on the table, and the
+    /// columns of their confirmed links, each once, in the ontology's order.
     /// </summary>
     /// <param name="table">
     /// The table, with or without its schema, such as <c>dbo.orders</c>. In a document store, the file's whole path, and
@@ -84,7 +86,24 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     public IReadOnlyList<string>? ConfirmedColumns(string table)
     {
         ArgumentNullException.ThrowIfNull(table);
-        return (_isFile ? FileThing(table) : Thing(table.Split('.'))) is { } thing ? [.. ColumnList(thing)] : null;
+        return (_isFile ? FileThings(table) : Things(table.Split('.'))) is { } things
+            ? [.. things.Names.SelectMany(ColumnList).Distinct(StringComparer.OrdinalIgnoreCase)]
+            : null;
+    }
+
+    /// <summary>What a read for one thing selects from its table: that thing's confirmed columns only.</summary>
+    /// <param name="table">The table or file, as <see cref="ConfirmedColumns"/> takes it.</param>
+    /// <param name="thing">The thing's name.</param>
+    /// <returns>The read; <see langword="null"/> when the thing isn't a confirmed thing of this source on that table.</returns>
+    public OntologyThingRead? ReadOf(string table, string thing)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(thing);
+        return _document.Classes.Find(thing) is { } definition && Counts(definition)
+            && definition.Annotation(OntologyAnnotations.Table) is { } own
+            && (_isFile ? string.Equals(own, table, StringComparison.OrdinalIgnoreCase) : SameTable(own.Split('.'), table.Split('.')))
+            ? new OntologyThingRead([.. ColumnList(thing)], _document.ValuesOf(thing) is not null)
+            : null;
     }
 
     /// <inheritdoc />
@@ -99,7 +118,8 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         }
 
         var issues = new List<ValidationIssue>();
-        var things = new List<string>();
+        var tables = new Dictionary<string, TableThings>(StringComparer.OrdinalIgnoreCase);
+        TableThings? twice = null;
         foreach (var table in read.Tables)
         {
             // A CTE counts only after it is defined: before that, the name is a real table (WITH a AS (… FROM b), b AS (…)).
@@ -109,12 +129,17 @@ public sealed class OntologyQueryRule : IQueryGuardRule
                 continue;
             }
 
-            if (Thing(table.Name) is { } thing)
+            if (Things(table.Name) is { } found)
             {
-                things.Add(thing);
-                table.Block.Things.Add(thing);
-                table.Block.Aliases[table.Alias ?? table.Name[^1]] = thing;
-                table.Block.Aliases.TryAdd(table.Name[^1], thing);
+                var things = tables.TryGetValue(found.Table, out var known) ? known : tables[found.Table] = found;
+                if (table.Block.Tables.Contains(things) && !IsLinkedToItself(things))
+                {
+                    twice ??= things;
+                }
+
+                table.Block.Tables.Add(things);
+                table.Block.Aliases[table.Alias ?? table.Name[^1]] = things;
+                table.Block.Aliases.TryAdd(table.Name[^1], things);
             }
             else
             {
@@ -139,10 +164,9 @@ public sealed class OntologyQueryRule : IQueryGuardRule
                 "Name the confirmed details you need instead of *.")];
         }
 
-        var allowed = things.Distinct(StringComparer.Ordinal).ToDictionary(thing => thing, Columns, StringComparer.Ordinal);
         foreach (var column in read.Columns)
         {
-            if (!(column.Qualifier is null ? BareAllowed(column, allowed) : QualifiedAllowed(column, allowed)))
+            if (!(column.Qualifier is null ? BareAllowed(column) : QualifiedAllowed(column)))
             {
                 issues.Add(ValidationIssue.Error(
                     IssueCodes.QueryOutsideOntology,
@@ -152,7 +176,15 @@ public sealed class OntologyQueryRule : IQueryGuardRule
             }
         }
 
-        if (Unlinked(allowed.Keys.ToList()) is { } unlinked)
+        if (twice is not null)
+        {
+            issues.Add(ValidationIssue.Error(
+                IssueCodes.QueryUnconfirmedLink,
+                $"The query joins {twice.Table} to itself, but no confirmed link connects {twice.Main} to itself.",
+                $"Draw and confirm a link from {twice.Main} to itself on the Data Map first, such as an employee's manager; NeuRail joins rows only on confirmed links."));
+        }
+
+        if (Unlinked([.. tables.Values]) is { } unlinked)
         {
             issues.Add(ValidationIssue.Error(
                 IssueCodes.QueryUnconfirmedLink,
@@ -164,10 +196,10 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     }
 
     // A name without a table: SQL looks for it in the query's own tables first, then outward. Where a level reads a real
-    // table, the name must be a confirmed column of one of that level's things; a level that reads only CTEs and
+    // table, the name must be a confirmed column of a thing on one of that level's tables; a level that reads only CTEs and
     // subqueries passes it outward, since their columns were checked inside them. An output name (AS total) counts only
     // as an ORDER BY item of its own, where SQL takes it before a column.
-    private static bool BareAllowed(ColumnRead column, Dictionary<string, HashSet<string>> allowed)
+    private static bool BareAllowed(ColumnRead column)
     {
         if (column.OrderItem && column.Block.Outputs.Contains(column.Column))
         {
@@ -176,9 +208,9 @@ public sealed class OntologyQueryRule : IQueryGuardRule
 
         for (var block = column.Block; block is not null; block = block.Parent)
         {
-            if (block.Things.Count > 0)
+            if (block.Tables.Count > 0)
             {
-                return block.Things.Any(thing => allowed[thing].Contains(column.Column));
+                return block.Tables.Any(table => table.Columns.Contains(column.Column));
             }
         }
 
@@ -186,13 +218,13 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     }
 
     // t.column: t is the nearest table alias, CTE or subquery of that name, from the column's level outward.
-    private static bool QualifiedAllowed(ColumnRead column, Dictionary<string, HashSet<string>> allowed)
+    private static bool QualifiedAllowed(ColumnRead column)
     {
         for (var block = column.Block; block is not null; block = block.Parent)
         {
-            if (block.Aliases.TryGetValue(column.Qualifier!, out var thing))
+            if (block.Aliases.TryGetValue(column.Qualifier!, out var table))
             {
-                return thing is null || allowed[thing].Contains(column.Column);
+                return table is null || table.Columns.Contains(column.Column);
             }
         }
 
@@ -224,17 +256,38 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         return false;
     }
 
-    private string? Thing(IReadOnlyList<string> name) => Thing(table => SameTable(table.Split('.'), name));
+    private TableThings? Things(IReadOnlyList<string> name) => Things(string.Join('.', name), table => SameTable(table.Split('.'), name));
 
     // A file has no schema: jan.2026.csv isn't feb.2026.csv, though their last two parts agree.
-    private string? FileThing(string file) => Thing(table => string.Equals(table, file, StringComparison.OrdinalIgnoreCase));
+    private TableThings? FileThings(string file) => Things(file, table => string.Equals(table, file, StringComparison.OrdinalIgnoreCase));
 
-    private string? Thing(Func<string, bool> isTable) =>
-        _document.Classes
-            .Where(pair => pair.Value.IsConfirmed && (_source is null || string.Equals(pair.Value.Annotation(OntologyAnnotations.Source), _source, StringComparison.OrdinalIgnoreCase)))
-            .Where(pair => pair.Value.Annotation(OntologyAnnotations.Table) is { } table && isTable(table))
-            .Select(pair => pair.Key)
-            .FirstOrDefault();
+    // Every confirmed thing on one table. "orders" matches both dbo.orders and old.orders, which are two tables: the one
+    // written like the query counts, else the first, never both, so one's confirmed column can't open the other's draft.
+    private TableThings? Things(string written, Func<string, bool> isTable)
+    {
+        var matches = _document.Classes
+            .Where(pair => Counts(pair.Value))
+            .Select(pair => (Name: pair.Key, Table: pair.Value.Annotation(OntologyAnnotations.Table)))
+            .Where(each => each.Table is not null && isTable(each.Table))
+            .ToList();
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        bool Is(string? table, string other) => string.Equals(table, other, StringComparison.OrdinalIgnoreCase);
+        var table = (matches.Find(each => Is(each.Table, written)).Table ?? matches[0].Table)!;
+        var names = matches.Where(each => Is(each.Table, table)).Select(each => each.Name).ToList();
+        return new TableThings(
+            table,
+            names,
+            names.Find(name => _document.ValuesOf(name) is null) ?? names[0],
+            names.SelectMany(ColumnList).ToHashSet(StringComparer.OrdinalIgnoreCase));
+    }
+
+    // Only confirmed things of the source the query runs on.
+    private bool Counts(OntologyClass thing) =>
+        thing.IsConfirmed && (_source is null || string.Equals(thing.Annotation(OntologyAnnotations.Source), _source, StringComparison.OrdinalIgnoreCase));
 
     // dbo.orders matches orders and dbo.orders; two schemas must agree.
     private static bool SameTable(IReadOnlyList<string> table, IReadOnlyList<string> query) =>
@@ -242,39 +295,45 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         && (table.Count == 1 || query.Count == 1 || string.Equals(table[^2], query[^2], StringComparison.OrdinalIgnoreCase));
 
     // A thing's confirmed details by column, and the columns of its confirmed links (a link without a column has none).
-    private HashSet<string> Columns(string thing) => new(ColumnList(thing), StringComparer.OrdinalIgnoreCase);
-
+    // A thing made from a column has that column only, whatever else a document with errors gives it.
     private IEnumerable<string> ColumnList(string thing) =>
         _document.SlotNamesOf(thing).Where(name => _document.IsConfirmed(thing, name))
             .Select(name => (Name: name, Slot: _document.SlotOf(thing, name)!))
             .Where(each => !_document.IsLink(each.Slot) || each.Slot.Annotation(OntologyAnnotations.Column) is not null)
             .Select(each => each.Slot.Annotation(OntologyAnnotations.Column) ?? each.Name)
+            .Where(column => _document.ValuesOf(thing) is not { } only || string.Equals(column, only, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
-    // The things must be connected by confirmed links, whichever way each link points.
-    private string? Unlinked(List<string> things)
+    // A row joins another row of its table only on a link between rows. A link to a thing made from a column, such as an
+    // employee's designation, says nothing about two employees.
+    private bool IsLinkedToItself(TableThings table)
     {
-        if (things.Count < 2)
+        var rows = table.Names.Where(name => _document.ValuesOf(name) is null).ToList();
+        return rows.Any(from => rows.Any(to => Linked(from, to)));
+    }
+
+    // The tables must be connected by confirmed links between their things, whichever way each link points.
+    private string? Unlinked(List<TableThings> tables)
+    {
+        if (tables.Count < 2)
         {
             return null;
         }
 
-        var reached = new HashSet<string>(StringComparer.Ordinal) { things[0] };
+        bool AreLinked(TableThings a, TableThings b) => a.Names.Any(from => b.Names.Any(to => Linked(from, to) || Linked(to, from)));
+        var reached = new List<TableThings> { tables[0] };
         for (var grew = true; grew;)
         {
             grew = false;
-            foreach (var thing in things.Where(thing => !reached.Contains(thing)))
+            foreach (var table in tables.Where(table => !reached.Contains(table) && reached.Any(other => AreLinked(table, other))).ToList())
             {
-                if (reached.Any(other => Linked(thing, other) || Linked(other, thing)))
-                {
-                    reached.Add(thing);
-                    grew = true;
-                }
+                reached.Add(table);
+                grew = true;
             }
         }
 
-        var left = things.Where(thing => !reached.Contains(thing)).ToList();
-        return left.Count == 0 ? null : $"{string.Join(", ", reached)} and {string.Join(", ", left)}";
+        var left = tables.Where(table => !reached.Contains(table)).ToList();
+        return left.Count == 0 ? null : $"{string.Join(", ", reached.Select(table => table.Main))} and {string.Join(", ", left.Select(table => table.Main))}";
     }
 
     private bool Linked(string from, string to) =>
@@ -577,14 +636,27 @@ public sealed class OntologyQueryRule : IQueryGuardRule
 
         public int Depth { get; } = depth;
 
-        // Alias or table name to its thing; null for a CTE or a subquery.
-        public Dictionary<string, string?> Aliases { get; } = new(StringComparer.OrdinalIgnoreCase);
+        // Alias or table name to the things on its table; null for a CTE or a subquery.
+        public Dictionary<string, TableThings?> Aliases { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public List<string> Things { get; } = [];
+        public List<TableThings> Tables { get; } = [];
 
         public HashSet<string> Outputs { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public bool InOrderBy { get; set; }
+    }
+
+    // The confirmed things on one table, the one its rows are (or the first), and the columns they allow together.
+    // A class, so two reads of one table are one object.
+    private sealed class TableThings(string table, IReadOnlyList<string> names, string main, HashSet<string> columns)
+    {
+        public string Table { get; } = table;
+
+        public IReadOnlyList<string> Names { get; } = names;
+
+        public string Main { get; } = main;
+
+        public HashSet<string> Columns { get; } = columns;
     }
 
     private sealed record Paren(string? Function, bool Derived, Block? Saved);
@@ -606,3 +678,8 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         public List<string> Refusals { get; } = [];
     }
 }
+
+/// <summary>What a read for one thing takes from its table (<see cref="OntologyQueryRule.ReadOf"/>).</summary>
+/// <param name="Columns">The thing's confirmed columns; empty when it has none.</param>
+/// <param name="Distinct">Whether the thing is made from a column, so the read gives each non-empty value once.</param>
+public sealed record OntologyThingRead(IReadOnlyList<string> Columns, bool Distinct);
