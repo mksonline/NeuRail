@@ -4,6 +4,7 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Validation;
 using NeuRail.Web.Client.Ontologies;
+using NeuRail.Web.Client.Tests.TestDoubles;
 
 namespace NeuRail.Web.Client.Tests.Ontologies;
 
@@ -20,14 +21,14 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
 
-        cut.Find("#thing-name").Change("Person");
+        cut.On("#thing-name", each => each.Change("Person"));
 
         cut.WaitForAssertion(() => Assert.Equal("Person", cut.Find("#panel-title").TextContent));
         Assert.Equal(OntologySelection.OfThing("Person"), _selection);
         Assert.Equal("Person", Now.Slots["manager"].Range);
         Assert.Equal("Undo: Rename Employee to Person", _model.UndoLabel);
         // The same thing under another name is no step back.
-        cut.Find("#panel-back").Click();
+        cut.On("#panel-back", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal(OntologySelection.Whole, _selection));
     }
 
@@ -36,9 +37,9 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
 
-        cut.Find("#thing-name").Change("Designation");
+        cut.On("#thing-name", each => each.Change("Designation"));
         cut.WaitForAssertion(() => Assert.Contains("Designation", cut.Find("#thing-name-problem").TextContent, StringComparison.Ordinal));
-        cut.Find("#thing-name").Change("   ");
+        cut.On("#thing-name", each => each.Change("   "));
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.Find("#thing-name-problem").TextContent));
 
         Assert.False(_model.CanUndo);
@@ -49,9 +50,9 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
 
-        cut.Find("#thing-name").Input("Per");
+        cut.On("#thing-name", each => each.Input("Per"));
         Assert.False(cut.Find("#thing-name").HasAttribute("data-settled"));
-        cut.Find("#thing-name").KeyDown("Escape");
+        cut.On("#thing-name", each => each.KeyDown("Escape"));
 
         Assert.Equal("Employee", cut.Find("#thing-name").GetAttribute("value"));
         Assert.True(cut.Find("#thing-name").HasAttribute("data-settled"));
@@ -63,8 +64,8 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
 
-        cut.Find("#thing-meaning").Change("Someone who works here.");
-        cut.Find("#thing-aliases").Change("staff,  colleague , staff");
+        cut.On("#thing-meaning", each => each.Change("Someone who works here."));
+        cut.On("#thing-aliases", each => each.Change("staff,  colleague , staff"));
 
         cut.WaitForAssertion(() => Assert.Equal(["staff", "colleague"], Now.Classes["Employee"].Aliases));
         Assert.Equal("Someone who works here.", Now.Classes["Employee"].Description);
@@ -76,7 +77,7 @@ public sealed partial class OntologyPanelTests
         var cut = Show(OntologySamples.Map, OntologySelection.OfThing("Invoice"));
         Assert.Contains("A draft", cut.Find("#thing-state").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#thing-confirm").Click();
+        cut.On("#thing-confirm", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#thing-confirm")));
         Assert.True(Now.Classes["Invoice"].IsConfirmed);
@@ -89,16 +90,16 @@ public sealed partial class OntologyPanelTests
             .Replace("  designation_name:", "  hired: { range: date, annotations: { neurail.column: HiredOn } }\n  designation_name:", StringComparison.Ordinal);
         var cut = Show(OntologySamples.HrYaml, Employee, suggested);
 
-        cut.Find("#add-detail").Change("HiredOn");
+        cut.On("#add-detail", each => each.Change("HiredOn"));
         cut.WaitForAssertion(() => Assert.Contains("HiredOn", cut.Find("#thing-table").TextContent, StringComparison.Ordinal));
         Assert.Equal("date", Now.SlotOf("Employee", "hired")!.Range);
 
         // It opens by itself, ready to be described.
-        cut.Find("#detail-name").Change("start_date");
+        cut.On("#detail-name", each => each.Change("start_date"));
         cut.WaitForAssertion(() => Assert.Equal("start_date", cut.Find("#detail-name").GetAttribute("value")));
         Assert.Equal("HiredOn", Now.SlotOf("Employee", "start_date")!.Annotation(OntologyAnnotations.Column));
 
-        cut.Find("#detail-remove").Click();
+        cut.On("#detail-remove", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#detail-settings")));
         Assert.DoesNotContain("start_date", Now.SlotNamesOf("Employee"));
     }
@@ -107,13 +108,13 @@ public sealed partial class OntologyPanelTests
     public void Detail_KindRequiredUsableAndRules_WriteTheSlot()
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
-        cut.Find("#detail-last_name").Click();
+        cut.On("#detail-last_name", each => each.Click());
 
-        cut.Find("#detail-kind").Change("date");
-        cut.Find("#detail-required").Change(true);
-        cut.Find("#detail-usable").Change(false);
-        cut.Find("#detail-aliases").Change("surname");
-        cut.Find("#detail-pattern").Change("^[A-Z]");
+        cut.On("#detail-kind", each => each.Change("date"));
+        cut.On("#detail-required", each => each.Change(true));
+        cut.On("#detail-usable", each => each.Change(false));
+        cut.On("#detail-aliases", each => each.Change("surname"));
+        cut.On("#detail-pattern", each => each.Change("^[A-Z]"));
         cut.WaitForAssertion(() => Assert.Equal("^[A-Z]", Now.SlotOf("Employee", "last_name")!.Pattern));
 
         var slot = Now.SlotOf("Employee", "last_name")!;
@@ -121,7 +122,7 @@ public sealed partial class OntologyPanelTests
         Assert.Contains("More rules •", cut.Find("#detail-rules summary").TextContent, StringComparison.Ordinal);
         Assert.Contains("required", cut.Find("tr.chosen").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#detail-values").Change("Shah, Lee");
+        cut.On("#detail-values", each => each.Change("Shah, Lee"));
         cut.WaitForAssertion(() => Assert.Equal(["Shah", "Lee"], Now.Enums["last_name_values"].PermissibleValues.Keys));
         // A detail with its own list of values has no other kind to pick.
         Assert.Empty(cut.FindAll("#detail-kind"));
@@ -131,9 +132,9 @@ public sealed partial class OntologyPanelTests
     public void Detail_MarkedTheId_MovesIt()
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
-        cut.Find("#detail-last_name").Click();
+        cut.On("#detail-last_name", each => each.Click());
 
-        cut.Find("#detail-id").Change(true);
+        cut.On("#detail-id", each => each.Change(true));
 
         cut.WaitForAssertion(() => Assert.True(Now.SlotOf("Employee", "last_name")!.Identifier));
         Assert.NotEqual(true, Now.SlotOf("Employee", "emp_id")!.Identifier);
@@ -144,14 +145,14 @@ public sealed partial class OntologyPanelTests
     public void Detail_ConfidentialLowered_AsksWhy()
     {
         var cut = Show(OntologySamples.Map, OntologySelection.OfThing("CustMstr"));
-        cut.Find("#detail-email").Click();
+        cut.On("#detail-email", each => each.Click());
 
-        cut.Find("#detail-confidential").Change(false);
+        cut.On("#detail-confidential", each => each.Change(false));
         cut.WaitForAssertion(() => Assert.True(cut.Find("#lower-confirm").HasAttribute("disabled")));
         // Until there is a reason it stays confidential, and the box says so.
         Assert.True(cut.Find("#detail-confidential").HasAttribute("checked"));
-        cut.Find("#lower-reason").Input("Only test data");
-        cut.Find("#lower-reason").KeyDown("Enter");
+        cut.On("#lower-reason", each => each.Input("Only test data"));
+        cut.On("#lower-reason", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#detail-lower")));
         var email = Now.SlotOf("CustMstr", "email")!;
@@ -164,18 +165,18 @@ public sealed partial class OntologyPanelTests
     public void Detail_ConfidentialEscapeCancelsAndTheButtonLowers()
     {
         var cut = Show(OntologySamples.Map, OntologySelection.OfThing("CustMstr"));
-        cut.Find("#detail-email").Click();
+        cut.On("#detail-email", each => each.Click());
 
-        cut.Find("#detail-confidential").Change(false);
+        cut.On("#detail-confidential", each => each.Change(false));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#lower-reason")));
-        cut.Find("#lower-reason").KeyDown("Escape");
+        cut.On("#lower-reason", each => each.KeyDown("Escape"));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#lower-reason")));
         Assert.False(_model.CanUndo);
 
-        cut.Find("#detail-confidential").Change(false);
+        cut.On("#detail-confidential", each => each.Change(false));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#lower-reason")));
-        cut.Find("#lower-reason").Input("Masked upstream");
-        cut.Find("#lower-confirm").Click();
+        cut.On("#lower-reason", each => each.Input("Masked upstream"));
+        cut.On("#lower-confirm", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Masked upstream", _model.Text, StringComparison.Ordinal));
     }
@@ -184,9 +185,9 @@ public sealed partial class OntologyPanelTests
     public void Detail_MakeThisAThing_AddsItAndSelectsIt()
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
-        cut.Find("#detail-last_name").Click();
+        cut.On("#detail-last_name", each => each.Click());
 
-        cut.Find("#detail-thing").Click();
+        cut.On("#detail-thing", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(OntologySelection.OfThing("LastName"), _selection));
         Assert.Equal("LastName", Now.Classes["LastName"].Annotation(OntologyAnnotations.ValuesOf));
@@ -198,7 +199,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Employee);
 
-        cut.Find("#colour-5").Click();
+        cut.On("#colour-5", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("#colour-5").GetAttribute("aria-pressed")));
         Assert.Equal(5, _model.Layout.Things["Employee"].Colour);
@@ -215,7 +216,7 @@ public sealed partial class OntologyPanelTests
         var cut = Show(OntologySerializer.Write(document, OntologyFormat.Yaml), OntologySelection.OfThing("Department"), suggested);
         Assert.Empty(cut.FindAll("#thing-peek"));
 
-        cut.Find("#thing-tie").Change("Dept");
+        cut.On("#thing-tie", each => each.Change("Dept"));
 
         cut.WaitForAssertion(() => Assert.Contains("hr-db, Departments", cut.Find("#thing-home").TextContent, StringComparison.Ordinal));
         Assert.Equal("Departments", Now.Classes["Department"].Annotation(OntologyAnnotations.Table));
@@ -226,15 +227,15 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Manager);
 
-        cut.Find("#link-wording").Input("answers to");
+        cut.On("#link-wording", each => each.Input("answers to"));
         Assert.Equal("Each Employee answers to one Employee, the Manager.", cut.Find("#link-sentence").TextContent);
         Assert.Equal("reports to", Now.Slots["manager"].Title);
 
-        cut.Find("#link-wording").Change("answers to");
+        cut.On("#link-wording", each => each.Change("answers to"));
         cut.WaitForAssertion(() => Assert.Equal("answers to", Now.Slots["manager"].Title));
 
         // Without words of its own it gets NeuRail's, and the document holds none.
-        cut.Find("#link-wording").Change(string.Empty);
+        cut.On("#link-wording", each => each.Change(string.Empty));
         cut.WaitForAssertion(() => Assert.Null(Now.Slots["manager"].Title));
     }
 
@@ -252,7 +253,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Manager);
 
-        cut.Find("#link-role").Change("Team Lead");
+        cut.On("#link-role", each => each.Change("Team Lead"));
 
         cut.WaitForAssertion(() => Assert.Equal("Each Employee reports to one Employee, the Team lead.", cut.Find("#link-sentence").TextContent));
         Assert.DoesNotContain("manager", Now.SlotNamesOf("Employee"));
@@ -265,14 +266,14 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Manager);
 
-        cut.Find("#link-many").Change("many");
-        cut.Find("#link-required").Change(true);
-        cut.Find("#link-aliases").Change("boss");
+        cut.On("#link-many", each => each.Change("many"));
+        cut.On("#link-required", each => each.Change(true));
+        cut.On("#link-aliases", each => each.Change("boss"));
 
         cut.WaitForAssertion(() => Assert.Equal(["boss"], Now.Slots["manager"].Aliases));
         Assert.Equal((true, true), (Now.Slots["manager"].Multivalued, Now.Slots["manager"].Required));
         Assert.Contains("many", cut.Find("#link-sentence").TextContent, StringComparison.Ordinal);
-        cut.Find("#link-many").Change("one");
+        cut.On("#link-many", each => each.Change("one"));
         cut.WaitForAssertion(() => Assert.Null(Now.Slots["manager"].Multivalued));
     }
 
@@ -282,7 +283,7 @@ public sealed partial class OntologyPanelTests
         var cut = Show(OntologySamples.HrYaml, Manager);
         Assert.Contains("100%", cut.Find("#link-measure").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#link-match").Change("last_name");
+        cut.On("#link-match", each => each.Change("last_name"));
 
         cut.WaitForAssertion(() => Assert.Contains("LastName", cut.Find("#link-match-on").TextContent, StringComparison.Ordinal));
         Assert.Null(Now.Slots["manager"].Annotation(OntologyAnnotations.Match));
@@ -295,7 +296,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(Linked(), OntologySelection.OfLink("Invoice", "custmstr"));
 
-        cut.Find("#link-swap").Click();
+        cut.On("#link-swap", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("CustMstr", _selection.Thing));
         Assert.Equal("Invoice", Now.SlotOf("CustMstr", _selection.Link!)!.Range);
@@ -311,10 +312,10 @@ public sealed partial class OntologyPanelTests
         Assert.True(cut.Find("#link-confirm").HasAttribute("disabled"));
         Assert.Contains("ID", cut.Find("#link-why-not").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#link-pick-id").Change("id");
+        cut.On("#link-pick-id", each => each.Change("id"));
 
         cut.WaitForAssertion(() => Assert.False(cut.Find("#link-confirm").HasAttribute("disabled")));
-        cut.Find("#link-confirm").Click();
+        cut.On("#link-confirm", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-confirm")));
         Assert.Equal("confirmed", Now.Slots["custmstr"].Annotation(OntologyAnnotations.Status));
     }
@@ -326,7 +327,7 @@ public sealed partial class OntologyPanelTests
             [new OntologyLinkMatch("Invoice", "custmstr", "CustMstr", 100, 97, [new("custmstr", "4"), new("email", OntologyPeekCell.Mask, Sensitivity.Confidential)]) { Empty = 1 }], []);
         var cut = Show(Linked(), OntologySelection.OfLink("Invoice", "custmstr"));
 
-        cut.Find("#link-check").Click();
+        cut.On("#link-check", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("97% match: 97 of 100 Invoice rows find their CustMstr. 1 has no value.", cut.Find("#link-measure").TextContent, StringComparison.Ordinal));
         Assert.Contains("email ••••", cut.Find("#link-measure").TextContent, StringComparison.Ordinal);
@@ -340,10 +341,10 @@ public sealed partial class OntologyPanelTests
         Api.SampleReport = new OntologySampleReport([], [ValidationIssue.Warning(IssueCodes.OntologySampleUnreadable, "invoices couldn't be read.", "Check it.").AtPath("classes.Invoice")]);
         var cut = Show(Linked(), OntologySelection.OfLink("Invoice", "custmstr"));
 
-        cut.Find("#link-check").Click();
+        cut.On("#link-check", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("invoices couldn't be read.", cut.Find("#link-unmeasured").TextContent, StringComparison.Ordinal));
         Api.SampleReport = new OntologySampleReport([], []);
-        cut.Find("#link-check").Click();
+        cut.On("#link-check", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("found no values", cut.Find("#link-unmeasured").TextContent, StringComparison.Ordinal));
         Assert.Equal("draft", Now.Slots["custmstr"].Annotation(OntologyAnnotations.Status));
@@ -356,7 +357,7 @@ public sealed partial class OntologyPanelTests
         Api.SampleReport = new OntologySampleReport([], [ValidationIssue.Warning(IssueCodes.OntologySampleRuleBroken, "amount is empty in 10% of rows.", "Fill it.").AtPath("classes.Invoice")]);
         var cut = Show(OntologySamples.Map);
 
-        cut.Find("#overview-check").Click();
+        cut.On("#overview-check", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("amount is empty in 10% of rows.", cut.Find("#overview-found").TextContent, StringComparison.Ordinal));
         cut.Render(parameters => parameters.Add(panel => panel.ReportHolds, false));
@@ -369,7 +370,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(Linked(), OntologySelection.OfLink("Invoice", "custmstr"));
 
-        cut.Find("#link-back").Click();
+        cut.On("#link-back", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(OntologySelection.OfThing("Invoice"), _selection));
         Assert.Empty(OntologyMapEdits.Links(Now));
@@ -381,7 +382,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml, Manager);
 
-        cut.Find("#link-remove").Click();
+        cut.On("#link-remove", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(Employee, _selection));
         Assert.DoesNotContain("manager", Now.SlotNamesOf("Employee"));
@@ -394,7 +395,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(Linked());
 
-        cut.Find("#overview-confirm-all").Click();
+        cut.On("#overview-confirm-all", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Chat understands 2 of 2 things", cut.Find("#overview-coverage").TextContent));
         Assert.True(Assert.Single(OntologyMapEdits.Links(Now)).Confirmed);
@@ -408,7 +409,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#overview-add-source").Click();
+        cut.On("#overview-add-source", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(1, _addSource));
     }
@@ -418,7 +419,7 @@ public sealed partial class OntologyPanelTests
     {
         var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#ontology-name").Change(string.Empty);
+        cut.On("#ontology-name", each => each.Change(string.Empty));
 
         cut.WaitForAssertion(() => Assert.Equal("Give it a name.", cut.Find("#ontology-name-problem").TextContent));
     }
@@ -429,15 +430,15 @@ public sealed partial class OntologyPanelTests
         var dialogs = Render<MudBlazor.MudDialogProvider>();
         var cut = Show(Linked(), suggested: OntologySamples.Map);
 
-        cut.Find("#overview-reset").Click();
+        cut.On("#overview-reset", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("Reset everything?", dialogs.Markup, StringComparison.Ordinal));
-        dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Cancel").Click();
+        dialogs.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Cancel").Click());
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("button")));
         Assert.False(_model.CanUndo);
 
-        cut.Find("#overview-reset").Click();
+        cut.On("#overview-reset", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotEmpty(dialogs.FindAll("button")));
-        dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Reset my links too").Click();
+        dialogs.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Reset my links too").Click());
 
         cut.WaitForAssertion(() => Assert.True(_model.CanUndo));
         Assert.Empty(OntologyMapEdits.Links(Now));
@@ -447,10 +448,10 @@ public sealed partial class OntologyPanelTests
     public void Removed_SinceSaved_IsListedWithUndo()
     {
         var cut = Show(OntologySamples.Map, OntologySelection.OfThing("Invoice"));
-        cut.Find("#thing-remove").Click();
+        cut.On("#thing-remove", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Invoice", cut.Find("#overview-removed").TextContent, StringComparison.Ordinal));
 
-        cut.Find("#bring-back-Invoice").Click();
+        cut.On("#bring-back-Invoice", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(OntologySelection.OfThing("Invoice"), _selection));
         Assert.True(Now.Equals(_model.SavedDocument));
@@ -462,11 +463,11 @@ public sealed partial class OntologyPanelTests
         var cut = Show(OntologySamples.Billing, OntologySelection.OfThing("Customer"), OntologySamples.Suggested);
         OpenText(cut);
 
-        cut.Find("#show-changes").Change(true);
+        cut.On("#show-changes", each => each.Change(true));
 
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("#changes > li")));
         Assert.Empty(cut.FindAll("#ontology-text"));
-        cut.Find("#reset-Customer").Click();
+        cut.On("#reset-Customer", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Customer is as NeuRail guessed it.", cut.Find("#no-changes").TextContent, StringComparison.Ordinal));
         Assert.Equal("thing Customer", _model.LastReset);
     }
@@ -477,11 +478,11 @@ public sealed partial class OntologyPanelTests
         Api.Peeks["CustMstr"] = new OntologyPeek("CustMstr", [[new("name", "Acme"), new("email", OntologyPeekCell.Mask, Sensitivity.Confidential)]]);
         var cut = Show(OntologySamples.Map, OntologySelection.OfThing("CustMstr"));
 
-        cut.Find("#thing-peek").Click();
+        cut.On("#thing-peek", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Acme", cut.Find("#thing-rows").TextContent, StringComparison.Ordinal));
         Assert.Equal(OntologyPeekCell.Mask, cut.Find("#thing-rows td.masked").TextContent);
 
-        cut.Find("#thing-peek").Click();
+        cut.On("#thing-peek", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#thing-rows")));
     }
 
@@ -490,11 +491,11 @@ public sealed partial class OntologyPanelTests
     {
         Api.Peeks["Invoice"] = new OntologyPeek("Invoice", []);
         var cut = Show(OntologySamples.Map, OntologySelection.OfThing("Invoice"));
-        cut.Find("#thing-peek").Click();
+        cut.On("#thing-peek", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("no rows", cut.Find("#thing-rows").TextContent, StringComparison.Ordinal));
 
         Select(cut, OntologySelection.OfThing("CustMstr"));
-        cut.Find("#thing-peek").Click();
+        cut.On("#thing-peek", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.Find("#thing-peek-problem").TextContent));
     }

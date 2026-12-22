@@ -65,11 +65,11 @@ public sealed class OntologyPageTests : ClientTestContext
         var ontology = Api.AddOntology("Billing", canonical);
         var cut = RenderPage(ontology.Id);
 
-        cut.Find("#format-json").Click();
+        cut.On("#format-json", each => each.Click());
 
         Assert.StartsWith("{", cut.Find("#ontology-text").GetAttribute("value"), StringComparison.Ordinal);
         Assert.Equal("true", cut.Find("#format-json").GetAttribute("aria-pressed"));
-        cut.Find("#format-yaml").Click();
+        cut.On("#format-yaml", each => each.Click());
         Assert.Equal(canonical, cut.Find("#ontology-text").GetAttribute("value"));
         Assert.True(cut.Find("#save").HasAttribute("disabled"));
     }
@@ -96,7 +96,7 @@ public sealed class OntologyPageTests : ClientTestContext
         Type(cut, edited);
         cut.WaitForAssertion(() => Assert.False(cut.Find("#save").HasAttribute("disabled")));
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("UpdateOntology Billing|Yaml|1|", Api.Calls));
         Assert.Equal(edited, Api.LastOntologySave!.Document);
@@ -113,7 +113,7 @@ public sealed class OntologyPageTests : ClientTestContext
         Type(cut, OntologySamples.Billing + "description: Mine\n");
         cut.WaitForAssertion(() => Assert.False(cut.Find("#save").HasAttribute("disabled")));
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Someone saved a newer version", cut.Find("#error").TextContent, StringComparison.Ordinal));
     }
@@ -123,15 +123,15 @@ public sealed class OntologyPageTests : ClientTestContext
     {
         var ontology = Api.AddOntology("Billing", OntologySamples.Billing, OntologySamples.Suggested);
         var cut = RenderPage(ontology.Id);
-        cut.Find("#show-changes").Change(true);
+        cut.On("#show-changes", each => each.Change(true));
 
-        cut.Find("#reset-Customer").Click();
+        cut.On("#reset-Customer", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.False(cut.Find("#undo").HasAttribute("disabled")));
-        cut.Find("#show-changes").Change(false);
+        cut.On("#show-changes", each => each.Change(false));
         cut.WaitForAssertion(() => Assert.Contains("Drafted from customers.", cut.Find("#ontology-text").GetAttribute("value"), StringComparison.Ordinal));
         cut.WaitForAssertion(() => Assert.False(cut.Find("#save").HasAttribute("disabled")));
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("UpdateOntology Billing|Yaml|1|thing Customer", Api.Calls));
     }
 
@@ -140,12 +140,12 @@ public sealed class OntologyPageTests : ClientTestContext
     {
         var ontology = Api.AddOntology("Billing", OntologySamples.Billing, OntologySamples.Suggested);
         var cut = RenderPage(ontology.Id);
-        cut.Find("#show-changes").Change(true);
-        cut.Find("#reset-Customer").Click();
+        cut.On("#show-changes", each => each.Change(true));
+        cut.On("#reset-Customer", each => each.Click());
         cut.WaitForAssertion(() => Assert.False(cut.Find("#undo").HasAttribute("disabled")));
 
-        cut.Find("#undo").Click();
-        cut.Find("#show-changes").Change(false);
+        cut.On("#undo", each => each.Click());
+        cut.On("#show-changes", each => each.Change(false));
 
         // Reset and undo go through MudButton's async handler, so the text can change after Click returns (Iteration 4 close).
         cut.WaitForAssertion(() => Assert.Equal(OntologySamples.Billing, cut.Find("#ontology-text").GetAttribute("value")));
@@ -158,7 +158,7 @@ public sealed class OntologyPageTests : ClientTestContext
         var ontology = Api.AddOntology("Billing", OntologySamples.Billing);
         var cut = RenderPage(ontology.Id);
 
-        cut.Find("#show-changes").Change(true);
+        cut.On("#show-changes", each => each.Change(true));
 
         Assert.Contains("hasn't read a source yet", cut.Find("#no-suggestions").TextContent, StringComparison.Ordinal);
     }
@@ -171,15 +171,15 @@ public sealed class OntologyPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage(ontology.Id);
 
-        cut.Find("#refresh").Click();
+        cut.On("#refresh", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Single(dialogs.FindComponents<MudCheckBox<bool>>()));
         var box = dialogs.FindComponent<MudCheckBox<bool>>();
         Assert.Equal("invoices", box.Instance.Label);
         await dialogs.InvokeAsync(() => box.Instance.ValueChanged.InvokeAsync(true));
-        dialogs.Find("#refresh-run").Click();
+        dialogs.On("#refresh-run", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("RefreshOntologySuggestions invoices", Api.Calls));
-        cut.Find("#show-changes").Change(true);
+        cut.On("#show-changes", each => each.Change(true));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#reset-Customer")));
     }
 
@@ -218,7 +218,7 @@ public sealed class OntologyPageTests : ClientTestContext
 
         Assert.NotNull(cut.Find("#ontology-text"));
         Assert.Contains("wide", cut.Find(".graph-bench").ClassList);
-        cut.Find("#panel-wide").Click();
+        cut.On("#panel-wide", each => each.Click());
         cut.WaitForAssertion(() => Assert.DoesNotContain("wide", cut.Find(".graph-bench").ClassList));
     }
 
@@ -229,14 +229,14 @@ public sealed class OntologyPageTests : ClientTestContext
         var cut = RenderPage(ontology.Id, query: string.Empty);
         var graph = cut.FindComponent<Client.Ontologies.OntologyGraphView>();
         await cut.InvokeAsync(() => graph.Instance.NodeClicked("Employee"));
-        cut.Find("#thing-name").Change("Person");
+        cut.On("#thing-name", each => each.Change("Person"));
         cut.WaitForAssertion(() => Assert.Equal("Undo: Rename Employee to Person", cut.Find("#undo").GetAttribute("aria-label")));
         Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
 
-        cut.Find("#undo").Click();
+        cut.On("#undo", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Employee']")));
         Assert.True(cut.Find("#undo").HasAttribute("disabled"));
-        cut.Find("#redo").Click();
+        cut.On("#redo", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Person']")));
 
         var shortcuts = cut.FindComponents<Client.Components.CommandShortcut>();
@@ -256,10 +256,10 @@ public sealed class OntologyPageTests : ClientTestContext
         var graph = cut.FindComponent<Client.Ontologies.OntologyGraphView>();
         await cut.InvokeAsync(() => graph.Instance.NodeMoved("Employee", 480, 312));
         await cut.InvokeAsync(() => graph.Instance.NodeClicked("Employee"));
-        cut.Find("#thing-name").Change("Person");
+        cut.On("#thing-name", each => each.Change("Person"));
         cut.WaitForAssertion(() => Assert.False(cut.Find("#save").HasAttribute("disabled")));
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.StartsWith("Saved", cut.Find("#save-state").TextContent, StringComparison.Ordinal));
         Assert.Contains("Person", OntologySerializer.Read(Api.LastOntologySave!.Document).Document!.Classes.Keys);
@@ -274,13 +274,13 @@ public sealed class OntologyPageTests : ClientTestContext
         var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
         var cut = RenderPage(ontology.Id, query: string.Empty);
 
-        cut.Find("#ontology-name").Change("no/slash");
+        cut.On("#ontology-name", each => each.Change("no/slash"));
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.Find("#ontology-name-problem").TextContent));
-        cut.Find("#ontology-name").Change("People");
-        cut.Find("#ontology-description").Change("Who works here.");
+        cut.On("#ontology-name", each => each.Change("People"));
+        cut.On("#ontology-description", each => each.Change("Who works here."));
         cut.WaitForAssertion(() => Assert.Equal("Who works here.", cut.Find("#page-description").TextContent));
         Assert.Equal("People", cut.Find("#page-name").TextContent);
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(("People", "Who works here."), (Api.LastOntologySave?.Name, Api.LastOntologySave?.Description)));
     }
@@ -296,10 +296,10 @@ public sealed class OntologyPageTests : ClientTestContext
         Assert.Contains("draft", cut.Find("[data-node='CustMstr']").ClassList);
 
         // Edit by typing: the fixed grammar proposes, Apply changes the graph.
-        cut.Find("#map-command").Input("call cust_mstr Customer");
-        cut.Find("#map-command").KeyDown("Enter");
+        cut.On("#map-command", each => each.Input("call cust_mstr Customer"));
+        cut.On("#map-command", each => each.KeyDown("Enter"));
         cut.WaitForAssertion(() => Assert.Contains("Rename CustMstr to Customer", cut.Find("#proposals").TextContent, StringComparison.Ordinal));
-        cut.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Apply").Click();
+        cut.On(screen => screen.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Apply").Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Customer']")));
 
         // Draw Invoice to Customer: the panel shows the draft link with the guessed detail, and no words typed for it yet.
@@ -310,24 +310,24 @@ public sealed class OntologyPageTests : ClientTestContext
         // Check the match on real data: 97 of 100 invoices find their customer.
         Api.SampleReport = new OntologySampleReport(
             [new OntologyLinkMatch("Invoice", "customer", "Customer", 100, 97, [new("customer", "4"), new("email", OntologyPeekCell.Mask, NeuRail.Core.Data.Sensitivity.Confidential)])], []);
-        cut.Find("#link-check").Click();
+        cut.On("#link-check", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("97% match: 97 of 100 Invoice rows find their Customer", cut.Find("#link-measure").TextContent, StringComparison.Ordinal));
         Assert.Contains("email ••••", cut.Find("#link-measure").TextContent, StringComparison.Ordinal);
         Assert.Contains("customer_id", Api.LastSample!.Document, StringComparison.Ordinal);
         cut.WaitForAssertion(() => Assert.Equal("Confirm with 97% match", cut.Find("#link-confirm").TextContent.Trim()));
 
-        cut.Find("#link-confirm").Click();
+        cut.On("#link-confirm", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-confirm")));
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(Api.LastOntologySave));
         var saved = OntologySerializer.Read(Api.LastOntologySave!.Document).Document!;
         Assert.Equal(("Customer", "confirmed", "0.97"), (saved.Slots["customer"].Range, saved.Slots["customer"].Annotation(OntologyAnnotations.Status), saved.Slots["customer"].Annotation(OntologyAnnotations.Match)));
 
         // Peek: Confidential details masked.
         Api.Peeks["Customer"] = new OntologyPeek("Customer", [[new("name", "Acme"), new("email", OntologyPeekCell.Mask, NeuRail.Core.Data.Sensitivity.Confidential)]]);
-        cut.Find("#link-to").Click();
+        cut.On("#link-to", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#thing-peek")));
-        cut.Find("#thing-peek").Click();
+        cut.On("#thing-peek", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Acme", cut.Find("#thing-rows").TextContent, StringComparison.Ordinal));
         Assert.Equal(OntologyPeekCell.Mask, cut.Find("#thing-rows td.masked").TextContent);
     }
@@ -341,16 +341,16 @@ public sealed class OntologyPageTests : ClientTestContext
         };
         var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
         var cut = RenderPage(ontology.Id, query: string.Empty);
-        cut.Find("#overview-check").Click();
+        cut.On("#overview-check", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("4 values", cut.Find("[data-node='Designation']").TextContent, StringComparison.Ordinal));
         var graph = cut.FindComponent<Client.Ontologies.OntologyGraphView>();
         await cut.InvokeAsync(() => graph.Instance.LinkClicked(cut.FindAll("g[data-link]").Single(link => link.GetAttribute("data-from") == link.GetAttribute("data-to")).GetAttribute("data-link")!));
         cut.WaitForAssertion(() => Assert.Contains("11 of 12", cut.Find("#link-measure").TextContent, StringComparison.Ordinal));
 
-        cut.Find("#link-wording").Change("answers to");
+        cut.On("#link-wording", each => each.Change("answers to"));
         cut.WaitForAssertion(() => Assert.Contains("answers to", cut.Find("#link-sentence").TextContent, StringComparison.Ordinal));
         Assert.Contains("11 of 12", cut.Find("#link-measure").TextContent, StringComparison.Ordinal);
-        cut.Find("#link-match").Change("last_name");
+        cut.On("#link-match", each => each.Change("last_name"));
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-unmeasured")));
         Assert.Contains("4 values", cut.Find("[data-node='Designation']").TextContent, StringComparison.Ordinal);
@@ -363,7 +363,7 @@ public sealed class OntologyPageTests : ClientTestContext
         var ontology = Api.AddOntology("Sales", OntologySamples.Map);
         var cut = RenderPage(ontology.Id, query: string.Empty);
 
-        cut.Find("#export button").Click();
+        cut.On("#export button", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal($"api/v1/ontologies/{ontology.Id}/check-report?format=sarif", Popovers.Find("#export-sarif").GetAttribute("href")));
         Assert.Equal($"api/v1/ontologies/{ontology.Id}/check-report?format=json", Popovers.Find("#export-check-json").GetAttribute("href"));
@@ -375,7 +375,7 @@ public sealed class OntologyPageTests : ClientTestContext
     {
         var ontology = Api.AddOntology("Hr", OntologySamples.HrYaml);
         var cut = RenderPage(ontology.Id);
-        cut.FindAll(".panel .mud-tab")[1].Click();
+        cut.On(screen => screen.FindAll(".panel .mud-tab")[1].Click());
 
         Type(cut, OntologySamples.HrYaml.Replace("title: reports to", "title: answers to", StringComparison.Ordinal));
 
@@ -432,9 +432,9 @@ public sealed class OntologyPageTests : ClientTestContext
         Assert.Contains("left:660px;top:180px", cut.Find("[data-node='Employee']").GetAttribute("style"), StringComparison.Ordinal);
     }
 
-    private static void OpenProblems(IRenderedComponent<OntologyPage> cut) => cut.FindAll(".panel .mud-tab")[2].Click();
+    private static void OpenProblems(IRenderedComponent<OntologyPage> cut) => cut.On(screen => screen.FindAll(".panel .mud-tab")[2].Click());
 
-    private static void Type(IRenderedComponent<OntologyPage> cut, string text) => cut.Find("#ontology-text").Input(text);
+    private static void Type(IRenderedComponent<OntologyPage> cut, string text) => cut.On("#ontology-text", each => each.Input(text));
 
     // Most of these are about the text, so the page opens on it. The samples live in "invoices": the workspace has that database, so the source check finds it.
     private IRenderedComponent<OntologyPage> RenderPage(Guid id, TimeSpan? layoutPause = null, string query = "?view=text")

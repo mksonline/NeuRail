@@ -2,6 +2,7 @@ using Bunit;
 using NeuRail.Core.Ontology;
 using NeuRail.Web.Client.Editor;
 using NeuRail.Web.Client.Ontologies;
+using NeuRail.Web.Client.Tests.TestDoubles;
 
 namespace NeuRail.Web.Client.Tests.Ontologies;
 
@@ -17,15 +18,15 @@ public sealed partial class OntologyGraphViewTests
 
         await cut.InvokeAsync(() => cut.Instance.BackgroundDoubleClicked(610, 130, 300, 200));
         cut.WaitForAssertion(() => Assert.Contains("left:300px;top:200px", cut.Find("#add-thing-menu").GetAttribute("style"), StringComparison.Ordinal));
-        cut.Find("#add-blank").Click();
+        cut.On("#add-blank", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Thing", cut.Find("#graph-rename").GetAttribute("value")));
         Assert.False(Now.Classes["Thing"].IsConfirmed);
         Assert.Equal((600d, 120d), (_layout!.Things["Thing"].X, _layout.Things["Thing"].Y));
         cut.WaitForAssertion(() => _canvas.VerifyInvoke("select"));
 
-        cut.Find("#graph-rename").Input("Department");
-        cut.Find("#graph-rename").KeyDown("Enter");
+        cut.On("#graph-rename", each => each.Input("Department"));
+        cut.On("#graph-rename", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.Contains("Department", Now.Classes.Keys));
         Assert.Equal(OntologySelection.OfThing("Department"), _selection);
@@ -39,9 +40,9 @@ public sealed partial class OntologyGraphViewTests
         _canvas.Setup<CanvasPoint?>("centre").SetResult(new CanvasPoint(1000, 500));
         var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#graph-add").Click();
+        cut.On("#graph-add", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#add-blank")));
-        cut.Find("#add-blank").Click();
+        cut.On("#add-blank", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Thing", Now.Classes.Keys));
         Assert.Equal((1008d, 504d), (_layout!.Things["Thing"].X, _layout.Things["Thing"].Y));
@@ -51,14 +52,14 @@ public sealed partial class OntologyGraphViewTests
     public void AddThing_MenuEscapeClosesAndSourceAsksThePage()
     {
         var cut = Show(OntologySamples.HrYaml);
-        cut.Find("#graph-add").Click();
+        cut.On("#graph-add", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("#graph-add").GetAttribute("aria-expanded")));
-        cut.Find("#add-thing-menu").KeyDown("Escape");
+        cut.On("#add-thing-menu", each => each.KeyDown("Escape"));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#add-thing-menu")));
 
-        cut.Find("#graph-add").Click();
+        cut.On("#graph-add", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#add-source")));
-        cut.Find("#add-source").Click();
+        cut.On("#add-source", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(1, _addSource));
     }
@@ -72,16 +73,16 @@ public sealed partial class OntologyGraphViewTests
         var cut = Show(OntologySamples.Map, suggested: suggested);
         Assert.Equal("+1 more", cut.Find(".more").TextContent);
 
-        cut.Find(".more").Click();
+        cut.On(".more", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("payments", dialogs.Find("fieldset").TextContent, StringComparison.Ordinal));
         Assert.Equal("Sales", dialogs.Find("legend").TextContent);
         Assert.True(dialogs.Find("#add-confirm").HasAttribute("disabled"));
-        dialogs.Find("#add-filter").Input("zebra");
+        dialogs.On("#add-filter", each => each.Input("zebra"));
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("fieldset")));
-        dialogs.Find("#add-filter").Input("pay");
+        dialogs.On("#add-filter", each => each.Input("pay"));
         dialogs.WaitForAssertion(() => Assert.Single(dialogs.FindAll("fieldset")));
-        dialogs.Find("#add-Payment").Change(true);
-        dialogs.Find("#add-confirm").Click();
+        dialogs.On("#add-Payment", each => each.Change(true));
+        dialogs.On("#add-confirm", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Payment']")));
         Assert.Equal(OntologySelection.OfThing("Payment"), _selection);
@@ -94,12 +95,12 @@ public sealed partial class OntologyGraphViewTests
     {
         var dialogs = RenderHosts();
         var cut = Show(OntologySamples.Map);
-        cut.Find("#graph-add").Click();
+        cut.On("#graph-add", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#add-table")));
-        cut.Find("#add-table").Click();
+        cut.On("#add-table", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("hasn't read a source yet", dialogs.Find("#add-none").TextContent, StringComparison.Ordinal));
-        dialogs.Find("#add-dialog-source").Click();
+        dialogs.On("#add-dialog-source", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(1, _addSource));
     }
@@ -109,19 +110,19 @@ public sealed partial class OntologyGraphViewTests
     {
         var dialogs = RenderHosts();
         var cut = Show(OntologySamples.HrYaml);
-        cut.Find("#graph-add").Click();
+        cut.On("#graph-add", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#add-column")));
-        cut.Find("#add-column").Click();
+        cut.On("#add-column", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#column-pick")));
         // Not the ID, and not what is a link already.
         Assert.Equal(["Employee.first_name", "Employee.last_name", "Employee.salary"], dialogs.FindAll("optgroup option").Select(option => option.GetAttribute("value")));
 
-        dialogs.Find("#column-pick").Change("Employee.salary");
+        dialogs.On("#column-pick", each => each.Change("Employee.salary"));
         dialogs.WaitForAssertion(() => Assert.Contains("can't tell these things apart", dialogs.Find("#column-confidential").TextContent, StringComparison.Ordinal));
-        dialogs.Find("#column-pick").Change("Employee.last_name");
+        dialogs.On("#column-pick", each => each.Change("Employee.last_name"));
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#column-confidential")));
-        dialogs.Find("#column-name").Input("Family");
-        dialogs.Find("#column-confirm").Click();
+        dialogs.On("#column-name", each => each.Input("Family"));
+        dialogs.On("#column-confirm", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Family']")));
         Assert.Equal("LastName", Now.Classes["Family"].Annotation(OntologyAnnotations.ValuesOf));
@@ -185,18 +186,18 @@ public sealed partial class OntologyGraphViewTests
         var cut = Show(OntologySerializer.Write(document, OntologyFormat.Yaml));
         Assert.Equal(2, cut.FindAll(".tick").Count);
 
-        cut.Find(".tick[data-near='Invoice']").Click();
+        cut.On(".tick[data-near='Invoice']", each => each.Click());
         cut.WaitForAssertion(() => Assert.True(Now.Classes["Invoice"].IsConfirmed));
         Assert.Contains("just-confirmed", cut.Find("[data-node='Invoice']").ClassList);
 
-        cut.Find(".verdict .yes").Click();
+        cut.On(".verdict .yes", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal("confirmed", Now.Slots[link].Annotation(OntologyAnnotations.Status)));
         Assert.Empty(cut.FindAll(".verdict"));
 
         _model.Undo();
         _picture.Update(_model);
         cut.Render();
-        cut.Find(".verdict .no").Click();
+        cut.On(".verdict .no", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(OntologyMapEdits.Links(Now)));
     }
 
@@ -208,7 +209,7 @@ public sealed partial class OntologyGraphViewTests
         var text = OntologySerializer.Write(OntologyMapEdits.MatchOn(document, "Invoice", link, null), OntologyFormat.Yaml);
         var cut = Show(text);
 
-        cut.Find(".verdict .yes").Click();
+        cut.On(".verdict .yes", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(OntologySelection.OfLink("Invoice", link), _selection));
         snackbars.WaitForAssertion(() => Assert.Contains("can't be confirmed yet", snackbars.Markup, StringComparison.Ordinal));
@@ -227,7 +228,7 @@ public sealed partial class OntologyGraphViewTests
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-node='Invoice']")));
         Assert.Equal(OntologySelection.Whole, _selection);
         snackbars.WaitForAssertion(() => Assert.Contains("Removed Invoice", snackbars.Markup, StringComparison.Ordinal));
-        snackbars.FindAll("button").Single(button => button.TextContent.Trim() == "Undo").Click();
+        snackbars.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Undo").Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Invoice']")));
     }
 
@@ -239,13 +240,13 @@ public sealed partial class OntologyGraphViewTests
 
         var removing = cut.InvokeAsync(() => cut.Instance.DeletePressed("Employee", null));
         dialogs.WaitForAssertion(() => Assert.Contains("Designation is made from its columns and goes with it.", dialogs.Markup, StringComparison.Ordinal));
-        dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Keep it").Click();
+        dialogs.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Keep it").Click());
         await removing;
         Assert.False(_model.CanUndo);
 
         removing = cut.InvokeAsync(() => cut.Instance.DeletePressed("Employee", null));
         dialogs.WaitForAssertion(() => Assert.NotEmpty(dialogs.FindAll("button")));
-        dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Remove").Click();
+        dialogs.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Remove").Click());
         await removing;
         Assert.Empty(Now.Classes);
     }
@@ -260,7 +261,7 @@ public sealed partial class OntologyGraphViewTests
 
         var removing = cut.InvokeAsync(() => cut.Instance.DeletePressed(thing, null));
         dialogs.WaitForAssertion(() => Assert.Contains("1 link to it is matched on nothing and goes with it.", dialogs.Markup, StringComparison.Ordinal));
-        dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Remove").Click();
+        dialogs.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == "Remove").Click());
         await removing;
 
         Assert.DoesNotContain(link, Now.Classes["Employee"].Slots);
@@ -282,14 +283,14 @@ public sealed partial class OntologyGraphViewTests
         var cut = Show(OntologySamples.HrYaml);
 
         await cut.InvokeAsync(() => cut.Instance.NodeDoubleClicked("Employee"));
-        cut.Find("#graph-rename").Input("Person");
-        cut.Find("#graph-rename").KeyDown("Escape");
+        cut.On("#graph-rename", each => each.Input("Person"));
+        cut.On("#graph-rename", each => each.KeyDown("Escape"));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#graph-rename")));
         Assert.False(_model.CanUndo);
 
         await cut.InvokeAsync(() => cut.Instance.NodeDoubleClicked("Employee"));
-        cut.Find("#graph-rename").Input("Person");
-        cut.Find("#graph-rename").KeyDown("Enter");
+        cut.On("#graph-rename", each => each.Input("Person"));
+        cut.On("#graph-rename", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-node='Person']")));
         Assert.Empty(cut.FindAll("#graph-rename"));
@@ -304,7 +305,7 @@ public sealed partial class OntologyGraphViewTests
         _model.Place(before.With("Employee", before.Things["Employee"] with { X = 2400, Y = 1200 }), "Move Employee");
         _picture.Update(_model);
 
-        cut.Find("#graph-tidy").Click();
+        cut.On("#graph-tidy", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Undo: Tidy up", _model.UndoLabel));
         Assert.NotEqual(2400, _model.Layout.Things["Employee"].X);

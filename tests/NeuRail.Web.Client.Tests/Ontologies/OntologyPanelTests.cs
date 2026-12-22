@@ -36,7 +36,7 @@ public sealed partial class OntologyPanelTests : ClientTestContext
         Assert.Equal(2, cut.FindAll("#overview-things li").Count);
         Assert.Contains("Each Employee reports to one Employee, the Manager.", cut.Find("#overview-links").TextContent, StringComparison.Ordinal);
 
-        cut.FindAll("#overview-things button")[1].Click();
+        cut.On(screen => screen.FindAll("#overview-things button")[1].Click());
 
         Assert.Equal(OntologySelection.OfThing("Designation"), _selection);
     }
@@ -47,8 +47,8 @@ public sealed partial class OntologyPanelTests : ClientTestContext
         var cut = Show(NeuRail.TestKit.Ontology.BigOntology.Yaml(40, 50));
         Assert.Equal(30, cut.FindAll("#overview-things li").Count);
 
-        cut.Find("#overview-all-things").Click();
-        cut.Find("#overview-all-links").Click();
+        cut.On("#overview-all-things", each => each.Click());
+        cut.On("#overview-all-links", each => each.Click());
 
         Assert.Equal(40, cut.FindAll("#overview-things li").Count);
         Assert.Equal(50, cut.FindAll("#overview-links li").Count);
@@ -161,10 +161,10 @@ public sealed partial class OntologyPanelTests : ClientTestContext
         OpenText(cut);
         var lines = OntologySamples.HrYaml.ReplaceLineEndings("\n").Split('\n');
 
-        cut.FindAll(".gutter .line")[Array.IndexOf(lines, "  manager:")].Click();
+        cut.On(screen => screen.FindAll(".gutter .line")[Array.IndexOf(lines, "  manager:")].Click());
         Assert.Equal(OntologySelection.OfLink("Employee", "manager"), _selection);
 
-        cut.FindAll(".gutter .line")[Array.IndexOf(lines, "  Designation:")].Click();
+        cut.On(screen => screen.FindAll(".gutter .line")[Array.IndexOf(lines, "  Designation:")].Click());
         Assert.Equal(OntologySelection.OfThing("Designation"), _selection);
     }
 
@@ -176,10 +176,10 @@ public sealed partial class OntologyPanelTests : ClientTestContext
         Select(cut, OntologySelection.OfThing("Employee"));
         Select(cut, OntologySelection.OfLink("Employee", "manager"));
 
-        cut.Find("#panel-back").Click();
+        cut.On("#panel-back", each => each.Click());
         Assert.Equal(OntologySelection.OfThing("Employee"), _selection);
 
-        cut.Find("#panel-back").Click();
+        cut.On("#panel-back", each => each.Click());
         Assert.Equal(OntologySelection.Whole, _selection);
         Assert.True(cut.Find("#panel-back").HasAttribute("disabled"));
     }
@@ -201,7 +201,7 @@ public sealed partial class OntologyPanelTests : ClientTestContext
         var cut = Show("classes: [");
 
         Assert.Contains("mud-tab-active", cut.FindAll(".mud-tab")[1].ClassList);
-        cut.FindAll(".mud-tab")[2].Click();
+        cut.On(screen => screen.FindAll(".mud-tab")[2].Click());
         Assert.NotEmpty(cut.FindAll("#panel-problems li"));
     }
 
@@ -211,13 +211,13 @@ public sealed partial class OntologyPanelTests : ClientTestContext
         Api.SampleReport = new OntologySampleReport([new OntologyLinkMatch("Employee", "manager", "Employee", 12, 11)], []);
         var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#overview-check").Click();
+        cut.On("#overview-check", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(11, _report?.Links[0].Matched));
         cut.WaitForAssertion(() => Assert.Contains("nothing to fix", cut.Find("#overview-checked").TextContent, StringComparison.Ordinal));
     }
 
-    private static void OpenText(IRenderedComponent<OntologyPanel> cut) => cut.FindAll(".mud-tab")[1].Click();
+    private static void OpenText(IRenderedComponent<OntologyPanel> cut) => cut.On(screen => screen.FindAll(".mud-tab")[1].Click());
 
     private static void Select(IRenderedComponent<OntologyPanel> cut, OntologySelection selection) =>
         cut.Render(parameters => parameters.Add(panel => panel.Selection, selection));
