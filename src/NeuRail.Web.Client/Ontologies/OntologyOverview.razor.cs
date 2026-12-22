@@ -51,6 +51,32 @@ public sealed partial class OntologyOverview
     [Parameter]
     public OntologySampleReport? Report { get; set; }
 
+    /// <summary>Whether everything the last check found still holds after the edits since.</summary>
+    [Parameter]
+    public bool ReportHolds { get; set; }
+
+    /// <summary>The ontology's name.</summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>Changes the name and says why it can't.</summary>
+    [Parameter]
+    public Func<string, Task<string?>>? NameChanged { get; set; }
+
+    /// <summary>What the ontology is about.</summary>
+    [Parameter]
+    public string? Description { get; set; }
+
+    /// <summary>Raised when the description changed.</summary>
+    [Parameter]
+    public EventCallback<string> DescriptionChanged { get; set; }
+
+    /// <summary>Raised when someone wants to add a source.</summary>
+    [Parameter]
+    public EventCallback AddSource { get; set; }
+
+    private int Drafts => Document.Classes.Values.Count(thing => !thing.IsConfirmed) + OntologyMapEdits.Links(Document).Count(link => !link.Confirmed && OntologyMapEdits.WhyNotConfirm(Document, link.Thing, link.Name) is null);
+
     private IReadOnlyList<GraphBox> Sources => Graph.Boxes;
 
     private int Confirmed => Document.Classes.Values.Count(thing => thing.IsConfirmed);
@@ -58,4 +84,41 @@ public sealed partial class OntologyOverview
     private string CoverageText => Document.Classes.Count == 0 ? "Nothing described yet" : $"Chat understands {Confirmed} of {OntologyGraph.Count(Document.Classes.Count, "thing")}";
 
     private string RingStyle => FormattableString.Invariant($"stroke-dasharray:{(Document.Classes.Count == 0 ? 0 : 97.4 * Confirmed / Document.Classes.Count):0.#} 97.4");
+
+    private Task<string?> NameAsync(string name) => NameChanged?.Invoke(name) ?? Task.FromResult<string?>(null);
+
+    private async Task<string?> DescribeAsync(string text)
+    {
+        await DescriptionChanged.InvokeAsync(text);
+        return null;
+    }
+
+    private Task ConfirmAllAsync() => EditAsync(OntologyMapEdits.ConfirmAll, "Confirm all drafts");
+
+    private Task BringBackAsync(string thing) => EditAsync(
+        document => Model.SavedDocument is { } saved ? OntologyDiff.Reset(document, saved, OntologyScope.ForThing(thing)) : document, $"Bring {thing} back", () => OntologySelection.OfThing(thing));
+
+    private async Task ResetAsync(OntologyScope scope, bool keepAddedLinks = true)
+    {
+        if (Model.Reset(scope, keepAddedLinks))
+        {
+            await Changed.InvokeAsync(null);
+        }
+    }
+
+    private async Task ResetEverythingAsync()
+    {
+        var keep = await Dialogs.ShowMessageBoxAsync(new MudBlazor.MessageBoxOptions
+        {
+            Title = "Reset everything?",
+            Message = "The ontology goes back to what NeuRail guessed from the columns. Links you added yourself can stay. Undo takes it back.",
+            YesText = "Reset, keep my links",
+            NoText = "Reset my links too",
+            CancelText = "Cancel",
+        });
+        if (keep is { } answer)
+        {
+            await ResetAsync(OntologyScope.Whole, answer);
+        }
+    }
 }

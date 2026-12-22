@@ -10,10 +10,11 @@
         @if (Ontology is not null)
         {
             <div class="identity">
-                <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@ReferenceNames.MaxLength" Margin="Margin.Dense" Variant="Variant.Text"
-                              Error="@(NameError is not null)" ErrorText="@NameError" Class="name-field" id="ontology-name" />
-                <MudTextField @bind-Value="Description" Immediate="true" Label="Description" MaxLength="200" Margin="Margin.Dense" Variant="Variant.Text"
-                              Class="description-field" id="ontology-description" />
+                <h1 class="name" id="page-name">@Name</h1>
+                @if (Description.Length > 0)
+                {
+                    <p class="description" id="page-description">@Description</p>
+                }
             </div>
             <span class="@SaveStateClass" id="save-state" role="status">@SaveState</span>
         }
@@ -46,23 +47,9 @@
         }
 
         <div class="toolbar" role="toolbar" aria-label="Ontology actions">
-            <div class="format" role="group" aria-label="View">
-                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Map)" Color="Color.Primary" OnClick="() => View = OntologyView.Map"
-                           aria-pressed="@ViewPressed(OntologyView.Map)" id="view-map">Map</MudButton>
-                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Graph)" Color="Color.Primary" OnClick="() => View = OntologyView.Graph"
-                           aria-pressed="@ViewPressed(OntologyView.Graph)" id="view-graph">Graph</MudButton>
-                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Both)" Color="Color.Primary" OnClick="() => View = OntologyView.Both"
-                           aria-pressed="@ViewPressed(OntologyView.Both)" id="view-both">Map and text</MudButton>
-                <MudButton Size="Size.Small" Variant="@ViewVariant(OntologyView.Text)" Color="Color.Primary" OnClick="() => View = OntologyView.Text"
-                           aria-pressed="@ViewPressed(OntologyView.Text)" id="view-text">Text</MudButton>
-            </div>
-            <div class="format" role="group" aria-label="Show as">
-                <MudButton Size="Size.Small" Variant="@FormatVariant(OntologyFormat.Yaml)" Color="Color.Primary" OnClick="() => SwitchTo(OntologyFormat.Yaml)"
-                           aria-pressed="@Pressed(OntologyFormat.Yaml)" Disabled="Busy" id="format-yaml">YAML</MudButton>
-                <MudButton Size="Size.Small" Variant="@FormatVariant(OntologyFormat.Json)" Color="Color.Primary" OnClick="() => SwitchTo(OntologyFormat.Json)"
-                           aria-pressed="@Pressed(OntologyFormat.Json)" Disabled="Busy" id="format-json">JSON</MudButton>
-            </div>
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="RefreshSuggestionsAsync" Disabled="Busy" id="refresh">Refresh suggestions</MudButton>
+            <MudIconButton Icon="@Icons.Material.Filled.Undo" OnClick="Undo" Disabled="@(Busy || !Model.CanUndo)" aria-label="@Model.UndoLabel" title="@($"{Model.UndoLabel} (Ctrl+Z)")" id="undo" />
+            <MudIconButton Icon="@Icons.Material.Filled.Redo" OnClick="Redo" Disabled="@(Busy || !Model.CanRedo)" aria-label="@Model.RedoLabel" title="@($"{Model.RedoLabel} (Ctrl+Shift+Z)")" id="redo" />
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="ReadSourcesAsync" Disabled="Busy" id="refresh">Read sources again</MudButton>
             <MudMenu Label="Export" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileDownload" EndIcon="@Icons.Material.Filled.ArrowDropDown" Disabled="Busy" id="export">
                 <MudMenuItem Href="@ExportUrl(OntologyFormat.Yaml)" download="" id="export-yaml">As YAML</MudMenuItem>
                 <MudMenuItem Href="@ExportUrl(OntologyFormat.Json)" download="" id="export-json">As JSON</MudMenuItem>
@@ -70,99 +57,19 @@
                 <MudMenuItem Href="@CheckReportUrl("json")" download="" id="export-check-json">Check as JSON</MudMenuItem>
             </MudMenu>
             <span class="spacer"></span>
-            @if (Model.CanUndo)
-            {
-                <MudButton StartIcon="@Icons.Material.Filled.Undo" OnClick="Undo" Disabled="Busy" id="undo">@Model.UndoLabel</MudButton>
-            }
             <MudButton OnClick="DiscardAsync" Disabled="@(Busy || !IsDirty)" id="discard">Discard</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@(!CanSave)" id="save">Save</MudButton>
         </div>
 
-        @if (View == OntologyView.Graph)
-        {
-            @if (Changes.Count > 0)
-            {
-                <div class="differs" id="graph-differs">
-                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Compare" OnClick="Compare" id="graph-compare">@ChangesSummary</MudButton>
-                </div>
-            }
-            <div class="graph-bench">
-                <OntologyGraphView @ref="_graph" Picture="Picture" LayoutChanged="OnLayoutChanged" @bind-Selection="Selection" Lit="_lit" Checked="_dataChecked" />
-                <OntologyPanel Model="Model" Picture="Picture" @bind-Selection="Selection" Located="LocateAsync" OntologyId="Id" Report="Report" ReportChanged="OnDataChecked"
-                               Disabled="Busy" Changed="OnChecked" />
-            </div>
-            <OntologyBar Model="Model" OntologyId="Id" Helper="@Helper" Disabled="Busy" Changed="OnChecked" Previewed="preview => _lit = preview?.Things" />
-        }
-        else
-        {
-            @if (View != OntologyView.Text)
-            {
-                <OntologyMapView Model="Model" OntologyId="Id" Assistants="Assistants" Disabled="Busy" Changed="OnChecked" @bind-Helper="Helper" />
-            }
-
-            <div class="@($"workbench {(View == OntologyView.Map ? "map-only" : string.Empty)}")">
-                <section class="text" aria-label="Ontology text" hidden="@(View == OntologyView.Map)">
-                    <OntologyTextEditor Model="Model" Checked="OnChecked" Disabled="Busy" DescribedBy="problems" />
-                </section>
-                <aside class="side">
-                    <MudTabs Elevation="0" Rounded="true" TabPanelsClass="pt-3" @bind-ActivePanelIndex="Panel" id="side-tabs">
-                        <MudTabPanel Text="@ProblemsTitle">
-                            @if (Model.Problems.Count == 0)
-                            {
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="no-problems">No problems. Queries read only the things, details and links that aren't drafts.</MudText>
-                            }
-                            else
-                            {
-                                <OntologyProblemList Problems="Model.Problems" />
-                            }
-                        </MudTabPanel>
-                        <MudTabPanel Text="Compare with suggested">
-                            @if (Model.Suggested is null)
-                            {
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="no-suggestions">
-                                    No suggestions yet. Refresh suggestions reads the tables or files this ontology describes and drafts a thing for each.
-                                </MudText>
-                            }
-                            else if (Model.Document is null)
-                            {
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="compare-unread">Fix the errors first: the text has to read before it can be compared.</MudText>
-                            }
-                            else if (Changes.Count == 0)
-                            {
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary" id="no-changes">Your ontology matches the suggestions@(SuggestedAt).</MudText>
-                            }
-                            else
-                            {
-                                <div class="compare-head">
-                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@ChangesSummary</MudText>
-                                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetAll" Disabled="Busy" id="reset-all">Reset all</MudButton>
-                                </div>
-                                <ul class="cards" id="changes">
-                                    @foreach (var thing in Changes)
-                                    {
-                                        <li class="card" @key="thing.Thing">
-                                            <div class="card-head">
-                                                <span class="thing">@(thing.Thing ?? "Elsewhere")</span>
-                                                @if (thing.CanReset)
-                                                {
-                                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="() => ResetThing(thing.Thing!)" Disabled="Busy"
-                                                               aria-label="@($"Reset {thing.Thing} to suggested")" id="@($"reset-{thing.Thing}")">Reset</MudButton>
-                                                }
-                                            </div>
-                                            <ul class="changes">
-                                                @foreach (var change in thing.Changes)
-                                                {
-                                                    <li class="@($"change {KindClass(change.Kind)}")"><span class="kind">@KindLabel(change.Kind)</span> @change.Message</li>
-                                                }
-                                            </ul>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </MudTabPanel>
-                    </MudTabs>
-                </aside>
-            </div>
-        }
+        <div class="@($"graph-bench{(_wide ? " wide" : string.Empty)}")">
+            <OntologyGraphView @ref="_graph" Model="Model" Picture="Picture" Changed="OnChecked" @bind-Selection="Selection" Lit="_lit" Checked="_dataChecked" LinkAdded="link => _drawn = link"
+                               AddSource="ReadSourcesAsync" Disabled="Busy" />
+            <OntologyPanel Model="Model" Picture="Picture" @bind-Selection="Selection" New="_drawn" Located="LocateAsync" OntologyId="Id" Report="Report" ReportHolds="_reportHolds"
+                           ReportChanged="OnDataChecked" Disabled="Busy" Changed="OnChecked" @bind-Wide="_wide" StartsWithText="@(ViewName == "text")" Name="@Name" NameChanged="RenameAsync"
+                           Description="@Description" DescriptionChanged="text => Description = text.Trim()" AddSource="ReadSourcesAsync" />
+        </div>
+        <OntologyBar Model="Model" OntologyId="Id" Assistants="Assistants" @bind-Helper="Helper" Disabled="Busy" Changed="() => OnChecked()" Previewed="preview => _lit = preview?.Things" />
+        <CommandShortcut Key="z" LeavesTyping="true" OnPressed="Undo" />
+        <CommandShortcut Key="z" Shift="true" LeavesTyping="true" OnPressed="Redo" />
     }
 </div>

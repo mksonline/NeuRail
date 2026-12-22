@@ -210,7 +210,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7105 | error | Two names clash: a class, type or enum with the same name, or two that differ only in case | Rename one. |
 | FCH7106 | warning | A link points to a thing with no identifier, so it can't be matched | Mark one of the target's details `identifier: true`. |
 | FCH7107 | warning | `neurail.source` names no database credential or `$store:` of this workspace | Pick a source that exists, or add it first. |
-| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested | Check the name, or refresh suggestions. |
+| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested | Check the name, or read the sources again. |
 | FCH7109 | error | A value looks like a connection string, credential or secret, which an ontology never holds | Remove it; connections live in Credentials. |
 | FCH7110 | error | An ontology name is empty, too long or holds control characters | Use a short name of letters, digits and `_`. |
 | FCH7111 | warning | A `slot_usage` narrows a slot its class doesn't have | Add the slot to the class, or remove the usage. |

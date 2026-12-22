@@ -58,7 +58,7 @@ public sealed class OntologyPropertyEditorTests : ClientTestContext
         Assert.Equal("Open the map (1 source)", cut.Find($"#{_map.Id}-ontologyName-open").TextContent.Trim());
         cut.Find($"#{_map.Id}-ontologyName-open").Click();
 
-        Assert.EndsWith($"ontologies/{summary.Id}?view=map", Navigation.Uri, StringComparison.Ordinal);
+        Assert.EndsWith($"ontologies/{summary.Id}", Navigation.Uri, StringComparison.Ordinal);
         var (sources, _) = Services.GetRequiredService<OntologyMapLaunch>().Take(summary.Id);
         Assert.Equal([new OntologySourceDto("Sales")], sources);
     }

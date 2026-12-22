@@ -1,0 +1,35 @@
+@* A few real rows of a thing, masked by the server where a detail is confidential. *@
+<div class="peek">
+    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Visibility" OnClick="ToggleAsync" Disabled="Disabled" aria-expanded="@(_open ? "true" : "false")" id="thing-peek">@(_open ? "Close the rows" : "Peek at its rows")</MudButton>
+    @if (_open)
+    {
+        <div id="thing-rows">
+            @if (_problem is { } problem)
+            {
+                <p class="field-problem" role="alert" id="thing-peek-problem">@problem</p>
+            }
+            else if (_rows is null)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_rows.Count == 0)
+            {
+                <p class="quiet">It has no rows.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr>@foreach (var cell in _rows[0]) { <th scope="col">@cell.Detail</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var row in _rows)
+                            {
+                                <tr>@foreach (var cell in row) { <td class="@(cell.IsMasked ? "masked" : null)">@(cell.Value ?? "—")</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+</div>

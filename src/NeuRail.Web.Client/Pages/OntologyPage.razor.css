@@ -1,5 +1,4 @@
-/* The text is the page: it takes the width, and the problems and the comparison sit beside it as a narrow column that
-   moves under it on small screens. Everything else stays quiet so the underlines are what the eye finds. */
+/* The graph is the page: it takes the width and what is left of the height, with its panel beside it, or under it on small screens. */
 
 .onto-page {
     display: flex;
@@ -15,24 +14,27 @@
 }
 
 .identity {
-    display: flex;
     flex: 1;
-    flex-wrap: wrap;
-    gap: 4px 24px;
-    align-items: baseline;
+    min-width: 0;
 }
 
-.identity ::deep .name-field {
-    flex: 0 1 260px;
-}
-
-.identity ::deep .name-field input {
+.name {
+    margin: 0;
+    overflow: hidden;
     font-size: 1.25rem;
     font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.identity ::deep .description-field {
-    flex: 1 1 320px;
+.description {
+    margin: 0;
+    overflow: hidden;
+    font-size: 0.875rem;
+    color: var(--mud-palette-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .save-state {
@@ -52,30 +54,8 @@
     align-items: center;
 }
 
-.format {
-    display: inline-flex;
-}
-
-.format ::deep .mud-button-root:first-child {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-}
-
-.format ::deep .mud-button-root:last-child {
-    margin-left: -1px;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-}
-
 .spacer {
     flex: 1;
-}
-
-.workbench {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-    gap: 16px;
-    align-items: start;
 }
 
 /* The graph and its panel share one height, so the page itself doesn't scroll while someone moves around the graph. */
@@ -86,69 +66,8 @@
     height: clamp(420px, calc(100vh - 330px), 900px);
 }
 
-.side {
-    position: sticky;
-    top: 72px;
-    max-height: 76vh;
-    overflow: auto;
-}
-
-.cards,
-.changes {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.compare-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-}
-
-.cards .card {
-    padding: 8px 12px 10px;
-    border: 1px solid var(--mud-palette-lines-default);
-    border-radius: var(--mud-default-borderradius);
-}
-
-.cards .card + .card {
-    margin-top: 8px;
-}
-
-.card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 32px;
-}
-
-.thing {
-    font-weight: 600;
-}
-
-.change {
-    font-size: 0.8125rem;
-    line-height: 1.5;
-}
-
-.kind {
-    display: inline-block;
-    min-width: 4.5em;
-    font-weight: 600;
-}
-
-.added .kind {
-    color: var(--mud-palette-success-darken);
-}
-
-.changed .kind {
-    color: var(--mud-palette-warning-darken);
-}
-
-.removed .kind {
-    color: var(--mud-palette-error);
+.graph-bench.wide {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
 }
 
 @media (max-width: 960px) {
@@ -156,18 +75,10 @@
         padding: 12px;
     }
 
-    .workbench {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .graph-bench {
+    .graph-bench,
+    .graph-bench.wide {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: 60vh auto;
         height: auto;
-    }
-
-    .side {
-        position: static;
-        max-height: none;
     }
 }

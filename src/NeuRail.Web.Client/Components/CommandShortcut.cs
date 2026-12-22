@@ -16,6 +16,14 @@ public sealed class CommandShortcut : KeyboardShortcut
     [EditorRequired]
     public EventCallback OnPressed { get; set; }
 
+    /// <summary>Whether Shift is pressed with it, such as Ctrl+Shift+Z for Redo.</summary>
+    [Parameter]
+    public bool Shift { get; set; }
+
+    /// <summary>Whether the browser keeps the keys while someone types in a field, such as Ctrl+Z, which takes back the typing there.</summary>
+    [Parameter]
+    public bool LeavesTyping { get; set; }
+
     /// <summary>Runs the command; the keyboard module calls it.</summary>
     /// <returns>A task that completes when the command has run.</returns>
     [JSInvokable]
@@ -26,7 +34,7 @@ public sealed class CommandShortcut : KeyboardShortcut
     {
         ArgumentNullException.ThrowIfNull(module);
         _self ??= DotNetObjectReference.Create(this);
-        return module.InvokeAsync<IJSObjectReference>("invokeOnShortcut", Key, _self, nameof(PressedAsync));
+        return module.InvokeAsync<IJSObjectReference>("invokeOnShortcut", Key, _self, nameof(PressedAsync), Shift, LeavesTyping);
     }
 
     /// <inheritdoc />

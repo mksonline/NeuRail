@@ -5,7 +5,7 @@
 **Entry points.**
 - `Program.cs` and `ClientServiceCollectionExtensions.AddNeuRailClient`; `Routes.razor`; `Layout/`.
 - `Api/` (`INeuRailApi`, `IEditorApi`, `NeuRailApi`, the `*Dto` types).
-- `Editor/` (`EditorModel`, `EditorSession`, `WorkflowCanvas` with `wwwroot/js/canvas.js`, `WidgetPanel`, `WidgetSearch`, `NodeCard`, `RunMonitor`, `LiveCheck`); `Ontologies/` (`OntologyGraphView` with the same `canvas.js`, `OntologyPicture`, `OntologyGraph`, `OntologyPanel`, `OntologyMapView`, `OntologyEditorModel`); `Pages/` (`ApiPageBase`, `PagedListPageBase`).
+- `Editor/` (`EditorModel`, `EditorSession`, `WorkflowCanvas` with `wwwroot/js/canvas.js`, `WidgetPanel`, `WidgetSearch`, `NodeCard`, `RunMonitor`, `LiveCheck`); `Ontologies/` (`OntologyGraphView` with the same `canvas.js`, `OntologyPicture`, `OntologyGraph`, `OntologyPanel`, `OntologyMapEdits`, `OntologyEditorModel`); `Pages/` (`ApiPageBase`, `PagedListPageBase`).
 
 **Invariants.**
 - Renders widgets from descriptors only: no widget-specific UI.

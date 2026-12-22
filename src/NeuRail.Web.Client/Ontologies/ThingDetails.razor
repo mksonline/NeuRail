@@ -1,18 +1,42 @@
-@* A thing in the panel: what one row is, where it lives, its details as a table, and its links as sentences. *@
+@inherits OntologyEditPart
+@* A thing in the panel: what one row is, where it lives, its details as a table with the chosen one's settings, and its links as sentences. *@
 <div class="thing-details" id="thing-details">
-    <p class="state" id="thing-state">@(Definition.IsConfirmed ? "Confirmed: Chat uses it." : "A draft: Chat ignores it.")</p>
-    <p class="@(Definition.Description is null ? "quiet" : null)" id="thing-meaning">@(Definition.Description ?? "Nobody has said what one row is.")</p>
-    <dl class="facts">
-        @if (Definition.Aliases.Count > 0)
+    <div class="state-row">
+        <p class="state" id="thing-state">@(Definition.IsConfirmed ? "Confirmed: Chat uses it." : "A draft: Chat ignores it.")</p>
+        @if (!Definition.IsConfirmed)
         {
-            <div><dt>Also called</dt><dd>@string.Join(", ", Definition.Aliases)</dd></div>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmAsync" Disabled="Disabled" id="thing-confirm">Confirm @Thing</MudButton>
         }
+    </div>
+    <EditField Id="thing-name" Label="Name" Value="@Thing" Commit="RenameAsync" MaxLength="128" Disabled="Disabled" />
+    <EditField Id="thing-meaning" Label="One row is" Value="@Definition.Description" Commit="DescribeAsync" MaxLength="500" Placeholder="Say what one row is, such as: one person we employ" Disabled="Disabled" />
+    <EditField Id="thing-aliases" Label="Also called" Value="@string.Join(", ", Definition.Aliases)" Commit="NameAlsoAsync" MaxLength="500" Placeholder="Other names people use, with commas between" Disabled="Disabled" />
+    <dl class="facts">
         <div><dt>Lives in</dt><dd id="thing-home">@Home</dd></div>
         @if (Definition.IsA is { } parent)
         {
             <div><dt>A kind of</dt><dd>@parent</dd></div>
         }
     </dl>
+    @if (Tables.Count > 0)
+    {
+        <ChoiceField Id="thing-tie" Label="Its data is in" Commit="TieAsync" Resets="true" Disabled="Disabled">
+            <option value="">Pick a table or file…</option>
+            @foreach (var table in Tables)
+            {
+                <option value="@table">@table (@ThingLook.SourceName(Model.Suggested!.Classes[table].Annotation(OntologyAnnotations.Source)))</option>
+            }
+        </ChoiceField>
+    }
+    <fieldset class="colours">
+        <legend>Colour</legend>
+        @for (var i = 0; i < ThingColours.Count; i++)
+        {
+            var colour = i;
+            <button type="button" class="swatch" style="@($"--thing:{ColourOf(colour)}")" aria-pressed="@(Colour == colour ? "true" : "false")" aria-label="@ThingColours.Names[colour]" title="@ThingColours.Names[colour]"
+                    @onclick="() => PaintAsync(colour)" disabled="@Disabled" id="@($"colour-{colour}")" @key="colour"></button>
+        }
+    </fieldset>
 
     <h3>Details</h3>
     @if (Details.Count == 0)
@@ -27,11 +51,35 @@
                 <tbody>
                     @foreach (var detail in Details)
                     {
-                        <tr @key="detail.Name"><th scope="row">@detail.Name</th><td>@detail.Column</td><td>@detail.Kind</td><td>@detail.Marks</td></tr>
+                        <tr @key="detail.Name" class="@(_detail == detail.Name ? "chosen" : null)" @onclick="() => Choose(detail.Name)">
+                            <th scope="row"><button type="button" class="cell" aria-expanded="@(_detail == detail.Name ? "true" : "false")" id="@($"detail-{detail.Name}")">@detail.Name</button></th>
+                            <td>@detail.Column</td><td>@detail.Kind</td><td>@detail.Marks</td>
+                        </tr>
                     }
                 </tbody>
             </table>
         </div>
+    }
+    @if (_detail is { } chosen && Details.Any(each => each.Name == chosen))
+    {
+        <DetailSettings Model="Model" Document="Document" Thing="@Thing" Detail="@chosen" Changed="Changed" Disabled="Disabled" DetailChanged="name => _detail = name" @key="chosen" />
+    }
+    @if (Document.ValuesOf(Thing) is null)
+    {
+        @if (Unread.Count > 0)
+        {
+            <ChoiceField Id="add-detail" Label="Add a detail" Commit="AddColumnAsync" Resets="true" Disabled="Disabled">
+                <option value="">Pick a column nothing reads yet…</option>
+                @foreach (var column in Unread)
+                {
+                    <option value="@column.Column">@column.Column</option>
+                }
+            </ChoiceField>
+        }
+        else if (!KnowsColumns)
+        {
+            <EditField Id="add-detail" Label="Add a detail" Commit="AddDetailAsync" MaxLength="128" Placeholder="Its name, then Enter" Disabled="Disabled" @key="Details.Count" />
+        }
     }
 
     @if (Links.Count > 0)
@@ -53,4 +101,16 @@
             }
         </ul>
     }
+
+    @if (Definition.Annotation(OntologyAnnotations.Source) is not null)
+    {
+        <ThingPeek Model="Model" OntologyId="OntologyId" Thing="@Thing" Disabled="Disabled" />
+    }
+    <div class="actions">
+        @if (CanReset)
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetAsync" Disabled="Disabled" id="thing-reset">Reset to NeuRail's guess</MudButton>
+        }
+        <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => RemoveAsync(OntologySelection.OfThing(Thing))" Disabled="Disabled" id="thing-remove">Remove</MudButton>
+    </div>
 </div>

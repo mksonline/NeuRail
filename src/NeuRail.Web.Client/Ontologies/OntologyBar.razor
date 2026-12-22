@@ -4,7 +4,17 @@
         <MudTextField T="string" @bind-Value="_command" Label="Tell the map" Placeholder="@CommandHint" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
                       OnKeyDown="CommandKeyAsync" Disabled="Disabled" id="map-command" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.KeyboardReturn"
                       OnAdornmentClick="ProposeAsync" AdornmentAriaLabel="Propose the change" />
-        @if ((_problem ?? Problem) is { } problem)
+        @if (Assistants.Count > 0)
+        {
+            <MudSelect T="string" Value="Helper" ValueChanged="HelperChanged" Label="Helper model" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable="true"
+                       id="map-helper" HelperText="Rewrites sentences NeuRail doesn't know by itself">
+                @foreach (var assistant in Assistants)
+                {
+                    <MudSelectItem Value="@assistant">@assistant</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        @if (_problem is { } problem)
         {
             <p class="note" id="command-problem">@problem</p>
         }

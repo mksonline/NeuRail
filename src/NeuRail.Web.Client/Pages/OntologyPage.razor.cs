@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using NeuRail.Core.Ontology;
@@ -9,38 +8,24 @@ using NeuRail.Web.Client.Ontologies;
 
 namespace NeuRail.Web.Client.Pages;
 
-/// <summary>How the ontology page shows the ontology.</summary>
-public enum OntologyView
-{
-    /// <summary>The Data Map only (Simple view).</summary>
-    Map,
-
-    /// <summary>The graph with its panel.</summary>
-    Graph,
-
-    /// <summary>The map above the text, both live.</summary>
-    Both,
-
-    /// <summary>The text only (Advanced view).</summary>
-    Text,
-}
-
 /// <summary>
-/// One ontology's editor (M11.2b): the text in YAML or JSON with problems underlined as the user types (the same Core
-/// checks the server runs, layers 1–3, with the workspace's source names), the problems list, Compare with suggested
-/// with Reset per thing or for all (Undo takes a reset back), Refresh suggestions, export and save over the version
-/// opened. When workflows use the ontology, a warning names them before anything is saved. This is the Advanced view's
-/// fallback: Monaco needs a CSP change (blob: workers and eval), which waits for the owner.
+/// One ontology's editor (DEC-125): the graph, the panel beside it with the text and the problems (the same Core checks the
+/// server runs, layers 1 to 3, as the user types), and the bar to type changes and try a question. Undo and Redo walk every
+/// change; Save goes over the version opened. When workflows use the ontology, a warning names them before anything is saved.
 /// </summary>
 public sealed partial class OntologyPage : IAsyncDisposable
 {
     private OntologyGraphView? _graph;
     private IReadOnlyList<string>? _lit;
-    private string? _checkedText;
+    private CheckedOnData? _checked;
+    private bool _reportHolds;
     private bool _dataChecked;
-    private OntologyLayout? _unsavedLayout;
+    private bool _wide;
+    private OntologySelection? _drawn;
+    private OntologySelection _selection = OntologySelection.Whole;
+    private OntologyLayout? _settled;
+    private bool _layoutUnsaved;
     private CancellationTokenSource? _layoutPause;
-    private IReadOnlyList<OntologyThingChanges> _changes = [];
 
     /// <summary>The ontology id from the address.</summary>
     [Parameter]
@@ -53,9 +38,12 @@ public sealed partial class OntologyPage : IAsyncDisposable
     private IDialogService Dialogs { get; set; } = default!;
 
     [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
     private OntologyMapLaunch Launch { get; set; } = default!;
 
-    /// <summary>The view from the address: <c>map</c>, <c>graph</c>, <c>text</c>, or map and text when absent.</summary>
+    /// <summary>The view from the address: <c>text</c> opens the panel wide on its text; anything else opens the graph.</summary>
     [SupplyParameterFromQuery(Name = "view")]
     public string? ViewName { get; set; }
 
@@ -65,11 +53,17 @@ public sealed partial class OntologyPage : IAsyncDisposable
 
     private OntologyPicture Picture { get; } = new();
 
-    private OntologySelection Selection { get; set; } = OntologySelection.Whole;
+    private OntologySelection Selection
+    {
+        get => _selection;
+        set
+        {
+            _selection = value;
+            _drawn = _drawn == value ? value : null;
+        }
+    }
 
     private OntologySampleReport? Report { get; set; }
-
-    private OntologyView View { get; set; } = OntologyView.Both;
 
     private IReadOnlyList<string> Assistants { get; set; } = [];
 
@@ -94,14 +88,8 @@ public sealed partial class OntologyPage : IAsyncDisposable
 
     private string Description { get; set; } = string.Empty;
 
-    private int Panel { get; set; }
-
-    private IReadOnlyList<OntologyThingChanges> Changes => _changes;
-
     private bool IsDirty => Model.IsDirty || Ontology is not null
         && (!string.Equals(Name, Ontology.Name, StringComparison.Ordinal) || !string.Equals(Description, Ontology.Description ?? string.Empty, StringComparison.Ordinal));
-
-    private string? NameError => ReferenceNames.IsValid(Name.Trim()) ? ProblemText("name") : ReferenceNames.Rule;
 
     private bool CanSave => !Busy && IsDirty && Model.Errors == 0 && ReferenceNames.IsValid(Name.Trim());
 
@@ -110,19 +98,6 @@ public sealed partial class OntologyPage : IAsyncDisposable
         : $"Saved {ListPage.Updated(Ontology!.UpdatedAt)}";
 
     private string SaveStateClass => IsDirty ? "save-state dirty" : "save-state mud-text-secondary";
-
-    private string ProblemsTitle => Model.Problems.Count == 0 ? "Problems" : string.Create(CultureInfo.InvariantCulture, $"Problems ({Model.Problems.Count})");
-
-    private string ChangesSummary
-    {
-        get
-        {
-            var count = _changes.Sum(thing => thing.Changes.Count);
-            return count == 1 ? "1 difference from the suggestions." : string.Create(CultureInfo.InvariantCulture, $"{count} differences from the suggestions.");
-        }
-    }
-
-    private string SuggestedAt => Ontology?.SuggestedAt is { } at ? $" from {ListPage.Updated(at)}" : string.Empty;
 
     /// <inheritdoc />
     protected override async Task LoadAsync()
@@ -136,15 +111,8 @@ public sealed partial class OntologyPage : IAsyncDisposable
              .. stores.Items.Select(store => ReferenceSyntax.Store.Reference(store.Name))],
             StringComparer.OrdinalIgnoreCase);
         Workflows = usage.Workflows;
-        View = ViewName switch
-        {
-            "map" => OntologyView.Map,
-            "graph" => OntologyView.Graph,
-            "text" => OntologyView.Text,
-            _ => OntologyView.Both,
-        };
+        _wide = ViewName == "text";
         (Launched, ReturnUrl) = Launch.Take(Id);
-        Picture.Load(OntologyLayout.Read(ontology.Layout));
         Show(ontology);
         try
         {
@@ -152,7 +120,7 @@ public sealed partial class OntologyPage : IAsyncDisposable
         }
         catch (ApiException)
         {
-            // Without assistants the map still works: the fixed grammar, and one card per store.
+            // Without assistants the map still works: the fixed grammar, and one thing per store.
         }
 
         await DraftLaunchedAsync();
@@ -176,7 +144,7 @@ public sealed partial class OntologyPage : IAsyncDisposable
         {
             var refreshed = await Ontologies.RefreshOntologySuggestionsAsync(Id, new OntologyRefreshDto([.. Launched], Helper), PageToken);
             Show(refreshed);
-            Panel = 1;
+            SayWhatIsNew();
         }
         catch (ApiException exception)
         {
@@ -187,10 +155,6 @@ public sealed partial class OntologyPage : IAsyncDisposable
             Drafting = false;
         }
     }
-
-    private Variant ViewVariant(OntologyView view) => View == view ? Variant.Filled : Variant.Outlined;
-
-    private string ViewPressed(OntologyView view) => View == view ? "true" : "false";
 
     /// <inheritdoc />
     protected override string MessageFor(ApiException exception)
@@ -203,23 +167,10 @@ public sealed partial class OntologyPage : IAsyncDisposable
         };
     }
 
-    private static string KindClass(OntologyChangeKind kind) => kind.ToString().ToLowerInvariant();
-
-    private static string KindLabel(OntologyChangeKind kind) => kind switch
-    {
-        OntologyChangeKind.Added => "Added",
-        OntologyChangeKind.Changed => "Changed",
-        _ => "Removed",
-    };
-
     private string ExportUrl(OntologyFormat format) => $"api/v1/ontologies/{Id}/export?format={(format == OntologyFormat.Json ? "json" : "yaml")}";
 
     // The saved version's check (spec §5.5b): SARIF 2.1.0 for review tools, or plain JSON.
     private string CheckReportUrl(string format) => $"api/v1/ontologies/{Id}/check-report?format={format}";
-
-    private Variant FormatVariant(OntologyFormat format) => Model.Format == format ? Variant.Filled : Variant.Outlined;
-
-    private string Pressed(OntologyFormat format) => Model.Format == format ? "true" : "false";
 
     private void Show(OntologyDto ontology)
     {
@@ -227,6 +178,7 @@ public sealed partial class OntologyPage : IAsyncDisposable
         Name = ontology.Name;
         Description = ontology.Description ?? string.Empty;
         Model.Load(ontology);
+        _settled = Model.Layout;
         OnChecked();
     }
 
@@ -239,32 +191,54 @@ public sealed partial class OntologyPage : IAsyncDisposable
         await SaveLayoutAsync();
     }
 
-    private void OnChecked()
+    // After every change, with what it selects, if anything.
+    private void OnChecked(OntologySelection? select = null)
     {
-        _changes = Model.Changes();
-        Picture.Update(Model);
-        if (Picture.Document is { } document && !Selection.IsIn(document))
+        var moved = !ReferenceEquals(Model.Layout, _settled);
+        KeepWhatHolds();
+        Picture.Update(Model, Report);
+        _settled = Model.Layout;
+        if (Picture.Document is { } document)
         {
-            Selection = OntologySelection.Whole;
+            var wanted = select ?? Selection;
+            var next = wanted.IsIn(document) ? wanted : OntologySelection.Whole;
+            if (next != Selection)
+            {
+                Selection = next;
+            }
         }
 
-        if (_checkedText != Model.Text)
+        if (moved)
         {
-            // What was measured was measured with another text.
-            Report = null;
+            _ = SaveLayoutSoonAsync();
         }
     }
 
-    private void OnDataChecked(OntologySampleReport? report) => (Report, _checkedText, _dataChecked) = (report, Model.Text, true);
+    // What was measured stays for the visit, as long as it was measured on the same columns.
+    private void KeepWhatHolds()
+    {
+        if (Model.Document is { } document)
+        {
+            Report = _checked?.For(document);
+            _reportHolds = _checked?.StillHolds(document) == true;
+        }
+    }
+
+    private void OnDataChecked(OntologySampleReport? report)
+    {
+        _checked = report is null || Model.Document is not { } document ? null : new CheckedOnData(report, document);
+        _dataChecked = true;
+        KeepWhatHolds();
+        Picture.Update(Model, Report);
+        _settled = Model.Layout;
+    }
 
     private Task LocateAsync(OntologySelection selection) => _graph?.FlyToAsync(selection) ?? Task.CompletedTask;
 
-    private void Compare() => (View, Panel) = (OntologyView.Both, 1);
-
     // The picture is no edit of the ontology: it saves itself once the moving stops, and says nothing.
-    private async Task OnLayoutChanged(OntologyLayout layout)
+    private async Task SaveLayoutSoonAsync()
     {
-        _unsavedLayout = layout;
+        _layoutUnsaved = true;
         _layoutPause?.Cancel();
         _layoutPause = new CancellationTokenSource();
         try
@@ -281,47 +255,51 @@ public sealed partial class OntologyPage : IAsyncDisposable
 
     private async Task SaveLayoutAsync()
     {
-        if (_unsavedLayout is not { } layout)
+        if (!_layoutUnsaved)
         {
             return;
         }
 
+        _layoutUnsaved = false;
         try
         {
-            await Ontologies.SaveOntologyLayoutAsync(Id, new OntologyLayoutDto(layout.Write()), CancellationToken.None);
-            if (ReferenceEquals(_unsavedLayout, layout))
-            {
-                _unsavedLayout = null;
-            }
+            await Ontologies.SaveOntologyLayoutAsync(Id, new OntologyLayoutDto(Picture.Kept().Write()), CancellationToken.None);
         }
         catch (ApiException)
         {
             // It stays unsaved, and the next move tries again.
+            _layoutUnsaved = true;
         }
-    }
-
-    private void SwitchTo(OntologyFormat format)
-    {
-        Error = Model.SwitchTo(format) ? null : "Fix the errors first: the text has to read before it can be shown in another format.";
-        OnChecked();
-    }
-
-    private void ResetThing(string thing)
-    {
-        Model.Reset(OntologyScope.ForThing(thing));
-        OnChecked();
-    }
-
-    private void ResetAll()
-    {
-        Model.Reset(OntologyScope.Whole);
-        OnChecked();
     }
 
     private void Undo()
     {
-        Model.Undo();
-        OnChecked();
+        if (!Busy && Model.CanUndo)
+        {
+            Model.Undo();
+            OnChecked();
+        }
+    }
+
+    private void Redo()
+    {
+        if (!Busy && Model.CanRedo)
+        {
+            Model.Redo();
+            OnChecked();
+        }
+    }
+
+    private Task<string?> RenameAsync(string name)
+    {
+        if (!ReferenceNames.IsValid(name.Trim()))
+        {
+            return Task.FromResult<string?>(ReferenceNames.Rule);
+        }
+
+        Name = name.Trim();
+        StateHasChanged();
+        return Task.FromResult<string?>(null);
     }
 
     private async Task DiscardAsync()
@@ -329,7 +307,7 @@ public sealed partial class OntologyPage : IAsyncDisposable
         var answer = await Dialogs.ShowMessageBoxAsync(new MessageBoxOptions
         {
             Title = "Discard changes",
-            Message = "Go back to the ontology as last saved? Your changes since then are lost.",
+            Message = "Go back to the ontology as last saved? Undo brings the things back, but not its name and description.",
             YesText = "Discard",
             CancelText = "Keep editing",
         });
@@ -349,15 +327,18 @@ public sealed partial class OntologyPage : IAsyncDisposable
         var input = new OntologyInputDto(Name.Trim(), description, Model.Format, Model.Text, Ontology!.Version, Reset: Model.LastReset);
         try
         {
-            Show(await Ontologies.UpdateOntologyAsync(Id, input, PageToken));
+            var saved = await Ontologies.UpdateOntologyAsync(Id, input, PageToken);
+            (Ontology, Name, Description) = (saved, saved.Name, saved.Description ?? string.Empty);
+            Model.Saved(saved);
+            OnChecked();
         }
         catch (ApiException exception) when (exception.Errors.ContainsKey("name"))
         {
-            Problems = exception.Errors.Where(problem => problem.Key == "name").ToDictionary();
+            Error = string.Join(" ", exception.Errors["name"]);
         }
     });
 
-    private async Task RefreshSuggestionsAsync()
+    private async Task ReadSourcesAsync()
     {
         if (await OntologyRefreshDialog.ShowAsync(Dialogs, Id, Helper) is not { } refreshed)
         {
@@ -376,6 +357,15 @@ public sealed partial class OntologyPage : IAsyncDisposable
             Show(refreshed);
         }
 
-        Panel = 1;
+        SayWhatIsNew();
+    }
+
+    // Tables that aren't on the graph are found under Add thing, so say so when there are any.
+    private void SayWhatIsNew()
+    {
+        if (Model.Document is { } document && Model.Suggested is { } suggested && OntologyGraph.NotOnTheMap(document, suggested).Count is var found and > 0)
+        {
+            Snackbar.Add($"NeuRail found {OntologyGraph.Count(found, "thing")} that {(found == 1 ? "isn't" : "aren't")} on the map. Add thing lists {(found == 1 ? "it" : "them")}.", Severity.Info);
+        }
     }
 }

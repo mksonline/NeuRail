@@ -121,13 +121,13 @@ public sealed class OntologyMapLogicTests
     {
         var (linked, link) = OntologyMapEdits.AddLink(Map, "Invoice", "CustMstr", LinkCardinality.Many, "customer_id");
 
-        var confirmed = OntologyMapEdits.ConfirmLink(linked, link, 0.9712);
-        var rejected = OntologyMapEdits.RejectLink(linked, link);
+        var confirmed = OntologyMapEdits.ConfirmLink(linked, "Invoice", link, 0.9712);
+        var rejected = OntologyMapEdits.RejectLink(linked, "Invoice", link);
 
         var mapLink = Assert.Single(OntologyMapEdits.Links(confirmed));
         Assert.Equal((LinkCardinality.Many, true, 0.97), (mapLink.Cardinality, mapLink.Confirmed, mapLink.Match));
         Assert.Empty(OntologyMapEdits.Links(rejected));
-        Assert.Throws<ArgumentException>(() => OntologyMapEdits.ConfirmLink(Map, "nothing", null));
+        Assert.Throws<ArgumentException>(() => OntologyMapEdits.ConfirmLink(Map, "Invoice", "nothing", null));
         Assert.Throws<ArgumentException>(() => OntologyMapEdits.AddLink(Map, "Ghost", "Invoice", LinkCardinality.One, null));
         Assert.Throws<ArgumentException>(() => OntologyMapEdits.AddLink(Map, "Invoice", "Ghost", LinkCardinality.One, null));
     }
@@ -139,23 +139,6 @@ public sealed class OntologyMapLogicTests
     [InlineData("nothing", null)]
     public void FindThing_ByNameTableOrPlural(string word, string? thing) =>
         Assert.Equal(thing, OntologyMapEdits.FindThing(Map, word));
-
-    [Fact]
-    public void Layout_SameSourceStacksAndCurvesJoinCards()
-    {
-        var (linked, _) = OntologyMapEdits.AddLink(Map, "Invoice", "CustMstr", LinkCardinality.One, null);
-
-        var cards = MapLayout.Cards(linked);
-        var curves = MapLayout.Curves(OntologyMapEdits.Links(linked), cards);
-
-        Assert.Equal(cards[0].X, cards[1].X);
-        Assert.True(cards[1].Y > cards[0].Y + MapCard.Height);
-        Assert.Equal(cards[0].Hue, cards[1].Hue);
-        Assert.StartsWith("M", Assert.Single(curves).Path, StringComparison.Ordinal);
-        Assert.True(cards[0].Contains(cards[0].X + 10, cards[0].Y + 10));
-        Assert.Equal((640, 320), MapLayout.Size([]));
-        Assert.StartsWith("M", MapLayout.Path(300, 10, 10, 200), StringComparison.Ordinal);
-    }
 
     private static readonly OntologyDocument Hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;
 

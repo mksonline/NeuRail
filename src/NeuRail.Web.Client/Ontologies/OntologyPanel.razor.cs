@@ -6,9 +6,9 @@ using NeuRail.Web.Client.Api;
 namespace NeuRail.Web.Client.Ontologies;
 
 /// <summary>
-/// The panel beside the graph (M18.2, spec §6.3): the whole ontology, a thing or a link, in three tabs. Details are read-only
-/// in this milestone. The text tab always holds the whole document, with the lines of what is selected marked and brought into
-/// view; a click on a line's number selects what the line is about.
+/// The panel beside the graph (spec §6.3): the whole ontology, a thing or a link, in three tabs, each edited in place. The text tab
+/// always holds the whole document, with the lines of what is selected marked and brought into view; a click on a line's
+/// number selects what the line is about.
 /// </summary>
 public sealed partial class OntologyPanel : IDisposable
 {
@@ -27,14 +27,13 @@ public sealed partial class OntologyPanel : IDisposable
     private OntologySelection _shown = OntologySelection.Whole;
     private OntologySpan? _focus;
     private bool _textOpened;
+    private bool _changes;
+    private bool _following;
+    private int _fresh;
+    private string? _formatProblem;
     private int _tab;
     private bool _checking;
     private string? _checkProblem;
-
-    /// <summary>The editor's state.</summary>
-    [Parameter]
-    [EditorRequired]
-    public OntologyEditorModel Model { get; set; } = default!;
 
     /// <summary>The picture the graph shows.</summary>
     [Parameter]
@@ -61,17 +60,49 @@ public sealed partial class OntologyPanel : IDisposable
     [Parameter]
     public OntologySampleReport? Report { get; set; }
 
+    /// <summary>Whether everything it found still holds after the edits since.</summary>
+    [Parameter]
+    public bool ReportHolds { get; set; }
+
     /// <summary>Raised after a Check on data.</summary>
     [Parameter]
     public EventCallback<OntologySampleReport?> ReportChanged { get; set; }
 
-    /// <summary>Whether the page is busy.</summary>
+    /// <summary>The link drawn a moment ago, whose wording takes the caret.</summary>
     [Parameter]
-    public bool Disabled { get; set; }
+    public OntologySelection? New { get; set; }
 
-    /// <summary>Raised after the text changed and was checked.</summary>
+    /// <summary>Whether the panel is wide, for the text.</summary>
     [Parameter]
-    public EventCallback Changed { get; set; }
+    public bool Wide { get; set; }
+
+    /// <summary>Raised when someone makes it wider or narrower.</summary>
+    [Parameter]
+    public EventCallback<bool> WideChanged { get; set; }
+
+    /// <summary>Whether it opens on the text.</summary>
+    [Parameter]
+    public bool StartsWithText { get; set; }
+
+    /// <summary>The ontology's name.</summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>Changes the name and says why it can't.</summary>
+    [Parameter]
+    public Func<string, Task<string?>>? NameChanged { get; set; }
+
+    /// <summary>What the ontology is about.</summary>
+    [Parameter]
+    public string? Description { get; set; }
+
+    /// <summary>Raised when the description changed.</summary>
+    [Parameter]
+    public EventCallback<string> DescriptionChanged { get; set; }
+
+    /// <summary>Raised when someone wants to add a source.</summary>
+    [Parameter]
+    public EventCallback AddSource { get; set; }
 
     [Inject]
     private IOntologyApi Ontologies { get; set; } = default!;
@@ -91,6 +122,9 @@ public sealed partial class OntologyPanel : IDisposable
     }
 
     private OntologyDocument? Document => Picture.Document;
+
+    // What doesn't read can't be edited here: the picture is of an earlier text.
+    private bool CantEdit => Disabled || Model.Document is null;
 
     private OntologyGraph? Graph => Picture.Graph;
 
@@ -134,21 +168,29 @@ public sealed partial class OntologyPanel : IDisposable
     {
         // The dots are the circles' colours, which differ per theme.
         Preferences.Changed += OnPreferencesChanged;
-        Tab = Model.Document is null ? TextTab : DetailsTab;
+        Tab = StartsWithText || Model.Document is null ? TextTab : DetailsTab;
     }
 
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        var following = _following;
+        _following = false;
         if (Selection == _shown)
         {
             return;
         }
 
-        _back.Add(_shown);
-        if (_back.Count > MaxBack)
+        // An edit that gave the selection another name: the same thing, so what is open in the panel stays open.
+        var renamed = following && Selection.Kind == _shown.Kind && Document is { } document && !_shown.IsIn(document);
+        if (!renamed)
         {
-            _back.RemoveAt(0);
+            _fresh++;
+            _back.Add(_shown);
+            if (_back.Count > MaxBack)
+            {
+                _back.RemoveAt(0);
+            }
         }
 
         Show();
@@ -193,6 +235,7 @@ public sealed partial class OntologyPanel : IDisposable
             {
                 // Going back isn't a step to come back from.
                 (Selection, _shown) = (before, before);
+                _fresh++;
                 Show();
                 await SelectionChanged.InvokeAsync(before);
                 return;
@@ -219,20 +262,51 @@ public sealed partial class OntologyPanel : IDisposable
         }
     }
 
-    private async Task CheckAsync()
+    // The page answers a change by giving the panel its parameters again, which is where the mark is read and taken off.
+    private Task FollowAsync(OntologySelection? selection)
+    {
+        _following = true;
+        return Changed.InvokeAsync(selection);
+    }
+
+    private Task FollowTextAsync() => Changed.InvokeAsync(null);
+
+    private string Pressed(OntologyFormat format) => Model.Format == format ? "true" : "false";
+
+    private Task SwitchAsync(OntologyFormat format)
+    {
+        _formatProblem = Model.SwitchTo(format) ? null : "Fix the errors first: the text has to read before it can be shown in another format.";
+        return Changed.InvokeAsync(null);
+    }
+
+    private Task<bool> ShowChangesAsync(bool on)
+    {
+        _changes = on;
+        StateHasChanged();
+        return Task.FromResult(true);
+    }
+
+    private Task ResetAsync(string thing) => Model.Reset(OntologyScope.ForThing(thing)) ? Changed.InvokeAsync(null) : Task.CompletedTask;
+
+    private async Task<OntologySampleReport?> CheckAsync()
     {
         (_checking, _checkProblem) = (true, null);
+        StateHasChanged();
         try
         {
-            await ReportChanged.InvokeAsync(await Ontologies.CheckOntologySamplesAsync(OntologyId, new OntologySampleDto(Model.Text, Model.Format), CancellationToken.None));
+            var report = await Ontologies.CheckOntologySamplesAsync(OntologyId, new OntologySampleDto(Model.Text, Model.Format), CancellationToken.None);
+            await ReportChanged.InvokeAsync(report);
+            return report;
         }
         catch (ApiException exception)
         {
             _checkProblem = exception.Explanation;
+            return null;
         }
         finally
         {
             _checking = false;
+            StateHasChanged();
         }
     }
 

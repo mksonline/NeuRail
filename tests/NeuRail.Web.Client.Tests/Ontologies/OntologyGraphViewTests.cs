@@ -11,7 +11,7 @@ namespace NeuRail.Web.Client.Tests.Ontologies;
 /// The graph as Blazor renders it (M18.2): what the canvas module is given, and what its callbacks do. The module itself is
 /// faked, as for the workflow canvas; its geometry is checked by hand.
 /// </summary>
-public sealed class OntologyGraphViewTests : ClientTestContext
+public sealed partial class OntologyGraphViewTests : ClientTestContext
 {
     private readonly BunitJSModuleInterop _module;
     private readonly BunitJSModuleInterop _canvas;
@@ -19,6 +19,9 @@ public sealed class OntologyGraphViewTests : ClientTestContext
     private readonly OntologyEditorModel _model = new();
     private OntologySelection _selection = OntologySelection.Whole;
     private OntologyLayout? _layout;
+    private OntologySelection? _drawn;
+    private OntologySampleReport? _report;
+    private int _addSource;
 
     public OntologyGraphViewTests()
     {
@@ -41,7 +44,7 @@ public sealed class OntologyGraphViewTests : ClientTestContext
         Assert.Equal("""["Employee","Designation"]""", cut.Find("[data-box='hr-db']").GetAttribute("data-members"));
         Assert.Equal(2, cut.FindAll("g[data-link]").Count);
         var loop = cut.FindAll("g[data-link]").Single(link => link.GetAttribute("data-from") == link.GetAttribute("data-to"));
-        var chip = cut.FindAll("[data-chip]").Single(each => each.GetAttribute("data-chip") == loop.GetAttribute("data-link"));
+        var chip = cut.FindAll("[data-chip]").Single(each => each.GetAttribute("data-chip") == loop.GetAttribute("data-link")).QuerySelector(".chip")!;
         Assert.Contains("reports to", chip.TextContent, StringComparison.Ordinal);
         Assert.Contains("Manager", chip.TextContent, StringComparison.Ordinal);
         Assert.Equal("Each Employee reports to one Employee, the Manager.", chip.GetAttribute("aria-label"));
@@ -157,7 +160,7 @@ public sealed class OntologyGraphViewTests : ClientTestContext
         Assert.Contains("draft", designation.ClassList);
         Assert.StartsWith("Designation, draft thing", designation.GetAttribute("aria-label"), StringComparison.Ordinal);
         Assert.Contains("confirmed", cut.Find("[data-node='Employee']").ClassList);
-        Assert.Contains(cut.FindAll("[data-chip]"), chip => chip.ClassList.Contains("draft") && chip.GetAttribute("aria-label")!.EndsWith("A draft.", StringComparison.Ordinal));
+        Assert.Contains(cut.FindAll("[data-chip] .chip"), chip => chip.ClassList.Contains("draft") && chip.GetAttribute("aria-label")!.EndsWith("A draft.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -257,15 +260,24 @@ public sealed class OntologyGraphViewTests : ClientTestContext
         _canvas.VerifyInvoke("dispose");
     }
 
-    private IRenderedComponent<OntologyGraphView> Show(string text, IReadOnlyList<string>? lit = null)
+    private IRenderedComponent<OntologyGraphView> Show(string text, IReadOnlyList<string>? lit = null, string? suggested = null)
     {
-        _model.Load(new OntologyDto(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, null, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1));
+        _model.Load(new OntologyDto(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, suggested, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1));
         _picture.Update(_model);
         IRenderedComponent<OntologyGraphView>? cut = null;
         cut = Render<OntologyGraphView>(parameters => parameters
+            .Add(view => view.Model, _model)
             .Add(view => view.Picture, _picture)
             .Add(view => view.Lit, lit)
-            .Add(view => view.LayoutChanged, layout => _layout = layout)
+            .Add(view => view.LinkAdded, link => _drawn = link)
+            .Add(view => view.AddSource, () => _addSource++)
+            .Add(view => view.Changed, chosen =>
+            {
+                _picture.Update(_model, _report);
+                _layout = _model.Layout;
+                _selection = chosen ?? cut!.Instance.Selection;
+                cut!.Render(again => again.Add(view => view.Selection, _selection));
+            })
             .Add(view => view.SelectionChanged, selection =>
             {
                 _selection = selection;

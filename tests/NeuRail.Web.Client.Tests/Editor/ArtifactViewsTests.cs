@@ -226,7 +226,8 @@ public sealed class ArtifactViewsTests : ClientTestContext
         cut.Find(".artifact-badge").Click();
 
         Assert.Equal("▤ 3 ✎ 1", cut.Find(".artifact-badge").TextContent);
-        Assert.Equal((_extract.Id, null), shown);
+        // The badge's handler is async, so it can run after Click returns (the M17 flake pattern).
+        cut.WaitForAssertion(() => Assert.Equal((_extract.Id, null), shown));
         Assert.DoesNotContain("Corrections", cut.Markup, StringComparison.Ordinal);
     }
 

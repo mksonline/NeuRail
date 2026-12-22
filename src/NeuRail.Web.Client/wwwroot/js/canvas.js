@@ -757,9 +757,11 @@ export function attach(root, dotnet, options) {
  * curves, worked out from numbers alone, so a move reads nothing from the page. It reports only finished gestures to .NET.
  * @param {HTMLElement} root The canvas element. Its `.world` holds `button[data-node]` (a circle: `data-r`, `left`, `top`),
  *     `g[data-link]` in `svg.links` (`data-from`, `data-to`, `data-lane`, `data-lanes`), `button[data-chip]` per link, and
- *     `div[data-box]` (`data-members`, a JSON list of circles) with its `[data-box-handle]`.
- * @param {any} dotnet The .NET object that receives NodeMoved, NodeClicked, LinkClicked, BoxMoved, BackgroundClicked,
- *     ArrowPressed and ViewportChanged.
+ *     `div[data-box]` (`data-members`, a JSON list of circles) with its `[data-box-handle]`. A `[data-link-handle]` starts a
+ *     link from its circle, `[data-near]` moves with the circle it names, and `[data-own]` is a plain button or field that
+ *     the pointer's gestures leave alone.
+ * @param {any} dotnet The .NET object that receives NodeMoved, NodeClicked, NodeDoubleClicked, LinkClicked, LinkDrawn,
+ *     BoxMoved, BackgroundClicked, BackgroundDoubleClicked, ArrowPressed, DeletePressed and ViewportChanged.
  * @param {{ grid: number, edge: number, top: number }} options The grid, and how far a box reaches past its circles' centres.
  * @returns {object} The controller .NET calls back.
  */
@@ -773,6 +775,10 @@ export function attachGraph(root, dotnet, options) {
     let links = [];
     let boxes = [];
     let gesture = null;
+    // A link being drawn: the circle it leaves, the one it would go to, and its line. It is dragged, or it follows the
+    // pointer from click to click, or the arrow keys.
+    let linking = null;
+    let lastClick = null;
     let fitWhenShown = true;
     let drawn = false;
     let notifyTimer = 0;
@@ -836,8 +842,13 @@ export function attachGraph(root, dotnet, options) {
     const read = () => {
         circles = new Map([...world.querySelectorAll("[data-node]")].map(element => {
             const r = parseFloat(element.dataset.r) || 52;
-            return [element.dataset.node, { element, r, x: (parseFloat(element.style.left) || 0) + r, y: (parseFloat(element.style.top) || 0) + r }];
+            return [element.dataset.node, { element, r, near: [], x: (parseFloat(element.style.left) || 0) + r, y: (parseFloat(element.style.top) || 0) + r }];
         }));
+        // What sits on a circle's edge moves with it.
+        for (const element of world.querySelectorAll("[data-near]")) {
+            const circle = circles.get(element.dataset.near);
+            circle?.near.push({ element, dx: (parseFloat(element.style.left) || 0) - circle.x, dy: (parseFloat(element.style.top) || 0) - circle.y });
+        }
         const chips = new Map([...world.querySelectorAll("[data-chip]")].map(chip => [chip.dataset.chip, chip]));
         links = [...svg.querySelectorAll("g[data-link]")].map(group => ({
             group,
@@ -966,6 +977,10 @@ export function attachGraph(root, dotnet, options) {
             item.circle.y = item.y + move.dy;
             item.circle.element.style.left = `${item.circle.x - item.circle.r}px`;
             item.circle.element.style.top = `${item.circle.y - item.circle.r}px`;
+            for (const near of item.circle.near) {
+                near.element.style.left = `${item.circle.x + near.dx}px`;
+                near.element.style.top = `${item.circle.y + near.dy}px`;
+            }
         }
 
         move.links.forEach(draw);
@@ -1003,12 +1018,102 @@ export function attachGraph(root, dotnet, options) {
         }
     };
 
+    const startLink = (name, dragged) => {
+        stopLink();
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        line.classList.add("drawing");
+        svg.appendChild(line);
+        linking = { from: name, to: null, line, dragged, away: false };
+        root.classList.add("linking");
+        circles.get(name)?.element.classList.add("source");
+    };
+
+    const stopLink = () => {
+        linking?.line.remove();
+        linking = null;
+        root.classList.remove("linking");
+        for (const element of world.querySelectorAll(".node.source, .node.target")) {
+            element.classList.remove("source", "target");
+        }
+    };
+
+    const endLink = () => {
+        const { from, to } = linking;
+        stopLink();
+        if (to) {
+            dotnet.invokeMethodAsync("LinkDrawn", from, to);
+        }
+    };
+
+    // Draws the line to a circle (a loop, back to its own), or else to a point in the world.
+    const aim = (name, point) => {
+        if (linking.to !== name) {
+            circles.get(linking.to)?.element.classList.remove("target");
+            circles.get(name)?.element.classList.add("target");
+            linking.to = name;
+        }
+
+        const start = circles.get(linking.from);
+        if (name) {
+            linking.line.setAttribute("d", route({ from: linking.from, to: name, lane: 0, lanes: 1 })?.d ?? "");
+        } else if (start && point) {
+            const reach = Math.hypot(point.x - start.x, point.y - start.y) || 1;
+            linking.line.setAttribute("d", reach <= start.r ? "" : `M ${start.x + (point.x - start.x) / reach * start.r} ${start.y + (point.y - start.y) / reach * start.r} L ${point.x} ${point.y}`);
+        }
+    };
+
+    // The circle under the pointer. The one the line leaves counts only once the pointer has been away from it.
+    const follow = event => {
+        const point = clientToWorld(root, view, event.clientX, event.clientY);
+        const start = circles.get(linking.from);
+        linking.away ||= !start || Math.hypot(point.x - start.x, point.y - start.y) > start.r + 24;
+        let found = null;
+        for (const [name, circle] of circles) {
+            if ((name !== linking.from || linking.away) && Math.hypot(point.x - circle.x, point.y - circle.y) < circle.r + 12) {
+                found = name;
+            }
+        }
+
+        aim(found, point);
+    };
+
+    const isDouble = (what, event) => {
+        const now = { what, at: event.timeStamp, x: event.clientX, y: event.clientY };
+        const double = lastClick?.what === what && now.at - lastClick.at < 400 && Math.hypot(now.x - lastClick.x, now.y - lastClick.y) < 8;
+        lastClick = double ? null : now;
+        return double;
+    };
+
     const onPointerDown = event => {
-        if (event.button !== 0 || event.target.closest(".canvas-overlay")) {
+        // What is marked data-own is a plain button or field on the graph.
+        if (event.button !== 0 || event.target.closest(".canvas-overlay, [data-own]")) {
             return;
         }
 
         stopGlide();
+        if (linking) {
+            // The second of two clicks: on a circle it links, elsewhere it stops.
+            linking.away = true;
+            follow(event);
+            event.preventDefault();
+            // The click that follows is the drawing's, and not the circle's under the pointer.
+            root.setPointerCapture(event.pointerId);
+            endLink();
+            return;
+        }
+
+        const from = event.target.closest("[data-link-handle]");
+        if (from) {
+            if (!from.disabled) {
+                startLink(from.dataset.linkHandle, { x: event.clientX, y: event.clientY, moved: false });
+                root.setPointerCapture(event.pointerId);
+                from.focus({ preventScroll: true, focusVisible: false });
+            }
+
+            event.preventDefault();
+            return;
+        }
+
         const node = event.target.closest("[data-node]");
         const link = event.target.closest("[data-chip], g[data-link]");
         const handle = event.target.closest("[data-box-handle]");
@@ -1026,10 +1131,24 @@ export function attachGraph(root, dotnet, options) {
 
         root.setPointerCapture(event.pointerId);
         event.preventDefault();
-        (node ?? handle ?? (link?.dataset.chip ? link : root)).focus({ preventScroll: true, focusVisible: false });
+        (node ?? handle ?? link?.querySelector(".chip") ?? root).focus({ preventScroll: true, focusVisible: false });
     };
 
     const onPointerMove = event => {
+        if (linking) {
+            const drag = linking.dragged;
+            if (drag && !drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) {
+                return;
+            }
+
+            if (drag) {
+                drag.moved = true;
+            }
+
+            follow(event);
+            return;
+        }
+
         if (!gesture) {
             return;
         }
@@ -1057,6 +1176,23 @@ export function attachGraph(root, dotnet, options) {
     };
 
     const onPointerUp = event => {
+        if (linking?.dragged) {
+            if (root.hasPointerCapture(event.pointerId)) {
+                root.releasePointerCapture(event.pointerId);
+            }
+
+            if (event.type === "pointercancel") {
+                stopLink();
+            } else if (linking.dragged.moved) {
+                endLink();
+            } else {
+                // A click on the dot: the line now follows the pointer to the next click.
+                linking.dragged = null;
+            }
+
+            return;
+        }
+
         if (!gesture) {
             return;
         }
@@ -1076,9 +1212,16 @@ export function attachGraph(root, dotnet, options) {
         } else if (event.type === "pointercancel") {
             return;
         } else if (done.kind === "pan") {
-            dotnet.invokeMethodAsync("BackgroundClicked");
+            if (isDouble("", event)) {
+                const at = clientToWorld(root, view, event.clientX, event.clientY);
+                const box = root.getBoundingClientRect();
+                dotnet.invokeMethodAsync("BackgroundDoubleClicked", at.x, at.y,
+                    Math.max(8, Math.min(event.clientX - box.left, root.clientWidth - 292)), Math.max(8, Math.min(event.clientY - box.top, root.clientHeight - 260)));
+            } else {
+                dotnet.invokeMethodAsync("BackgroundClicked");
+            }
         } else if (done.kind === "node") {
-            dotnet.invokeMethodAsync("NodeClicked", done.name);
+            dotnet.invokeMethodAsync(isDouble(done.name, event) ? "NodeDoubleClicked" : "NodeClicked", done.name);
         } else if (done.kind === "link") {
             dotnet.invokeMethodAsync("LinkClicked", done.name);
         }
@@ -1103,9 +1246,54 @@ export function attachGraph(root, dotnet, options) {
 
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+    // While a link is drawn from the keyboard, the arrow keys go from circle to circle, Enter links and Escape or Tab stops.
+    const onLinkKey = event => {
+        if (arrows[event.key]) {
+            event.preventDefault();
+            dotnet.invokeMethodAsync("ArrowPressed", linking.to ?? linking.from, event.key);
+        } else if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            endLink();
+        } else if (event.key === "Escape" || event.key === "Tab") {
+            const from = world.querySelector(`[data-link-handle="${CSS.escape(linking.from)}"]`);
+            stopLink();
+            if (event.key === "Escape") {
+                event.preventDefault();
+                from?.focus({ preventScroll: true });
+            }
+        }
+    };
+
     // Arrow keys walk the circles; with Shift they move the circle or the box that has the focus; on the canvas itself they pan.
     const onKeyDown = event => {
-        if (event.target.closest(".canvas-overlay")) {
+        if (event.target.closest(".canvas-overlay, input")) {
+            return;
+        }
+
+        const dot = event.target.closest("[data-link-handle]");
+        if (linking) {
+            onLinkKey(event);
+            return;
+        }
+
+        if (dot && (event.key === "Enter" || event.key === " ")) {
+            // It starts as a loop; the arrow keys take it to another circle.
+            event.preventDefault();
+            startLink(dot.dataset.linkHandle, null);
+            linking.away = true;
+            aim(linking.from);
+            return;
+        }
+
+        if (event.key === "F2" && event.target.closest("[data-node]")) {
+            event.preventDefault();
+            dotnet.invokeMethodAsync("NodeDoubleClicked", event.target.closest("[data-node]").dataset.node);
+            return;
+        }
+
+        if (event.key === "Delete") {
+            event.preventDefault();
+            dotnet.invokeMethodAsync("DeletePressed", event.target.closest("[data-node]")?.dataset.node ?? null, event.target.closest("[data-chip]")?.dataset.chip ?? null);
             return;
         }
 
@@ -1145,6 +1333,42 @@ export function attachGraph(root, dotnet, options) {
     resized.observe(root);
     apply();
 
+    const bringIn = circle => {
+        if (!circle) {
+            return;
+        }
+
+        const x = circle.x * view.zoom + view.x;
+        const y = circle.y * view.zoom + view.y;
+        const reach = circle.r * view.zoom + 16;
+        if (x < reach || y < reach || x > root.clientWidth - reach || y > root.clientHeight - reach) {
+            goTo(centredOn(circle.x, circle.y));
+        }
+    };
+
+    // A circle that was removed shrinks away. One that only got another name is where it was, so nothing leaves.
+    const leave = before => {
+        const gone = [...before].filter(([name, circle]) => !circles.has(name) && !circle.element.isConnected);
+        const come = [...circles].filter(([name]) => !before.has(name)).map(([, circle]) => circle);
+        if (calm.matches || gone.length > 6) {
+            return;
+        }
+
+        for (const [, circle] of gone) {
+            if (come.some(other => Math.hypot(other.x - circle.x, other.y - circle.y) < 1)) {
+                continue;
+            }
+
+            const ghost = circle.element.cloneNode(true);
+            ghost.removeAttribute("data-node");
+            ghost.setAttribute("aria-hidden", "true");
+            ghost.tabIndex = -1;
+            ghost.classList.add("leaving");
+            world.appendChild(ghost);
+            setTimeout(() => ghost.remove(), 260);
+        }
+    };
+
     // The place of a circle, or of a link's chip.
     const placeOf = name => circles.get(name) ?? links.find(link => link.group.dataset.link === name)?.at;
 
@@ -1152,7 +1376,18 @@ export function attachGraph(root, dotnet, options) {
         /** Reads the circles, arrows and boxes again and draws them; .NET calls it after each render. */
         refresh: () => {
             // A render during a drag keeps what the pointer holds: the gesture's own numbers are drawn over it.
+            const before = circles;
             read();
+            leave(before);
+            if (linking) {
+                if (circles.has(linking.from)) {
+                    circles.get(linking.from).element.classList.add("source");
+                    circles.get(linking.to)?.element.classList.add("target");
+                } else {
+                    stopLink();
+                }
+            }
+
             if (gesture?.items) {
                 const again = moving(gesture.kind === "node" ? [gesture.name] : boxes.find(box => box.source === gesture.name)?.members ?? []);
                 again.items.forEach((item, index) => {
@@ -1192,12 +1427,18 @@ export function attachGraph(root, dotnet, options) {
             }
 
             circle.element.focus({ preventScroll: true });
-            const x = circle.x * view.zoom + view.x;
-            const y = circle.y * view.zoom + view.y;
-            const reach = circle.r * view.zoom + 16;
-            if (x < reach || y < reach || x > root.clientWidth - reach || y > root.clientHeight - reach) {
-                goTo(centredOn(circle.x, circle.y));
+            if (linking) {
+                aim(name);
             }
+
+            bringIn(circle);
+        },
+        /** Brings a circle into view, when it is out of sight. */
+        show: name => bringIn(circles.get(name)),
+        /** Gives a field on the graph the focus, with its text selected. */
+        select: field => {
+            field?.focus({ preventScroll: true });
+            field?.select?.();
         },
         /** The centre of the visible canvas, in world coordinates. */
         centre: () => clientToWorld(root, view, root.getBoundingClientRect().left + root.clientWidth / 2, root.getBoundingClientRect().top + root.clientHeight / 2),

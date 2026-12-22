@@ -10,13 +10,14 @@ using MudBlazor;
 namespace NeuRail.Web.Client.Tests.Ontologies;
 
 /// <summary>The panel beside the graph (M18.2): the whole ontology, a thing or a link, in its three tabs.</summary>
-public sealed class OntologyPanelTests : ClientTestContext
+public sealed partial class OntologyPanelTests : ClientTestContext
 {
     private readonly BunitJSModuleInterop _module;
     private readonly OntologyPicture _picture = new();
     private readonly OntologyEditorModel _model = new();
     private OntologySelection _selection = OntologySelection.Whole;
     private OntologySampleReport? _report;
+    private int _addSource;
 
     public OntologyPanelTests()
     {
@@ -71,7 +72,7 @@ public sealed class OntologyPanelTests : ClientTestContext
         var cut = Show(OntologySamples.HrYaml, OntologySelection.OfThing("Employee"));
 
         Assert.Equal("Employee", cut.Find("#panel-title").TextContent);
-        Assert.Equal("One person we employ.", cut.Find("#thing-meaning").TextContent);
+        Assert.Equal("One person we employ.", cut.Find("#thing-meaning").GetAttribute("value"));
         Assert.Contains("hr-db, Employees", cut.Find("#thing-home").TextContent, StringComparison.Ordinal);
         var rows = cut.FindAll("#thing-table tbody tr").Select(row => row.TextContent).ToList();
         Assert.Equal(4, rows.Count);
@@ -101,7 +102,7 @@ public sealed class OntologyPanelTests : ClientTestContext
 
         cut.Render(parameters => parameters.Add(panel => panel.Report, new OntologySampleReport([new OntologyLinkMatch("Employee", "manager", "Employee", 12, 11)], [])));
 
-        Assert.Contains("11 of 12 rows match", cut.Find("#link-measure").TextContent, StringComparison.Ordinal);
+        Assert.Contains("92% match: 11 of 12 Employee rows find their Manager.", cut.Find("#link-measure").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -195,14 +196,6 @@ public sealed class OntologyPanelTests : ClientTestContext
     }
 
     [Fact]
-    public void Details_AreReadOnlyInThisMilestone()
-    {
-        var cut = Show(OntologySamples.HrYaml, OntologySelection.OfThing("Employee"));
-
-        Assert.Empty(cut.FindAll(".details-tab input, .details-tab textarea, .details-tab select"));
-    }
-
-    [Fact]
     public void Unreadable_OpensTheTextAndListsTheProblem()
     {
         var cut = Show("classes: [");
@@ -229,19 +222,29 @@ public sealed class OntologyPanelTests : ClientTestContext
     private static void Select(IRenderedComponent<OntologyPanel> cut, OntologySelection selection) =>
         cut.Render(parameters => parameters.Add(panel => panel.Selection, selection));
 
-    private IRenderedComponent<OntologyPanel> Show(string text, OntologySelection? selection = null)
+    private IRenderedComponent<OntologyPanel> Show(string text, OntologySelection? selection = null, string? suggested = null)
     {
-        _model.Load(new OntologyDto(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, null, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1));
+        _model.Load(new OntologyDto(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, suggested, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1));
         _picture.Update(_model);
         IRenderedComponent<OntologyPanel>? cut = null;
         cut = Render<OntologyPanel>(parameters => parameters
             .Add(panel => panel.Model, _model)
             .Add(panel => panel.Picture, _picture)
+            .Add(panel => panel.ReportHolds, true)
+            .Add(panel => panel.Name, "Test")
+            .Add(panel => panel.NameChanged, name => Task.FromResult(name.Length == 0 ? "Give it a name." : null))
+            .Add(panel => panel.AddSource, () => _addSource++)
             .Add(panel => panel.Selection, selection ?? OntologySelection.Whole)
             .Add(panel => panel.SelectionChanged, chosen =>
             {
                 _selection = chosen;
                 Select(cut!, chosen);
+            })
+            .Add(panel => panel.Changed, chosen =>
+            {
+                _picture.Update(_model, _report);
+                _selection = chosen ?? cut!.Instance.Selection;
+                Select(cut!, _selection);
             })
             .Add(panel => panel.ReportChanged, report =>
             {

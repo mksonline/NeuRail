@@ -38,13 +38,21 @@ export function focusOnShortcut(key, targetId) {
  * @param {string} key The key, such as "s".
  * @param {any} dotnet The .NET object to call.
  * @param {string} method The name of its [JSInvokable] method, which takes no arguments.
+ * @param {boolean} shift Whether Shift is pressed with them.
+ * @param {boolean} leavesTyping Whether the browser keeps the keys in a field with typing of its own to take back: any
+ *     field but one marked data-settled, which holds nothing that isn't saved yet.
  * @returns {{ dispose: () => void }} Call dispose to stop listening.
  */
-export function invokeOnShortcut(key, dotnet, method) {
+export function invokeOnShortcut(key, dotnet, method, shift = false, leavesTyping = false) {
     const wanted = key.toLowerCase();
     const handler = event => {
-        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || (event.key || "").toLowerCase() !== wanted
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey !== shift || (event.key || "").toLowerCase() !== wanted
             || document.querySelector('[role="dialog"], [aria-modal="true"]')) {
+            return;
+        }
+
+        const field = document.activeElement?.closest("input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]");
+        if (leavesTyping && field && !field.hasAttribute("data-settled")) {
             return;
         }
 

@@ -47,11 +47,15 @@ public sealed record GraphNode(
     /// <summary>How many arrows touch it.</summary>
     public int Links { get; init; }
 
+    /// <summary>What changed since the ontology was last saved: <see cref="OntologyChangeKind.Added"/>, <see cref="OntologyChangeKind.Changed"/> or nothing.</summary>
+    public OntologyChangeKind? Change { get; init; }
+
     /// <summary>The circle as a sentence, for a screen reader: "Employee, confirmed thing, 4 details, 2 links".</summary>
     public string Label =>
         $"{Thing}, {(State == GraphState.Confirmed ? "confirmed thing" : "draft thing")}, {Line}, {OntologyGraph.Count(Links, "link")}"
         + (Locked ? ", holds confidential details" : string.Empty)
-        + (Problems > 0 ? $", {OntologyGraph.Count(Problems, "problem")}" : string.Empty);
+        + (Problems > 0 ? $", {OntologyGraph.Count(Problems, "problem")}" : string.Empty)
+        + (Change is { } change ? $", {OntologyGraph.SinceSaved(change)}" : string.Empty);
 }
 
 /// <summary>An arrow on the graph, from the thing that holds the value to the thing it points at.</summary>
@@ -69,6 +73,9 @@ public sealed record GraphNode(
 public sealed record GraphEdge(
     GraphEdgeKind Kind, string Thing, string Link, string Target, string Wording, string? Role, string Sentence, GraphState State, int Lane, int Lanes, int Problems)
 {
+    /// <summary>What changed since the ontology was last saved, as for <see cref="GraphNode.Change"/>.</summary>
+    public OntologyChangeKind? Change { get; init; }
+
     /// <summary>A key no other arrow has, whatever characters the names hold.</summary>
     public string Key => string.Create(CultureInfo.InvariantCulture, $"{(Kind == GraphEdgeKind.IsA ? "a" : "l")}{Thing.Length}:{Thing}.{Link}");
 
@@ -76,7 +83,7 @@ public sealed record GraphEdge(
     public OntologySelection Selection => Kind == GraphEdgeKind.IsA ? OntologySelection.OfKind(Thing) : OntologySelection.OfLink(Thing, Link);
 
     /// <summary>The arrow for a screen reader: its sentence and its state.</summary>
-    public string Label => $"{Sentence}{(State == GraphState.Draft ? " A draft." : string.Empty)}{(Problems > 0 ? $" {OntologyGraph.Count(Problems, "problem")}." : string.Empty)}";
+    public string Label => $"{Sentence}{(State == GraphState.Draft ? " A draft." : string.Empty)}{(Problems > 0 ? $" {OntologyGraph.Count(Problems, "problem")}." : string.Empty)}{(Change is { } change ? $" It was {OntologyGraph.SinceSaved(change)}." : string.Empty)}";
 }
 
 /// <summary>A box around the things of one source.</summary>
@@ -108,13 +115,19 @@ public sealed class OntologyGraph
     /// <summary>The boxes, in the order their sources first appear.</summary>
     public IReadOnlyList<GraphBox> Boxes { get; }
 
+    /// <summary>The things the saved ontology has and this one doesn't.</summary>
+    public IReadOnlyList<string> Removed { get; private init; } = [];
+
     /// <summary>Draws a document.</summary>
     /// <param name="document">The document.</param>
     /// <param name="suggested">What NeuRail drafted, or <see langword="null"/>.</param>
     /// <param name="layout">Where things are; one without a place goes to the corner, so arrange it first.</param>
     /// <param name="problems">The document's problems.</param>
+    /// <param name="saved">The document as last saved, to mark what changed since; <see langword="null"/> to mark nothing.</param>
+    /// <param name="report">What the last Check on data found, for the counts of values.</param>
     /// <returns>The picture.</returns>
-    public static OntologyGraph Build(OntologyDocument document, OntologyDocument? suggested, OntologyLayout layout, IReadOnlyList<OntologyProblem> problems)
+    public static OntologyGraph Build(
+        OntologyDocument document, OntologyDocument? suggested, OntologyLayout layout, IReadOnlyList<OntologyProblem> problems, OntologyDocument? saved = null, OntologySampleReport? report = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(layout);
@@ -125,7 +138,13 @@ public sealed class OntologyGraph
         var touching = edges.SelectMany(edge => new[] { edge.Thing, edge.Target }.Distinct(StringComparer.Ordinal))
             .CountBy(thing => thing, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
         var nodes = document.Classes.Select((pair, index) => Node(document, pair.Key, index, layout, touching.GetValueOrDefault(pair.Key), about)).ToList();
-        return new OntologyGraph(nodes, edges, DrawBoxes(document, suggested), about);
+        var graph = new OntologyGraph(nodes, edges, DrawBoxes(document, suggested), about);
+        if (report is { Values.Count: > 0 })
+        {
+            graph = graph.With([.. nodes.Select(node => node with { Line = Values(document, node.Thing, report) ?? node.Line })], edges);
+        }
+
+        return saved is null || saved.Equals(document) ? graph : graph.Since(document, saved);
     }
 
     /// <summary>The problems of a thing or a link.</summary>
@@ -146,6 +165,64 @@ public sealed class OntologyGraph
     }
 
     internal static string Count(int count, string noun) => string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? string.Empty : "s")}");
+
+    /// <summary>A link as a sentence: "Each Employee reports to one Employee, the Manager."</summary>
+    /// <param name="thing">The thing that holds it.</param>
+    /// <param name="wording">Its wording.</param>
+    /// <param name="cardinality">One or many.</param>
+    /// <param name="target">The thing it points at.</param>
+    /// <param name="role">The far end's own name, if it has one.</param>
+    /// <returns>The sentence.</returns>
+    internal static string Sentence(string thing, string wording, LinkCardinality cardinality, string target, string? role) =>
+        $"Each {thing} {wording} {(cardinality == LinkCardinality.Many ? "many" : "one")} {target}{(role is null ? string.Empty : $", the {role}")}.";
+
+    /// <summary>What a link says when nobody has worded it.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="thing">The thing that holds it.</param>
+    /// <param name="target">The thing it points at.</param>
+    /// <returns>The wording.</returns>
+    internal static string PlainWording(OntologyDocument document, string thing, string target) =>
+        thing == target ? "is linked to" : document.ValuesOf(target) is not null ? "has" : "belongs to";
+
+    internal static string SinceSaved(OntologyChangeKind change) => change == OntologyChangeKind.Added ? "added since you saved" : "changed since you saved";
+
+    // "14 values" of a thing made from a column, when they were counted in the column it reads now.
+    private static string? Values(OntologyDocument document, string thing, OntologySampleReport report) =>
+        document.ValuesOf(thing) is { } column && report.Values.FirstOrDefault(count => count.Thing == thing && string.Equals(count.Column, column, StringComparison.OrdinalIgnoreCase)) is { } found
+            ? string.Create(CultureInfo.InvariantCulture, $"{found.Distinct}{(found.Capped ? "+" : string.Empty)} value{(found is { Distinct: 1, Capped: false } ? string.Empty : "s")}")
+            : null;
+
+    private OntologyGraph With(IReadOnlyList<GraphNode> nodes, IReadOnlyList<GraphEdge> edges) => new(nodes, edges, Boxes, _problems) { Removed = Removed };
+
+    // Marks what was added or changed since the ontology was saved. A thing that lives where a saved one did was renamed.
+    private OntologyGraph Since(OntologyDocument document, OntologyDocument saved)
+    {
+        var was = document.Classes.Keys.ToDictionary(thing => thing, thing => Before(document, thing, saved), StringComparer.Ordinal);
+        OntologyChangeKind? OfThing(string thing) => was[thing] is not { } before ? OntologyChangeKind.Added
+            : before != thing || !SameThing(document, thing, saved, before) ? OntologyChangeKind.Changed : null;
+        OntologyChangeKind? OfLink(GraphEdge edge) => was[edge.Thing] is not { } before || saved.SlotOf(before, edge.Link) is not { } slot || !saved.IsLink(slot) ? OntologyChangeKind.Added
+            : slot.Equals(document.SlotOf(edge.Thing, edge.Link)) || (was[edge.Target] == slot.Range && (slot with { Range = edge.Target }).Equals(document.SlotOf(edge.Thing, edge.Link))) ? null : OntologyChangeKind.Changed;
+        var kept = was.Values.OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var marked = With(
+            [.. Nodes.Select(node => OfThing(node.Thing) is { } change ? node with { Change = change } : node)],
+            [.. Edges.Select(edge => edge.Kind == GraphEdgeKind.Link && OfLink(edge) is { } change ? edge with { Change = change } : edge)]);
+        return new OntologyGraph(marked.Nodes, marked.Edges, Boxes, _problems) { Removed = [.. saved.Classes.Keys.Where(name => !kept.Contains(name))] };
+    }
+
+    private static string? Before(OntologyDocument document, string thing, OntologyDocument saved) =>
+        saved.Classes.ContainsKey(thing) ? thing
+        : document.HomeOf(thing) is { } home ? saved.Classes.Keys.FirstOrDefault(other => !document.Classes.ContainsKey(other) && saved.HomeOf(other)?.Equals(home) == true)
+        : null;
+
+    // Its own words and its plain details; its links carry marks of their own.
+    private static bool SameThing(OntologyDocument document, string thing, OntologyDocument saved, string before)
+    {
+        var (now, then) = (document.Classes[thing], saved.Classes[before]);
+        return now.Equals(then with { Slots = now.Slots, SlotUsage = now.SlotUsage }) && Plain(document, thing).SequenceEqual(Plain(saved, before));
+
+        static IEnumerable<(string, OntologySlot)> Plain(OntologyDocument of, string name) =>
+            of.SlotNamesOf(name).Select(slot => (slot, of.SlotOf(name, slot))).Where(each => each.Item2 is not null && !of.IsLink(each.Item2)).Select(each => (each.slot, each.Item2!));
+    }
 
     private static GraphNode Node(
         OntologyDocument document, string thing, int index, OntologyLayout layout, int links, ILookup<OntologySelection, OntologyProblem> about)
@@ -177,12 +254,11 @@ public sealed class OntologyGraph
     {
         var edges = OntologyMapEdits.Links(document).Select(link =>
         {
-            var wording = link.Title ?? (link.Thing == link.Target ? "is linked to" : document.ValuesOf(link.Target) is not null ? "has" : "belongs to");
+            var wording = link.Title ?? PlainWording(document, link.Thing, link.Target);
             var role = OntologyNames.Same(link.Name, link.Target) ? null : OntologyNames.Words(link.Name);
-            var many = link.Cardinality == LinkCardinality.Many ? "many" : "one";
             return new GraphEdge(
                 GraphEdgeKind.Link, link.Thing, link.Name, link.Target, wording, role,
-                $"Each {link.Thing} {wording} {many} {link.Target}{(role is null ? string.Empty : $", the {role}")}.",
+                Sentence(link.Thing, wording, link.Cardinality, link.Target, role),
                 // As Chat sees it: a link counts once both its things do.
                 document.IsConfirmed(link.Thing, link.Name) ? GraphState.Confirmed : GraphState.Draft, 0, 1, about[OntologySelection.OfLink(link.Thing, link.Name)].Count());
         }).ToList();

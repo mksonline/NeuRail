@@ -6,7 +6,7 @@ using NeuRail.Web.Client.Api;
 namespace NeuRail.Web.Client.Ontologies;
 
 /// <summary>
-/// The bar under the picture of an ontology (spec §6), for the card map and the graph: edit by typing, which proposes changes
+/// The bar under the picture of an ontology (spec §6): edit by typing, which proposes changes
 /// from plain sentences (a helper model may rewrite one the fixed grammar doesn't know), and Try a question, which says what
 /// a question touches without running anything.
 /// </summary>
@@ -32,13 +32,17 @@ public sealed partial class OntologyBar
     [Parameter]
     public string? Helper { get; set; }
 
+    /// <summary>Raised when someone picks another helper model.</summary>
+    [Parameter]
+    public EventCallback<string?> HelperChanged { get; set; }
+
+    /// <summary>The workspace's assistants, to pick the helper model from.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Assistants { get; set; } = [];
+
     /// <summary>Whether the page is busy.</summary>
     [Parameter]
     public bool Disabled { get; set; }
-
-    /// <summary>A problem of the picture above, shown when the bar has none of its own.</summary>
-    [Parameter]
-    public string? Problem { get; set; }
 
     /// <summary>Raised after a proposal changed the document.</summary>
     [Parameter]

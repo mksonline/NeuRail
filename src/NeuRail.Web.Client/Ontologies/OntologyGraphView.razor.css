@@ -14,16 +14,22 @@
 
 .graph-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
     padding: 6px 8px;
     border-bottom: 1px solid var(--mud-palette-lines-default);
 }
 
+.graph-bar ::deep .mud-button-root {
+    flex: none;
+    white-space: nowrap;
+}
+
 .find {
     position: relative;
     flex: 0 1 320px;
-    min-width: 160px;
+    min-width: 120px;
 }
 
 .hits {
@@ -148,8 +154,21 @@
 }
 
 .more {
-    font-weight: 400;
+    min-height: 28px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
     color: var(--mud-palette-text-secondary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.more:hover:enabled {
+    background: var(--mud-palette-action-default-hover);
+    text-decoration: underline;
 }
 
 .links {
@@ -270,7 +289,11 @@
 
 .node:focus-visible,
 .chip:focus-visible,
-.box-label:focus-visible {
+.box-label:focus-visible,
+.more:focus-visible,
+.handle:focus-visible,
+.tick:focus-visible,
+.verdict button:focus-visible {
     outline: 3px solid var(--mud-palette-text-primary);
     outline-offset: 3px;
 }
@@ -316,8 +339,12 @@
     right: 4%;
 }
 
-.chip {
+.chip-place {
     position: absolute;
+    transform: translate(-50%, -50%);
+}
+
+.chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -331,7 +358,6 @@
     font: inherit;
     font-size: 0.75rem;
     white-space: nowrap;
-    transform: translate(-50%, -50%);
     cursor: pointer;
 }
 
@@ -383,7 +409,7 @@
 }
 
 .canvas-overlay.empty p {
-    margin: 8px 0 0;
+    margin: 8px 0 16px;
 }
 
 .canvas-overlay.note {
@@ -458,12 +484,202 @@
     text-align: center;
 }
 
+.mark {
+    font-weight: 700;
+    line-height: 1;
+}
+
+.node .mark {
+    position: absolute;
+    top: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+/* The dot a link is drawn from, and the quick answers to a draft: they show on the circle or arrow someone is at. */
+.handle,
+.tick {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid var(--mud-palette-surface);
+    border-radius: 50%;
+    background: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    cursor: crosshair;
+    transition: opacity 120ms ease-out;
+}
+
+.tick {
+    background: var(--mud-palette-success);
+    color: var(--mud-palette-success-text);
+    cursor: pointer;
+}
+
+.tick ::deep .mud-icon-root,
+.verdict ::deep .mud-icon-root {
+    font-size: 16px;
+}
+
+.node:hover + .handle,
+.node:focus-visible + .handle,
+.node:hover + .handle + .tick,
+.node:focus-visible + .handle + .tick,
+.handle:hover + .tick,
+.handle:hover,
+.handle:focus-visible,
+.handle.chosen,
+.tick:hover,
+.tick:focus-visible,
+.tick.chosen {
+    opacity: 1;
+}
+
+.handle:disabled,
+.tick:disabled {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.verdict {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    display: flex;
+    gap: 2px;
+    padding-left: 4px;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity 120ms ease-out;
+}
+
+.verdict.chosen,
+.chip-place:hover .verdict,
+.chip-place:focus-within .verdict {
+    opacity: 1;
+}
+
+.verdict button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 50%;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    cursor: pointer;
+}
+
+.verdict .yes:hover {
+    background: var(--mud-palette-success);
+    color: var(--mud-palette-success-text);
+}
+
+.verdict .no:hover {
+    background: var(--mud-palette-error);
+    color: var(--mud-palette-error-text);
+}
+
+.rename {
+    position: absolute;
+    width: 160px;
+    padding: 6px 8px;
+    border: 2px solid var(--mud-palette-primary);
+    border-radius: 6px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: center;
+    transform: translate(-50%, -50%);
+}
+
+/* Drawing a link: every circle can take it, its own too. */
+.links ::deep .drawing {
+    fill: none;
+    stroke: var(--mud-palette-primary);
+    stroke-width: 2.5;
+    stroke-dasharray: 7 6;
+}
+
+.graph-canvas.linking,
+.graph-canvas.linking .node {
+    cursor: crosshair;
+}
+
+.graph-canvas.linking .node {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mud-palette-primary) 30%, transparent);
+}
+
+.graph-canvas.linking .node.target {
+    box-shadow: 0 0 0 4px var(--mud-palette-background), 0 0 0 8px var(--mud-palette-primary);
+}
+
+/* What an edit did shows for a moment: a confirmed circle fills in with one ripple, a drawn link pops, a removed circle shrinks. */
+.node.just-confirmed {
+    animation: graph-fill 280ms ease-out;
+}
+
+.node.just-confirmed::after {
+    position: absolute;
+    inset: -2px;
+    border: 3px solid var(--thing);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+    animation: graph-ripple 600ms ease-out both;
+}
+
+.edge.just-confirmed .line {
+    stroke-dasharray: 1;
+    animation: graph-close 280ms ease-out;
+}
+
+.chip.just-added {
+    animation: graph-pop 220ms ease-out;
+}
+
+.node.leaving {
+    pointer-events: none;
+    animation: graph-leave 240ms ease-in both;
+}
+
+@keyframes graph-fill {
+    from { background: var(--mud-palette-surface); color: var(--mud-palette-text-primary); }
+}
+
+@keyframes graph-ripple {
+    from { opacity: 0.8; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes graph-close {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes graph-pop {
+    from { opacity: 0; transform: scale(0.6); }
+    70% { transform: scale(1.08); }
+}
+
+@keyframes graph-leave {
+    to { opacity: 0; transform: scale(0.3); }
+}
+
 /* The first time the graph shows, the circles come in one after another and then the arrows: 0.6 s in all, once. */
 .world.first-draw .node {
     animation: graph-appear 200ms ease-out var(--wait, 0ms) both;
 }
 
-.world.first-draw .chip,
+.world.first-draw .chip-place,
 .world.first-draw .links {
     animation: graph-appear 200ms ease-out 400ms both;
 }
@@ -473,9 +689,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .node { transition: none; }
+    .node, .handle, .tick, .verdict { transition: none; }
+
+    .node.just-confirmed,
+    .edge.just-confirmed .line,
+    .chip.just-added,
+    .node.leaving { animation: none; }
+
+    .node.just-confirmed::after { display: none; }
 
     .world.first-draw .node,
-    .world.first-draw .chip,
+    .world.first-draw .chip-place,
     .world.first-draw .links { animation: none; }
 }

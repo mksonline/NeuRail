@@ -1,0 +1,14 @@
+@* A text field that is changed in place: Enter or leaving it makes the change, Escape takes the typing back, and a name that can't be used says why under it. *@
+<div class="edit-field">
+    <label for="@Id">@Label</label>
+    <input id="@Id" @ref="_input" value="@_text" maxlength="@MaxLength" placeholder="@Placeholder" disabled="@Disabled" autocomplete="off" data-settled="@IsSettled"
+           aria-invalid="@(_problem is null ? null : "true")" aria-describedby="@Described" @oninput="TypeAsync" @onchange="CommitAsync" @onkeydown="KeyAsync" />
+    @if (_problem is not null)
+    {
+        <p class="field-problem" role="alert" id="@($"{Id}-problem")">@_problem</p>
+    }
+    else if (Help is not null)
+    {
+        <p class="field-help" id="@($"{Id}-help")">@Help</p>
+    }
+</div>

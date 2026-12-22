@@ -1,0 +1,38 @@
+<MudDialog>
+    <DialogContent>
+        @if (Choices.Count == 0)
+        {
+            <p id="column-none">No thing on the map has a column that can become one. A thing needs data, and its ID and its links can't.</p>
+        }
+        else
+        {
+            <p>Each different value of the column becomes one thing, and the thing you take it from gets a link to it.</p>
+            <div class="edit-fields">
+                <ChoiceField Id="column-pick" Label="Column" Value="@_picked" Commit="PickAsync">
+                    <option value="">Pick a column…</option>
+                    @foreach (var group in Choices.GroupBy(choice => choice.Thing))
+                    {
+                        <optgroup label="@group.Key">
+                            @foreach (var choice in group)
+                            {
+                                <option value="@KeyOf(choice)">@choice.Detail</option>
+                            }
+                        </optgroup>
+                    }
+                </ChoiceField>
+                <div class="edit-field">
+                    <label for="column-name">Call it</label>
+                    <input id="column-name" @bind="_name" @bind:event="oninput" maxlength="128" placeholder="After the column" autocomplete="off" />
+                </div>
+            </div>
+            @if (Picked is { Confidential: true })
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" id="column-confidential">This column is confidential. Its values stay masked, so Chat can't tell these things apart.</MudAlert>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Dialog.Cancel" id="column-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Add" Disabled="@(Picked is null)" id="column-confirm">Add</MudButton>
+    </DialogActions>
+</MudDialog>

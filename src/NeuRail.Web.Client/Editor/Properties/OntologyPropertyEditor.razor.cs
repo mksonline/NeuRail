@@ -114,6 +114,6 @@ public sealed partial class OntologyPropertyEditor
         }
 
         Launch.Leave(id, Sources, Navigation.ToBaseRelativePath(Navigation.Uri));
-        Navigation.NavigateTo($"ontologies/{id}?view=map");
+        Navigation.NavigateTo($"ontologies/{id}");
     }
 }

@@ -12,7 +12,7 @@
             <MudTextField @bind-Value="Description" Immediate="true" Label="Description (optional)" MaxLength="200"
                           Error="@(ProblemText("description") is not null)" ErrorText="@ProblemText("description")" id="ontology-description" />
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                It starts empty. Refresh suggestions in the editor to draft things from a database or a file, then confirm what queries may read.
+                It starts empty. Add a source in the editor, and NeuRail drafts its things for you to confirm.
             </MudText>
         </MudStack>
     </DialogContent>

@@ -1,0 +1,36 @@
+@* What differs from NeuRail's guess, for the whole ontology or one thing, with Reset. *@
+@if (Model.Suggested is null)
+{
+    <p class="quiet" id="no-suggestions">NeuRail hasn't read a source yet, so there is no guess to compare with. Add a source to get one.</p>
+}
+else if (Model.Document is null)
+{
+    <p class="quiet" id="compare-unread">Fix the errors first: the text has to read before it can be compared.</p>
+}
+else if (Shown.Count == 0)
+{
+    <p class="quiet" id="no-changes">@(Thing ?? "Your ontology") is as NeuRail guessed it.</p>
+}
+else
+{
+    <ul class="change-list" id="changes">
+        @foreach (var thing in Shown)
+        {
+            <li @key="@(thing.Thing ?? string.Empty)">
+                <div class="with-action">
+                    <strong class="grow">@(thing.Thing ?? "Elsewhere")</strong>
+                    @if (thing.CanReset)
+                    {
+                        <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => Reset.InvokeAsync(thing.Thing!)" Disabled="Disabled" aria-label="@($"Reset {thing.Thing} to NeuRail's guess")" id="@($"reset-{thing.Thing}")">Reset</MudButton>
+                    }
+                </div>
+                <ul class="changes">
+                    @foreach (var change in thing.Changes)
+                    {
+                        <li><span class="kind">@change.Kind</span> @change.Message</li>
+                    }
+                </ul>
+            </li>
+        }
+    </ul>
+}
