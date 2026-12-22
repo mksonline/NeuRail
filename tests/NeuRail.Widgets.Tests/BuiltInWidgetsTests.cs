@@ -63,7 +63,7 @@ public sealed class BuiltInWidgetsTests
     public void Catalog_WidgetsAssembly_HasItsSearchMetadata()
     {
         // R4.18–R4.20: the snapshot of every built-in widget's category order, audience and keywords. Keywords are
-        // true ones: Data Table reads CSV and databases and doesn't claim Excel.
+        // true ones: Data Table claims Excel since it reads its sheets (M18), and "sql" is the start of two of its words.
         var catalog = WidgetCatalog.FromAssemblies([typeof(TextInputWidget).Assembly]);
 
         Assert.Equal(
@@ -75,7 +75,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.chat", 5, "everyone", "ai, llm, rag, question, answer, citations, knowledge"),
                 ("flowchemy.data-map", 3, "everyone", "ontology, schema, relationships, entities, meaning"),
                 ("flowchemy.data-source", 2, "everyone", "files, documents, knowledge, store, rag, search"),
-                ("flowchemy.data-table", 3, "everyone", "sql, database, query, csv, sqlite, sql server, rows"),
+                ("flowchemy.data-table", 3, "everyone", "database, query, csv, excel, xlsx, sqlite, sql server, rows"),
                 ("flowchemy.document-loader", 2, "expert", "file, pdf, upload, ocr, read, folder"),
                 ("flowchemy.document-writer", 9, "everyone", "word, docx, pdf, markdown, report, export"),
                 ("flowchemy.doodle-video", 10, "everyone", "whiteboard, animation, video, captions, voice"),
@@ -107,7 +107,7 @@ public sealed class BuiltInWidgetsTests
             Assert.InRange(descriptor.CategoryOrder, 0, NeuRail.Core.Descriptors.WidgetCategories.Ordered.Count - 1);
             Assert.DoesNotContain(descriptor.Keywords, keyword => descriptor.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) && keyword.Length == descriptor.Name.Length);
         });
-        Assert.DoesNotContain("excel", catalog.Descriptors.Single(descriptor => descriptor.TypeId == "flowchemy.data-table").Keywords);
+        Assert.Contains("excel", catalog.Descriptors.Single(descriptor => descriptor.TypeId == "flowchemy.data-table").Keywords);
         Assert.Equal("Flow", catalog.Descriptors.OrderBy(descriptor => descriptor.CategoryOrder).First().Category);
     }
 }

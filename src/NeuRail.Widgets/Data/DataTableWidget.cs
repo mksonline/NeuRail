@@ -14,7 +14,7 @@ namespace NeuRail.Widgets.Data;
 /// <c>SELECT</c>; or a CSV file or an Excel sheet in a document store. The read itself happens in <see cref="IDataTableSource"/>, which
 /// refuses anything but a single read before it reaches the database and caps rows and time.
 /// </summary>
-[Widget(TypeId, "Data Table", "Data", Icon = "TableChart", Keywords = "sql, database, query, csv, excel, xlsx, sheet, sqlite, sql server, rows",
+[Widget(TypeId, "Data Table", "Data", Icon = "TableChart", Keywords = "database, query, csv, excel, xlsx, sqlite, sql server, rows",
     Description = "Reads rows from a database (SQLite, SQL Server), a CSV file or an Excel sheet, as a table with typed columns.")]
 public sealed class DataTableWidget : WidgetBase
 {
