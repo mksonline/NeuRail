@@ -100,7 +100,7 @@ internal sealed class OntologyDraftBuilder
                             (OntologyAnnotations.Column, OntologyValue.Of(column.Name)),
                             (OntologyAnnotations.Status, OntologyValue.Of(OntologyAnnotations.Draft))),
                     };
-                    slots.Add(Slot(LinkName(column.Name, target), thing, link, slots));
+                    slots.Add(Slot(target == thing ? SelfLinkName(column.Name, target) : LinkName(column.Name, target), thing, link, slots));
                 }
                 else
                 {
@@ -180,6 +180,14 @@ internal sealed class OntologyDraftBuilder
     {
         var name = SlotName(column);
         return name.EndsWith("_id", StringComparison.OrdinalIgnoreCase) && name.Length > 3 ? name[..^3] : Snake(target);
+    }
+
+    // A key to its own table is named after its column, since the table's name says nothing: MgrID, mgr_id → mgr.
+    private static string SelfLinkName(string column, string target)
+    {
+        var name = Snake(SlotName(column));
+        name = (name.EndsWith("_id", StringComparison.Ordinal) ? name[..^3] : name).TrimEnd('_');
+        return name.Length == 0 || name == "id" ? Snake(target) : name;
     }
 
     /// <summary>A slot name from a column: letters, digits and underscores.</summary>

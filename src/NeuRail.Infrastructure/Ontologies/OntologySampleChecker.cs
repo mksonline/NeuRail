@@ -10,8 +10,9 @@ namespace NeuRail.Infrastructure.Ontologies;
 /// <summary>
 /// Checks an ontology on real data (spec §5.5 layer 4) by reading each thing's table whole, at most
 /// <see cref="IOntologySampleChecker.MaxRows"/> rows, through the same <see cref="IDataTableSource"/> a Data Table uses:
-/// required details that are empty (FCH7301), links whose values don't find their target (FCH7302) and sources that
-/// can't be read (FCH7303). Peek reads a few rows and masks Confidential details before they leave the server.
+/// required details that are empty (FCH7301), links whose values don't find their target (FCH7302), sources that
+/// can't be read (FCH7303), identifiers that repeat (FCH7305) and rows that lead back to themselves (FCH7306). It counts
+/// the values of a thing made from a column. No message holds a value. Peek reads a few rows and masks Confidential details before they leave the server.
 /// </summary>
 /// <param name="tables">The table reader: read-only connections, row and time caps, the caller's workspace only.</param>
 internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntologySampleChecker
@@ -26,12 +27,24 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var read = new Dictionary<string, Table?>(StringComparer.OrdinalIgnoreCase);
         var issues = new List<ValidationIssue>();
         var links = new List<OntologyLinkMatch>();
+        var values = new List<OntologyValueCount>();
         foreach (var (name, thing) in document.Classes)
         {
             var table = await ReadAsync(name, thing, read, issues, cancellationToken).ConfigureAwait(false);
             if (table is null)
             {
                 continue;
+            }
+
+            // A thing made from a column is its values, not the table's rows, so the row rules don't apply to it.
+            var only = document.ValuesOf(name);
+            if (only is not null && table.IndexOf(only) is >= 0 and var own)
+            {
+                values.Add(new OntologyValueCount(name, table.Columns[own].Name, Distinct(table, own).Count, table.Truncated));
+            }
+            else if (only is null)
+            {
+                CheckIdentifier(document, name, table, issues);
             }
 
             foreach (var detail in document.SlotNamesOf(name))
@@ -43,7 +56,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
                     continue;
                 }
 
-                if (slot.Required == true && table.Rows.Count > 0)
+                if (only is null && slot.Required == true && table.Rows.Count > 0)
                 {
                     var empty = table.Rows.Count(row => IsEmpty(row[column]));
                     if (empty > 0)
@@ -75,7 +88,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             }
         }
 
-        return new OntologySampleReport(links, issues);
+        return new OntologySampleReport(links, issues) { Values = values };
     }
 
     /// <inheritdoc />
@@ -84,10 +97,13 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(thing);
         var found = document.Classes.Find(thing) ?? throw new WidgetException($"The ontology has no thing named {thing}.", "Pick a card on the map.");
-        var query = Query(found, IOntologySampleChecker.PeekRows)
+        var column = document.ValuesOf(thing);
+        var query = Query(found, column is null ? IOntologySampleChecker.PeekRows : IOntologySampleChecker.MaxRows)
             ?? throw new WidgetException($"{thing} doesn't say where it lives yet, so there's nothing to peek at.", "Draft it from a source, or set its source and table.");
         var table = await tables.ReadAsync(query, cancellationToken).ConfigureAwait(false);
-        return new OntologyPeek(thing, [.. table.Rows.Take(IOntologySampleChecker.PeekRows).Select(row => Cells(document, thing, table, row))]);
+        // A thing made from a column shows values that differ, not the first rows that repeat one.
+        var rows = column is null ? table.Rows : table.IndexOf(column) is >= 0 and var index ? Distinct(table, index) : [];
+        return new OntologyPeek(thing, [.. rows.Take(IOntologySampleChecker.PeekRows).Select(row => Cells(document, thing, table, row))]);
     }
 
     /// <summary>The cells of one row, in the thing's detail order, Confidential ones masked.</summary>
@@ -100,7 +116,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             .Where(each => each.index >= 0)
             .Select(each =>
             {
-                var label = SensitivityOf(each.detail, each.slot, table.Columns[each.index]);
+                var label = LabelOn(document, thing, table.Columns[each.index], SensitivityOf(each.detail, each.slot, table.Columns[each.index]));
                 var value = row[each.index];
                 return new OntologyPeekCell(each.detail, IsEmpty(value) ? null : label == Sensitivity.Confidential ? OntologyPeekCell.Mask : Table.CellText(value), label);
             }),
@@ -136,6 +152,79 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         return labelled ?? (OntologySensitivity.Of(detail, slot) == Sensitivity.Confidential || SensitivityHints.IsSensitiveName(column.Name)
             ? Sensitivity.Confidential
             : column.Sensitivity ?? Sensitivity.Internal);
+    }
+
+    // A column several details read, of one thing or of several on the table, shows by the strictest of their labels.
+    private static Sensitivity LabelOn(OntologyDocument document, string thing, TableColumn column, Sensitivity label)
+    {
+        if (document.HomeOf(thing) is not { } home)
+        {
+            return label;
+        }
+
+        return document.Classes.Keys
+            .Where(other => document.HomeOf(other) is { } its && (its with { Column = null }).Equals(home with { Column = null }))
+            .SelectMany(other => document.SlotNamesOf(other).Select(detail => (detail, slot: document.SlotOf(other, detail)!)))
+            .Where(each => string.Equals(each.slot.Annotation(OntologyAnnotations.Column) ?? each.detail, column.Name, StringComparison.OrdinalIgnoreCase))
+            .Aggregate(label, (strictest, each) => SensitivityHints.Stricter(strictest, SensitivityOf(each.detail, each.slot, column)));
+    }
+
+    // The first row of each different, non-empty value of a column.
+    private static IReadOnlyList<IReadOnlyList<object?>> Distinct(Table table, int column) =>
+        [.. table.Rows.Where(row => !IsEmpty(row[column])).DistinctBy(row => Table.CellText(row[column]).Trim(), StringComparer.Ordinal)];
+
+    // An identifier says which row is which, so it can't repeat or be empty. Compared as written: 007 and 7 differ.
+    private static void CheckIdentifier(OntologyDocument document, string thing, Table table, List<ValidationIssue> issues)
+    {
+        var identifier = document.SlotNamesOf(thing).FirstOrDefault(detail => document.SlotOf(thing, detail)?.Identifier == true);
+        if (identifier is null || table.IndexOf(document.SlotOf(thing, identifier)!.Annotation(OntologyAnnotations.Column) ?? identifier) is not (>= 0 and var column))
+        {
+            return;
+        }
+
+        var empty = table.Rows.Count(row => IsEmpty(row[column]));
+        var repeats = table.Rows.Count - empty - Distinct(table, column).Count;
+        if (empty + repeats > 0)
+        {
+            var problems = new[] { repeats > 0 ? $"{repeats} repeat another row's {identifier}" : null, empty > 0 ? $"{empty} {(empty == 1 ? "has" : "have")} none" : null };
+            issues.Add(ValidationIssue.Warning(
+                    IssueCodes.OntologyIdentifierNotUnique,
+                    $"{identifier} doesn't say which {thing} is which: of {table.Rows.Count} rows read, {string.Join(" and ", problems.OfType<string>())}.",
+                    $"Pick another detail as {thing}'s identifier, or fix those rows in the source. Until then a link to {thing} may find the wrong row.")
+                .AtPath($"classes.{thing}.{identifier}"));
+        }
+    }
+
+    // Rows that lead back to themselves through a link from a thing to itself: each row points to at most one other, so
+    // one walk that marks where it has been finds every loop.
+    private static int CountInLoops(IReadOnlyDictionary<string, string> next)
+    {
+        var walked = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var looped = 0;
+        var walk = 0;
+        foreach (var start in next.Keys)
+        {
+            walk++;
+            var at = start;
+            while (at is not null && walked.TryAdd(at, walk))
+            {
+                at = next.GetValueOrDefault(at);
+            }
+
+            // The walk met its own trail: everything from there round to there again is the loop.
+            if (at is not null && walked[at] == walk)
+            {
+                var first = at;
+                do
+                {
+                    looped++;
+                    at = next[at];
+                }
+                while (!string.Equals(at, first, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        return looped;
     }
 
     // How a thing's table is read: its source as neurail.source names it, the whole table, capped. The check labels
@@ -181,7 +270,11 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         OntologyDocument document, string thing, string link, int column, Table table, string target, Table targetTable, List<ValidationIssue> issues)
     {
         var key = document.SlotNamesOf(target).FirstOrDefault(detail => document.SlotOf(target, detail)?.Identifier == true);
-        var keyColumn = key is null ? -1 : targetTable.IndexOf(document.SlotOf(target, key)!.Annotation(OntologyAnnotations.Column) ?? key);
+        var made = document.ValuesOf(target);
+        var keyColumn = made is not null ? targetTable.IndexOf(made)
+            : key is null ? -1
+            : targetTable.IndexOf(document.SlotOf(target, key)!.Annotation(OntologyAnnotations.Column) ?? key);
+        var always = made is not null && keyColumn == column && ReferenceEquals(table, targetTable);
         var targets = new Dictionary<string, IReadOnlyList<object?>>(StringComparer.OrdinalIgnoreCase);
         if (keyColumn >= 0)
         {
@@ -196,9 +289,37 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var first = values.FirstOrDefault(value => targets.ContainsKey(Key(value)));
         var pair = first is null
             ? null
-            : (IReadOnlyList<OntologyPeekCell>)[new OntologyPeekCell(link, Table.CellText(first)), .. Cells(document, target, targetTable, targets[Key(first)])];
-        var match = new OntologyLinkMatch(thing, link, target, values.Count, matched, pair);
-        if (values.Count > 0 && match.Ratio < LowOverlap)
+            : (IReadOnlyList<OntologyPeekCell>)[Shown(first), .. Cells(document, target, targetTable, targets[Key(first)])];
+        var match = new OntologyLinkMatch(thing, link, target, values.Count, matched, pair) { Empty = table.Rows.Count - values.Count, Always = always };
+
+        // The link's value is the target's identifier: it shows only where both columns may.
+        OntologyPeekCell Shown(object value)
+        {
+            var own = table.Columns[column];
+            var label = LabelOn(document, thing, own, SensitivityOf(link, document.SlotOf(thing, link)!, own));
+            var there = targetTable.Columns[keyColumn];
+            label = SensitivityHints.Stricter(label, LabelOn(document, target, there, there.Sensitivity ?? Sensitivity.Internal));
+            return new OntologyPeekCell(link, label == Sensitivity.Confidential ? OntologyPeekCell.Mask : Table.CellText(value), label);
+        }
+        if (target == thing && keyColumn >= 0 && document.SlotOf(thing, link)!.Multivalued != true)
+        {
+            var next = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in table.Rows.Where(row => !IsEmpty(row[keyColumn]) && !IsEmpty(row[column])))
+            {
+                next.TryAdd(Key(row[keyColumn]), Key(row[column]));
+            }
+
+            if (CountInLoops(next) is > 0 and var looped)
+            {
+                issues.Add(ValidationIssue.Warning(
+                        IssueCodes.OntologySelfLinkLoop,
+                        $"Following {link}, {looped} of {table.Rows.Count} {thing} rows lead{(looped == 1 ? "s" : string.Empty)} back to {(looped == 1 ? "itself" : "themselves")}.",
+                        $"Check {link} in the source: a chain of {thing} rows should end at one with no {link}.")
+                    .AtPath($"classes.{thing}.{link}"));
+            }
+        }
+
+        if (!always && values.Count > 0 && match.Ratio < LowOverlap)
         {
             issues.Add(ValidationIssue.Warning(
                     IssueCodes.OntologyLinkOverlapLow,

@@ -46,7 +46,7 @@ public sealed record QuestionPreview(IReadOnlyList<string> Things, IReadOnlyList
     }
 
     private static IEnumerable<string> Names(OntologyDocument document, string name, OntologyClass thing) =>
-        new[] { name, thing.Annotation(OntologyAnnotations.Table)?.Split('.')[^1] }
+        new[] { name, document.ValuesOf(name) is null ? thing.Annotation(OntologyAnnotations.Table)?.Split('.')[^1] : null }
             .Concat(thing.Aliases.SelectMany(alias => alias.Split(' ')))
             .Concat(document.SlotNamesOf(name).SelectMany(detail => detail.Split('_')))
             .OfType<string>()

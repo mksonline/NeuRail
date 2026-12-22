@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NeuRail.Web.Client\NeuRail.Web.Client.csproj" />
+    <ProjectReference Include="..\NeuRail.TestKit\NeuRail.TestKit.csproj" />
   </ItemGroup>
 
 </Project>

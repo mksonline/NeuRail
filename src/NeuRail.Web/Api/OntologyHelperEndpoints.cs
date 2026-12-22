@@ -31,7 +31,8 @@ internal static class OntologyHelperEndpoints
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologySampleReport>>> SamplesAsync(
         Guid id, OntologySampleDto input, NeuRailDbContext db, IOntologySampleChecker checker, CancellationToken cancellationToken)
     {
-        if (!await db.Ontologies.AnyAsync(row => row.Id == id, cancellationToken))
+        var saved = await db.Ontologies.Where(row => row.Id == id).Select(row => new { row.Document, row.Format }).FirstOrDefaultAsync(cancellationToken);
+        if (saved is null)
         {
             return TypedResults.NotFound();
         }
@@ -41,7 +42,11 @@ internal static class OntologyHelperEndpoints
             return Problem("document", "The document has to read without errors before it can be checked on data.");
         }
 
-        return TypedResults.Ok(await checker.CheckAsync(document, cancellationToken));
+        // A link's sample pair is masked as Peek masks: by the saved label too, so lowering one without saving shows nothing more.
+        var report = await checker.CheckAsync(document, cancellationToken);
+        return TypedResults.Ok(OntologySerializer.Read(saved.Document, saved.Format).Document is { } before
+            ? report with { Links = [.. report.Links.Select(link => Stricter(before, document, link))] }
+            : report);
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyPeek>>> PeekAsync(
@@ -119,6 +124,26 @@ internal static class OntologyHelperEndpoints
         {
             return Problem("assistant", $"{exception.Message} {exception.Recommendation}".Trim());
         }
+    }
+
+    // The first cell is the link's value, the rest are the target's row. The value is the target's identifier, so it is
+    // hidden where that is.
+    private static OntologyLinkMatch Stricter(OntologyDocument saved, OntologyDocument sent, OntologyLinkMatch match)
+    {
+        if (match.Pair is not { Count: > 0 } pair)
+        {
+            return match;
+        }
+
+        var value = pair[0];
+        var target = OntologyLabels.SavedLabels(saved, sent, match.Target);
+        value = Stricter(OntologyLabels.SavedLabels(saved, sent, match.Thing), value);
+        foreach (var (_, label) in target.Where(each => sent.SlotOf(match.Target, each.Key)?.Identifier == true))
+        {
+            value = Stricter(new Dictionary<string, Sensitivity> { [value.Detail] = label }, value);
+        }
+
+        return match with { Pair = [value, .. pair.Skip(1).Select(cell => Stricter(target, cell))] };
     }
 
     private static OntologyPeekCell Stricter(Dictionary<string, Sensitivity> saved, OntologyPeekCell cell)

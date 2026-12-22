@@ -70,6 +70,33 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Samples_ALabelLoweredButNotSaved_StillMasksThePair()
+    {
+        // The pair shows a customer's row, and the link's own value, which is the customer's id.
+        var (_, document) = await DraftAsync();
+        var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
+        var key = read.SlotNamesOf("Customer").Single(detail => read.SlotOf("Customer", detail)!.Identifier == true);
+        string With(string label) => OntologySerializer.Write(
+            read with
+            {
+                Slots = read.Slots
+                    .SetItem("email", (read.Slots.Find("email") ?? new OntologySlot()).WithAnnotation(OntologyAnnotations.Sensitivity, label))
+                    .SetItem(key, read.Slots[key].WithAnnotation(OntologyAnnotations.Sensitivity, label)),
+            },
+            OntologyFormat.Yaml);
+        var created = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Guarded", null, OntologyFormat.Yaml, With("confidential")), Ct);
+        var id = (await created.Content.ReadFromJsonAsync<OntologyDto>(Ct))!.Id;
+
+        var response = await _client.PostAsJsonAsync($"api/v1/ontologies/{id}/samples", new OntologySampleDto(With("public"), OntologyFormat.Yaml), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var pair = Assert.Single((await response.Content.ReadFromJsonAsync<OntologySampleReport>(JsonSerializerOptions.Web, Ct))!.Links).Pair!;
+        Assert.Equal(OntologyPeekCell.Mask, pair[0].Value);
+        Assert.Equal(OntologyPeekCell.Mask, pair.Single(cell => cell.Detail == key).Value);
+        Assert.DoesNotContain("@acme.test", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Peek_AThingNotSavedYet_IsMaskedByTheSavedLabelOfItsColumn()
     {
         // A new thing reading customers.email as a Public "contact" shows nothing more until it is saved (M12e).

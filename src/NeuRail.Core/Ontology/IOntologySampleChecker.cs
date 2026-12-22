@@ -35,7 +35,18 @@ public interface IOntologySampleChecker
 /// <summary>What a sample check found (<see cref="IOntologySampleChecker.CheckAsync"/>).</summary>
 /// <param name="Links">Each checked link's match.</param>
 /// <param name="Issues">The rules the sample breaks, and sources that couldn't be read (warnings: data never blocks typing).</param>
-public sealed record OntologySampleReport(IReadOnlyList<OntologyLinkMatch> Links, IReadOnlyList<ValidationIssue> Issues);
+public sealed record OntologySampleReport(IReadOnlyList<OntologyLinkMatch> Links, IReadOnlyList<ValidationIssue> Issues)
+{
+    /// <summary>For each thing made from a column, how many different values the rows read hold.</summary>
+    public IReadOnlyList<OntologyValueCount> Values { get; init; } = [];
+}
+
+/// <summary>How many of a thing made from a column there are, in the rows read.</summary>
+/// <param name="Thing">The thing, such as <c>Designation</c>.</param>
+/// <param name="Column">The column it is made from.</param>
+/// <param name="Distinct">The different, non-empty values.</param>
+/// <param name="Capped">Whether the read stopped at <see cref="IOntologySampleChecker.MaxRows"/> rows, so there may be more.</param>
+public sealed record OntologyValueCount(string Thing, string Column, int Distinct, bool Capped);
 
 /// <summary>How well one link lines up on a sample: the share of the thing's values that find their target.</summary>
 /// <param name="Thing">The thing that holds the link, such as <c>Invoice</c>.</param>
@@ -48,6 +59,12 @@ public sealed record OntologyLinkMatch(string Thing, string Link, string Target,
 {
     /// <summary>Gets the share matched, from 0 to 1; 0 when nothing was checked.</summary>
     public double Ratio => Checked == 0 ? 0 : (double)Matched / Checked;
+
+    /// <summary>The rows with no value for the link, such as an employee with no manager.</summary>
+    public int Empty { get; init; }
+
+    /// <summary>Whether it can't fail to match: the target is made from the very column the link reads.</summary>
+    public bool Always { get; init; }
 }
 
 /// <summary>A few sample rows of one thing (<see cref="IOntologySampleChecker.PeekAsync"/>).</summary>

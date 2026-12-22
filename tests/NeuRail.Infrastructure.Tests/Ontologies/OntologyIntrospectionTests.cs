@@ -412,4 +412,40 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
 
         public Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
+
+    [Theory]
+    [InlineData("MgrID", "mgr")]
+    [InlineData("mgr_id", "mgr")]
+    [InlineData("MGR_ID", "mgr")]
+    [InlineData("ManagerId", "manager")]
+    [InlineData("reports_to", "reports_to")]
+    [InlineData("paid", "paid")]
+    [InlineData("ParentKey", "parent_key")]
+    [InlineData("_id", "employee")]
+    public void Draft_ForeignKeyToItsOwnTable_IsNamedAfterItsColumn(string column, string expected)
+    {
+        var builder = new OntologyDraftBuilder();
+        builder.Add("Db", [new DraftTable("Employees", [new DraftColumn("EmpNo", "integer", Identifier: true), new DraftColumn(column, "integer")])], [new DraftLink("Employees", column, "Employees")]);
+
+        var draft = builder.Build("Db");
+
+        Assert.Equal(["EmpNo", expected], draft.Classes["Employee"].Slots);
+        Assert.Equal("Employee", draft.Slots[expected].Range);
+        Assert.Equal(column, draft.Slots[expected].Annotation(OntologyAnnotations.Column));
+    }
+
+    [Fact]
+    public void Draft_OtherForeignKeys_KeepTheirNames()
+    {
+        var builder = new OntologyDraftBuilder();
+        builder.Add(
+            "Db",
+            [
+                new DraftTable("customers", [new DraftColumn("id", "integer", Identifier: true)]),
+                new DraftTable("orders", [new DraftColumn("customer_id"), new DraftColumn("CustNo")]),
+            ],
+            [new DraftLink("orders", "customer_id", "customers"), new DraftLink("orders", "CustNo", "customers")]);
+
+        Assert.Equal(["customer", "order_customer"], builder.Build("Db").Classes["Order"].Slots);
+    }
 }

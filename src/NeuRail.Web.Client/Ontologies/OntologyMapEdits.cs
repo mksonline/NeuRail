@@ -33,7 +33,7 @@ public static class OntologyMapEdits
             var found = document.Classes.FirstOrDefault(pair =>
                 string.Equals(pair.Key, candidate, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Aliases.Contains(candidate, StringComparer.OrdinalIgnoreCase)
-                || (pair.Value.Annotation(OntologyAnnotations.Table) is { } table
+                || (document.ValuesOf(pair.Key) is null && pair.Value.Annotation(OntologyAnnotations.Table) is { } table
                     && (string.Equals(table, candidate, StringComparison.OrdinalIgnoreCase) || string.Equals(table.Split('.')[^1], candidate, StringComparison.OrdinalIgnoreCase))));
             if (found.Key is not null)
             {
@@ -257,7 +257,10 @@ public static class OntologyMapEdits
                     each.slot.Range!,
                     each.slot.Multivalued == true ? LinkCardinality.Many : LinkCardinality.One,
                     each.slot.Annotation(OntologyAnnotations.Status) is not { } status || string.Equals(status, OntologyAnnotations.Confirmed, StringComparison.OrdinalIgnoreCase),
-                    double.TryParse(each.slot.Annotation(OntologyAnnotations.Match), NumberStyles.Float, CultureInfo.InvariantCulture, out var match) ? match : null))),
+                    double.TryParse(each.slot.Annotation(OntologyAnnotations.Match), NumberStyles.Float, CultureInfo.InvariantCulture, out var match) ? match : null)
+                {
+                    Title = string.IsNullOrWhiteSpace(each.slot.Title) ? null : each.slot.Title.Trim(),
+                })),
         ];
     }
 
@@ -318,4 +321,11 @@ public static class OntologyMapEdits
 /// <param name="Cardinality">One or many.</param>
 /// <param name="Confirmed">Whether a user confirmed it (its own status). Chat also needs both things confirmed.</param>
 /// <param name="Match">The last measured share of matching values, if any.</param>
-public sealed record MapLink(string Thing, string Name, string Target, LinkCardinality Cardinality, bool Confirmed, double? Match);
+public sealed record MapLink(string Thing, string Name, string Target, LinkCardinality Cardinality, bool Confirmed, double? Match)
+{
+    /// <summary>What its arrow says, such as "reports to"; <see langword="null"/> when nobody worded it.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>Gets the link as a sentence: "Invoice belongs to one Customer", or with its own wording, "Employee reports to one Employee".</summary>
+    public string Sentence => $"{Thing} {Title ?? "belongs to"} {(Cardinality == LinkCardinality.Many ? "many" : "one")} {Target}";
+}

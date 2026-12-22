@@ -157,6 +157,35 @@ public sealed class OntologyMapLogicTests
         Assert.StartsWith("M", MapLayout.Path(300, 10, 10, 200), StringComparison.Ordinal);
     }
 
+    private static readonly OntologyDocument Hr = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml")).Document!;
+
+    [Fact]
+    public void Why_NewCodes_HaveReasonsOfTheirOwn()
+    {
+        string[] codes = [IssueCodes.OntologyValuesOfWithoutTable, IssueCodes.OntologyValuesOfShape, IssueCodes.OntologyTitleInvalid, IssueCodes.OntologyIdentifierNotUnique, IssueCodes.OntologySelfLinkLoop];
+
+        Assert.DoesNotContain(codes, code => OntologyWhy.Explain(code) == OntologyWhy.Explain("FCH9999"));
+    }
+
+    [Fact]
+    public void LinkSentence_LinkWithATitle_SaysIt()
+    {
+        var links = OntologyMapEdits.Links(Hr);
+
+        Assert.Equal(["Employee has one Designation", "Employee reports to one Employee"], links.Select(link => link.Sentence));
+        Assert.Equal("Invoice belongs to many Customer", new MapLink("Invoice", "customer", "Customer", LinkCardinality.Many, true, null).Sentence);
+    }
+
+    [Fact]
+    public void FindThing_ByTableName_FindsTheRowsNotAColumnThing()
+    {
+        // Designation comes first and lives on the same table, but it isn't what the table's rows are.
+        var document = Hr with { Classes = OntologyMap.Of(("Designation", Hr.Classes["Designation"]), ("Person", Hr.Classes["Employee"])) };
+
+        Assert.Equal("Person", OntologyMapEdits.FindThing(document, "Employees"));
+        Assert.Equal(["Person"], QuestionPreview.Of(document, "how many employees").Things);
+    }
+
     [Fact]
     public void QuestionPreview_NamesThingsSourcesAndUnconfirmedLinks()
     {
@@ -201,6 +230,11 @@ public sealed class OntologyMapLogicTests
     [InlineData(IssueCodes.OntologyLinkOverlapLow)]
     [InlineData(IssueCodes.OntologySampleUnreadable)]
     [InlineData(IssueCodes.OntologyUndefinedRange)]
+    [InlineData(IssueCodes.OntologyValuesOfWithoutTable)]
+    [InlineData(IssueCodes.OntologyValuesOfShape)]
+    [InlineData(IssueCodes.OntologyTitleInvalid)]
+    [InlineData(IssueCodes.OntologyIdentifierNotUnique)]
+    [InlineData(IssueCodes.OntologySelfLinkLoop)]
     [InlineData("FCH9999")]
     [InlineData(null)]
     public void Why_ExplainsEveryCodeInPlainWords(string? code) =>

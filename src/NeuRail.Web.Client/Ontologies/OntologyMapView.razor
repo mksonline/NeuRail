@@ -74,7 +74,7 @@
                     var link = curve.Link;
                     <div class="@($"pill {(link.Confirmed ? "confirmed" : "suggested")} {(Lit(link.Thing) && Lit(link.Target) ? "lit" : string.Empty)}")" style="@PillStyle(curve)"
                          @key="@($"pill-{link.Thing}.{link.Name}")" title="@MatchTitle(link)">
-                        <span class="pill-text">@LinkSentence(link)</span>
+                        <span class="pill-text">@link.Sentence</span>
                         @if (MatchOf(link) is { } match)
                         {
                             <span class="match" aria-label="@($"{Percent(match)} match")"><span class="bar" style="@($"width:{Percent(match)}")"></span>@Percent(match)</span>
@@ -82,9 +82,9 @@
                         @if (!link.Confirmed)
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" Color="Color.Success" Disabled="Disabled"
-                                           OnClick="() => OpenBuilder(link.Thing, link.Target, link.Name)" aria-label="@($"Check and confirm: {LinkSentence(link)}")" />
+                                           OnClick="() => OpenBuilder(link.Thing, link.Target, link.Name)" aria-label="@($"Check and confirm: {link.Sentence}")" />
                             <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Disabled="Disabled"
-                                           OnClick="() => RejectLink(link)" aria-label="@($"Not a link: {LinkSentence(link)}")" />
+                                           OnClick="() => RejectLink(link)" aria-label="@($"Not a link: {link.Sentence}")" />
                         }
                     </div>
                 }
@@ -340,12 +340,12 @@
                             <span>Would ask @string.Join(" and ", preview.Sources.Select(ThingLook.SourceName)) about @string.Join(", ", preview.Things)</span>
                             @if (preview.Links.Count > 0)
                             {
-                                <span>, joined on @string.Join(", ", preview.Links.Select(LinkSentence))</span>
+                                <span>, joined on @string.Join(", ", preview.Links.Select(link => link.Sentence))</span>
                             }
                             <span>.</span>
                             @if (preview.Unconfirmed.Count > 0)
                             {
-                                <span class="note"> Not joined until confirmed: @string.Join(", ", preview.Unconfirmed.Select(LinkSentence)).</span>
+                                <span class="note"> Not joined until confirmed: @string.Join(", ", preview.Unconfirmed.Select(link => link.Sentence)).</span>
                             }
                         }
                     </p>

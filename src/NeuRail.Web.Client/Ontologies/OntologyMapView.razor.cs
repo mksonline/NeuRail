@@ -123,18 +123,12 @@ public sealed partial class OntologyMapView
     // Things NeuRail suggested that the map doesn't have (blue, "new in source").
     private IReadOnlyList<string> Fresh => Document is null || Model.Suggested is null
         ? []
-        : [.. Model.Suggested.Classes.Keys.Where(name => !Document.Classes.ContainsKey(name) && !Document.Classes.Values.Any(thing => SameHome(thing, Model.Suggested.Classes[name])))];
+        : [.. Model.Suggested.Classes.Keys.Where(name => !Document.Classes.ContainsKey(name) && !Document.Classes.Keys.Any(thing => SameHome(Document, thing, Model.Suggested, name)))];
 
     // Things the saved document has and the map doesn't (struck through, red).
     private IReadOnlyList<string> Removed => Document is null || Model.SavedDocument is not { } saved
         ? []
-        : [.. saved.Classes.Keys.Where(name => !Document.Classes.ContainsKey(name) && !Document.Classes.Values.Any(thing => SameHome(thing, saved.Classes[name])))];
-
-    /// <summary>A link as a sentence: "Invoice belongs to · one Customer".</summary>
-    /// <param name="link">The link.</param>
-    /// <returns>The sentence.</returns>
-    internal static string LinkSentence(MapLink link) =>
-        $"{link.Thing} belongs to {(link.Cardinality == LinkCardinality.Many ? "many" : "one")} {link.Target}";
+        : [.. saved.Classes.Keys.Where(name => !Document.Classes.ContainsKey(name) && !Document.Classes.Keys.Any(thing => SameHome(Document, thing, saved, name)))];
 
     /// <summary>A share as a whole percentage, such as <c>97%</c>.</summary>
     /// <param name="share">The share, from 0 to 1.</param>
@@ -143,9 +137,8 @@ public sealed partial class OntologyMapView
 
     private static string Css(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
-    private static bool SameHome(OntologyClass a, OntologyClass b) =>
-        a.Annotation(OntologyAnnotations.Table) is { } table && string.Equals(table, b.Annotation(OntologyAnnotations.Table), StringComparison.OrdinalIgnoreCase)
-        && string.Equals(a.Annotation(OntologyAnnotations.Source), b.Annotation(OntologyAnnotations.Source), StringComparison.OrdinalIgnoreCase);
+    private static bool SameHome(OntologyDocument document, string thing, OntologyDocument other, string otherThing) =>
+        document.HomeOf(thing) is { } home && other.HomeOf(otherThing)?.Equals(home) == true;
 
     private static string CardStyle(MapCard card) => Css($"left:{card.X:0}px;top:{card.Y:0}px;width:{MapCard.Width:0}px;height:{MapCard.Height:0}px");
 
@@ -196,7 +189,7 @@ public sealed partial class OntologyMapView
         }
 
         return saved.Classes.Find(thing) is not { } before
-            ? saved.Classes.Values.Any(other => SameHome(other, Document.Classes[thing])) ? OntologyChangeKind.Changed : OntologyChangeKind.Added
+            ? saved.Classes.Keys.Any(other => SameHome(saved, other, Document, thing)) ? OntologyChangeKind.Changed : OntologyChangeKind.Added
             : before.Equals(Document.Classes[thing]) && Document.SlotNamesOf(thing).All(name => Equals(saved.SlotOf(thing, name), Document.SlotOf(thing, name)))
                 ? null
                 : OntologyChangeKind.Changed;
@@ -219,7 +212,7 @@ public sealed partial class OntologyMapView
 
     private string MatchTitle(MapLink link) => MatchOf(link) is { } match
         ? $"{Percent(match)} of {link.Thing} rows find their {link.Target}"
-        : $"{LinkSentence(link)}: not measured yet. Check on data to see how well it lines up.";
+        : $"{link.Sentence}: not measured yet. Check on data to see how well it lines up.";
 
     private async Task EditAsync(Func<OntologyDocument, OntologyDocument> edit, string what)
     {
@@ -254,7 +247,7 @@ public sealed partial class OntologyMapView
         return Task.CompletedTask;
     }
 
-    private Task RejectLink(MapLink link) => EditAsync(document => OntologyMapEdits.RejectLink(document, link.Name), $"Remove the link {LinkSentence(link)}");
+    private Task RejectLink(MapLink link) => EditAsync(document => OntologyMapEdits.RejectLink(document, link.Name), $"Remove the link {link.Sentence}");
 
     private void StartRename(string thing)
     {
