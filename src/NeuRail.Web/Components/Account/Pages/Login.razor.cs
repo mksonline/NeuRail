@@ -43,11 +43,10 @@ public sealed partial class Login
     private async Task SignInAsync()
     {
         var (result, user) = await Accounts.PasswordSignInAsync(Input.Identifier, Input.Password);
-        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
         var type = result.Succeeded ? AuditEventTypes.SignInSucceeded : result.IsLockedOut ? AuditEventTypes.LockedOut : AuditEventTypes.SignInFailed;
 
         // The matched username, never what was typed: a password typed into the first field must not reach the log.
-        await Audit.WriteAsync(new AuditEntry(type, user?.Id, user?.WorkspaceId, user?.UserName ?? "unknown account", ipAddress), HttpContext.RequestAborted);
+        await Audit.WriteAsync(new AuditEntry(type, user?.Id, user?.WorkspaceId, user?.UserName ?? "unknown account"), HttpContext.RequestAborted);
 
         if (result.Succeeded)
         {

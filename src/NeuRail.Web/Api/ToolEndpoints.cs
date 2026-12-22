@@ -279,8 +279,7 @@ internal static class ToolEndpoints
                     AuditEventTypes.ToolConfirmed,
                     actor.UserId,
                     db.CurrentWorkspaceId,
-                    $"project {id}: {string.Join(", ", added.Select(tool => $"{tool.Name} ({tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]})"))}",
-                    actor.IpAddress),
+                    $"project {id}: {string.Join(", ", added.Select(tool => $"{tool.Name} ({tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]})"))}"),
                 cancellationToken);
         }
         catch (DbUpdateException exception) when (Infrastructure.Data.DbErrors.IsUniqueViolation(exception))
@@ -375,6 +374,6 @@ internal static class ToolEndpoints
     private static Task AuditAsync(string type, Tool tool, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{tool.Name} ({tool.Id}, {tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]})", actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{tool.Name} ({tool.Id}, {tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]})"), cancellationToken);
     }
 }

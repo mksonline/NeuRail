@@ -26,7 +26,6 @@ public sealed class AuditLog(NeuRailDbContext db, TimeProvider timeProvider)
             UserId = entry.UserId,
             WorkspaceId = entry.WorkspaceId,
             Subject = entry.Subject is { Length: > AuditEvent.MaxSubjectLength } subject ? subject[..AuditEvent.MaxSubjectLength] : entry.Subject,
-            IpAddress = entry.IpAddress,
             Details = DetailsOf(entry),
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

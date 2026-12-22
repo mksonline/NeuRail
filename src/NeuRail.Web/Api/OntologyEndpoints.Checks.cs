@@ -100,7 +100,7 @@ internal static partial class OntologyEndpoints
         }
 
         var actor = ApiEndpoints.Actor(context);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologySuggestionsRefreshed, actor.UserId, db.CurrentWorkspaceId, row.Name, actor.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologySuggestionsRefreshed, actor.UserId, db.CurrentWorkspaceId, row.Name), cancellationToken);
         return TypedResults.Ok(ToDto(row));
     }
 

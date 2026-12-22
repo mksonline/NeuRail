@@ -63,7 +63,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         try
         {
             await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.RunStarted, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress)
+                new AuditEntry(AuditEventTypes.RunStarted, actor.UserId, db.CurrentWorkspaceId, subject)
                 {
                     Details = new Dictionary<string, object?>
                     {
@@ -112,7 +112,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         try
         {
             await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.RunFinished, run.Actor.UserId, db.CurrentWorkspaceId, subject, run.Actor.IpAddress)
+                new AuditEntry(AuditEventTypes.RunFinished, run.Actor.UserId, db.CurrentWorkspaceId, subject)
                 {
                     Details = new Dictionary<string, object?>
                     {
@@ -278,9 +278,8 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
 /// <summary>Who started a run and what triggered it (R4.9, Q8): ids and flags only.</summary>
 /// <param name="UserId">The user's id, if known.</param>
 /// <param name="Administrator">Whether the user was an administrator when the run started.</param>
-/// <param name="IpAddress">The client address of the request, if known.</param>
 /// <param name="Trigger">One of the <see cref="RunTriggers"/>.</param>
-internal sealed record RunActor(string? UserId, bool Administrator, string? IpAddress, string Trigger);
+internal sealed record RunActor(string? UserId, bool Administrator, string Trigger);
 
 /// <summary>Log messages of <see cref="RunHistory"/>.</summary>
 internal static partial class RunHistoryLog

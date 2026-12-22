@@ -477,9 +477,6 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("IpAddress")
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("TEXT");
 

@@ -94,9 +94,9 @@ internal static class ApiEndpoints
 
     /// <summary>Who makes the request, for the audit log.</summary>
     /// <param name="context">The request.</param>
-    /// <returns>The user id and client address.</returns>
+    /// <returns>The user id; never the client address, which the audit log doesn't keep.</returns>
     public static AuditActor Actor(HttpContext context) =>
-        new(context.User.FindFirstValue(ClaimTypes.NameIdentifier), context.Connection.RemoteIpAddress?.ToString());
+        new(context.User.FindFirstValue(ClaimTypes.NameIdentifier));
 
     /// <summary>Whether the request's user is an administrator.</summary>
     /// <param name="user">The request's user.</param>
@@ -116,7 +116,7 @@ internal static class ApiEndpoints
     public static AuditEntry Lifecycle(string type, HttpContext context, Infrastructure.Data.NeuRailDbContext db, string subject, Dictionary<string, object?>? details = null)
     {
         var actor = Actor(context);
-        return new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress) { Details = details };
+        return new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject) { Details = details };
     }
 
     private static async ValueTask<object?> RequireAntiforgeryAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

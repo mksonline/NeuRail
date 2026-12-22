@@ -298,7 +298,8 @@ public sealed class OntologyMapViewTests : ClientTestContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("#proposals li")));
         Assert.Contains("Rename CustMstr to Customer", cut.Find("#proposals").TextContent, StringComparison.Ordinal);
         cut.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Reject").Click();
-        Assert.Empty(cut.FindAll("#proposals"));
+        // The button's handler is async, so the list can go after Click returns (the M17 flake pattern).
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#proposals")));
 
         Api.InterpretedLines = ["nothing useful"];
         cut.Find("#map-command").Input("hmm");

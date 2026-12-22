@@ -21,10 +21,9 @@ internal sealed class SetupService(
     /// <summary>Creates the admin unless an account exists already.</summary>
     /// <param name="email">The admin's email, also the sign-in name until they choose a user name (Q17).</param>
     /// <param name="password">The password; the Identity rules apply (12 characters or more).</param>
-    /// <param name="ipAddress">The client address, for the audit log.</param>
     /// <param name="cancellationToken">Cancels the setup.</param>
     /// <returns>Success, or why the account couldn't be created.</returns>
-    public async Task<IdentityResult> CreateAdminAsync(string email, string password, string? ipAddress, CancellationToken cancellationToken)
+    public async Task<IdentityResult> CreateAdminAsync(string email, string password, CancellationToken cancellationToken)
     {
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -55,7 +54,7 @@ internal sealed class SetupService(
                 CreatedAt = now,
                 UpdatedAt = now,
             });
-            await audit.WriteAsync(new AuditEntry(AuditEventTypes.SetupCompleted, user.Id, workspace.Id, email, ipAddress), cancellationToken).ConfigureAwait(false);
+            await audit.WriteAsync(new AuditEntry(AuditEventTypes.SetupCompleted, user.Id, workspace.Id, email), cancellationToken).ConfigureAwait(false);
             state.MarkComplete();
             await signIn.SignInAsync(user, isPersistent: false).ConfigureAwait(false);
             return result;

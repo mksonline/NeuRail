@@ -235,7 +235,7 @@ public sealed partial class ActorApiTests : IAsyncLifetime
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
-            await foreach (var _ in history.RecordAsync(_projectId, HelloWorld, null, Events(), new RunActor(_userId, true, null, RunTriggers.Editor), () => abandoned++, gone.Token))
+            await foreach (var _ in history.RecordAsync(_projectId, HelloWorld, null, Events(), new RunActor(_userId, true, RunTriggers.Editor), () => abandoned++, gone.Token))
             {
             }
         });

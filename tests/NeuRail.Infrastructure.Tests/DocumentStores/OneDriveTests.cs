@@ -115,7 +115,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
         await using var db = _database.CreateContext(_workspaceId);
         Assert.Null((await db.DocumentStores.SingleAsync(Ct)).ProtectedToken);
     }
@@ -128,7 +128,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(CloudConnectOutcome.Connected, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Connected, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
         await using var db = _database.CreateContext(_workspaceId);
         Assert.Null((await db.DocumentStores.SingleAsync(Ct)).Account);
     }
@@ -373,7 +373,7 @@ public sealed class OneDriveTests : IDisposable
 
         var signIn = connector.Begin(store, "user-1", Redirect, Nonce);
         var state = Query(signIn, "state");
-        var outcome = await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, "127.0.0.1", Ct);
+        var outcome = await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct);
 
         Assert.Equal(CloudConnectOutcome.Connected, outcome);
         var redeem = _microsoft.Requests[0];
@@ -384,7 +384,7 @@ public sealed class OneDriveTests : IDisposable
         Assert.Equal(("refresh-from-code", "Ada Lovelace", false), (_vault.Unprotect(saved.ProtectedToken!), saved.Account, saved.TokenAllowsAdding));
         var audit = await db.AuditEvents.IgnoreQueryFilters().SingleAsync(Ct);
         Assert.Equal((AuditEventTypes.DocumentStoreConnected, "Contracts", "user-1"), (audit.Type, audit.Subject, audit.UserId));
-        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
     }
 
     [Fact]
@@ -395,7 +395,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
 
         var signIn = connector.Begin(store, null, Redirect, Nonce);
-        await connector.CompleteAsync(DocumentStoreKind.OneDrive, Query(signIn, "state"), "code-1", null, Nonce, null, Ct);
+        await connector.CompleteAsync(DocumentStoreKind.OneDrive, Query(signIn, "state"), "code-1", null, Nonce, Ct);
 
         var verifier = Uri.UnescapeDataString(_microsoft.Requests[0].Body!.Split('&').Single(part => part.StartsWith("code_verifier=", StringComparison.Ordinal))["code_verifier=".Length..]);
         Assert.Equal(Query(signIn, "code_challenge"), CloudSignIns.Challenge(verifier));
@@ -407,7 +407,7 @@ public sealed class OneDriveTests : IDisposable
     [InlineData("forged-state")]
     public async Task Connect_UnknownState_IsExpiredAndCallsNothing(string? state)
     {
-        Assert.Equal(CloudConnectOutcome.Expired, await Connector().CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await Connector().CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
         Assert.Empty(_microsoft.Requests);
     }
 
@@ -419,7 +419,7 @@ public sealed class OneDriveTests : IDisposable
 
         _time.Advance(CloudSignIns.Lifetime + TimeSpan.FromSeconds(1));
 
-        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public sealed class OneDriveTests : IDisposable
         var first = Query(connector.Begin(store, null, Redirect, Nonce), "state");
         connector.Begin(store, null, Redirect, Nonce);
 
-        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, first, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, first, "code-1", null, Nonce, Ct));
     }
 
     [Fact]
@@ -439,7 +439,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(CloudConnectOutcome.Cancelled, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, null, "access_denied", Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Cancelled, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, null, "access_denied", Nonce, Ct));
         Assert.Empty(_microsoft.Requests);
     }
 
@@ -450,7 +450,7 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
         await using var db = _database.CreateContext(_workspaceId);
         Assert.Null((await db.DocumentStores.SingleAsync(Ct)).ProtectedToken);
     }
@@ -467,7 +467,7 @@ public sealed class OneDriveTests : IDisposable
             await db.SaveChangesAsync(Ct);
         }
 
-        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Failed, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
     }
 
     [Fact]
@@ -516,8 +516,8 @@ public sealed class OneDriveTests : IDisposable
         var connector = Connector();
         var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
 
-        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, nonce, null, Ct));
-        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, nonce, Ct));
+        Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, Ct));
         Assert.Empty(_microsoft.Requests);
     }
 

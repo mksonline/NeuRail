@@ -21,10 +21,10 @@ public sealed class AccountMailTests
         var queue = new AccountMailQueue();
         for (var index = 0; index < AccountMailQueue.ResetCodeLimit; index++)
         {
-            Assert.True(queue.TryEnqueue(new ResetCodeJob("ada", null)));
+            Assert.True(queue.TryEnqueue(new ResetCodeJob("ada")));
         }
 
-        Assert.False(queue.TryEnqueue(new ResetCodeJob("ada", null)));
+        Assert.False(queue.TryEnqueue(new ResetCodeJob("ada")));
         for (var index = AccountMailQueue.ResetCodeLimit; index < AccountMailQueue.Capacity; index++)
         {
             Assert.True(queue.TryEnqueue(new NoticeJob("ada@neurail.test", "Subject", "Body")));

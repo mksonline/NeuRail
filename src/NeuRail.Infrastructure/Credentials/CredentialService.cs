@@ -281,5 +281,5 @@ public sealed class CredentialService(
     }
 
     private AuditEntry Entry(string type, Credential row, AuditActor actor) =>
-        new(type, actor.UserId, db.CurrentWorkspaceId, row.Name, actor.IpAddress);
+        new(type, actor.UserId, db.CurrentWorkspaceId, row.Name);
 }

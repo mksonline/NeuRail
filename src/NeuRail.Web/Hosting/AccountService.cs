@@ -22,7 +22,6 @@ internal sealed class AccountService(
     AccountMailQueue queue,
     AuditLog audit,
     IPasswordHasher<NeuRailUser> hasher,
-    IHttpContextAccessor http,
     TimeProvider time,
     ILogger<AccountService> logger)
 {
@@ -36,8 +35,6 @@ internal sealed class AccountService(
     private static string? _dummyHash;
 
     private DateTimeOffset Now => time.GetUtcNow();
-
-    private string? IpAddress => http.HttpContext?.Connection.RemoteIpAddress?.ToString();
 
     // Checked when no account matches a sign-in, so an unknown name takes as long as a wrong password.
     private string DummyHash => _dummyHash ??= hasher.HashPassword(new NeuRailUser(), Guid.NewGuid().ToString("N"));
@@ -131,7 +128,7 @@ internal sealed class AccountService(
             return AccountOutcome.Invalid(Problems(result));
         }
 
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProfileUpdated, user.Id, user.WorkspaceId, null, IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProfileUpdated, user.Id, user.WorkspaceId, null), cancellationToken);
         return AccountOutcome.Done(ToDto(user));
     }
 
@@ -231,7 +228,7 @@ internal sealed class AccountService(
         }
 
         await audit.WriteAsync(
-            new AuditEntry(confirming ? AuditEventTypes.EmailConfirmed : AuditEventTypes.EmailChanged, user.Id, user.WorkspaceId, null, IpAddress),
+            new AuditEntry(confirming ? AuditEventTypes.EmailConfirmed : AuditEventTypes.EmailChanged, user.Id, user.WorkspaceId, null),
             cancellationToken);
         return AccountOutcome.Done(ToDto(user));
     }
@@ -282,7 +279,7 @@ internal sealed class AccountService(
         }
 
         await signIn.RefreshSignInAsync(user);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.EmailChanged, user.Id, user.WorkspaceId, null, IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.EmailChanged, user.Id, user.WorkspaceId, null), cancellationToken);
         return AccountOutcome.Done(ToDto(user));
     }
 
@@ -318,7 +315,7 @@ internal sealed class AccountService(
 
         await signIn.RefreshSignInAsync(user);
         NotifyConfirmed(user, AccountMessages.UserNameChanged(Now));
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.UserNameChanged, user.Id, user.WorkspaceId, userName, IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.UserNameChanged, user.Id, user.WorkspaceId, userName), cancellationToken);
         return AccountOutcome.Done(ToDto(user));
     }
 
@@ -348,7 +345,7 @@ internal sealed class AccountService(
 
         await signIn.RefreshSignInAsync(user);
         NotifyConfirmed(user, AccountMessages.PasswordChanged(Now));
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.PasswordChanged, user.Id, user.WorkspaceId, null, IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.PasswordChanged, user.Id, user.WorkspaceId, null), cancellationToken);
         return AccountOutcome.Done();
     }
 
@@ -404,7 +401,7 @@ internal sealed class AccountService(
             return await FailedCodeAsync(user, result);
         }
 
-        await FinishResetAsync(user, IpAddress, cancellationToken);
+        await FinishResetAsync(user, cancellationToken);
         await signIn.RefreshSignInAsync(user);
         return AccountOutcome.Done();
     }
@@ -416,7 +413,7 @@ internal sealed class AccountService(
     /// <param name="identifier">The email or username typed.</param>
     public void RequestPasswordReset(string identifier)
     {
-        if (!queue.TryEnqueue(new ResetCodeJob(identifier, IpAddress)))
+        if (!queue.TryEnqueue(new ResetCodeJob(identifier)))
         {
             logger.LogWarning("The account mail queue is full; a password code request was dropped");
         }
@@ -436,7 +433,7 @@ internal sealed class AccountService(
 
         // The matched username or a fixed text: what was typed may be a mistyped password, so it isn't kept.
         await audit.WriteAsync(
-            new AuditEntry(AuditEventTypes.PasswordResetRequested, user?.Id, user?.WorkspaceId, user?.UserName ?? "unknown account", job.IpAddress),
+            new AuditEntry(AuditEventTypes.PasswordResetRequested, user?.Id, user?.WorkspaceId, user?.UserName ?? "unknown account"),
             cancellationToken);
         if (user is not { EmailConfirmed: true, Email: { } email } || !mail.IsAvailable || await users.IsLockedOutAsync(user)
             || !await codes.CanSendAsync(user.Id, AccountCodePurposes.ResetPassword, cancellationToken))
@@ -451,7 +448,7 @@ internal sealed class AccountService(
 
         var (subject, body) = AccountMessages.Code(AccountCodePurposes.ResetPassword, code);
         await mail.SendAsync(email, subject, body, cancellationToken);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.AccountCodeSent, user.Id, user.WorkspaceId, AccountCodePurposes.ResetPassword, job.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.AccountCodeSent, user.Id, user.WorkspaceId, AccountCodePurposes.ResetPassword), cancellationToken);
     }
 
     /// <summary>
@@ -495,7 +492,7 @@ internal sealed class AccountService(
             return false;
         }
 
-        await FinishResetAsync(user, IpAddress, cancellationToken);
+        await FinishResetAsync(user, cancellationToken);
         return true;
     }
 
@@ -603,16 +600,16 @@ internal sealed class AccountService(
             return AccountOutcome.MailFailed;
         }
 
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.AccountCodeSent, user.Id, user.WorkspaceId, purpose, IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.AccountCodeSent, user.Id, user.WorkspaceId, purpose), cancellationToken);
         return AccountOutcome.Done();
     }
 
-    private async Task FinishResetAsync(NeuRailUser user, string? ipAddress, CancellationToken cancellationToken)
+    private async Task FinishResetAsync(NeuRailUser user, CancellationToken cancellationToken)
     {
         await codes.ConsumeAsync(user.Id, AccountCodePurposes.ResetPassword, cancellationToken);
         await users.ResetAccessFailedCountAsync(user);
         NotifyConfirmed(user, AccountMessages.PasswordChanged(Now));
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.PasswordReset, user.Id, user.WorkspaceId, null, ipAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.PasswordReset, user.Id, user.WorkspaceId, null), cancellationToken);
     }
 
     // A notice to the account's confirmed email, from the queue, so a slow mail server holds nothing up.

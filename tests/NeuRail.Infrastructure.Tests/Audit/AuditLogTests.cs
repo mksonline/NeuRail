@@ -17,13 +17,30 @@ public sealed class AuditLogTests : IDisposable
         await using var db = _database.CreateContext(workspace);
 
         await new AuditLog(db, FixedTimeProvider.Default).WriteAsync(
-            new AuditEntry(AuditEventTypes.CredentialCreated, "user-1", workspace, "Local Ollama", "127.0.0.1"), Token);
+            new AuditEntry(AuditEventTypes.CredentialCreated, "user-1", workspace, "Local Ollama"), Token);
 
         var saved = await db.AuditEvents.SingleAsync(Token);
         Assert.Equal(
-            (AuditEventTypes.CredentialCreated, "user-1", (Guid?)workspace, "Local Ollama", "127.0.0.1"),
-            (saved.Type, saved.UserId, saved.WorkspaceId, saved.Subject, saved.IpAddress));
+            (AuditEventTypes.CredentialCreated, "user-1", workspace, "Local Ollama"),
+            (saved.Type, saved.UserId, saved.WorkspaceId, saved.Subject));
         Assert.Equal(FixedTimeProvider.Default.GetUtcNow().UtcDateTime, saved.OccurredAt);
+    }
+
+    [Fact]
+    public async Task WriteAsync_SignInFailure_IsSavedWithoutAClientAddress()
+    {
+        // Owner decision 2026-12-22: no audit row keeps a client address, not even a sign-in row, and the migrations
+        // drop the column that held the ones stored before.
+        await using var db = _database.CreateContext(null);
+
+        await new AuditLog(db, FixedTimeProvider.Default).WriteAsync(new AuditEntry(AuditEventTypes.SignInFailed, Subject: "unknown account"), Token);
+
+        Assert.Equal(AuditEventTypes.SignInFailed, (await db.AuditEvents.SingleAsync(Token)).Type);
+        var properties = db.Model.FindEntityType(typeof(AuditEvent))!.GetProperties().Select(property => property.Name);
+        Assert.DoesNotContain(properties, name => name.Contains("Address", StringComparison.OrdinalIgnoreCase));
+        var columns = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('AuditEvents')").ToListAsync(Token);
+        Assert.Contains("Subject", columns);
+        Assert.DoesNotContain("IpAddress", columns);
     }
 
     [Fact]

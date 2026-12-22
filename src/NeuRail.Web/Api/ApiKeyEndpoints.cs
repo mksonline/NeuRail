@@ -186,7 +186,7 @@ internal static class ApiKeyEndpoints
     private static Task AuditAsync(string type, ApiKey key, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, key.Name, actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, key.Name), cancellationToken);
     }
 
     private static string NameInUse(string name) => $"An API key named \"{name}\" already exists.";

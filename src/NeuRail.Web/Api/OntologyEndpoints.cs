@@ -132,7 +132,7 @@ internal static partial class OntologyEndpoints
         db.Ontologies.Add(row);
         var actor = ApiEndpoints.Actor(context);
         if (await UniqueNames.SaveAsync(
-                () => audit.WriteAsync(new AuditEntry(auditType, actor.UserId, db.CurrentWorkspaceId, row.Name, actor.IpAddress), cancellationToken),
+                () => audit.WriteAsync(new AuditEntry(auditType, actor.UserId, db.CurrentWorkspaceId, row.Name), cancellationToken),
                 NameInUse(input.Name),
                 ProblemTitle) is { } lost)
         {
@@ -152,7 +152,7 @@ internal static partial class OntologyEndpoints
         {
             var because = reason ?? why;
             await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, $"{name}: {change}{(because is null ? string.Empty : $" ({because})")}", actor.IpAddress),
+                new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, $"{name}: {change}{(because is null ? string.Empty : $" ({because})")}"),
                 CancellationToken.None);
         }
     }
@@ -207,7 +207,7 @@ internal static partial class OntologyEndpoints
         try
         {
             if (await UniqueNames.SaveAsync(
-                    () => audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken),
+                    () => audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject), cancellationToken),
                     NameInUse(input.Name),
                     ProblemTitle) is { } lost)
             {
@@ -246,7 +246,7 @@ internal static partial class OntologyEndpoints
 
         db.Ontologies.Remove(row);
         var actor = ApiEndpoints.Actor(context);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologyDeleted, actor.UserId, db.CurrentWorkspaceId, row.Name, actor.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologyDeleted, actor.UserId, db.CurrentWorkspaceId, row.Name), cancellationToken);
         return TypedResults.NoContent();
     }
 

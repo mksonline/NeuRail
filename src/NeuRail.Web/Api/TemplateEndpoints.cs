@@ -192,7 +192,7 @@ internal static class TemplateEndpoints
     private static Task AuditAsync(string type, Template template, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{template.Title} ({template.Id})", actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{template.Title} ({template.Id})"), cancellationToken);
     }
 
     private static IReadOnlyList<ProjectWidgetDto> ReadWidgets(string json) =>

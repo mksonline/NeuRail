@@ -181,10 +181,9 @@ public sealed class CloudDriveConnector(
     /// <param name="code">The authorization code, when the user agreed.</param>
     /// <param name="error">The provider's error code, when the user cancelled or the sign-in failed.</param>
     /// <param name="browserNonce">The nonce from the calling browser's cookie.</param>
-    /// <param name="ipAddress">The caller's address, for the audit entry.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>How it ended and for which kind of store; a sign-in from another browser is <see cref="CloudConnectOutcome.Expired"/>.</returns>
-    public async Task<CloudConnectOutcome> CompleteAsync(DocumentStoreKind kind, string? state, string? code, string? error, string? browserNonce, string? ipAddress, CancellationToken cancellationToken)
+    public async Task<CloudConnectOutcome> CompleteAsync(DocumentStoreKind kind, string? state, string? code, string? error, string? browserNonce, CancellationToken cancellationToken)
     {
         var signIn = signIns.Take(state, browserNonce);
         if (signIn is null || signIn.Kind != kind)
@@ -221,7 +220,7 @@ public sealed class CloudDriveConnector(
         }
 
         await new AuditLog(db, timeProvider).WriteAsync(
-            new AuditEntry(AuditEventTypes.DocumentStoreConnected, signIn.UserId, signIn.WorkspaceId, store.Name, ipAddress), cancellationToken).ConfigureAwait(false);
+            new AuditEntry(AuditEventTypes.DocumentStoreConnected, signIn.UserId, signIn.WorkspaceId, store.Name), cancellationToken).ConfigureAwait(false);
         return CloudConnectOutcome.Connected;
     }
 }

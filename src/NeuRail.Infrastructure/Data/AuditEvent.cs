@@ -1,6 +1,6 @@
 namespace NeuRail.Infrastructure.Data;
 
-/// <summary>A security-relevant event, such as a sign-in or a credential change. It never contains a secret.</summary>
+/// <summary>A security-relevant event, such as a sign-in or a credential change. It never contains a secret or a client address.</summary>
 public sealed class AuditEvent
 {
     /// <summary>The longest event type.</summary>
@@ -38,7 +38,4 @@ public sealed class AuditEvent
     /// workflow's hash; never a name, a prompt, a value or file content.
     /// </summary>
     public string? Details { get; set; }
-
-    /// <summary>The client address of the request, if known.</summary>
-    public string? IpAddress { get; set; }
 }
