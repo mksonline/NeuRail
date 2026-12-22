@@ -8,12 +8,12 @@ Repo: https://github.com/mksonline/NeuRail · Owner: repository owner, mksonline
 |---|---|
 | What to build now | `docs/iteration/README.md` (protocol + index), then the current `docs/iteration/iteration_N_*.md` |
 | The owner's requirements | `docs/PRINCIPLES.md` — source of truth; IDs P1…, DV1…, W1…, F1… |
-| Projects, contracts, extension points | `docs/ARCHITECTURE.md` |
+| Projects, contracts, extension points | `docs/ARCHITECTURE.md` (the map), then the part you need in `docs/architecture/` or the project's note, `src/NeuRail.*/README.md` |
 | Building or changing a widget | `docs/WIDGET_GUIDE.md` |
 | Import/export format and issue codes | `docs/WORKFLOW_FORMAT.md` |
 | Security, privacy, package licences | `docs/SECURITY.md` |
 | Code, test, coverage and git conventions | `docs/CONVENTIONS.md` |
-| Why things are the way they are | `docs/DECISIONS.md` |
+| Why things are the way they are | `docs/DECISIONS.md` (one line per decision), then the one you need: `docs/decisions/DEC-NNN.md` |
 | Later work | `docs/ROADMAP.md` |
 
 Area rules in `.claude/rules/` load automatically when you work on matching files.
@@ -35,7 +35,7 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 ```
 
 ## Commands
-- Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs`
+- Full check (build, all tests, coverage gates, the size report of source files over 400 lines, compact summary): `dotnet run scripts/check.cs`
 - Inner loop: `dotnet build NeuRail.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/NeuRail.Core.Tests --filter "FullyQualifiedName~Serialization"`
 - Run: `dotnet run --project src/NeuRail.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/NeuRail.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`, then https://localhost:7080 (self-signed certificate in the `neurail-data` volume; `docker compose down --volumes` starts over)
 - CI: `.github/workflows/ci.yml` (build and test on Linux, Windows, macOS; the full check and a Docker smoke test on Linux) and `codeql.yml`; see runs with `gh run list`, a failure with `gh run view <id> --log-failed`
