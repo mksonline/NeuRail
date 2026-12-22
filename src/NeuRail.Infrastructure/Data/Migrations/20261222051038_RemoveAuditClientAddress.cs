@@ -14,7 +14,7 @@ namespace NeuRail.Infrastructure.Data.Migrations
                 name: "IpAddress",
                 table: "AuditEvents");
 
-            // DEC-124: the stored addresses must be gone, not only unreadable. Dropping the column rebuilds the table, but
+            // DEC-127: the stored addresses must be gone, not only unreadable. Dropping the column rebuilds the table, but
             // SQLite keeps the old pages in the file until it is compacted; VACUUM can't run inside a transaction.
             migrationBuilder.Sql("VACUUM;", suppressTransaction: true);
         }

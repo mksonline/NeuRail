@@ -10,6 +10,7 @@
 - **Not covered:** tests, package licences, the Docker files, and most of the Blazor client beyond the lines cited.
 - **Your answers before the review:** one output per widget, per-table or shared ontology, and what publishing means are open, for this review to recommend. A hosted multi-tenant version is planned, so isolation between tenants is treated as a first-class requirement.
 - **Your answers after the review (2026-12-20):** flow widgets keep several outputs; every Data Table has its own generated ontology, which grows progressively; upgrades are offered and may be declined; each customer has its own hosted install. Section 5 records them. F8, F16, F18, F19, F21 and F25, and the roadmap, carry a dated note where an answer changes them.
+- **Added on 2026-12-21:** the owner approved the ontology graph editor (`docs/superpowers/specs/2026-12-21-ontology-graph-editor-design.md`, DEC-124 to DEC-126). F21 and section 6 carry a dated note.
 - Findings are numbered in ranked order (impact against cost). The order to build them in is section 6.
 - **Corrected the same day, while planning Iteration 4:** F7. Import already refuses a file with a cycle, so its impact is Low. It keeps its number so references hold.
 
@@ -391,6 +392,11 @@ From scratch I would build three seams, in this order. Almost every goal in the 
     3. What a user confirms or corrects.
     4. Links to other tables, when a Data Map combines them.
   - A run never waits for a later stage. Stage 1 is F2, planned for Iteration 4.
+- **Added (owner, 2026-12-21): the graph editor.** The ontology is seen and edited as a graph of circles and arrows with a side panel, and the model learns what the picture needs: a thing made from a column, several things on one table, worded links, a thing linked to itself (DEC-124, DEC-125). It comes before the layers, as M18.1 to M18.4 (DEC-126), and is built to meet them:
+  - The screen edits a document it is given. The edit layer changes how a save is stored, not the screen.
+  - Things made from columns, wordings and the picture's layout belong to the map layer.
+  - Its suggestions from values (an ID, a thing from a column, a link) are stage 2 and 3 material, found when the user presses Check on data. The background stages run the same detectors.
+  - A Data Table's own ontology is drawn by the same component: one circle and its panel.
 
 ### F22. Workflows as widgets
 **Area** Widgets · **Impact** H · **Cost** H · **Risk** High. It needs F16 and F17 first.
@@ -533,7 +539,7 @@ Still open: D2, D4 to D6, D8, D12 to D18, and the order in D1. Two readings of m
 
 ## 6. Roadmap
 
-**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17. On 2026-12-21 the owner re-ordered the rest so that what a demo can show comes first: M18–M35 demos, M36–M48 foundations, M49–M66 opening up. The roadmap has that order and what it costs. The lists below are the source and keep the review's order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the second database engine (M44).
+**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17. On 2026-12-21 the owner re-ordered the rest so that what a demo can show comes first: M18–M35 demos, M36–M48 foundations, M49–M66 opening up. The roadmap has that order and what it costs. The same day the owner approved the ontology graph editor: it is M18.1 to M18.4, between the first database-engine milestone and the ontology's layers (DEC-126). The lists below are the source and keep the review's order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the second database engine (M44).
 
 ### Phase 0: quick wins
 
