@@ -87,6 +87,9 @@ public sealed partial class DatabaseEngineTests
         var refused = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(host, new DataTableQuery { Connection = new("Sky"), Table = "planets" }));
 
         Assert.Contains("can't check queries for Mute", refused.Message, StringComparison.Ordinal);
+        await using var scope = host.CreateScope();
+        var source = new OntologySource(OntologySourceKind.Database, "Sky");
+        await Assert.ThrowsAsync<WidgetException>(() => scope.ServiceProvider.GetServices<IOntologyIntrospector>().Single(each => each.CanDraft(source)).DraftAsync(source, Token));
     }
 
     [Fact]

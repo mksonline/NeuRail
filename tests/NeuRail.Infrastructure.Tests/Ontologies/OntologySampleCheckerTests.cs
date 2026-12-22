@@ -295,6 +295,37 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         Assert.Equal("Ana", peek.Rows[0][0].Value);
     }
 
+    [Fact]
+    public async Task CheckAsync_TwoSheetsOfOneWorkbook_AreReadApart()
+    {
+        // Both sheets have a notes column; only Staff's is confidential, and only Client's may be shown in the match.
+        _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
+            ("Staff", Tables.Workbooks.Row(1, "code", "notes") + Tables.Workbooks.Row(2, "A1", "on leave")),
+            ("Clients", Tables.Workbooks.Row(1, "code", "notes") + Tables.Workbooks.Row(2, "A1", "pays early")));
+        static OntologyMap<OntologyValue> Home(string table) =>
+            OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of("$store:Data")), (OntologyAnnotations.Table, OntologyValue.Of(table)));
+        var document = new OntologyDocument
+        {
+            Classes = OntologyMap.Of(
+                ("AStaff", new OntologyClass { Slots = ["staff_code", "staff_notes"], Annotations = Home("book.xlsx#Staff") }),
+                ("Client", new OntologyClass { Slots = ["code", "notes"], Annotations = Home("book.xlsx#Clients") }),
+                ("Order", new OntologyClass { Slots = ["order_id", "client"], Annotations = Home("orders.csv") })),
+            Slots = OntologyMap.Of(
+                ("staff_code", new OntologySlot { Identifier = true, Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of("code"))) }),
+                ("staff_notes", new OntologySlot { Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of("notes")), (OntologyAnnotations.Sensitivity, OntologyValue.Of("confidential"))) }),
+                ("code", new OntologySlot { Identifier = true }),
+                ("notes", new OntologySlot()),
+                ("order_id", new OntologySlot { Identifier = true }),
+                ("client", new OntologySlot { Range = "Client", Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of("cust"))) })),
+        };
+
+        var report = await CheckAsync(document);
+
+        var pair = Assert.Single(report.Links, link => link.Thing == "Order").Pair!;
+        Assert.Contains(pair, cell => cell.Value == "pays early");
+        Assert.DoesNotContain(pair, cell => cell.Value == "on leave");
+    }
+
     private void AddBook() => _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
         ("Sales", Tables.Workbooks.Row(1, "region", "amount", "email") + Tables.Workbooks.Row(2, "North", 1200.5, "a@b.test")),
         ("Staff", Tables.Workbooks.Row(1, "name") + Tables.Workbooks.Row(2, "Ana")));

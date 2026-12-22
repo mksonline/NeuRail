@@ -1,5 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
 
 namespace NeuRail.Web.Api;
 
@@ -104,10 +105,12 @@ internal static class OntologyLabels
     private static (string Source, string Table, string Column) KeyOf(OntologyDocument document, string thing, string detail, OntologySlot slot)
     {
         var definition = document.Classes[thing];
-        var source = (definition.Annotation(OntologyAnnotations.Source) ?? string.Empty).ToUpperInvariant();
-        // The table's own name, without a schema or quotes, as reads match it.
-        var table = (definition.Annotation(OntologyAnnotations.Table) is { Length: > 0 } named ? named.Split('.')[^1].Trim().Trim('[', ']', '"', '`') : thing).ToUpperInvariant();
-        return (source, table, (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant());
+        var source = definition.Annotation(OntologyAnnotations.Source) ?? string.Empty;
+        // The table's own name, without a schema or quotes, as reads match it; a store's file by its whole name.
+        var table = (definition.Annotation(OntologyAnnotations.Table) is not { Length: > 0 } named ? thing
+            : ReferenceSyntax.Store.HasReferences(source) ? named.Trim()
+            : named.Split('.')[^1].Trim().Trim('[', ']', '"', '`')).ToUpperInvariant();
+        return (source.ToUpperInvariant(), table, (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant());
     }
 
     private static string Lower(Sensitivity label) => label.ToString().ToLowerInvariant();

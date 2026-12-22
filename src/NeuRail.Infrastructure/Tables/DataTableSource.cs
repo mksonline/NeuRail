@@ -73,6 +73,9 @@ internal sealed partial class DataTableSource(
     {
         var (store, path) = StoreFileReader.Locate(query.Store, query.Path, TableFiles.Extensions, "a CSV or .xlsx file");
         var file = await tableFiles.ReadAsync(store, path, query.Sheet, maxRows, cancellationToken).ConfigureAwait(false);
+
+        // Before anything is said about its columns or cells, the ontology must allow the sheet.
+        var table = await ConfirmedOnlyAsync(query, store, file.Key, file.ToTable(query.Name), cancellationToken).ConfigureAwait(false);
         if (file.Problem is { } problem)
         {
             throw new WidgetException(problem, TableFileReader.HeaderAdvice);
@@ -82,12 +85,12 @@ internal sealed partial class DataTableSource(
         {
             query.Report?.Invoke(ValidationIssue.Warning(
                 IssueCodes.CellsWithoutValue,
-                $"{file.UnreadCount} {(file.UnreadCount == 1 ? "cell" : "cells")} of the sheet \"{file.Name}\" of \"{path}\" {(file.UnreadCount == 1 ? "was" : "were")} read as empty: "
+                $"{file.UnreadCount} {(file.UnreadCount == 1 ? "cell" : "cells")} of the sheet \"{TableFileReader.Shown(file.Name)}\" of \"{path}\" {(file.UnreadCount == 1 ? "was" : "were")} read as empty: "
                     + $"{string.Join(", ", file.Unread)}{(file.UnreadCount > file.Unread.Count ? ", …" : string.Empty)}. Each holds an error or a formula with no saved value.",
                 "Open the workbook in Excel, fix the cells that show an error, and save it so its formulas have values."));
         }
 
-        return (await ConfirmedOnlyAsync(query, store, file.Key, file.ToTable(query.Name), cancellationToken).ConfigureAwait(false), file.Key);
+        return (table, file.Key);
     }
 
     // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
@@ -121,8 +124,7 @@ internal sealed partial class DataTableSource(
         var rule = await OntologyRuleAsync(query, name, cancellationToken).ConfigureAwait(false);
         var sql = Statement(query, engine, rule);
         // Every statement passes QueryGuard in its engine's dialect; an engine without one reads nothing (fail closed).
-        var dialect = engine.Dialect
-            ?? throw new WidgetException($"This server can't check queries for {engine.Name}, so it reads nothing from \"{name}\".", "Ask whoever runs this NeuRail server to add the engine's query dialect.");
+        var dialect = DialectOf(engine, name);
         var options = new QueryGuardOptions { RowsCapped = true, Rules = rule is null ? [] : [rule] };
         if (QueryGuard.Check(sql, dialect, options).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } refused)
         {
@@ -286,7 +288,8 @@ internal sealed partial class DataTableSource(
     /// <exception cref="WidgetException">The credential doesn't exist, isn't a database, or a statement failed.</exception>
     internal async Task<(DatabaseEngine Engine, Table Columns, Table Links)> ReadSchemaAsync(string credential, int maxRows, CancellationToken cancellationToken)
     {
-        var (_, engine, values) = await OpenAsync(credential, "Create a database credential under Credentials, or pick another one.", cancellationToken).ConfigureAwait(false);
+        var (name, engine, values) = await OpenAsync(credential, "Create a database credential under Credentials, or pick another one.", cancellationToken).ConfigureAwait(false);
+        _ = DialectOf(engine, name);
         var timeout = TimeSpan.FromSeconds(30);
         using var limit = new CancellationTokenSource(timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
@@ -313,6 +316,9 @@ internal sealed partial class DataTableSource(
 
         return (row.Name, databases.EngineOf(values) ?? throw NoEngine(name, databases), values);
     }
+
+    private static IQueryDialect DialectOf(DatabaseEngine engine, string credential) => engine.Dialect
+        ?? throw new WidgetException($"This server can't check queries for {engine.Name}, so it reads nothing from \"{credential}\".", "Ask whoever runs this NeuRail server to add the engine's query dialect.");
 
     private static WidgetException NoEngine(string name, DatabaseCredentialKind databases) =>
         new($"The credential \"{name}\" has no engine NeuRail knows.", $"Set its engine to {databases.Choices} on the Credentials page.");

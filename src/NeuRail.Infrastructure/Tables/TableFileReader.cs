@@ -17,6 +17,9 @@ internal sealed class TableFileReader(StoreFileReader files)
     /// <summary>What to do about a <see cref="TableFile.Problem"/>.</summary>
     public const string HeaderAdvice = "Give each column one name in row 1, with the rows right below: no title above, no merged cells and no second header row.";
 
+    /// <summary>The most sheets of a workbook that is read: a made-up file can list one part any number of times.</summary>
+    public const int MaxSheets = 200;
+
     // The sheets named when one isn't found, and the longest name shown: Excel allows 31 characters, a made-up file more.
     private const int MaxListed = 20;
     private const int MaxListedName = 40;
@@ -32,12 +35,10 @@ internal sealed class TableFileReader(StoreFileReader files)
     public async Task<TableFile> ReadAsync(string store, string path, string? sheet, int maxRows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(path);
+        CheckName(path);
         if (SheetPath.IsWorkbook(path))
         {
-            // Such a file's key would read as another file's sheet.
-            return SheetPath.Split(path).Sheet is null
-                ? await WorkbookAsync(store, path, (workbook, token) => Named(workbook, path, sheet, maxRows, token), cancellationToken).ConfigureAwait(false)
-                : throw new WidgetException($"NeuRail can't read \"{path}\" as a table: its name holds .xlsx#.", "Rename the file.");
+            return await WorkbookAsync(store, path, (workbook, token) => Named(workbook, path, sheet, maxRows, token), cancellationToken).ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(sheet))
@@ -59,12 +60,13 @@ internal sealed class TableFileReader(StoreFileReader files)
     public async Task<IReadOnlyList<TableFile>> ReadAllAsync(string store, string path, int maxRows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(path);
+        CheckName(path);
         if (SheetPath.IsWorkbook(path))
         {
             return await WorkbookAsync(store, path, (workbook, token) =>
             {
-                var sheets = Sheets(workbook);
-                var reader = sheets.Count == 0 ? null : new SheetReader(workbook.WorkbookPart!);
+                var sheets = Sheets(workbook, path);
+                var reader = sheets.Count == 0 ? null : new SheetReader(workbook.WorkbookPart!, token);
                 return sheets.Select(sheet => reader!.Read(sheet.Part, path, sheet.Name, maxRows, check: false, token)).OfType<TableFile>().ToList();
             }, cancellationToken).ConfigureAwait(false);
         }
@@ -80,7 +82,7 @@ internal sealed class TableFileReader(StoreFileReader files)
 
     private static TableFile Named(SpreadsheetDocument workbook, string path, string? sheet, int maxRows, CancellationToken cancellationToken)
     {
-        var sheets = Sheets(workbook);
+        var sheets = Sheets(workbook, path);
         if (sheets.Count == 0)
         {
             throw new WidgetException($"\"{path}\" has no sheets with cells.", "Pick a workbook with a table in it.");
@@ -90,20 +92,42 @@ internal sealed class TableFileReader(StoreFileReader files)
         var (name, part) = wanted.Length == 0 ? sheets[0] : sheets.FirstOrDefault(each => string.Equals(each.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase));
         if (part is null)
         {
-            var names = sheets.Take(MaxListed).Select(each => each.Name.Length > MaxListedName ? each.Name[..MaxListedName] + "…" : each.Name);
+            var names = sheets.Take(MaxListed).Select(each => Shown(each.Name));
             throw new WidgetException($"\"{path}\" has no sheet named \"{wanted}\".", $"It has: {string.Join(", ", names)}{(sheets.Count > MaxListed ? $" and {sheets.Count - MaxListed} more" : string.Empty)}.");
         }
 
-        return new SheetReader(workbook.WorkbookPart!).Read(part, path, name, maxRows, check: true, cancellationToken)
-            ?? throw new WidgetException($"The sheet \"{name}\" of \"{path}\" is empty.", "Pick another sheet, or put the column names in row 1 and the rows below.");
+        return new SheetReader(workbook.WorkbookPart!, cancellationToken).Read(part, path, name, maxRows, check: true, cancellationToken)
+            ?? throw new WidgetException($"The sheet \"{Shown(name)}\" of \"{path}\" is empty.", "Pick another sheet, or put the column names in row 1 and the rows below.");
+    }
+
+    /// <summary>A sheet's name as a message shows it.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The name, cut when it is longer than Excel allows.</returns>
+    public static string Shown(string name) => name.Length > MaxListedName ? name[..MaxListedName] + "…" : name;
+
+    // A file's key must never read as another file's sheet, which may be confirmed when the file isn't.
+    private static void CheckName(string path)
+    {
+        if (SheetPath.Split(path).Sheet is not null)
+        {
+            throw new WidgetException($"NeuRail can't read \"{path}\" as a table: its name holds .xlsx#.", "Rename the file.");
+        }
     }
 
     // The worksheets in the workbook's order, hidden ones too: hiding a sheet doesn't protect it. Chart sheets hold no cells.
-    private static List<(string Name, WorksheetPart Part)> Sheets(SpreadsheetDocument workbook) =>
-        [.. (workbook.WorkbookPart?.Workbook?.Sheets?.Elements<Sheet>() ?? [])
+    private static List<(string Name, WorksheetPart Part)> Sheets(SpreadsheetDocument workbook, string path)
+    {
+        var all = (workbook.WorkbookPart?.Workbook?.Sheets?.Elements<Sheet>() ?? []).Take(MaxSheets + 1).ToList();
+        if (all.Count > MaxSheets)
+        {
+            throw new WidgetException($"\"{path}\" has more than {MaxSheets} sheets.", "Save the sheets you need as a smaller workbook.");
+        }
+
+        return [.. all
             .Select(sheet => (sheet.Name?.Value ?? "Sheet", Part: sheet.Id?.Value is { } id ? workbook.WorkbookPart!.GetPartById(id) as WorksheetPart : null))
             .Where(sheet => sheet.Part is not null)
             .Select(sheet => (sheet.Item1, sheet.Part!))];
+    }
 
     private async Task<TableFile?> CsvAsync(string store, string path, int maxRows, CancellationToken cancellationToken)
     {

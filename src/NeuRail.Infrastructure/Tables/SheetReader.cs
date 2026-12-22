@@ -1,3 +1,4 @@
+using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -17,6 +18,9 @@ internal sealed class SheetReader
     // Excel for Mac once counted days from 1904; the serials of such a workbook are this many days short.
     private const int Days1904 = 1462;
 
+    // The most of a text that is ever looked at: one more than a cell keeps, so TableBuilder still marks it as cut.
+    private const int MaxText = TableLimits.MaxCellLength + 1;
+
     // The unread cells named in the warning.
     private const int MaxUnread = 5;
 
@@ -26,10 +30,11 @@ internal sealed class SheetReader
 
     /// <summary>Creates a reader for a workbook's sheets.</summary>
     /// <param name="workbook">The workbook, which holds the texts and number formats its sheets share.</param>
-    public SheetReader(WorkbookPart workbook)
+    /// <param name="cancellationToken">Cancels reading them.</param>
+    public SheetReader(WorkbookPart workbook, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(workbook);
-        _strings = XlsxCells.Strings(workbook);
+        _strings = XlsxCells.Strings(workbook, cancellationToken, MaxText);
         _formats = XlsxCells.Formats(workbook.WorkbookStylesPart?.Stylesheet);
         _from1904 = workbook.Workbook?.WorkbookProperties?.Date1904?.Value == true;
     }
@@ -45,98 +50,50 @@ internal sealed class SheetReader
     public TableFile? Read(WorksheetPart sheet, string path, string name, int maxRows, bool check, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        string?[]? header = null;
-        var headerRow = 0;
-        var rows = new List<object?[]>();
-        var filled = new bool[TableLimits.MaxColumns];
-        var codes = new bool[TableLimits.MaxColumns];
-        var unread = new List<string>();
-        int unreadCount = 0, characters = 0, at = -1;
-        bool truncated = false, merged = false;
+        var read = new Rows(maxRows);
+        var merged = false;
         using var reader = OpenXmlReader.Create(sheet);
-        while ((check || !truncated) && reader.Read())
+
+        // Every element is one step, so a row of a million cells stops as soon as a million rows do. A row past the cap is
+        // passed over, not kept, because the merged areas come after the rows.
+        while ((check || !read.Truncated) && reader.Read())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!reader.IsStartElement)
             {
                 continue;
             }
 
-            if (reader.ElementType == typeof(MergeCell))
+            if (reader.ElementType == typeof(Row))
+            {
+                read.Start(reader.Attributes.FirstOrDefault(attribute => attribute.LocalName == "r").Value);
+            }
+            else if (reader.ElementType == typeof(Cell) && !read.Truncated)
+            {
+                Add(read, (Cell)reader.LoadCurrentElement()!);
+            }
+            else if (reader.ElementType == typeof(MergeCell))
             {
                 merged |= CellArea.TryParse(((MergeCell)reader.LoadCurrentElement()!).Reference?.Value, out var area) && area.Top == 0;
-                continue;
             }
-
-            if (reader.ElementType != typeof(Row))
-            {
-                continue;
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            if (truncated)
-            {
-                // The merged areas come after the rows, so the rest is passed over, not kept.
-                continue;
-            }
-
-            var row = (Row)reader.LoadCurrentElement()!;
-            at = row.RowIndex?.Value is { } index and > 0 ? (int)index - 1 : at + 1;
-            var cells = Cells(row).ToList();
-            if (!cells.Any(cell => cell.Value is not null || cell.Unread))
-            {
-                continue;
-            }
-
-            if (header is null)
-            {
-                header = new string?[TableLimits.MaxColumns];
-                headerRow = at;
-                foreach (var (column, cell, value, _) in cells)
-                {
-                    header[column] = value is null || XlsxCells.Text(cell, _strings, _formats).Trim() is not { Length: > 0 } text ? null : text;
-                }
-
-                continue;
-            }
-
-            if (rows.Count == maxRows)
-            {
-                truncated = true;
-                continue;
-            }
-
-            var values = new object?[TableLimits.MaxColumns];
-            foreach (var (column, _, value, isUnread) in cells)
-            {
-                values[column] = value;
-                filled[column] |= value is not null || isUnread;
-                codes[column] |= value is string text && IsCode(text);
-                characters += 1 + ((value as string)?.Length ?? 0);
-                if (isUnread && ++unreadCount <= MaxUnread)
-                {
-                    unread.Add(CellArea.Reference(at, column));
-                }
-            }
-
-            rows.Add(values);
-            truncated = characters >= ParserLimits.MaxCharacters;
         }
 
-        if (header is null)
-        {
-            return null;
-        }
+        read.End();
+        return read.Header is { } header ? File(read, header, merged) : null;
 
-        // A column with neither a name nor a value is a gap between columns, not a column.
-        var kept = Enumerable.Range(0, header.Length).Where(column => header[column] is not null || filled[column]).ToList();
-        return new TableFile(SheetPath.Join(path, name), name, [.. kept.Select(column => header[column])], [.. rows.Select(row => kept.Select(column => row[column]).ToArray())])
+        TableFile File(Rows rows, string?[] header, bool merged)
         {
-            Hints = [.. kept.Select(column => codes[column] ? ColumnType.Text : (ColumnType?)null)],
-            Truncated = truncated,
-            Problem = check ? Problem(path, name, headerRow, merged, kept.Where(column => header[column] is null).Select(column => CellArea.Reference(0, column)[..^1]).FirstOrDefault()) : null,
-            Unread = unread,
-            UnreadCount = unreadCount,
-        };
+            // A column with neither a name nor a value is a gap between columns, not a column.
+            var kept = Enumerable.Range(0, header.Length).Where(column => header[column] is not null || rows.Filled[column]).ToList();
+            return new TableFile(SheetPath.Join(path, name), name, [.. kept.Select(column => header[column])], [.. rows.Kept.Select(row => kept.Select(column => row[column]).ToArray())])
+            {
+                Hints = [.. kept.Select(column => rows.Codes[column] ? ColumnType.Text : (ColumnType?)null)],
+                Truncated = rows.Truncated,
+                Problem = check ? Problem(path, TableFileReader.Shown(name), rows.HeaderRow, merged, kept.Where(column => header[column] is null).Select(column => CellArea.Reference(0, column)[..^1]).FirstOrDefault()) : null,
+                Unread = rows.Unread,
+                UnreadCount = rows.UnreadCount,
+            };
+        }
     }
 
     private static string? Problem(string path, string name, int headerRow, bool merged, string? unnamed) =>
@@ -145,31 +102,133 @@ internal sealed class SheetReader
         : unnamed is not null ? $"Column {unnamed} of the sheet \"{name}\" of \"{path}\" has values but no name in row 1."
         : null;
 
-    // The row's cells inside the column limit. A cell without a reference follows the one before it.
-    private IEnumerable<(int Column, Cell Cell, object? Value, bool Unread)> Cells(Row row)
+    // Puts a cell in its column. A cell without a reference follows the one before it; one past the column limit is left out.
+    private void Add(Rows rows, Cell cell)
     {
-        var next = 0;
-        foreach (var cell in row.Elements<Cell>())
+        var column = XlsxCells.ColumnIndex(cell.CellReference?.Value) ?? rows.Next;
+        rows.Next = column + 1;
+        if (column >= TableLimits.MaxColumns)
         {
-            var column = XlsxCells.ColumnIndex(cell.CellReference?.Value) ?? next;
-            next = column + 1;
-            if (column >= TableLimits.MaxColumns)
-            {
-                continue;
-            }
-
-            var value = XlsxCells.Typed(cell, _strings, _formats) is var typed && typed is string text && string.IsNullOrWhiteSpace(text) ? null : typed;
-            var unread = cell.DataType?.Value == CellValues.Error || (cell.CellFormula is not null && cell.CellValue is null);
-            if (_from1904 && value is DateTimeOffset date)
-            {
-                unread = date > DateTimeOffset.MaxValue.AddDays(-Days1904);
-                value = unread ? null : date.AddDays(Days1904);
-            }
-
-            yield return (column, cell, value, unread);
+            return;
         }
+
+        var value = XlsxCells.Typed(cell, _strings, _formats);
+        var unread = cell.DataType?.Value == CellValues.Error || (cell.CellFormula is not null && cell.CellValue is null);
+        if (value is string text)
+        {
+            text = XlsxCells.Cut(text, MaxText);
+            value = string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+        else if (_from1904 && value is DateTimeOffset date)
+        {
+            unread = date > DateTimeOffset.MaxValue.AddDays(-Days1904);
+            value = unread ? null : date.AddDays(Days1904);
+        }
+
+        if (value is null && !unread)
+        {
+            return;
+        }
+
+        // The first row that holds something names the columns, as text.
+        rows.Put(column, value, unread, rows.Header is null && value is not null ? XlsxCells.Cut(XlsxCells.Text(cell, _strings, _formats), MaxText).Trim() : null);
     }
 
-    // Text such as 00123 is a code, not a number: reading it as one would lose its zeros.
-    private static bool IsCode(string text) => text.Trim() is ['0', >= '0' and <= '9', ..];
+    // The rows read so far. The current row is kept, as the header or a row, when the next one starts.
+    private sealed class Rows(int max)
+    {
+        private readonly List<int> _unread = [];
+        private object?[]? _values;
+        private string?[]? _names;
+        private long _characters;
+        private int _at = -1;
+
+        public string?[]? Header { get; private set; }
+
+        public int HeaderRow { get; private set; }
+
+        public List<object?[]> Kept { get; } = [];
+
+        public bool[] Filled { get; } = new bool[TableLimits.MaxColumns];
+
+        // Columns with text such as 00123: a code, not a number, which would lose its zeros.
+        public bool[] Codes { get; } = new bool[TableLimits.MaxColumns];
+
+        public List<string> Unread { get; } = [];
+
+        public int UnreadCount { get; private set; }
+
+        public bool Truncated { get; private set; }
+
+        public int Next { get; set; }
+
+        public void Start(string? reference)
+        {
+            End();
+            _at = int.TryParse(reference, NumberStyles.None, CultureInfo.InvariantCulture, out var row) && row > 0 ? row - 1 : _at + 1;
+            Next = 0;
+        }
+
+        public void Put(int column, object? value, bool unread, string? name)
+        {
+            _values ??= new object?[TableLimits.MaxColumns];
+            _values[column] = value;
+            if (unread)
+            {
+                _unread.Add(column);
+            }
+
+            if (Header is null)
+            {
+                _names ??= new string?[TableLimits.MaxColumns];
+                _names[column] = string.IsNullOrEmpty(name) ? null : name;
+            }
+        }
+
+        public void End()
+        {
+            if (_values is not { } values)
+            {
+                return;
+            }
+
+            _values = null;
+            if (Header is null)
+            {
+                (Header, HeaderRow) = (_names, _at);
+            }
+            else if (Kept.Count == max)
+            {
+                Truncated = true;
+            }
+            else
+            {
+                Keep(values);
+            }
+
+            _unread.Clear();
+        }
+
+        private void Keep(object?[] values)
+        {
+            Kept.Add(values);
+            for (var column = 0; column < values.Length; column++)
+            {
+                Filled[column] |= values[column] is not null;
+                Codes[column] |= values[column] is string text && text.Trim() is ['0', >= '0' and <= '9', ..];
+                _characters += 1 + ((values[column] as string)?.Length ?? 0);
+            }
+
+            foreach (var column in _unread.Distinct().Order())
+            {
+                Filled[column] = true;
+                if (++UnreadCount <= MaxUnread)
+                {
+                    Unread.Add(CellArea.Reference(_at, column));
+                }
+            }
+
+            Truncated |= _characters >= ParserLimits.MaxCharacters;
+        }
+    }
 }

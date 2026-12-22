@@ -33,7 +33,7 @@ public sealed class SpreadsheetDocumentParser : IDocumentParser
             return string.Empty;
         }
 
-        var strings = XlsxCells.Strings(part);
+        var strings = XlsxCells.Strings(part, cancellationToken);
         var formats = XlsxCells.Formats(part.WorkbookStylesPart?.Stylesheet);
         foreach (var sheet in sheets.Elements<Sheet>())
         {

@@ -154,7 +154,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             return null;
         }
 
-        var key = $"{query.Connection.Name}|{query.Store}|{query.Path}|{query.Table}";
+        var key = $"{query.Connection.Name}|{query.Store}|{query.Path}|{query.Sheet}|{query.Table}";
         if (read.TryGetValue(key, out var known))
         {
             return known;

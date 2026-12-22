@@ -158,6 +158,43 @@ public sealed class TableFileReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_LongText_IsCutBeforeItIsLookedAt()
+    {
+        var file = await ReadAsync(Create(("Orders", Row(1, "note") + Row(2, new string(' ', 100_000) + "x") + Row(3, "ok" + new string('y', 100_000)))));
+
+        // The first is blank as far as it is read, so its row is too.
+        Assert.Equal(TableLimits.MaxCellLength + 1, Assert.IsType<string>(Assert.Single(file.Rows)[0]).Length);
+    }
+
+    [Fact]
+    public async Task ReadAsync_RowOfManyCells_StopsWhenCancelled()
+    {
+        _stores.Files["book.xlsx"] = Create(("Orders", Row(1, "id") + $"<row r=\"2\">{string.Concat(Enumerable.Repeat("<c r=\"A2\"><v>1</v></c>", 400_000))}</row>"));
+        using var soon = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var reader = Reader();
+        await reader.ReadAsync("Data", "book.xlsx", null, 10, Token);
+        soon.CancelAfter(20);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync("Data", "book.xlsx", null, 10, soon.Token));
+    }
+
+    [Fact]
+    public async Task ReadAsync_WorkbookOfTooManySheets_IsRefused()
+    {
+        var bytes = Create([.. Enumerable.Range(1, TableFileReader.MaxSheets + 1).Select(i => ($"S{i}", Row(1, "id")))]);
+
+        Assert.Equal("\"book.xlsx\" has more than 200 sheets.", await FailsAsync(bytes));
+        await Assert.ThrowsAsync<WidgetException>(() => Reader().ReadAllAsync("Data", "book.xlsx", 1, Token));
+    }
+
+    [Fact]
+    public async Task ReadAsync_CsvNamedAsAnotherFilesSheet_IsRefused()
+    {
+        Assert.Contains("its name holds .xlsx#", await FailsAsync("a\n1\n"u8.ToArray(), "a.xlsx#b.csv"), StringComparison.Ordinal);
+        await Assert.ThrowsAsync<WidgetException>(() => Reader().ReadAllAsync("Data", "a.xlsx#b.csv", 1, Token));
+    }
+
+    [Fact]
     public async Task ReadAllAsync_Workbook_SamplesEverySheetThatHoldsSomething()
     {
         _stores.Files["book.xlsx"] = Create(("Orders", Row(3, "id") + Row(4, 1) + Row(5, 2)), ("Blank", string.Empty), ("!Archive", Row(1, "old")));
