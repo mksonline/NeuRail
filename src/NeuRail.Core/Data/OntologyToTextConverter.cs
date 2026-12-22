@@ -62,7 +62,11 @@ internal sealed class OntologyToTextConverter : IDataConverter
                 text.Append(" Details: ").Append(string.Join(", ", details)).Append('.');
             }
 
-            if (thing.Annotation(OntologyAnnotations.Source) is { } source)
+            if (document.HomeOf(thingName) is { Column: { } column } home)
+            {
+                text.Append(" One per distinct value of ").Append(home.Table).Append('.').Append(column).Append(", in ").Append(home.Source).Append('.');
+            }
+            else if (thing.Annotation(OntologyAnnotations.Source) is { } source)
             {
                 text.Append(" In ").Append(source);
                 if (thing.Annotation(OntologyAnnotations.Table) is { } table)
