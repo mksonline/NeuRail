@@ -85,7 +85,7 @@ public sealed class OntologiesTests : ClientTestContext
         cut.Find("#add button").Click();
         Popovers.WaitForElement("#add-blank").Click();
 
-        dialogs.Find("#ontology-name").Input("two words");
+        dialogs.WaitForElement("#ontology-name").Input("two words");
 
         Assert.True(dialogs.Find("#ontology-create").HasAttribute("disabled"));
     }
