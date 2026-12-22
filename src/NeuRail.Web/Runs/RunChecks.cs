@@ -10,6 +10,7 @@ using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Web.Api;
+using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -75,7 +76,7 @@ internal sealed class RunChecks(
             issues.Add(ValidationIssue.Error(
                     IssueCodes.TooManyWidgets,
                     $"The workflow has {workflow.Widgets.Count} widgets, but a run can have at most {limits.MaxWidgetsPerRun}.",
-                    "Split it into smaller workflows, or ask whoever runs this NeuRail server to raise Flowchemy:Limits:MaxWidgetsPerRun.")
+                    "Split it into smaller workflows, or ask an administrator to raise the limit on a run's widgets.")
                 .AtPath("widgets"));
         }
 
@@ -83,6 +84,9 @@ internal sealed class RunChecks(
             .Select(issue => issue.Code == IssueCodes.RequiredInputNotLinked ? issue with { Severity = IssueSeverity.Error } : issue));
         issues.AddRange((await BeforeRunAsync(workflow, projectId, configuration, cancellationToken))
             .Select(issue => issue.Code == IssueCodes.ToolNotConfirmed ? issue with { Severity = IssueSeverity.Warning } : issue));
+
+        // A key typed into a property (DEC-109): a warning here, and what refuses an export.
+        issues.AddRange(SecretProperties.Find(workflow, IssueSeverity.Warning));
 
         // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, dialects, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
@@ -110,23 +114,9 @@ internal sealed class RunChecks(
         return issues;
     }
 
-    /// <summary>The widget an issue's path points into, such as <c>widgets[2].properties.model</c>.</summary>
+    /// <summary>The widget an issue's path points into, and the property when it points into one, such as <c>widgets[2].properties.model</c>.</summary>
     /// <param name="workflow">The workflow the path is in.</param>
     /// <param name="path">The issue's path.</param>
-    /// <returns>The widget's id, or <see langword="null"/> when the path isn't inside a widget.</returns>
-    public static string? WidgetOf(WorkflowDocument workflow, string? path)
-    {
-        const string Prefix = "widgets[";
-        if (path is null || !path.StartsWith(Prefix, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var end = path.IndexOf(']', StringComparison.Ordinal);
-        return end > Prefix.Length
-            && int.TryParse(path.AsSpan(Prefix.Length, end - Prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-            && index < workflow.Widgets.Count
-                ? workflow.Widgets[index].Id
-                : null;
-    }
+    /// <returns>The widget's id and the property's id; each <see langword="null"/> when the path isn't inside one.</returns>
+    public static IssueTarget WidgetOf(WorkflowDocument workflow, string? path) => IssueTarget.Of(workflow, path);
 }

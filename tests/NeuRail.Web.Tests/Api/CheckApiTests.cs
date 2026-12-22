@@ -43,6 +43,22 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_KeyTypedIntoAProperty_WarnsAtItsWidgetWithoutTheValue()
+    {
+        const string key = "sk-abcdefghijklmnop1234";
+        var workflow = new WorkflowDocument { Id = "main", Name = "Main", Widgets = [Node("in", "flowchemy.text-input", new JsonObject { ["value"] = key })] };
+
+        var response = await _client.PostAsJsonAsync(CheckPath(), new CheckRequestDto(workflow), Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        var result = JsonSerializer.Deserialize<CheckResultDto>(body, JsonSerializerOptions.Web)!;
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.SecretInProperty);
+        Assert.Equal(("in", IssueSeverity.Warning), (issue.WidgetId, issue.Issue.Severity));
+        Assert.Equal("widgets[0].properties.value", issue.Issue.Path);
+        Assert.DoesNotContain(key, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Check_MoreProblemsThanTheLimit_ListsTheFirstAndSumsUpTheRest()
     {
         var workflow = new WorkflowDocument
@@ -307,6 +323,50 @@ public sealed class CheckApiTests : IAsyncLifetime
         var result = await CheckAsync(workflow);
 
         Assert.DoesNotContain(result.Issues, issue => issue.Issue.Code == IssueCodes.VariableNotFound);
+    }
+
+    [Fact]
+    public async Task Check_IssueOnAProperty_NamesTheWidgetAndTheProperty()
+    {
+        // R4.13: the browser shows a server issue under the field it is about.
+        var workflow = new WorkflowDocument { Id = "main", Name = "Main", Widgets = [Node("in", "flowchemy.text-input", new JsonObject { ["value"] = string.Empty })] };
+
+        var result = await CheckAsync(workflow);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.RequiredPropertyMissing);
+        Assert.Equal(("in", "value"), (issue.WidgetId, issue.Property));
+    }
+
+    [Fact]
+    public async Task Check_WhatTheBrowserFindsItself_HasTheServersCodeWordingAndPlace()
+    {
+        // ServerWordingTests: the editor's own checks (a required field, a number's range, an unlinked input) say what
+        // the server says, word for word, so the two merge into one issue on the card instead of showing twice.
+        var workflow = new WorkflowDocument
+        {
+            Id = "main",
+            Name = "Main",
+            Widgets =
+            [
+                Node("in", "flowchemy.text-input", new JsonObject { ["value"] = string.Empty }),
+                Node("llm", "flowchemy.llm-chat", new JsonObject { ["temperature"] = 9 }),
+            ],
+        };
+        var catalog = await _client.GetFromJsonAsync<IReadOnlyList<NeuRail.Core.Descriptors.WidgetDescriptor>>("api/v1/widgets", JsonSerializerOptions.Web, Ct);
+        var model = new NeuRail.Web.Client.Editor.EditorModel(catalog!);
+        model.Load(workflow);
+
+        var server = (await CheckAsync(workflow)).Issues;
+
+        var browser = model.Nodes.SelectMany(node => model.IssuesOf(node).Select(issue => (Widget: node.Id, Issue: issue))).ToList();
+        Assert.Equal(
+            [IssueCodes.RequiredPropertyMissing, IssueCodes.RequiredInputNotLinked, IssueCodes.InvalidPropertyValue],
+            browser.Select(found => found.Issue.Code).Where(code => code != IssueCodes.CredentialNotFound).Distinct());
+        Assert.All(browser, found => Assert.Contains(
+            server,
+            issue => issue.WidgetId == found.Widget
+                && (issue.Issue.Code, issue.Issue.Message, issue.Issue.Recommendation) == (found.Issue.Code, found.Issue.Message, found.Issue.Recommendation)
+                && (found.Issue.Path is null || issue.Property == found.Issue.Path)));
     }
 
     private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>

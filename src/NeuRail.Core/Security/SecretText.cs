@@ -42,6 +42,28 @@ public static partial class SecretText
         }
     }
 
+    /// <summary>
+    /// Whether text holds a secret someone typed or pasted (DEC-109): a provider key, a bearer token, a private key, a
+    /// URL with a password, or a key, secret, token or password with a value. Narrower than <see cref="LooksSecret"/>,
+    /// which also matches the words of a connection string with no value (<c>uid =</c>, <c>host = …;</c>) and so would
+    /// flag an ordinary query or prompt.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns><see langword="true"/> when it does; also when the text is too slow to check.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    public static bool HoldsTypedSecret(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        try
+        {
+            return Typed().IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>Replaces known secrets (such as the API key values a run filled in), then every secret-looking part, with <see cref="Mask"/>.</summary>
     /// <param name="text">The text to show.</param>
     /// <param name="known">The secret values to replace wherever they appear; those shorter than <see cref="MinKnownLength"/> are ignored.</param>
@@ -88,6 +110,18 @@ public static partial class SecretText
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         matchTimeoutMilliseconds: 500)]
     private static partial Regex Detect();
+
+    // A password needs a value that isn't a parameter, a reference or a placeholder (@p1, $var:x, :name, {{x}}, ?).
+    [GeneratedRegex(
+        @"\b(?:password|pwd|account\s?key|shared\s?access\s?key)\s*=\s*(?![@$:{?'""\s])[^;\s'""]{6,}"
+        + @"|\b[a-z][a-z0-9+.\-]*://[^\s/:@]+:[^\s/@]+@"
+        + @"|\b(?:api[_\-]?key|secret|access[_\-]?key|token|client[_\-]?secret)\s*[:=]\s*(?=\S*\d)(?=\S*[a-z])\S{12,}"
+        + @"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+        + @"|\bbearer\s+[A-Za-z0-9\-._~+/]{16,}"
+        + "|" + ProviderKeys,
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
+        matchTimeoutMilliseconds: 500)]
+    private static partial Regex Typed();
 
     [GeneratedRegex(
         @"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"

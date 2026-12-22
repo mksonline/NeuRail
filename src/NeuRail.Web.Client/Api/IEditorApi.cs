@@ -101,6 +101,16 @@ public interface IEditorApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The issues a run would raise, the cost estimate and the widgets to upgrade.</returns>
     Task<CheckResultDto> CheckWorkflowAsync(Guid projectId, CheckRequestDto request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks whether the saved project can be exported, without downloading it (R4.13): a refused export, such as one with
+    /// a secret typed into a property (FCH3011), throws an <see cref="ApiException"/> with status 422 and what to do, so
+    /// the editor can show it before the browser fetches the file.
+    /// </summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the export is allowed.</returns>
+    Task CheckExportAsync(Guid projectId, CancellationToken cancellationToken);
     /// <summary>Lists a project's kept artifacts (DEC-093), newest first, with the runs that used them and the count per widget.</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="workflowId">The workflow.</param>

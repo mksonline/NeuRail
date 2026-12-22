@@ -221,8 +221,9 @@ public sealed partial class StepInspector : IDisposable
         ArgumentNullException.ThrowIfNull(check);
         return [
             .. check.Issues.Select(item => new RunIssue(item.WidgetId, item.Issue)),
-            .. check.Upgrades.Select(upgrade => new RunIssue(upgrade.WidgetId, ValidationIssue.Info(
-                "version",
+            .. check.Upgrades.Where(upgrade => !check.Issues.Any(item => item.WidgetId == upgrade.WidgetId && item.Issue.Code == IssueCodes.WidgetMigrated))
+                .Select(upgrade => new RunIssue(upgrade.WidgetId, ValidationIssue.Info(
+                IssueCodes.WidgetMigrated,
                 $"This widget is version {upgrade.From}; this server has version {upgrade.To}.",
                 "Runs upgrade it on the server; open the workflow again to see and save the new version."))),
         ];

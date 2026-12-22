@@ -5,6 +5,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
+using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,11 @@ namespace NeuRail.Web.Runs;
 /// <param name="limits">The configured limits.</param>
 /// <param name="time">The clock.</param>
 /// <param name="logger">Logs a run that couldn't be stored.</param>
-internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, NeuRailLimits limits, TimeProvider time, ILogger<RunHistory> logger)
+/// <param name="audit">
+/// The audit log (R4.10): <c>run.started</c> is written before the first event, so a run that dies leaves a trace, and
+/// <c>run.finished</c> when the events end. Audit rows aren't run records: the run cap never prunes them.
+/// </param>
+internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, NeuRailLimits limits, TimeProvider time, ILogger<RunHistory> logger, AuditLog audit)
 {
     /// <summary>How many characters each preview keeps, in turn, while a run is too large to store.</summary>
     private static readonly int?[] PreviewSteps = [4000, 500, 0];
@@ -32,6 +37,11 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
     /// <param name="workflow">The workflow that runs.</param>
     /// <param name="targetWidgetId">The widget "Run this step" aims at, if any.</param>
     /// <param name="events">The run's events.</param>
+    /// <param name="actor">Who started the run, and what triggered it (R4.9).</param>
+    /// <param name="abandon">
+    /// Releases what the caller holds for the run (a paused run's place and control) when the run can't start: the
+    /// events are then never read, so nothing downstream would release it.
+    /// </param>
     /// <param name="cancellationToken">Stops passing events on; the run is still stored, as cancelled.</param>
     /// <returns>The same events.</returns>
     public async IAsyncEnumerable<RunEvent> RecordAsync(
@@ -39,11 +49,39 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         WorkflowDocument workflow,
         string? targetWidgetId,
         IAsyncEnumerable<RunEvent> events,
+        RunActor actor,
+        Action? abandon = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var startedAt = time.GetUtcNow().UtcDateTime;
         var started = time.GetTimestamp();
         var seen = new List<RunEvent>();
+        var run = new RunIdentity(Guid.NewGuid(), WorkflowHash.Of(workflow), actor);
+        var subject = $"{projectId}/{workflow.Id}";
+
+        // Before the first event (R4.10). A run whose start can't be recorded doesn't start.
+        try
+        {
+            await audit.WriteAsync(
+                new AuditEntry(AuditEventTypes.RunStarted, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress)
+                {
+                    Details = new Dictionary<string, object?>
+                    {
+                        ["run"] = run.Id,
+                        ["hash"] = run.Hash,
+                        ["trigger"] = actor.Trigger,
+                        ["administrator"] = actor.Administrator,
+                        ["target"] = targetWidgetId is not null,
+                    },
+                },
+                cancellationToken);
+        }
+        catch
+        {
+            abandon?.Invoke();
+            throw;
+        }
+
         try
         {
             await foreach (var runEvent in events.WithCancellation(cancellationToken))
@@ -54,16 +92,59 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         }
         finally
         {
-            await SaveAsync(projectId, workflow, targetWidgetId, startedAt, (long)time.GetElapsedTime(started).TotalMilliseconds, seen);
+            var record = await SaveAsync(run, projectId, workflow, targetWidgetId, startedAt, (long)time.GetElapsedTime(started).TotalMilliseconds, seen);
+            await FinishedAsync(run, subject, record, seen);
         }
     }
 
-    private async Task SaveAsync(Guid projectId, WorkflowDocument workflow, string? targetWidgetId, DateTime startedAt, long elapsed, List<RunEvent> events)
+    // What the engine counts today: how the run ended, its time, its steps and its tokens. The models and outside hosts
+    // used and the highest label touched aren't counted by the engine yet; they come with the run service (AR-F17).
+    private async Task FinishedAsync(RunIdentity run, string subject, RunRecord record, List<RunEvent> events)
+    {
+        var usages = events.Select(runEvent => runEvent switch
+            {
+                WidgetSucceeded succeeded => succeeded.Usage,
+                WidgetFailed failed => failed.Usage,
+                _ => null,
+            })
+            .OfType<ModelUsage>()
+            .ToList();
+        try
+        {
+            await audit.WriteAsync(
+                new AuditEntry(AuditEventTypes.RunFinished, run.Actor.UserId, db.CurrentWorkspaceId, subject, run.Actor.IpAddress)
+                {
+                    Details = new Dictionary<string, object?>
+                    {
+                        ["run"] = run.Id,
+                        ["hash"] = run.Hash,
+                        ["status"] = record.Status.ToString(),
+                        ["elapsedMs"] = record.ElapsedMilliseconds,
+                        ["steps"] = events.Count(runEvent => runEvent is WidgetSucceeded or WidgetFailed),
+                        ["failed"] = events.Count(runEvent => runEvent is WidgetFailed),
+                        ["inputTokens"] = usages.Sum(usage => usage.InputTokens ?? 0),
+                        ["outputTokens"] = usages.Sum(usage => usage.OutputTokens ?? 0),
+                    },
+                },
+                CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException)
+        {
+            // The database is unavailable: the run itself still happened, and its start is on record.
+            RunHistoryLog.NotStored(logger, exception, record.ProjectId);
+        }
+    }
+
+    private async Task<RunRecord> SaveAsync(RunIdentity run, Guid projectId, WorkflowDocument workflow, string? targetWidgetId, DateTime startedAt, long elapsed, List<RunEvent> events)
     {
         var completed = events.OfType<RunCompleted>().LastOrDefault();
         var record = new RunRecord
         {
-            Id = Guid.NewGuid(),
+            Id = run.Id,
+            StartedBy = run.Actor.UserId,
+            StartedByAdministrator = run.Actor.Administrator,
+            WorkflowHash = run.Hash,
+            Trigger = run.Actor.Trigger,
             ProjectId = projectId,
             WorkflowId = workflow.Id,
             Status = completed?.Status switch
@@ -92,13 +173,22 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
                 await db.Runs.Where(run => oldest.Contains(run.Id)).ExecuteDeleteAsync(CancellationToken.None);
             }
         }
-        catch (DbUpdateException exception)
+        catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException)
         {
-            // The project was deleted while it ran, or the database is unavailable: the run itself still happened.
+            // The project was deleted while it ran, or the database is unavailable or busy: the run itself still
+            // happened, and its end is still audited.
             db.Entry(record).State = EntityState.Detached;
             RunHistoryLog.NotStored(logger, exception, projectId);
         }
+
+        return record;
     }
+
+    /// <summary>What names one run in its record and its audit events.</summary>
+    /// <param name="Id">The run record's id.</param>
+    /// <param name="Hash">The hash of the workflow that runs.</param>
+    /// <param name="Actor">Who started it.</param>
+    private sealed record RunIdentity(Guid Id, string Hash, RunActor Actor);
 
     // Each widget's label as the run saw it, so a run still reads well after its widgets are renamed or removed.
     // The labels of the widgets the events name, so a refused run of a huge workflow doesn't store every label.
@@ -184,6 +274,13 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         ? text
         : keep == 0 ? "…" : text[..keep] + "…";
 }
+
+/// <summary>Who started a run and what triggered it (R4.9, Q8): ids and flags only.</summary>
+/// <param name="UserId">The user's id, if known.</param>
+/// <param name="Administrator">Whether the user was an administrator when the run started.</param>
+/// <param name="IpAddress">The client address of the request, if known.</param>
+/// <param name="Trigger">One of the <see cref="RunTriggers"/>.</param>
+internal sealed record RunActor(string? UserId, bool Administrator, string? IpAddress, string Trigger);
 
 /// <summary>Log messages of <see cref="RunHistory"/>.</summary>
 internal static partial class RunHistoryLog

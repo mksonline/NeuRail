@@ -42,10 +42,4 @@ public static class CategoryColors
     /// <param name="dataType">The data type id, such as <c>text</c>.</param>
     /// <returns>A CSS colour.</returns>
     public static string OfDataType(string? dataType) => dataType is not null && DataTypes.TryGetValue(dataType, out var colour) ? colour : Neutral;
-
-    /// <summary>Gets the order categories are listed in: the built-in ones first, the rest by name.</summary>
-    /// <param name="category">The category.</param>
-    /// <returns>A sort key.</returns>
-    public static string SortKey(string category) =>
-        Categories.Keys.ToList().IndexOf(category) is var index and >= 0 ? $"{index:D2}" : $"99{category}";
 }

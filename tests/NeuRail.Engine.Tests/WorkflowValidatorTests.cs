@@ -163,12 +163,14 @@ public sealed class WorkflowValidatorTests
     [Fact]
     public void Validate_TwoWidgetCycle_ReportsFch4005WithTheRoute()
     {
-        var workflow = Workflow([Node("u1", "test.upper"), Node("u2", "test.upper")], ("u2.upper", "u1.text"), ("u1.upper", "u2.text"));
+        // R4.16: the route names the widgets by their labels (the type's name for a widget without one), and the advice suggests a frame.
+        var workflow = Workflow([Node("u1", "test.upper") with { Label = "Shout" }, Node("u2", "test.upper")], ("u2.upper", "u1.text"), ("u1.upper", "u2.text"));
 
         var issue = Assert.Single(Validator.Validate(workflow));
 
         AssertIssue(issue, IssueCodes.Cycle, IssueSeverity.Error, "links[0]");
-        Assert.Equal("The links form a cycle: u1 → u2 → u1.", issue.Message);
+        Assert.Equal("The links form a loop: Shout → Upper → Shout.", issue.Message);
+        Assert.Equal("Remove one link of the loop. To repeat steps, put them in a frame: add For Each or Repeat Until and drop the steps into it.", issue.Recommendation);
     }
 
     [Fact]
@@ -176,14 +178,14 @@ public sealed class WorkflowValidatorTests
     {
         var issue = Assert.Single(Validator.Validate(Workflow([Node("u", "test.upper")], ("u.upper", "u.text"))));
 
-        Assert.Equal("The links form a cycle: u → u.", issue.Message);
+        Assert.Equal("The links form a loop: Upper → Upper.", issue.Message);
     }
 
     [Fact]
     public void Validate_CycleWithWidgetsBeforeAndAfter_ListsOnlyTheCycle()
     {
         var workflow = Workflow(
-            [Node("a", "test.source"), Node("j1", "test.join"), Node("j2", "test.join"), Node("s", "test.sink")],
+            [Node("a", "test.source"), Node("j1", "test.join") with { Label = "First" }, Node("j2", "test.join") with { Label = "Second" }, Node("s", "test.sink")],
             ("a.text", "j1.parts"),
             ("j1.text", "j2.parts"),
             ("j2.text", "j1.parts"),
@@ -192,7 +194,28 @@ public sealed class WorkflowValidatorTests
         var issue = Assert.Single(Validator.Validate(workflow));
 
         AssertIssue(issue, IssueCodes.Cycle, IssueSeverity.Error, "links[1]");
-        Assert.Equal("The links form a cycle: j1 → j2 → j1.", issue.Message);
+        Assert.Equal("The links form a loop: First → Second → First.", issue.Message);
+    }
+
+    [Fact]
+    public void Validate_WidgetOfANewerVersion_WarnsWithFch3012()
+    {
+        // R4.17: no version change is silent; a widget saved by a newer version than the catalog's is still read.
+        var workflow = Workflow([Node("a", "test.source") with { Version = 3 }, Node("s", "test.sink")], ("a.text", "s.text"));
+
+        var issue = Assert.Single(Validator.Validate(workflow));
+
+        AssertIssue(issue, IssueCodes.WidgetNewerVersion, IssueSeverity.Warning, "widgets[0]");
+        Assert.Equal("Widget \"a\" was saved by version 3 of Source; this server has version 1.", issue.Message);
+        Assert.StartsWith("Update NeuRail", issue.Recommendation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_WidgetOfTheCatalogsVersion_HasNoVersionWarning()
+    {
+        var workflow = Workflow([Node("a", "test.source") with { Version = 1 }, Node("s", "test.sink")], ("a.text", "s.text"));
+
+        Assert.Empty(Validator.Validate(workflow));
     }
 
     [Fact]

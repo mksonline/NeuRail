@@ -59,6 +59,11 @@ Use these skills when the session lists them. Names vary between plugin versions
 | `/optimize`, the revisit review, `/audit` | GoF patterns: find the design patterns and flag over-engineered or misapplied ones |
 | SQLite and EF Core queries, inspecting app data, the later table and analysis widgets | Data |
 
+## Docs (DEC-123)
+- **Decisions:** one file per decision, `docs/decisions/DEC-NNN.md` (title, date, status, area, then Decision and Why and notes: copy the shape of the latest one), and one row in the index, `docs/DECISIONS.md`. A new decision takes the next id; a superseded one is marked in both places, never deleted; ids never change. Packages keep their table in `docs/DECISIONS.md`.
+- **Architecture:** `docs/ARCHITECTURE.md` is the map, with stable section numbers that code comments cite; the detail of §4, §6, §7 and §8 is in `docs/architecture/`. Each project has a short note beside its code (`src/NeuRail.*/README.md`: purpose, entry points, invariants, tests to run); the don'ts stay in `.claude/rules/`.
+- **Link check:** `DocsLinkTests` (Core.Tests) fails on a relative link that opens nothing, a decision row without its file or a file without its row, an unknown `DEC-nnn` in the docs or the code, a code comment citing a section the map doesn't have, and a project without its note.
+
 ## Dependencies
 - Versions live in `Directory.Packages.props` (central package management); project files never specify versions.
 - Prefer the BCL and `Microsoft.Extensions.*`. Every new package needs a licence check (`docs/SECURITY.md`), a row in `docs/DECISIONS.md` → Packages, and the owner's OK.
@@ -83,4 +88,5 @@ Use these skills when the session lists them. Names vary between plugin versions
 
 ## Tool output (P13)
 - Build with `dotnet build NeuRail.slnx -v q`. While iterating, run only the affected test project with a filter, e.g. `dotnet test tests/NeuRail.Core.Tests --filter "FullyQualifiedName~Serialization"`. Run the full suite once at the end with `dotnet run scripts/check.cs`, which prints only failures, totals and coverage per area (20 lines or fewer).
+- The check ends with a size report: the code files in `src` and `scripts` over 400 lines, counted in the summary (with the five largest when the run passes) and all listed in `TestResults/check/size-report.txt`. A report, not a gate: a large file is a hint to split it when you next change it.
 - The check runs the test projects side by side, each with its own TRX and coverage report under `TestResults/check/<project>`. Coverlet sometimes crashes while it saves a project's hit counts: the TRX output shows an unhandled exception from coverlet's `UnloadModule`, usually `IOException: Unable to remove the file to be replaced`. This is a file lock outside our code. The tests still pass, but that project's report keeps its lines without their hits. The check reruns such a project once, straight away (`<project>.rerun`), and says so under Tests. If the rerun crashes too, the summary lists the project as `coverage lost` with the exception, rows below their gate say `unverified` instead of `BELOW GATE`, and the check fails, so run it again.

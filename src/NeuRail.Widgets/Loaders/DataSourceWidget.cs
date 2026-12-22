@@ -11,7 +11,7 @@ namespace NeuRail.Widgets.Loaders;
 /// A document store, a folder or file in it, and a file-type filter (R2.3). Its Knowledge output is what Chat searches,
 /// through the store's search index; its Documents output loads the files themselves, as Document Loader does.
 /// </summary>
-[Widget("flowchemy.data-source", "Data Source", "Loaders", Icon = "Storage",
+[Widget("flowchemy.data-source", "Data Source", "Loaders", Icon = "Storage", Keywords = "files, documents, knowledge, store, rag, search",
     Description = "A document store's files: as documents, and as knowledge that Chat searches.")]
 public sealed class DataSourceWidget : WidgetBase
 {

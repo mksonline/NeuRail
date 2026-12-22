@@ -64,6 +64,7 @@
                     <th>Workflow</th>
                     <th>Status</th>
                     <th>Started</th>
+                    <th>Started by</th>
                     <th>Duration</th>
                     <th><span class="visually-hidden">Actions</span></th>
                 </tr>
@@ -77,7 +78,13 @@
                                          aria-label="@($"Pick the run from {RunMonitor.When(run.StartedAt)} to compare")" />
                         </td>
                         <td><MudLink Href="@($"projects/{run.ProjectId}")">@run.ProjectName</MudLink></td>
-                        <td>@WorkflowText(run)</td>
+                        <td>
+                            @WorkflowText(run)
+                            @if (run.WorkflowHash is { Length: >= 8 } hash)
+                            {
+                                <code class="hash mud-text-secondary" title="@($"The hash of the workflow that ran: {hash}")">@hash[..8]</code>
+                            }
+                        </td>
                         <td>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(run.Status)">@run.Status</MudChip>
                             @if (run.Message is { } message)
@@ -86,6 +93,7 @@
                             }
                         </td>
                         <td>@RunMonitor.When(run.StartedAt)</td>
+                        <td class="started-by" title="@StartedByTitle(run)">@Projects.Who(run.StartedBy)</td>
                         <td>@StepInspector.Seconds(run.ElapsedMilliseconds)</td>
                         <td class="actions">
                             <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Href="@OpenHref(run)" aria-label="Replay in the terminal" Size="Size.Small" />

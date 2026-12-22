@@ -18,7 +18,7 @@ namespace NeuRail.Widgets.Flow;
 /// runs more than Max rounds (at most 10) and stops when the token budget is spent. Final result is the last round's or
 /// the best one by an expression; Rounds lists every round. A draft runs one round (DEC-089).
 /// </summary>
-[Widget(TypeId, "Repeat Until", "Flow", Icon = "Loop", DraftProfile = "one round",
+[Widget(TypeId, "Repeat Until", "Flow", Icon = "Loop", Keywords = "loop, retry, iterate, while, frame, judge", DraftProfile = "one round",
     Description = "Repeats the widgets in its frame until a condition holds, an expression or words a model judges, at most a few rounds.")]
 public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
 {
@@ -255,7 +255,7 @@ public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
             var message = $"You rejected the judge's verdict on round {rejected.Number}, and its result hasn't changed since.";
             const string recommendation = "Change what the frame does so the result changes, or drop the rejection in the Decisions tab.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.RejectedGuess, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.RejectedGuess };
         }
 
         var last = _rounds.LastOrDefault();

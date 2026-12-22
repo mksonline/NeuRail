@@ -138,4 +138,38 @@ public sealed class ExecutionsTests : ClientTestContext
         Render<MudPopoverProvider>();
         return Render<Executions>();
     }
+
+    [Fact]
+    public void Render_Runs_ShowWhoStartedEachAndTheHashOfWhatRan()
+    {
+        // R4.11: who started a run, whether they were an administrator, what triggered it, and the workflow's hash.
+        var earlier = Api.AddRun(_project);
+        var known = Api.AddRun(_project, startedAt: FakeNeuRailApi.Now.AddHours(1));
+        var index = Api.StoredRuns.IndexOf(known);
+        Api.StoredRuns[index] = known with
+        {
+            Run = known.Run with { StartedBy = "maya", StartedByAdministrator = true, Trigger = "editor", WorkflowHash = new string('a', 56) + "12345678" },
+        };
+
+        var cut = RenderPage();
+
+        var cells = cut.FindAll("#runs tbody tr .started-by");
+        Assert.Equal(["maya", "unknown"], cells.Select(cell => cell.TextContent.Trim()));
+        Assert.Equal("An administrator, from the editor.", cells[0].GetAttribute("title"));
+        Assert.False(cells[1].HasAttribute("title"));
+        Assert.Equal("aaaaaaaa", Assert.Single(cut.FindAll("#runs code.hash")).TextContent);
+        Assert.NotNull(earlier);
+    }
+
+    [Theory]
+    [InlineData(true, "editor", "An administrator, from the editor.")]
+    [InlineData(false, null, "A user.")]
+    [InlineData(null, "editor", "Started from the editor.")]
+    [InlineData(null, null, null)]
+    public void StartedByTitle_SaysWhatIsKnown(bool? administrator, string? trigger, string? expected)
+    {
+        var run = Api.AddRun(_project).Run with { StartedByAdministrator = administrator, Trigger = trigger };
+
+        Assert.Equal(expected, Executions.StartedByTitle(run));
+    }
 }

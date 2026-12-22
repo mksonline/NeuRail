@@ -49,7 +49,7 @@ Any time: `/widget-new <Name> <Category> <what it does>` Â· `/optimize [area]` Â
 | Add a repeatable command | New `.claude/skills/<name>/SKILL.md`; add `disable-model-invocation: true` if only you should trigger it |
 | Add a reviewer | New `.claude/agents/<name>.md` with read-only tools (and a smaller model if the review is routine) |
 | Allow or block a command | `.claude/settings.json` (team) or `.claude/settings.local.json` (just you) |
-| Record a decision | New row in `docs/DECISIONS.md` |
+| Record a decision | New file `docs/decisions/DEC-NNN.md` and its row in the index, `docs/DECISIONS.md` |
 | Have Claude re-read every iteration doc in full | Set `Revisit mode: full` in `docs/iteration/README.md` |
 
 After changing instructions, start a fresh session (`/clear`) so they load. Now and then run `/doctor prompt-audit` (recent Claude Code versions) to catch contradictions and stale references.

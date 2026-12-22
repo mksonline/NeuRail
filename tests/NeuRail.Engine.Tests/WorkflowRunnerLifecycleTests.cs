@@ -268,7 +268,7 @@ public sealed class WorkflowRunnerLifecycleTests
 
         var failed = Assert.Single(events.OfType<WidgetFailed>());
         Assert.Equal("Source produced 11 characters on \"text\", but a step may send at most 5.", failed.Message);
-        Assert.Contains("MaxOutputCharacters", failed.Recommendation, StringComparison.Ordinal);
+        Assert.Equal("Give it a smaller input, or ask an administrator to raise the limit on a widget's output.", failed.Recommendation);
     }
 
     [Fact]

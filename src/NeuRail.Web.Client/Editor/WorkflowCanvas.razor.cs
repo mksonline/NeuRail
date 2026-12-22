@@ -23,6 +23,8 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     private IJSObjectReference? _canvas;
     private DotNetObjectReference<WorkflowCanvas>? _self;
     private string? _selectedLink;
+    private LoopRoute? _refusedRoute;
+    private int _refusedAt;
     private LinkPicker? _picker;
     private ElementReference _pickerSearch;
     private string? _pickerQuery;
@@ -120,9 +122,15 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     [JSInvokable]
     public async Task LinkDropped(string fromNode, string fromPort, string toNode, string toPort, string? toName)
     {
-        if (Session.Model.Connect(new PortAddress(fromNode, fromPort), new PortAddress(toNode, toPort), toName) is { } problem)
+        var from = new PortAddress(fromNode, fromPort);
+        var to = new PortAddress(toNode, toPort);
+        if (Session.Model.Connect(from, to, toName) is { } problem)
         {
+            // A link refused for closing a loop lights up the route it would close (R4.16), until the next change.
+            _refusedRoute = Session.Model.LoopClosedBy(from, to);
+            _refusedAt = Session.Model.Changes;
             await OnHint.InvokeAsync(problem);
+            StateHasChanged();
         }
     }
 
@@ -288,11 +296,9 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         return $"Add a widget that takes {output?.DataType}";
     }
 
-    private IEnumerable<WidgetDescriptor> PickerWidgets(LinkPicker picker) =>
-        string.IsNullOrWhiteSpace(_pickerQuery)
-            ? picker.Widgets
-            : picker.Widgets.Where(widget => widget.Name.Contains(_pickerQuery.Trim(), StringComparison.OrdinalIgnoreCase)
-                || (widget.Description?.Contains(_pickerQuery.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
+    // The picker ranks like the panel's search (R4.19).
+    private IReadOnlyList<WidgetDescriptor> PickerWidgets(LinkPicker picker) =>
+        string.IsNullOrWhiteSpace(_pickerQuery) ? picker.Widgets : WidgetSearch.Find(picker.Widgets, _pickerQuery);
 
     private async Task PickerKeyAsync(KeyboardEventArgs args)
     {
@@ -330,8 +336,23 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         return $"{source?.DisplayName} · {output?.Label} → {target?.DisplayName} · {link.Name ?? input?.Label} ({output?.DataType})";
     }
 
+    // The route of the last refused link, while the workflow is as it was then.
+    private LoopRoute? RefusedRoute => _refusedRoute is not null && _refusedAt == Session.Model.Changes ? _refusedRoute : null;
+
+    private string LinkClass(EditorLink link) =>
+        (link.Key == _selectedLink ? "link selected" : "link")
+        + (Session.Model.Loops().Links.Contains(link) ? " in-loop" : string.Empty)
+        + (RefusedRoute?.Links.Contains(link) == true ? " loop-route" : string.Empty);
+
+    // A card's loop state (R4.16): on a loop the workflow holds, or on the route a refused link would close.
+    private string? LoopOf(EditorNode node) =>
+        RefusedRoute?.Widgets.Contains(node.Id) == true ? "loop-route"
+        : Session.Model.Loops().Routes.ContainsKey(node.Id) ? "in-loop"
+        : null;
+
     private void SelectLink(EditorLink link)
     {
+        _refusedRoute = null;
         _selectedLink = link.Key;
         Session.Selected = null;
     }
@@ -366,6 +387,7 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     {
         await ClosePickerAsync();
         _selectedLink = null;
+        _refusedRoute = null;
         Session.Selected = null;
         StateHasChanged();
     }

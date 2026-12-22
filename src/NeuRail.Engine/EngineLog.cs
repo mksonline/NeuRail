@@ -57,4 +57,11 @@ internal static partial class EngineLog
     /// <param name="exception">What went wrong.</param>
     [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Run {RunId}: the artifacts widget {WidgetId} used couldn't be recorded")]
     public static partial void ArtifactUsesNotRecorded(ILogger logger, string runId, string widgetId, Exception exception);
+
+    /// <summary>A widget asked for a service that isn't a widget service (DEC-106); logged once per type and run.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="runId">The run's id.</param>
+    /// <param name="serviceType">The type the widget asked for.</param>
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "Run {RunId}: a widget asked for {ServiceType}, which isn't a widget service; it got nothing")]
+    public static partial void ServiceRefused(ILogger logger, string runId, string serviceType);
 }

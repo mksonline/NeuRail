@@ -4,6 +4,8 @@
     <ProjectReference Include="..\..\src\NeuRail.Analyzers\NeuRail.Analyzers.csproj" />
     <!-- Snippets compile against the real Core, so WidgetBase is the one widget authors use. -->
     <ProjectReference Include="..\..\src\NeuRail.Core\NeuRail.Core.csproj" />
+    <!-- RepositoryFiles, shared with the Core tests that read the source tree. -->
+    <ProjectReference Include="..\NeuRail.TestKit\NeuRail.TestKit.csproj" />
   </ItemGroup>
 
   <ItemGroup>

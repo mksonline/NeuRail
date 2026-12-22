@@ -1,5 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Tests.SampleWidgets;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.TestKit.SampleWidgets;
@@ -62,6 +63,15 @@ public sealed class WidgetBaseTests
     }
 
     [Fact]
+    public void WidgetException_Code_IsOptional()
+    {
+        // R4.15: a failure may carry a code; one without is a plain widget failure.
+        Assert.Null(new WidgetException("Nope.").Code);
+        Assert.Null(new WidgetException("Nope.", "Try again.", new InvalidOperationException()).Code);
+        Assert.Equal("FCH6010", new WidgetException("Gone.", "Make it again.") { Code = IssueCodes.FileLinkBroken }.Code);
+    }
+
+    [Fact]
     public async Task RunAsync_RequiredInputMissing_ThrowsWithRecommendation()
     {
         var harness = new WidgetTestHarness<EverythingWidget>();
@@ -70,6 +80,7 @@ public sealed class WidgetBaseTests
 
         Assert.Equal("The input \"Prompt\" has no value.", exception.Message);
         Assert.Equal("Link an upstream widget to it.", exception.Recommendation);
+        Assert.Equal(IssueCodes.RequiredInputNotLinked, exception.Code);
     }
 
     [Fact]
@@ -81,6 +92,7 @@ public sealed class WidgetBaseTests
 
         Assert.Equal("\"Connection\" is required.", exception.Message);
         Assert.NotNull(exception.Recommendation);
+        Assert.Equal(IssueCodes.RequiredPropertyMissing, exception.Code);
     }
 
     [Fact]
@@ -91,6 +103,7 @@ public sealed class WidgetBaseTests
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("\"Count\" must be a number from 1 to 10.", exception.Message);
+        Assert.Equal(IssueCodes.InvalidPropertyValue, exception.Code);
     }
 
     [Fact]

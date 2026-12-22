@@ -161,6 +161,7 @@ public sealed class WorkflowRunnerTests
         var events = await new EngineHarness().RunAsync(Workflow([Node("n", "test.number")]), Token);
 
         Assert.StartsWith("Number failed unexpectedly (reference: ", Assert.IsType<WidgetFailed>(events[2]).Message, StringComparison.Ordinal);
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.IsType<WidgetFailed>(events[2]).Code);
         Assert.Equal(RunStatus.Failed, Assert.IsType<RunCompleted>(events[3]).Status);
     }
 
@@ -171,6 +172,45 @@ public sealed class WorkflowRunnerTests
 
         Assert.Equal(["run of main started", "r started", "r failed: Nope.", "run Failed"], events.Select(EngineHarness.Describe));
         Assert.Equal("Try something else.", Assert.IsType<WidgetFailed>(events[2]).Recommendation);
+
+        // R4.15: a failure without a code of its own is a plain widget failure.
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.IsType<WidgetFailed>(events[2]).Code);
+    }
+
+    [Fact]
+    public async Task RunAsync_FailureWithACode_CarriesItOnTheEvent()
+    {
+        var events = await new EngineHarness().RunAsync(Workflow([Node("c", "test.coded")]), Token);
+
+        var failed = Assert.Single(events.OfType<WidgetFailed>());
+        Assert.Equal("ACME042", failed.Code);
+        Assert.Equal("The ledger is closed.", failed.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("row 7: Ada <ada@example.com>")]
+    [InlineData("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456")]
+    [InlineData("sk-abcdefghijklmnop1234")]
+    public async Task RunAsync_FailureCodeThatIsNotACode_ReadsAsAPlainWidgetFailure(string code)
+    {
+        // DEC-118: a code built from data, too long or holding a secret never reaches the run's events.
+        var events = await new EngineHarness().RunAsync(Workflow([Node("c", "test.coded", new JsonObject { ["code"] = code })]), Token);
+
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(events.OfType<WidgetFailed>()).Code);
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
+    }
+
+    [Theory]
+    [InlineData("ACME042")]
+    [InlineData("acme.ledger-closed_2")]
+    [InlineData("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")]
+    public async Task RunAsync_FailureCodeWithTheShapeOfACode_IsKept(string code)
+    {
+        var events = await new EngineHarness().RunAsync(Workflow([Node("c", "test.coded", new JsonObject { ["code"] = code })]), Token);
+
+        Assert.Equal(code, Assert.Single(events.OfType<WidgetFailed>()).Code);
+        Assert.Equal(code, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
     }
 
     [Fact]
@@ -201,6 +241,7 @@ public sealed class WorkflowRunnerTests
 
         Assert.True(await next);
         Assert.Equal("Waiting didn't finish within 120 seconds.", Assert.IsType<WidgetFailed>(events.Current).Message);
+        Assert.Equal(IssueCodes.WidgetTimedOut, Assert.IsType<WidgetFailed>(events.Current).Code);
         Assert.True(await events.MoveNextAsync());
         var completed = Assert.IsType<RunCompleted>(events.Current);
         Assert.Equal(RunStatus.Failed, completed.Status);
@@ -305,7 +346,7 @@ public sealed class WorkflowRunnerTests
     [Fact]
     public async Task RunAsync_Widget_GetsTheWorkspaceItsIdAndTheServices()
     {
-        var services = new ServiceCollection().AddSingleton(new Uri("http://localhost:11434")).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton(new Uri("http://localhost:11434")).AddWidgetService<Uri>().BuildServiceProvider();
 
         var events = await new EngineHarness(services: services).RunAsync(Workflow([Node("me", "test.who")]), Token);
 

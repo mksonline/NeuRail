@@ -75,7 +75,7 @@ public sealed class WorkspaceDocumentStores(NeuRailDbContext db, DocumentStorePr
         DocumentStoreError.InvalidPath => "Write a path inside the store with / between folders, without . or .. parts.",
         DocumentStoreError.NotAllowed => "Change the store's settings on the Document Stores page, or pick another path.",
         DocumentStoreError.NotFound => "Browse the store on the Document Stores page, and pick a path it lists.",
-        DocumentStoreError.TooLarge => "Use a smaller file, or ask the administrator to raise Flowchemy:DocumentStores:MaxFileBytes.",
+        DocumentStoreError.TooLarge => "Use a smaller file, or ask an administrator to raise the limit on a store file's size.",
         DocumentStoreError.AlreadyExists => "Choose another file name; a store never overwrites a file.",
         DocumentStoreError.NotConnected => "Connect the store on the Document Stores page.",
         _ => "Try again later, or Test the store on the Document Stores page.",

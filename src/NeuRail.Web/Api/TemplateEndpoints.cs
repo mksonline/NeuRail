@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Validation;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
@@ -98,6 +99,15 @@ internal static class TemplateEndpoints
                 statusCode: StatusCodes.Status422UnprocessableEntity,
                 title: "The stored workflow can't be read.",
                 detail: "A workflow of this project was changed outside NeuRail and has errors, so it can't become a template.");
+        }
+
+        // A key typed into a property would be copied into the template as plain text (DEC-109), as into an export.
+        if (ProjectTransferEndpoints.SecretsIn(document) is { Count: > 0 } secrets)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "The template wasn't saved: a property holds what looks like a secret.",
+                detail: $"{string.Join(" ", secrets.Take(ProjectTransferEndpoints.MaxSecretsListed).Select(issue => issue.Message))} {SecretProperties.Recommendation}");
         }
 
         // A template carries the workflows and their settings by name only: no files, no secrets (workflows hold only

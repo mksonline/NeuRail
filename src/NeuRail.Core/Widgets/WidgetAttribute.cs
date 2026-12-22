@@ -25,6 +25,15 @@ public sealed class WidgetAttribute(string typeId, string name, string category)
     /// <summary>A one-sentence description shown in the widget panel.</summary>
     public string? Description { get; set; }
 
+    /// <summary>
+    /// Words people search for that the name doesn't hold (R4.18), separated by commas, such as <c>excel, xlsx, csv</c>.
+    /// Only true ones: what the widget really reads, writes or does. <see langword="null"/> for none.
+    /// </summary>
+    public string? Keywords { get; set; }
+
+    /// <summary>Who the widget panel offers the widget to (R4.20); everyone by default.</summary>
+    public WidgetAudience Audience { get; set; } = WidgetAudience.Everyone;
+
     /// <summary>The widget version. Bump it, with a migration, when ports or properties change incompatibly.</summary>
     public int Version { get; set; } = 1;
 

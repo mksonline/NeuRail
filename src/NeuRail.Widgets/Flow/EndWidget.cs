@@ -7,7 +7,7 @@ namespace NeuRail.Widgets.Flow;
 /// may have several, such as "Approved" and "Needs review" at the ends of an If / Else; the one on the branch not taken
 /// is skipped.
 /// </summary>
-[Widget("flowchemy.end", "End", "Flow", Icon = "SportsScore",
+[Widget("flowchemy.end", "End", "Flow", Icon = "SportsScore", Keywords = "finish, result, stop",
     Description = "Marks a result of the flow and shows it under its name.")]
 public sealed class EndWidget : WidgetBase
 {

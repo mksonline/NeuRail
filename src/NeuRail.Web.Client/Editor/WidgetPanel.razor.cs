@@ -1,4 +1,5 @@
 using NeuRail.Core.Descriptors;
+using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 
@@ -6,19 +7,14 @@ namespace NeuRail.Web.Client.Editor;
 
 /// <summary>
 /// The widget panel (R1.26): opened with the round +, floating over the canvas or pinned to dock at its left; search
-/// over names, descriptions and categories; collapsible categories in a fixed order; click to add a widget in the
+/// over names, keywords, categories and descriptions; collapsible categories in the order a flow is built; click to add a widget in the
 /// middle of the canvas, or drag it onto the canvas. Its Designer and Expert toggle switches how cards show advanced
-/// settings (R1.50). Designer view leaves out the widgets in <see cref="ExpertOnly"/>, which a simpler widget replaces
-/// there (R2.3); a workflow that already has one still shows and runs it in either view.
+/// settings (R1.50). Designer view leaves out the widgets whose audience is experts, which a simpler widget replaces
+/// there (R2.3, R4.20); a workflow that already has one still shows and runs it in either view. A search ranks its
+/// matches in one list (<see cref="WidgetSearch"/>, R4.19).
 /// </summary>
 public sealed partial class WidgetPanel
 {
-    /// <summary>
-    /// The widgets the panel offers only in Expert view: Document Loader, which Data Source replaces in Designer view
-    /// (R2.3).
-    /// </summary>
-    public static readonly IReadOnlySet<string> ExpertOnly = new HashSet<string>(StringComparer.Ordinal) { "flowchemy.document-loader" };
-
     private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
     private string? _search;
 
@@ -48,32 +44,25 @@ public sealed partial class WidgetPanel
 
     private string PanelClass => Mode == WidgetPanelMode.Docked ? "panel docked" : "panel floating canvas-overlay";
 
-    private IReadOnlyList<IGrouping<string, WidgetDescriptor>> Groups =>
-    [
-        .. Session.Model.Catalog
-            .Where(Matches)
-            .OrderBy(widget => widget.Name, StringComparer.CurrentCultureIgnoreCase)
-            .GroupBy(widget => widget.Category, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(group => CategoryColors.SortKey(group.Key), StringComparer.Ordinal),
-    ];
+    /// <summary>The heading of the one list a search shows, best match first.</summary>
+    public const string ResultsHeading = "Results";
 
-    private bool Matches(WidgetDescriptor widget)
-    {
-        if (Session.View == EditorView.Designer && ExpertOnly.Contains(widget.TypeId))
-        {
-            return false;
-        }
+    // Without a search: the categories in the order a flow is built (R4.20), widgets by name. With one: one list, best
+    // match first (R4.19), since a ranking cut up by category would put a weaker match above a better one.
+    private IReadOnlyList<IGrouping<string, WidgetDescriptor>> Groups => string.IsNullOrWhiteSpace(_search)
+        ?
+        [
+            .. Offered
+                .OrderBy(widget => widget.Name, StringComparer.CurrentCultureIgnoreCase)
+                .GroupBy(widget => widget.Category, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(group => group.Min(widget => widget.CategoryOrder))
+                .ThenBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase),
+        ]
+        : [.. WidgetSearch.Find(Offered, _search).GroupBy(_ => ResultsHeading)];
 
-        if (string.IsNullOrWhiteSpace(_search))
-        {
-            return true;
-        }
-
-        var term = _search.Trim();
-        return widget.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-            || widget.Category.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-            || (widget.Description?.Contains(term, StringComparison.CurrentCultureIgnoreCase) ?? false);
-    }
+    // Designer view leaves out the widgets for experts (R2.3), by their own metadata (R4.20).
+    private IEnumerable<WidgetDescriptor> Offered =>
+        Session.Model.Catalog.Where(widget => Session.View == EditorView.Expert || widget.Audience != WidgetAudience.Expert);
 
     private void Toggle(string category)
     {

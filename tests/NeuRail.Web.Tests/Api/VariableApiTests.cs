@@ -192,7 +192,7 @@ public sealed class VariableApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"api/v1/variables/{created.Id}", Ct)).StatusCode);
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-        Assert.True(await db.AuditEvents.AnyAsync(row => row.Type == AuditEventTypes.VariableDeleted && row.Subject == "Doomed", Ct));
+        Assert.True(await db.AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == AuditEventTypes.VariableDeleted && row.Subject == "Doomed", Ct));
     }
 
     [Fact]

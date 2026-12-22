@@ -250,7 +250,45 @@ public sealed class ProjectEditorTests : ClientTestContext
 
         await cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.LinkDropped("llm", "response", "template", "input", null));
 
-        Assert.Equal(["This link would make a loop: Greeting already feeds LLM Chat."], SnackbarMessages);
+        // R4.16: the message names the route by the widgets' labels and suggests a frame; the route lights up.
+        Assert.Equal(
+            ["This link would make a loop: Greeting → LLM Chat → Greeting. To repeat steps, put them in a frame: add For Each or Repeat Until and drop the steps into it."],
+            SnackbarMessages);
+        Assert.Equal(["template", "llm"], cut.FindAll(".card.loop-route").Select(card => card.GetAttribute("data-node")));
+        Assert.Single(cut.FindAll("g.link.loop-route"));
+    }
+
+    [Fact]
+    public void Open_WorkflowWithUpgradedWidgets_SaysSoAndSaveKeepsTheUpgrade()
+    {
+        // R4.17: no version change is silent. Opening lists what was upgraded; the stored copy changes only on Save.
+        Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
+        Api.WorkflowUpgrades[_project.Id] =
+        [
+            new CheckIssueDto("llm", NeuRail.Core.Validation.ValidationIssue.Info(
+                NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"llm\" was version 1 and is now version 2. Its Store moved.", "None needed; save or export to keep the new version.")),
+        ];
+
+        var cut = RenderPage();
+
+        Assert.Equal([ProjectPage.UpgradeNotice(1)], SnackbarMessages);
+        Assert.Contains("Its Store moved.", cut.Find("[data-node=llm] .issues-badge").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
+        Assert.Empty(Api.SavedWorkflows);
+
+        cut.Find("button#save").Click();
+
+        Assert.Single(Api.SavedWorkflows);
+        cut.WaitForAssertion(() => Assert.Equal("All changes saved", cut.Find("#save-state").TextContent));
+        Assert.DoesNotContain("Its Store moved.", cut.Find("[data-node=llm]").InnerHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UpgradeNotice_CountsTheWidgets()
+    {
+        Assert.StartsWith("1 widget was upgraded to its new version on opening.", ProjectPage.UpgradeNotice(1), StringComparison.Ordinal);
+        Assert.StartsWith("3 widgets were upgraded to their new versions on opening.", ProjectPage.UpgradeNotice(3), StringComparison.Ordinal);
+        Assert.EndsWith("until then the stored workflow is unchanged.", ProjectPage.UpgradeNotice(3), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -347,13 +385,14 @@ public sealed class ProjectEditorTests : ClientTestContext
         var canvas = cut.FindComponent<WorkflowCanvas>();
         Task Open() => cut.InvokeAsync(() => canvas.Instance.LinkReleased("llm", "response", 600, 300, 40, 50));
 
+        // The picker's key and close handlers are async, so the picker can go after KeyDown or Click returns (Iteration 4 close).
         await Open();
         cut.Find("#link-picker").KeyDown("Escape");
-        Assert.Empty(cut.FindAll("#link-picker"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-picker")));
 
         await Open();
         cut.Find("#link-picker .picker-close").Click();
-        Assert.Empty(cut.FindAll("#link-picker"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-picker")));
 
         await Open();
         await cut.InvokeAsync(canvas.Instance.PickerDismissed);

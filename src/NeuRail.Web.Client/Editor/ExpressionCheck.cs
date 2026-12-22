@@ -1,4 +1,5 @@
 using NeuRail.Core.Expressions;
+using NeuRail.Core.Validation;
 
 namespace NeuRail.Web.Client.Editor;
 
@@ -22,8 +23,8 @@ public static class ExpressionCheck
     /// <param name="expression">The expression; empty is fine.</param>
     /// <param name="names">The workspace's names, to flag unknown variables.</param>
     /// <param name="steps">The labels (or ids) of the widgets on the canvas, for <c>steps.&lt;label&gt;</c>.</param>
-    /// <returns>Up to three problems, each with what to do; empty when it looks right.</returns>
-    public static IReadOnlyList<string> Check(string? expression, WorkspaceNames names, IEnumerable<string> steps)
+    /// <returns>Up to three issues, each with what to do; empty when it looks right.</returns>
+    public static IReadOnlyList<ValidationIssue> Check(string? expression, WorkspaceNames names, IEnumerable<string> steps)
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(steps);
@@ -34,18 +35,18 @@ public static class ExpressionCheck
         }
 
         var analysis = Expression.Analyze(text);
-        var problems = analysis.Problems.Select(problem => problem.Message).ToList();
+        var problems = analysis.Problems.Select(problem => ValidationIssue.Error(IssueCodes.InvalidExpression, problem.Message)).ToList();
         if (names.Loaded)
         {
             problems.AddRange(analysis.Variables
                 .Where(name => !names.Variables.Contains(name))
-                .Select(name => $"The variable {name} doesn't exist. Add it on the Variables page, or pick another."));
+                .Select(name => ValidationIssue.Error(IssueCodes.VariableNotFound, $"The variable {name} doesn't exist. Add it on the Variables page, or pick another.")));
         }
 
         var labels = new HashSet<string>(steps, StringComparer.OrdinalIgnoreCase);
         problems.AddRange(analysis.Steps
             .Where(step => !labels.Contains(step))
-            .Select(step => $"steps.{step}: no widget on the canvas has the label or id {step}."));
+            .Select(step => ValidationIssue.Error(IssueCodes.InvalidExpression, $"steps.{step}: no widget on the canvas has the label or id {step}.")));
         return problems.Take(MaxProblems).ToList();
     }
 }

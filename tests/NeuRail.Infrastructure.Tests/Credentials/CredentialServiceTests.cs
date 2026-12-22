@@ -29,7 +29,7 @@ public sealed class CredentialServiceTests : IAsyncLifetime
         var credential = Assert.IsType<CredentialSummary>(result.Credential);
         Assert.Empty(result.Problems);
         Assert.Equal(("Echo", "echo", false, true), (credential.Name, credential.Kind, credential.HasSecret, credential.IsLocal));
-        var audit = Assert.Single(await QueryAsync(db => db.AuditEvents.ToListAsync(Token)));
+        var audit = Assert.Single(await QueryAsync(db => db.AuditEvents.IgnoreQueryFilters().ToListAsync(Token)));
         Assert.Equal((AuditEventTypes.CredentialCreated, "Echo", "user-1", (Guid?)_host.WorkspaceId), (audit.Type, audit.Subject, audit.UserId, audit.WorkspaceId));
     }
 
@@ -100,7 +100,7 @@ public sealed class CredentialServiceTests : IAsyncLifetime
 
         Assert.Equal(("Hosted (renamed)", true), (result!.Credential!.Name, result.Credential.HasSecret));
         Assert.Equal("sk-old", await SecretAsync(id));
-        Assert.Equal(AuditEventTypes.CredentialUpdated, (await QueryAsync(db => db.AuditEvents.OrderBy(row => row.Id).ToListAsync(Token)))[^1].Type);
+        Assert.Equal(AuditEventTypes.CredentialUpdated, (await QueryAsync(db => db.AuditEvents.IgnoreQueryFilters().OrderBy(row => row.Id).ToListAsync(Token)))[^1].Type);
     }
 
     [Fact]
@@ -271,7 +271,7 @@ public sealed class CredentialServiceTests : IAsyncLifetime
         Assert.True(await WithServiceAsync(service => service.DeleteAsync(id, Actor, Token)));
 
         Assert.Empty(await WithServiceAsync(service => service.ListAsync(Token)));
-        Assert.Equal(AuditEventTypes.CredentialDeleted, (await QueryAsync(db => db.AuditEvents.OrderBy(row => row.Id).ToListAsync(Token)))[^1].Type);
+        Assert.Equal(AuditEventTypes.CredentialDeleted, (await QueryAsync(db => db.AuditEvents.IgnoreQueryFilters().OrderBy(row => row.Id).ToListAsync(Token)))[^1].Type);
     }
 
     [Fact]

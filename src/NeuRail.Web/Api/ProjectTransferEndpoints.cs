@@ -32,13 +32,14 @@ internal static class ProjectTransferEndpoints
     /// <param name="limits">The configured limits; an import's text may be as large as <see cref="NeuRailLimits.ImportBytes"/>.</param>
     public static void MapProjectTransferEndpoints(this RouteGroupBuilder api, NeuRailLimits limits)
     {
-        api.MapGet("/projects/{id:guid}/export", ExportAsync);
+        api.MapGet("/projects/{id:guid}/export", ExportAsync).RequireRateLimiting(RateLimits.Export);
 
         // JSON escaping can make the request larger than the file itself; the file's own size is checked when read.
         api.MapPost("/projects/import", ImportAsync)
             .RequireRateLimiting(RateLimits.Import)
             .WithMetadata(new RequestSizeLimitAttribute(2L * limits.ImportBytes + 1024));
-        api.MapPost("/projects/{id:guid}/duplicate", DuplicateAsync);
+        // A duplicate copies the project's files and writes an audit row that is never pruned (security review, Iteration 4 close).
+        api.MapPost("/projects/{id:guid}/duplicate", DuplicateAsync).RequireRateLimiting(RateLimits.Import);
     }
 
     /// <summary>The file name of an export: the project name in lowercase letters, digits and dashes.</summary>
@@ -64,8 +65,11 @@ internal static class ProjectTransferEndpoints
         return (text.Length == 0 ? "project" : text) + ".flowchemy.json";
     }
 
-    private static async Task<Results<NotFound, ProblemHttpResult, FileContentHttpResult>> ExportAsync(
-        Guid id, NeuRailDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
+    // With ?check=true nothing is downloaded: the editor asks first, so it can show a refusal where the user works
+    // (R4.13) and only then lets the browser fetch the file. A refusal is audited either way; the export itself is
+    // audited when the file is sent.
+    private static async Task<Results<NotFound, ProblemHttpResult, NoContent, FileContentHttpResult>> ExportAsync(
+        Guid id, bool? check, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken) is not { } project)
         {
@@ -80,8 +84,43 @@ internal static class ProjectTransferEndpoints
                 detail: "A workflow of this project was changed outside NeuRail and has errors, so the project can't be exported.");
         }
 
+        // A key typed into a property would leave in the file as plain text (DEC-109): the export is refused and says
+        // which widget and property, never the value. Check warns about the same properties with the same code.
+        var actor = ApiEndpoints.Actor(context);
+        var secrets = SecretsIn(document);
+        if (secrets.Count > 0)
+        {
+            await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExportRefused, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress) { Details = new Dictionary<string, object?> { ["project"] = project.Id } }, cancellationToken);
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "The project wasn't exported: a property holds what looks like a secret.",
+                detail: $"{string.Join(" ", secrets.Take(MaxSecretsListed).Select(issue => issue.Message))}{(secrets.Count > MaxSecretsListed ? $" And {secrets.Count - MaxSecretsListed} more." : string.Empty)} {SecretProperties.Recommendation}",
+                extensions: new Dictionary<string, object?> { ["code"] = IssueCodes.SecretInProperty, ["issues"] = secrets.Take(MaxSecretsListed).ToList() });
+        }
+
+        if (check == true)
+        {
+            return TypedResults.NoContent();
+        }
+
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExported, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress) { Details = new Dictionary<string, object?> { ["project"] = project.Id } }, cancellationToken);
         return TypedResults.File(Encoding.UTF8.GetBytes(ProjectSerializer.Write(document)), "application/json", FileName(project.Name));
     }
+
+    /// <summary>The most refused properties an export's answer lists.</summary>
+    internal const int MaxSecretsListed = 10;
+
+    /// <summary>The property values of a project file that look like secrets (DEC-109), each named after its workflow when the project has several.</summary>
+    /// <param name="document">The project file.</param>
+    /// <returns>The issues, as errors, at <c>workflows[i].widgets[j].properties.name</c>.</returns>
+    internal static List<ValidationIssue> SecretsIn(ProjectDocument document) =>
+    [
+        .. document.Workflows.SelectMany((workflow, index) => SecretProperties.Find(workflow, IssueSeverity.Error).Select(issue => issue with
+        {
+            Message = document.Workflows.Count > 1 ? $"{workflow.Name}: {issue.Message}" : issue.Message,
+            Path = $"workflows[{index}].{issue.Path}",
+        })),
+    ];
 
     /// <summary>
     /// A stored project as a project file (<c>docs/WORKFLOW_FORMAT.md</c>): its workflows, <c>main</c> first, with its
@@ -214,14 +253,15 @@ internal static class ProjectTransferEndpoints
             return new ImportResultDto(null, issues);
         }
 
-        var created = await AddProjectAsync(db, name ?? read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken, read.Project.Configuration);
+        var created = await AddProjectAsync(
+            context, db, audit, template ? "template" : "import", name ?? read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken, read.Project.Configuration);
         var actor = ApiEndpoints.Actor(context);
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectImported, actor.UserId, db.CurrentWorkspaceId, created.Name, actor.IpAddress), cancellationToken);
-        return new ImportResultDto(ProjectEndpoints.ToDto(created, created.Workflows, catalog), issues);
+        return new ImportResultDto(await ProjectEndpoints.ToDtoAsync(created, created.Workflows, catalog, db, cancellationToken), issues);
     }
 
     private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Created<ProjectDto>>> DuplicateAsync(
-        Guid id, NeuRailDbContext db, IWidgetCatalog catalog, WorkspaceFileStore files, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, WorkspaceFileStore files, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var source = await db.Projects.AsNoTracking().Include(row => row.Workflows).Include(row => row.Files)
             .FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
@@ -252,7 +292,7 @@ internal static class ProjectTransferEndpoints
                 detail: "A workflow of this project was changed outside NeuRail or is over the limits, so the project can't be duplicated.");
         }
 
-        var copy = await AddProjectAsync(db, name, source.Description, source.Category, workflows.OfType<WorkflowDocument>(), timeProvider, cancellationToken, ProjectConfigurations.Read(source.Configuration));
+        var copy = await AddProjectAsync(context, db, audit, "duplicate", name, source.Description, source.Category, workflows.OfType<WorkflowDocument>(), timeProvider, cancellationToken, ProjectConfigurations.Read(source.Configuration));
 
         // Files get new ids and their own content, so deleting either project leaves the other's files alone.
         var newIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -287,12 +327,18 @@ internal static class ProjectTransferEndpoints
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return TypedResults.Created($"/api/v1/projects/{copy.Id}", ProjectEndpoints.ToDto(copy, copy.Workflows, catalog));
+        return TypedResults.Created($"/api/v1/projects/{copy.Id}", await ProjectEndpoints.ToDtoAsync(copy, copy.Workflows, catalog, db, cancellationToken));
     }
 
-    /// <summary>Adds a project with the given workflows, each stored in its canonical form.</summary>
+    /// <summary>
+    /// Adds a project with the given workflows, each stored in its canonical form, created by the request's user, with
+    /// its <c>project.created</c> event (R4.9, R4.10) saved in the same write.
+    /// </summary>
     private static async Task<Project> AddProjectAsync(
+        HttpContext context,
         NeuRailDbContext db,
+        AuditLog audit,
+        string via,
         string name,
         string? description,
         string? category,
@@ -302,9 +348,12 @@ internal static class ProjectTransferEndpoints
         ProjectConfiguration? configuration = null)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var userId = ApiEndpoints.Actor(context).UserId;
         var project = new Project
         {
             Id = Guid.NewGuid(),
+            CreatedBy = userId,
+            UpdatedBy = userId,
             Name = name.Trim(),
             Description = ApiEndpoints.Optional(description),
             Category = ApiEndpoints.Optional(category),
@@ -322,11 +371,12 @@ internal static class ProjectTransferEndpoints
                 Document = WorkflowSerializer.Write(workflow),
                 Version = 1,
                 UpdatedAt = now,
+                UpdatedBy = userId,
             });
         }
 
         db.Projects.Add(project);
-        await db.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectCreated, context, db, project.Id.ToString(), new() { ["via"] = via }), cancellationToken);
         return project;
     }
 }

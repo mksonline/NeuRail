@@ -59,7 +59,9 @@ public sealed class EditorComponentTests : ClientTestContext
 
         var cut = RenderCard(node.Id);
 
-        Assert.Contains("Prompt needs a link", cut.Find(".badge").GetAttribute("aria-label"), StringComparison.Ordinal);
+        var label = cut.Find(".issues-badge.error").GetAttribute("aria-label");
+        Assert.StartsWith("Errors: ", label, StringComparison.Ordinal);
+        Assert.Contains($"The input \"Prompt\" of widget \"{node.Id}\" isn't linked. Link an upstream widget to it. (FCH4006)", label, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -295,6 +297,158 @@ public sealed class EditorComponentTests : ClientTestContext
         Assert.Contains("Document Loader", expert);
         Assert.Contains("Data Source", expert);
     }
+
+    [Fact]
+    public void WidgetPanel_Search_ShowsOneRankedListAndClearsBackToCategories()
+    {
+        // R4.19: "text" starts two names (Text Input, Text Output); they come before widgets that only describe text.
+        _session.View = EditorView.Expert;
+        var cut = RenderPanel();
+
+        cut.Find("#widget-search").Input("text");
+
+        Assert.Equal([WidgetPanel.ResultsHeading], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
+        Assert.Equal(["Text Input", "Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent).Take(2));
+        cut.Find("#widget-search").Input(string.Empty);
+        Assert.Equal("Inputs", cut.FindAll(".category-header span:not(.count)")[0].TextContent);
+    }
+
+    [Fact]
+    public void WidgetPanel_Categories_FollowTheDescriptorsOrderThenTheName()
+    {
+        // R4.20: the order comes from the widgets' metadata; Flow leads, and categories Core doesn't list go by name.
+        NeuRail.Core.Descriptors.WidgetDescriptor In(string category, int order) =>
+            TestWidgets.TextInput with { TypeId = "test." + category, Name = category + " widget", Category = category, CategoryOrder = order };
+        var session = new EditorSession(new EditorModel([In("Zebra", 11), In("Outputs", 9), In("Acme", 11), In("Flow", 0)]), Guid.NewGuid());
+
+        var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
+
+        Assert.Equal(["Flow", "Outputs", "Acme", "Zebra"], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
+    }
+
+    [Fact]
+    public void WidgetPanel_DesignerView_LeavesOutAnyWidgetForExperts()
+    {
+        // R4.20: the audience is the widget's own metadata, not a list in the panel.
+        var expertOnly = TestWidgets.TextInput with { TypeId = "acme.raw", Name = "Raw Reader", Audience = NeuRail.Core.Widgets.WidgetAudience.Expert };
+        var session = new EditorSession(new EditorModel([TestWidgets.TextInput, expertOnly]), Guid.NewGuid());
+
+        var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
+        var designer = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
+        cut.Find("#view-expert").Click();
+
+        Assert.Equal(["Text Input"], designer);
+        Assert.Equal(["Raw Reader", "Text Input"], cut.FindAll(".widget-name").Select(name => name.TextContent));
+    }
+
+    [Fact]
+    public void WorkflowCanvas_LoopFromAFile_MarksItsCardsAndLinksUntilFixed()
+    {
+        // R4.16: llm → template closes a loop with template → llm; greeting and tone only feed it.
+        var workflow = EditorModelTests.HelloWorld();
+        var model = new EditorModel([.. TestWidgets.All, Looping]);
+        model.Load(workflow with
+        {
+            Widgets = [.. workflow.Widgets, new WidgetNode { Id = "back", Type = Looping.TypeId, Version = 1, Position = new Position(0, 0) }],
+            Links = [.. workflow.Links, new Link("llm.response", "back.input"), new Link("back.prompt", "template.input")],
+        });
+        var session = new EditorSession(model, Guid.NewGuid());
+
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(session));
+
+        Assert.Equal(["template", "llm", "back"], cut.FindAll(".card.in-loop").Select(card => card.GetAttribute("data-node")));
+        Assert.Equal(3, cut.FindAll("g.link.in-loop").Count);
+        Assert.Contains("(FCH4005)", cut.Find("[data-node=back] .issues-badge").GetAttribute("aria-label"), StringComparison.Ordinal);
+
+        cut.InvokeAsync(() => model.RemoveNode("back"));
+
+        Assert.Empty(cut.FindAll(".card.in-loop"));
+        Assert.Empty(cut.FindAll("g.link.in-loop"));
+        Assert.DoesNotContain(session.IssuesOf(model.Find("llm")!), item => item.Issue.Code == NeuRail.Core.Validation.IssueCodes.Cycle);
+    }
+
+    [Fact]
+    public async Task WorkflowCanvas_LinkRefusedForALoop_LightsTheRouteUntilTheNextChange()
+    {
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(_session));
+
+        await cut.InvokeAsync(() => cut.Instance.LinkDropped("llm", "response", "template", "input", null));
+
+        Assert.Equal(["template", "llm"], cut.FindAll(".card.loop-route").Select(card => card.GetAttribute("data-node")));
+        Assert.Equal("template.prompt>llm.prompt", cut.Find("g.link.loop-route").GetAttribute("data-link"));
+
+        await cut.InvokeAsync(() => _model.MoveNode("greeting", 48, 48));
+
+        Assert.Empty(cut.FindAll(".loop-route"));
+    }
+
+    [Fact]
+    public async Task WorkflowCanvas_LinkRefusedForALoop_BackgroundClickPutsTheLightOut()
+    {
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(_session));
+        await cut.InvokeAsync(() => cut.Instance.LinkDropped("llm", "response", "template", "input", null));
+
+        await cut.InvokeAsync(() => cut.Instance.BackgroundClicked());
+
+        Assert.Empty(cut.FindAll(".loop-route"));
+    }
+
+    [Fact]
+    public async Task WorkflowCanvas_LinkRefusedForAnotherReason_LightsNothing()
+    {
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(_session));
+
+        await cut.InvokeAsync(() => cut.Instance.LinkDropped("llm", "response", "llm", "prompt", null));
+
+        Assert.Empty(cut.FindAll(".loop-route"));
+    }
+
+    [Fact]
+    public async Task WorkflowCanvas_LinkPicker_RanksLikeThePanelsSearch()
+    {
+        // R4.19: the picker for a dropped link searches and ranks the way the panel does.
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(_session));
+        await cut.InvokeAsync(() => cut.Instance.LinkReleased("greeting", "text", 0, 0, 0, 0));
+
+        // Each word must match somewhere: "template" in the name, "widget" in the description.
+        cut.Find("#link-picker-search").Input("template widget");
+
+        Assert.Equal(["flowchemy.prompt-template"], cut.FindAll("#link-picker .picker-item").Select(item => item.GetAttribute("data-widget")));
+    }
+
+    [Fact]
+    public void NodeCard_SavedByANewerVersion_WarnsOnTheCard()
+    {
+        // R4.17: a widget saved by a newer version than the server's shows a warning on its card, without a Check.
+        var workflow = EditorModelTests.HelloWorld();
+        _model.Load(workflow with { Widgets = [.. workflow.Widgets.Select(widget => widget.Id == "llm" ? widget with { Version = 4 } : widget)] });
+
+        var cut = RenderCard("llm");
+
+        var badge = cut.Find(".issues-badge").GetAttribute("aria-label")!;
+        Assert.Contains("Widget \"llm\" was saved by version 4 of LLM Chat; this server has version 1.", badge, StringComparison.Ordinal);
+        Assert.Contains("(FCH3012)", badge, StringComparison.Ordinal);
+        Assert.Equal(4, _model.ToDocument().Widgets.Single(widget => widget.Id == "llm").Version);
+    }
+
+    [Fact]
+    public void NodeCard_UpgradedOnOpening_SaysWhatChangedUntilForgotten()
+    {
+        // R4.17: the upgrade note of the workflow just opened shows on the widget's card.
+        _session.SetUpgrades([new CheckIssueDto("llm", NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"llm\" was version 1 and is now version 2. Its Store moved.", "None needed; save or export to keep the new version."))]);
+
+        var cut = RenderCard("llm");
+
+        Assert.Contains("Its Store moved.", cut.Find(".issues-badge").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.Contains(_session.OpenIssues(), item => item.Issue.Code == NeuRail.Core.Validation.IssueCodes.WidgetMigrated);
+
+        _session.SetUpgrades([]);
+
+        Assert.DoesNotContain(_session.OpenIssues(), item => item.Issue.Code == NeuRail.Core.Validation.IssueCodes.WidgetMigrated);
+        Assert.Throws<ArgumentNullException>(() => _session.SetUpgrades(null!));
+    }
+
+    private static NeuRail.Core.Descriptors.WidgetDescriptor Looping { get; } = TestWidgets.PromptTemplate with { TypeId = "test.looping", Name = "Looping" };
 
     [Fact]
     public void WidgetPanel_CollapseCategory_HidesItsWidgets()

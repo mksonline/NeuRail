@@ -58,4 +58,56 @@ public sealed class BuiltInWidgetsTests
             ["flowchemy.audio-narration", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.presentation", "flowchemy.spreadsheet-writer"],
             catalog.Descriptors.Where(descriptor => descriptor.Version == 2).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void Catalog_WidgetsAssembly_HasItsSearchMetadata()
+    {
+        // R4.18–R4.20: the snapshot of every built-in widget's category order, audience and keywords. Keywords are
+        // true ones: Data Table reads CSV and databases and doesn't claim Excel.
+        var catalog = WidgetCatalog.FromAssemblies([typeof(TextInputWidget).Assembly]);
+
+        Assert.Equal(
+            [
+                ("flowchemy.audio-narration", 10, "everyone", "mp3, voice, speech, tts, audio, narrate, chapters"),
+                ("flowchemy.brief", 4, "everyone", "prompt, instructions, template, placeholders, versions"),
+                ("flowchemy.calculate", 6, "everyone", "formula, join, group, sum, aggregate, lookup"),
+                ("flowchemy.chart", 9, "everyone", "graph, plot, line, bar, pie, scatter, visualize"),
+                ("flowchemy.chat", 5, "everyone", "ai, llm, rag, question, answer, citations, knowledge"),
+                ("flowchemy.data-map", 3, "everyone", "ontology, schema, relationships, entities, meaning"),
+                ("flowchemy.data-source", 2, "everyone", "files, documents, knowledge, store, rag, search"),
+                ("flowchemy.data-table", 3, "everyone", "sql, database, query, csv, sqlite, sql server, rows"),
+                ("flowchemy.document-loader", 2, "expert", "file, pdf, upload, ocr, read, folder"),
+                ("flowchemy.document-writer", 9, "everyone", "word, docx, pdf, markdown, report, export"),
+                ("flowchemy.doodle-video", 10, "everyone", "whiteboard, animation, video, captions, voice"),
+                ("flowchemy.end", 0, "everyone", "finish, result, stop"),
+                ("flowchemy.extract", 3, "everyone", "ai, llm, fields, parse, entities, structured"),
+                ("flowchemy.for-each", 0, "everyone", "loop, iterate, repeat, list, items, frame"),
+                ("flowchemy.http-request", 8, "everyone", "api, rest, web, url, fetch, call"),
+                ("flowchemy.if-else", 0, "everyone", "condition, branch, decision, switch"),
+                ("flowchemy.llm-chat", 5, "everyone", "ai, llm, model, prompt, assistant, completion"),
+                ("flowchemy.presentation", 10, "everyone", "powerpoint, pptx, slides, deck, storyboard"),
+                ("flowchemy.prompt-template", 4, "everyone", "prompt, placeholders, variables, fill"),
+                ("flowchemy.repeat-until", 0, "everyone", "loop, retry, iterate, while, frame, judge"),
+                ("flowchemy.run-tool", 8, "everyone", "script, powershell, python, command, code, execute"),
+                ("flowchemy.save-to-store", 9, "everyone", "save, deliver, file, write, document store"),
+                ("flowchemy.set-variable", 7, "everyone", "assign, expression, var, value"),
+                ("flowchemy.spreadsheet-writer", 9, "everyone", "excel, xlsx, csv, workbook, sheet, export"),
+                ("flowchemy.start", 0, "everyone", "begin, run inputs, variables, parameters, form"),
+                ("flowchemy.text-input", 1, "everyone", "string, fixed text, constant, note"),
+                ("flowchemy.text-output", 9, "everyone", "result, show, display, print"),
+            ],
+            catalog.Descriptors
+                .OrderBy(descriptor => descriptor.TypeId, StringComparer.Ordinal)
+                .Select(descriptor => (descriptor.TypeId, descriptor.CategoryOrder, descriptor.Audience.ToString().ToLowerInvariant(), string.Join(", ", descriptor.Keywords))));
+        Assert.All(catalog.Descriptors, descriptor =>
+        {
+            Assert.InRange(descriptor.Keywords.Count, 3, 8);
+
+            // Every built-in category has its place in Core's order; a new one is added there.
+            Assert.InRange(descriptor.CategoryOrder, 0, NeuRail.Core.Descriptors.WidgetCategories.Ordered.Count - 1);
+            Assert.DoesNotContain(descriptor.Keywords, keyword => descriptor.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) && keyword.Length == descriptor.Name.Length);
+        });
+        Assert.DoesNotContain("excel", catalog.Descriptors.Single(descriptor => descriptor.TypeId == "flowchemy.data-table").Keywords);
+        Assert.Equal("Flow", catalog.Descriptors.OrderBy(descriptor => descriptor.CategoryOrder).First().Category);
+    }
 }

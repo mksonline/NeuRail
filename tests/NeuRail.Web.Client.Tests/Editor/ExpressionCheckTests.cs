@@ -51,13 +51,13 @@ public sealed class ExpressionCheckTests
     {
         var problems = ExpressionCheck.Check(expression, Names, Steps);
 
-        Assert.Contains(problems, problem => problem.Contains(expected, StringComparison.Ordinal));
+        Assert.Contains(problems, problem => problem.Message.Contains(expected, StringComparison.Ordinal));
     }
 
     [Fact]
     public void Check_TooLong_SaysTheLimit()
     {
-        Assert.Equal([$"Keep the expression to {ExpressionCheck.MaxLength} characters."], ExpressionCheck.Check(new string('1', ExpressionCheck.MaxLength + 1), Names, Steps));
+        Assert.Equal([$"Keep the expression to {ExpressionCheck.MaxLength} characters."], ExpressionCheck.Check(new string('1', ExpressionCheck.MaxLength + 1), Names, Steps).Select(issue => issue.Message));
     }
 
     [Fact]

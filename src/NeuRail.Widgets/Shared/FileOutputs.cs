@@ -80,9 +80,9 @@ internal static class FileOutputs
 
         var name = subject + "." + ArtifactNames.Extension(mediaType);
         var message = $"\"{name}\" was made but the workspace couldn't keep it: it may be over the artifact size cap or the run's budget.";
-        const string recommendation = "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or make a smaller file.";
+        const string recommendation = "Ask an administrator to raise the limit on a file's size, or make a smaller file.";
         context.ReportIssue(ValidationIssue.Error(IssueCodes.FileNotKept, message, recommendation));
-        throw new WidgetException(message, recommendation);
+        throw new WidgetException(message, recommendation) { Code = IssueCodes.FileNotKept };
     }
 
     /// <summary>Keeps one file as a Files artifact, as <see cref="KeepAsync"/> does, for an optional file.</summary>

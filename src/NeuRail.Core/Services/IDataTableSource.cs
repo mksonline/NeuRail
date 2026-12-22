@@ -62,4 +62,12 @@ public sealed record DataTableQuery
     /// <see langword="null"/> when the source has none.
     /// </summary>
     public Sensitivity? Floor { get; init; }
+
+    /// <summary>
+    /// Whether a read with no <see cref="Ontology"/> tags a column Confidential when its name or the values read
+    /// suggest so (<see cref="SensitivityHints.Suggest"/>, DEC-108). On by default, so a table is never unlabelled
+    /// because nobody attached an ontology. Off only for a reader that labels the columns itself from an ontology it
+    /// holds, such as the ontology sample check: there a hint would stand in the way of the ontology's own label.
+    /// </summary>
+    public bool TagByHints { get; init; } = true;
 }

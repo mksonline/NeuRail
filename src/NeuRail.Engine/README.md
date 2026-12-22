@@ -1,0 +1,16 @@
+# NeuRail.Engine
+
+**Purpose.** Runs workflows: checks the graph, orders the widgets, runs each one through its sealed lifecycle and streams run events. Map: `docs/ARCHITECTURE.md` §6; detail: `docs/architecture/execution.md`.
+
+**Entry points.**
+- `EngineServiceCollectionExtensions.AddNeuRailEngine` and `AddWidgetService<T>()`.
+- `WorkflowValidator` (the checks shared by import, Check and runs) and `WorkflowRunner.RunAsync` (returns `IAsyncEnumerable<RunEvent>`).
+- `StepServices` (what a widget may resolve), `StepCache` and `StepKey`, `RunControl` (pause, step, edit and continue), `PinPlan`, `RunReferences`.
+
+**Invariants.**
+- A widget resolves only the services the host listed (DEC-106); anything else gets nothing, logged once per type and run.
+- Widgets run one after another; the first failure stops the run unless an input says to continue.
+- Previews, published text and log lines are redacted for secret shapes before they leave the engine.
+- Every limit comes from `EngineOptions`; nothing here reads configuration or touches the database.
+
+**Tests to run.** `dotnet test tests/NeuRail.Engine.Tests`; the allow-list's escape tests are `tests/NeuRail.Web.Tests/Runs/HostileWidgetTests.cs`.

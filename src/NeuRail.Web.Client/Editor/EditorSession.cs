@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Ontologies;
@@ -14,8 +15,10 @@ namespace NeuRail.Web.Client.Editor;
 /// </summary>
 public sealed class EditorSession
 {
+    private readonly Dictionary<string, (int Node, int Session, int Changes, IReadOnlyList<CheckIssueDto> Issues)> _issues = new(StringComparer.Ordinal);
     private EditorView _view;
     private string? _selected;
+    private int _checkedChanges;
 
     /// <summary>Creates the session of one workflow.</summary>
     /// <param name="model">The workflow being edited.</param>
@@ -24,7 +27,11 @@ public sealed class EditorSession
     {
         Model = model;
         ProjectId = projectId;
-        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id, id => model.Find(id)?.Descriptor);
+        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id, id => model.Find(id)?.Descriptor)
+        {
+            // A refused run's issues name their widget by its place in the workflow that was sent (R4.13).
+            TargetOf = path => RunDocument is { } document ? IssueTarget.Of(document, path) : default,
+        };
         Run.Changed += Raise;
     }
 
@@ -191,12 +198,90 @@ public sealed class EditorSession
         Raise();
     }
 
-    /// <summary>Keeps what Check found, for the Step Inspector's Issues.</summary>
+    /// <summary>Keeps what Check found, for the Step Inspector's Issues, the cards and the fields (R4.13).</summary>
     /// <param name="result">The result, or <see langword="null"/> to clear it.</param>
     public void SetCheck(CheckResultDto? result)
     {
         Check = result;
+        _checkedChanges = Model.Changes;
+        if (result is not null && !Run.IsRunning)
+        {
+            // The server has checked the workflow since the run was refused: its answer replaces the run's on the cards.
+            Run.ClearRefused();
+        }
+
         Raise();
+    }
+
+    /// <summary>
+    /// What opening the workflow upgraded (R4.17): one FCH3005 note per widget, shown on its card and in the terminal's
+    /// open problems until the workflow is saved, which keeps the upgrade.
+    /// </summary>
+    public IReadOnlyList<CheckIssueDto> Upgrades { get; private set; } = [];
+
+    /// <summary>Keeps the upgrade notes of the workflow just opened, or forgets them after a save.</summary>
+    /// <param name="upgrades">The notes; empty to forget them.</param>
+    public void SetUpgrades(IReadOnlyList<CheckIssueDto> upgrades)
+    {
+        ArgumentNullException.ThrowIfNull(upgrades);
+        Upgrades = upgrades;
+        Raise();
+    }
+
+    /// <summary>
+    /// Forgets what Check found when the workflow changed since (R4.12): a live check that couldn't be made leaves no
+    /// server issue about an older workflow on a card.
+    /// </summary>
+    public void DropStaleCheck()
+    {
+        if (Check is not null && _checkedChanges != Model.Changes)
+        {
+            SetCheck(null);
+        }
+    }
+
+    /// <summary>
+    /// A widget's issues as its card shows them (R4.13): the browser's checks, the server's Check and the issues of a
+    /// refused run, each problem once (<see cref="EditorIssues.Merge"/>).
+    /// </summary>
+    /// <param name="node">The widget.</param>
+    /// <returns>The issues, errors first.</returns>
+    public IReadOnlyList<CheckIssueDto> IssuesOf(EditorNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (_issues.TryGetValue(node.Id, out var cached) && cached.Node == node.Revision && cached.Session == Revision && cached.Changes == Model.Changes)
+        {
+            return cached.Issues;
+        }
+
+        var issues = EditorIssues.Merge(node.Id, Model.IssuesOf(node), [.. Check?.Issues ?? [], .. Upgrades], Run.Refused);
+        _issues[node.Id] = (node.Revision, Revision, Model.Changes, issues);
+        return issues;
+    }
+
+    /// <summary>The issues of one property of a widget, as its field shows them.</summary>
+    /// <param name="node">The widget.</param>
+    /// <param name="propertyId">The property.</param>
+    /// <returns>The issues, errors first.</returns>
+    public IReadOnlyList<CheckIssueDto> IssuesOf(EditorNode node, string propertyId) =>
+        [.. IssuesOf(node).Where(item => item.Property == propertyId)];
+
+    /// <summary>
+    /// Every open problem of the workflow (R4.14), as the terminal lists them while nothing runs: each widget's issues in
+    /// canvas order, then what Check found about the workflow as a whole.
+    /// </summary>
+    /// <returns>The issues.</returns>
+    public IReadOnlyList<CheckIssueDto> OpenIssues()
+    {
+        // A loop is one problem on several cards (R4.16): it is listed once, in the browser's words, which mark its
+        // route; the server's own FCH4005 about the same workflow isn't listed again.
+        var loops = new HashSet<string>(StringComparer.Ordinal);
+        var marked = Model.Loops().Routes.Count > 0;
+        return
+        [
+            .. Model.Nodes.SelectMany(IssuesOf).Where(item => item.Issue.Code != IssueCodes.Cycle || loops.Add(item.Issue.Message)),
+            .. (Check?.Issues ?? []).Where(item => (item.WidgetId is null || Model.Find(item.WidgetId) is null) && !(marked && item.Issue.Code == IssueCodes.Cycle)),
+        ];
     }
 
     /// <summary>Gets the project's name, for things named after it, such as a new Data Map's ontology (Q-O6).</summary>

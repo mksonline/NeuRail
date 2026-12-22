@@ -104,7 +104,7 @@ public sealed class EditorModelTests
         Assert.Null(node.Descriptor);
         Assert.Equal("acme.gone", node.DisplayName);
         Assert.Empty(_model.Links);
-        Assert.Contains("doesn't offer the widget type acme.gone", Assert.Single(_model.ProblemsOf(node)), StringComparison.Ordinal);
+        Assert.Contains("doesn't offer the widget type acme.gone", Assert.Single(_model.IssuesOf(node)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

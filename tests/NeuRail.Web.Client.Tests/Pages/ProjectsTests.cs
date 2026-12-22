@@ -273,7 +273,7 @@ public sealed class ProjectsTests : ClientTestContext
         var cut = RenderProjects();
 
         Assert.Equal(
-            string.Create(System.Globalization.CultureInfo.CurrentCulture, $"Updated {local:d MMM yyyy}, {local:t}"),
+            string.Create(System.Globalization.CultureInfo.CurrentCulture, $"Updated {local:d MMM yyyy}, {local:t} by unknown"),
             cut.Find("#tiles .updated").TextContent);
     }
 
@@ -515,5 +515,18 @@ public sealed class ProjectsTests : ClientTestContext
     {
         cut.Find("#add button").Click();
         Popovers.WaitForElement("#add-template");
+    }
+
+    [Fact]
+    public void Render_Project_SaysWhoChangedItLast()
+    {
+        // R4.11: the name comes from the server, which resolves it only for users of the caller's workspace.
+        var project = Api.AddProject("Hello World");
+        Api.Projects[Api.Projects.IndexOf(project)] = project with { UpdatedBy = "maya" };
+
+        var cut = RenderProjects();
+
+        Assert.EndsWith(" by maya", cut.Find("#tiles .updated").TextContent.Trim(), StringComparison.Ordinal);
+        Assert.Equal("unknown", Projects.Who(" "));
     }
 }

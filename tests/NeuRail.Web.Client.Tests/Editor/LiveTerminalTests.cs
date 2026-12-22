@@ -71,4 +71,39 @@ public sealed class LiveTerminalTests : ClientTestContext
         cut.Find("#pause-continue").Click();
         Assert.Equal([RunCommand.Step, RunCommand.Continue], commands);
     }
+
+    [Fact]
+    public void Idle_WithOpenProblems_ListsOneLineEachWithItsAdvice()
+    {
+        // R4.14: with nothing running the terminal lists what the cards and fields show.
+        IReadOnlyList<NeuRail.Web.Client.Api.CheckIssueDto> problems =
+        [
+            new("llm", NeuRail.Core.Validation.ValidationIssue.Error("FCH3004", "\"Model\" is required.", "Set it in the widget.")) { Property = "model" },
+            new(null, NeuRail.Core.Validation.ValidationIssue.Warning("FCH4007", "Too many widgets.")),
+        ];
+        string? shown = null;
+
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, []).Add(t => t.Problems, problems).Add(t => t.LabelOf, id => "LLM Chat")
+            .Add(t => t.OnShowStep, id => shown = id));
+
+        Assert.Equal("Not running. 2 open problems.", cut.Find("#pause-state").TextContent);
+        var lines = cut.FindAll("#open-problems li");
+        Assert.Equal(["LLM Chat: FCH3004: \"Model\" is required. Set it in the widget.", "FCH4007: Too many widgets."], lines.Select(line => line.TextContent.Trim()));
+        Assert.Contains("error", lines[0].ClassName, StringComparison.Ordinal);
+        Assert.Contains("warning", lines[1].ClassName, StringComparison.Ordinal);
+        lines[0].QuerySelector("button")!.Click();
+        Assert.Equal("llm", shown);
+    }
+
+    [Fact]
+    public void Running_WithOpenProblems_ShowsTheRunOnly()
+    {
+        IReadOnlyList<NeuRail.Web.Client.Api.CheckIssueDto> problems = [new(null, NeuRail.Core.Validation.ValidationIssue.Warning("FCH4007", "Too many widgets."))];
+
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.Problems, problems).Add(t => t.IsRunning, true));
+
+        Assert.Empty(cut.FindAll("#open-problems"));
+        Assert.Equal("Running.", cut.Find("#pause-state").TextContent);
+        Assert.Equal("Not running. 1 open problem.", LiveTerminal.IdleText(1));
+    }
 }

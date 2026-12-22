@@ -19,7 +19,7 @@ internal sealed class EngineHarness
         Cache = new StepCache(Time, options);
         Runner = new WorkflowRunner(
             catalog ?? Workflows.Catalog,
-            services ?? new ServiceCollection().AddSingleton<TimeProvider>(Time).BuildServiceProvider(),
+            services ?? new ServiceCollection().AddSingleton<TimeProvider>(Time).AddWidgetService<TimeProvider>().BuildServiceProvider(),
             options,
             Time,
             new TestLoggerFactory(Logger),

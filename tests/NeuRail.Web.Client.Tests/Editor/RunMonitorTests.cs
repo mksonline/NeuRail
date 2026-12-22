@@ -49,7 +49,7 @@ public sealed class RunMonitorTests
         _monitor.Apply(new WidgetSucceeded("a", [], 3) { Why = new StepWhy(StepWhyKind.CacheOff) });
 
         var why = _monitor.Console[^1];
-        Assert.Equal(("Ran: the run was started with the cache off.", true, LineKind.Info), (why.Text, why.DeveloperOnly, why.Kind));
+        Assert.Equal(("Ran: the run was started with reuse off, so nothing was reused and what this step keeps was rebuilt.", true, LineKind.Info), (why.Text, why.DeveloperOnly, why.Kind));
         Assert.Equal(_monitor.Console[^2].Indent + 1, why.Indent);
     }
 
@@ -370,5 +370,111 @@ public sealed class RunMonitorTests
         Assert.Equal([StepStatus.Succeeded, StepStatus.Failed], _monitor.Iterations.Select(item => item.Steps["line"].Status));
         Assert.All(_monitor.Iterations, item => Assert.False(item.Steps.ContainsKey("each")));
         Assert.Equal(StepStatus.Succeeded, _monitor.StepOf("each")!.Status);
+    }
+
+    [Fact]
+    public void Apply_RefusedRun_KeepsEachIssuesWidgetAndPrintsOneLineWithItsAdvice()
+    {
+        // R4.13, R4.14: an issue of a refused run shows on its card and under its field, and the terminal prints every
+        // problem once with what to do, errors as errors.
+        var document = new NeuRail.Core.Model.WorkflowDocument
+        {
+            Id = "main",
+            Name = "Main",
+            Widgets = [new NeuRail.Core.Model.WidgetNode { Id = "llm", Type = "t", Version = 1, Position = new NeuRail.Core.Model.Position(0, 0) }],
+        };
+        var monitor = new RunMonitor(id => id.ToUpperInvariant()) { TargetOf = path => NeuRail.Web.Client.Api.IssueTarget.Of(document, path) };
+        monitor.Start(null);
+
+        monitor.Apply(new RunCompleted(
+            RunStatus.Failed,
+            [
+                ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.", "Pick another.").AtPath("widgets[0].properties.credential"),
+                ValidationIssue.Warning(IssueCodes.TooManyWidgets, "Too many widgets.").AtPath("widgets"),
+            ],
+            0));
+
+        var refused = Assert.Single(monitor.Refused);
+        Assert.Equal(("llm", "credential"), (refused.WidgetId, refused.Property));
+        Assert.Equal(["llm", null], monitor.Issues.Select(issue => issue.WidgetId));
+        var lines = monitor.Console.Where(entry => entry.Kind == LineKind.Issue).ToList();
+        Assert.Equal(
+            [("llm", RunLevel.Error, "FCH5001: The credential \"x\" doesn't exist. Pick another."), (null, RunLevel.Warning, "FCH4007: Too many widgets.")],
+            lines.Select(line => (line.WidgetId, line.Level, line.Text)));
+        monitor.ClearRefused();
+        Assert.Empty(monitor.Refused);
+        Assert.Equal(2, monitor.Issues.Count);
+    }
+
+    [Fact]
+    public void Apply_IssueAndFailure_PrintTheAdviceAndLogAnErrorAsAnError()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new IssueRaised("a", ValidationIssue.Error(IssueCodes.FileNotKept, "The file wasn't kept.", "Free some space.")));
+        _monitor.Apply(new WidgetFailed("a", "It broke.", "Try again."));
+
+        Assert.Equal((RunLevel.Error, "FCH6011: The file wasn't kept. Free some space."), (_monitor.Console[^2].Level, _monitor.Console[^2].Text));
+        Assert.Equal("A failed (FCH6012): It broke. Try again.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_RefusedRunWithoutTheWorkflow_LeavesTheIssueOnTheWorkflow()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new RunCompleted(RunStatus.Failed, [ValidationIssue.Error(IssueCodes.CredentialNotFound, "Gone.").AtPath("widgets[0].properties.credential")], 0));
+
+        Assert.Empty(_monitor.Refused);
+        Assert.Null(Assert.Single(_monitor.Issues).WidgetId);
+    }
+
+    [Fact]
+    public void Apply_FailureWithACode_ShowsUnderThatCode()
+    {
+        // R4.15: the browser no longer invents a code for a failure.
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetFailed("a", "The file is gone.", "Make it again.") { Code = IssueCodes.FileLinkBroken });
+
+        var issue = Assert.Single(_monitor.Issues);
+        Assert.Equal(("a", IssueCodes.FileLinkBroken, IssueSeverity.Error), (issue.WidgetId, issue.Issue.Code, issue.Issue.Severity));
+        Assert.Equal("A failed (FCH6010): The file is gone. Make it again.", _monitor.Console[^1].Text);
+    }
+
+    [Fact]
+    public void Apply_FailureStoredBeforeCodes_ReadsAsAPlainWidgetFailure()
+    {
+        // A run stored before failures carried codes still replays (R4.15).
+        var stored = JsonSerializer.Deserialize<RunEvent>("""{"type":"widgetFailed","widgetId":"a","message":"It broke.","recommendation":null}""", JsonSerializerOptions.Web)!;
+        _monitor.Start(null);
+
+        _monitor.Apply(stored);
+
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(_monitor.Issues).Issue.Code);
+        Assert.Equal(StepStatus.Failed, _monitor.StepOf("a")!.Status);
+    }
+
+    [Fact]
+    public void Apply_RefusalRaisedAsAnIssueToo_ShowsOnce()
+    {
+        // The engine raises a refusal as an issue and as the failure; the card lists the problem once (R4.13).
+        _monitor.Start(null);
+
+        _monitor.Apply(new IssueRaised("a", ValidationIssue.Error(IssueCodes.RequirementMissing, "A: gpu is missing.", "Install gpu.")));
+        _monitor.Apply(new WidgetFailed("a", "A: gpu is missing.", "Install gpu.") { Code = IssueCodes.RequirementMissing });
+
+        Assert.Single(_monitor.Issues);
+    }
+
+    [Fact]
+    public void Apply_FailureWithAnotherIssueOfItsCode_KeepsBoth()
+    {
+        _monitor.Start(null);
+
+        _monitor.Apply(new IssueRaised("a", ValidationIssue.Error(IssueCodes.FileNotKept, "The deck wasn't kept.")));
+        _monitor.Apply(new WidgetFailed("a", "The handout wasn't kept.", null) { Code = IssueCodes.FileNotKept });
+
+        Assert.Equal(2, _monitor.Issues.Count);
     }
 }

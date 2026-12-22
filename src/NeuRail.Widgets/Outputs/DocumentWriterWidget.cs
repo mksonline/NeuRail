@@ -20,7 +20,7 @@ namespace NeuRail.Widgets.Outputs;
 /// HTML, images and links other than http, https and mailto are left out (FCH6009). Each file is keyed by the plan, so an
 /// unchanged report isn't written again. A draft writes Markdown only; a plan preview links no file.
 /// </summary>
-[Widget(TypeId, "Document Writer", "Outputs", Icon = "Description", Version = 2, DraftProfile = "Markdown only",
+[Widget(TypeId, "Document Writer", "Outputs", Icon = "Description", Keywords = "word, docx, pdf, markdown, report, export", Version = 2, DraftProfile = "Markdown only",
     Description = "Writes text, tables, charts and answers as a Word document, a PDF and Markdown, kept in the workspace. Link Save to Store to deliver them.")]
 public sealed class DocumentWriterWidget : WidgetBase
 {
@@ -144,9 +144,9 @@ public sealed class DocumentWriterWidget : WidgetBase
             if (kept is null)
             {
                 var message = $"\"{family}{Extension(format)}\" was made but the workspace couldn't keep it: it may be over the artifact size cap or the run's budget.";
-                const string recommendation = "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or link less content.";
+                const string recommendation = "Ask an administrator to raise the limit on a file's size, or link less content.";
                 context.ReportIssue(ValidationIssue.Error(IssueCodes.FileNotKept, message, recommendation));
-                throw new WidgetException(message, recommendation);
+                throw new WidgetException(message, recommendation) { Code = IssueCodes.FileNotKept };
             }
 
             var link = new FileLink(FileLink.NameOf(kept), kept) { Family = family };

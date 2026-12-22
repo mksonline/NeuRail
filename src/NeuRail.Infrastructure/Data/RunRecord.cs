@@ -9,6 +9,12 @@ public sealed class RunRecord : IWorkspaceOwned
     /// <summary>The longest workflow id.</summary>
     public const int MaxWorkflowIdLength = 64;
 
+    /// <summary>The length of a workflow hash: a SHA-256 in hex.</summary>
+    public const int WorkflowHashLength = 64;
+
+    /// <summary>The longest trigger name.</summary>
+    public const int MaxTriggerLength = 16;
+
     /// <summary>The longest stored message.</summary>
     public const int MaxMessageLength = 300;
 
@@ -32,6 +38,18 @@ public sealed class RunRecord : IWorkspaceOwned
 
     /// <summary>When the run started (UTC).</summary>
     public DateTime StartedAt { get; set; }
+
+    /// <summary>The id of the user who started the run (R4.9); none for a run from before actors were recorded.</summary>
+    public string? StartedBy { get; set; }
+
+    /// <summary>Whether that user was an administrator when the run started; none when unknown.</summary>
+    public bool? StartedByAdministrator { get; set; }
+
+    /// <summary>The SHA-256 of the workflow that ran, as its canonical JSON, in hex; none when unknown.</summary>
+    public string? WorkflowHash { get; set; }
+
+    /// <summary>What started the run, one of the <see cref="Audit.RunTriggers"/>; none when unknown.</summary>
+    public string? Trigger { get; set; }
 
     /// <summary>How long the run took, in milliseconds.</summary>
     public long ElapsedMilliseconds { get; set; }

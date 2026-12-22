@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NeuRail.Core.Widgets;
+using NeuRail.TestKit;
 
 namespace NeuRail.Analyzers.Tests;
 
@@ -255,7 +256,7 @@ public sealed class WidgetIsolationAnalyzerTests
     {
         // NeuRail.Widgets references the analyzer, so it would not have built if a built-in widget broke a rule;
         // this pins that the reference is there.
-        var project = File.ReadAllText(Path.Join(RepositoryRoot(), "src", "NeuRail.Widgets", "NeuRail.Widgets.csproj"));
+        var project = File.ReadAllText(Path.Join(RepositoryFiles.Root, "src", "NeuRail.Widgets", "NeuRail.Widgets.csproj"));
 
         Assert.Contains("NeuRail.Analyzers.csproj\" OutputItemType=\"Analyzer\"", project, StringComparison.Ordinal);
     }
@@ -290,18 +291,5 @@ public sealed class WidgetIsolationAnalyzerTests
             .Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll")
             .Append(typeof(WidgetBase).Assembly.Location)
             .Select(path => MetadataReference.CreateFromFile(path));
-    }
-
-    private static string RepositoryRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Join(directory.FullName, "NeuRail.slnx")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("NeuRail.slnx wasn't found above the test folder.");
     }
 }

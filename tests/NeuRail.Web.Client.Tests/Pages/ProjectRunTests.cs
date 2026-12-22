@@ -246,7 +246,7 @@ public sealed class ProjectRunTests : ClientTestContext
         cut.Find("#console-search").Input("cached");
         cut.Find("#console-search").Input("FCH6003");
 
-        cut.WaitForAssertion(() => Assert.Equal(["FCH6003: LLM Chat's output only repeats its input."], cut.FindAll("#console li").Select(line => line.TextContent.Trim())));
+        cut.WaitForAssertion(() => Assert.Equal(["FCH6003: LLM Chat's output only repeats its input. Pick a real model."], cut.FindAll("#console li").Select(line => line.TextContent.Trim())));
     }
 
     [Fact]
@@ -411,16 +411,48 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
-    public void Export_MenuItem_IsADownloadLinkToTheExport()
+    public void Export_Allowed_AsksTheServerFirstThenDownloadsTheFile()
     {
         RenderHosts();
         var cut = RenderPage();
-
         OpenMenu(cut);
 
-        var export = Popovers.Find("#export-menu");
-        Assert.Equal($"api/v1/projects/{_project.Id}/export", export.GetAttribute("href"));
-        Assert.True(export.HasAttribute("download"));
+        Popovers.Find("#export-menu").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith($"api/v1/projects/{_project.Id}/export", Navigation.Uri, StringComparison.Ordinal));
+        Assert.Contains($"CheckExport {_project.Id}", Api.Calls);
+        Assert.Empty(SnackbarMessages);
+    }
+
+    [Fact]
+    public void Export_Refused_SaysWhyOnThePageAndDownloadsNothing()
+    {
+        // M14's follow-up: a refused export used to open the server's JSON answer in place of the editor.
+        RenderHosts();
+        var cut = RenderPage();
+        var before = Navigation.Uri;
+        Api.FailWith(nameof(IEditorApi.CheckExportAsync), new ApiException("The export holds what looks like a secret. Move it to an API key.", 422));
+        OpenMenu(cut);
+
+        Popovers.Find("#export-menu").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["The export holds what looks like a secret. Move it to an API key."], SnackbarMessages));
+        Assert.Equal(before, Navigation.Uri);
+    }
+
+    [Fact]
+    public void Export_TooManyRequests_SaysSoAndDownloadsNothing()
+    {
+        RenderHosts();
+        var cut = RenderPage();
+        var before = Navigation.Uri;
+        Api.FailWith(nameof(IEditorApi.CheckExportAsync), new ApiException("Too many requests. Wait a minute and try again.", 429));
+        OpenMenu(cut);
+
+        Popovers.Find("#export-menu").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Too many requests. Wait a minute and try again."], SnackbarMessages));
+        Assert.Equal(before, Navigation.Uri);
     }
 
     [Fact]

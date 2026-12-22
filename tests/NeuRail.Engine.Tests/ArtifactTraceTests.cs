@@ -24,13 +24,17 @@ public sealed class ArtifactTraceTests
 
     public ArtifactTraceTests()
     {
-        var services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(_time)
+        _harness = NewStepCache();
+    }
+
+    // A runner over the same kept artifacts with a step cache of its own, as after the cache expired.
+    private EngineHarness NewStepCache() => new(
+        services: new ServiceCollection()
+            .AddSingleton<TimeProvider>(_time).AddWidgetService<TimeProvider>()
             .AddSingleton<IArtifactWorkspace>(_artifacts)
             .AddSingleton<ISourceFingerprints>(_artifacts)
-            .BuildServiceProvider();
-        _harness = new EngineHarness(services: services, time: _time);
-    }
+            .BuildServiceProvider(),
+        time: _time);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -62,6 +66,60 @@ public sealed class ArtifactTraceTests
     }
 
     [Fact]
+    public async Task RunAsync_ReuseOff_RebuildsTheKeptArtifactAndSaysWhy()
+    {
+        await _harness.RunAsync(Drawing(), Cached, Token);
+
+        var second = await _harness.RunAsync(Drawing(), Cached with { UseCache = false }, Token);
+
+        // The drawer finds nothing by its key, so it draws again; before DEC-107 it said "reused".
+        var step = Assert.Single(second.OfType<WidgetSucceeded>(), step => step.WidgetId == "d");
+        Assert.Equal("drew hi", Assert.Single(step.Outputs).Text);
+        Assert.Equal(StepWhyKind.CacheOff, step.Why!.Kind);
+        var trace = ArtifactLine(second);
+        Assert.Equal("produced 1", trace.Message);
+        Assert.False(trace.Details!.ContainsKey(ArtifactTrace.Reused));
+    }
+
+    [Fact]
+    public async Task RunAsync_RebuiltArtifact_IsReusedByTheNextRun()
+    {
+        await _harness.RunAsync(Drawing(), Cached, Token);
+        await _harness.RunAsync(Drawing(), Cached with { UseCache = false }, Token);
+
+        var third = await NewStepCache().RunAsync(Drawing(), Cached, Token);
+
+        Assert.Equal("reused <svg>hi</svg>", Assert.Single(Assert.Single(third.OfType<WidgetSucceeded>(), step => step.WidgetId == "d").Outputs).Text);
+    }
+
+    [Fact]
+    public async Task RunAsync_RunThisStep_RebuildsThatStepsArtifactsAndNoOthers()
+    {
+        var two = Workflow(
+            [Node("s", "test.source", new JsonObject { ["value"] = "hi" }), Node("d", "test.drawer"), Node("e", "test.drawer")],
+            ("s.text", "d.source"), ("d.text", "e.source"));
+        await _harness.RunAsync(two, Cached, Token);
+
+        // With an empty step cache each drawer asks for its kept artifact, so the difference below is the refresh alone.
+        var second = await NewStepCache().RunAsync(two, Cached with { TargetWidgetId = "e", TargetMode = RunTargetMode.RunThisStep }, Token);
+
+        var steps = second.OfType<WidgetSucceeded>().ToDictionary(step => step.WidgetId, step => Assert.Single(step.Outputs).Text);
+        Assert.Equal("reused <svg>hi</svg>", steps["d"]);
+        Assert.StartsWith("drew ", steps["e"], StringComparison.Ordinal);
+        Assert.Equal(StepWhyKind.RunThisStep, second.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "e").Why!.Kind);
+    }
+
+    [Fact]
+    public async Task RunAsync_RunToHere_StillReusesTheTargetsArtifacts()
+    {
+        await _harness.RunAsync(Drawing(), Cached, Token);
+
+        var second = await NewStepCache().RunAsync(Drawing(), Cached with { TargetWidgetId = "d", TargetMode = RunTargetMode.RunToHere }, Token);
+
+        Assert.Equal("reused <svg>hi</svg>", Assert.Single(Assert.Single(second.OfType<WidgetSucceeded>(), step => step.WidgetId == "d").Outputs).Text);
+    }
+
+    [Fact]
     public async Task RunAsync_StepKeepsNothing_TracesNoArtifactLine()
     {
         var events = await _harness.RunAsync(Workflow([Node("s", "test.source", new JsonObject { ["value"] = "hi" })]), Cached, Token);
@@ -73,9 +131,11 @@ public sealed class ArtifactTraceTests
     public async Task RunAsync_CorrectionsChanged_KeepTheWidgetsArtifacts()
     {
         var correction = new Override("drawing", "value", OverrideAction.Confirm, ArtifactHash.OfText("hi"));
-        await _harness.RunAsync(Drawing(), Cached with { UseCache = false }, Token);
+        await _harness.RunAsync(Drawing(), Cached, Token);
 
-        var second = await _harness.RunAsync(Drawing(new JsonObject { ["overrides"] = new JsonArray(correction.ToJson()) }), Cached with { UseCache = false }, Token);
+        // Reuse stays on: with it off the kept artifact is rebuilt on purpose (DEC-107). The changed correction alone
+        // makes the step run again (the next test), and the artifact is still found.
+        var second = await _harness.RunAsync(Drawing(new JsonObject { ["overrides"] = new JsonArray(correction.ToJson()) }), Cached, Token);
 
         Assert.Equal("reused <svg>hi</svg>", Assert.Single(second.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "d").Outputs).Text);
         Assert.Single(_artifacts.Puts);

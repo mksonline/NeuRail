@@ -35,11 +35,18 @@ public abstract class ClientTestContext : BunitContext
         Services.AddScoped<Client.Ontologies.OntologyMapLaunch>();
         Services.AddSingleton<Client.Editor.Properties.PropertyEditorRegistry>();
         Services.AddScoped<UserPreferencesState>();
+        Services.AddSingleton(LiveCheck);
         Services.AddSingleton<AntiforgeryStateProvider>(new FakeAntiforgery(AntiforgeryToken));
         Authorization = AddAuthorization();
         Authorization.SetAuthorized(UserName);
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
     }
+
+    /// <summary>
+    /// The editor's live check (R4.12): off in tests unless a test class turns it on, so a page test's calls to the fake API
+    /// don't depend on a timer.
+    /// </summary>
+    protected virtual Client.Editor.LiveCheckSettings LiveCheck => Client.Editor.LiveCheckSettings.Default with { Enabled = false };
 
     /// <summary>The antiforgery token the server gave the page.</summary>
     public const string AntiforgeryToken = "token-1";

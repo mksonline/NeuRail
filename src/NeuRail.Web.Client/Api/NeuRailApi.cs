@@ -619,6 +619,10 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         SendAsync<ImportResultDto>(HttpMethod.Post, $"templates/{Uri.EscapeDataString(id)}/use", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task CheckExportAsync(Guid projectId, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Get, $"projects/{projectId}/export?check=true", cancellationToken);
+
+    /// <inheritdoc />
     public Task DeleteTemplateAsync(Guid id, CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Delete, $"templates/{id}", cancellationToken);
 

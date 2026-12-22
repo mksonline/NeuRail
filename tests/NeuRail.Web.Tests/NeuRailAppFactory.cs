@@ -40,6 +40,9 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     /// <summary>Sign-in, setup and credential tests allowed per minute; high so only the rate-limit tests hit it.</summary>
     public int SensitiveRequestsPerMinute { get; init; } = 1000;
 
+    /// <summary>Gets the rate limit of Check and the run-control commands; by default the server's own.</summary>
+    public int? EditingRequestsPerMinute { get; init; }
+
     /// <summary>The upload limit in bytes.</summary>
     public long UploadBytes { get; init; } = 4096;
 
@@ -224,6 +227,11 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Flowchemy:DataDirectory", _dataDirectory);
         builder.UseSetting("Flowchemy:Network:AllowPrivateNetworks", AllowPrivateNetworks ? "true" : "false");
         builder.UseSetting("Flowchemy:Limits:SensitiveRequestsPerMinute", SensitiveRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (EditingRequestsPerMinute is { } editing)
+        {
+            builder.UseSetting("Flowchemy:Limits:EditingRequestsPerMinute", editing.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         builder.UseSetting("Flowchemy:Limits:UploadBytes", UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (ImportBytes is { } importBytes)
         {

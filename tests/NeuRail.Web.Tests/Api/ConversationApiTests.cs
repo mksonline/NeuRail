@@ -292,6 +292,6 @@ public sealed class ConversationApiTests : IAsyncLifetime
     private async Task<List<string?>> AuditSubjectsAsync(string type)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.Where(row => row.Type == type).Select(row => row.Subject).ToListAsync(Ct);
+        return await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().Where(row => row.Type == type).Select(row => row.Subject).ToListAsync(Ct);
     }
 }

@@ -11,7 +11,7 @@ namespace NeuRail.Widgets.Outputs;
 /// only, which the output panel shows as an image. The x axis is a text or date column, the series are number columns;
 /// left empty, both are picked from the table, and so is the kind.
 /// </summary>
-[Widget(TypeId, "Chart", "Outputs", Icon = "BarChart",
+[Widget(TypeId, "Chart", "Outputs", Icon = "BarChart", Keywords = "graph, plot, line, bar, pie, scatter, visualize",
     Description = "Draws a table as a line, bar, stacked bar, scatter or pie chart, shown in the output panel.")]
 public sealed class ChartWidget : WidgetBase
 {

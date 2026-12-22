@@ -59,11 +59,13 @@ public static class OntologySensitivity
     /// The table with each column labelled: the stricter of its own label, the ontology's label for it and the floor.
     /// With an ontology, a column it doesn't label is Confidential when its name suggests so, and also whenever any labelled
     /// column is Confidential: a renamed or computed column (<c>SELECT email AS contact</c>) can't be traced to its detail,
-    /// so it fails closed. Text, previews and prompts
-    /// made from the result mask Confidential columns (redaction at the source).
+    /// so it fails closed. With no ontology (<paramref name="labels"/> is <see langword="null"/>), a column is
+    /// Confidential when its name or the values read suggest so (<see cref="SensitivityHints.Suggest"/>, DEC-108):
+    /// tagging doesn't wait for an ontology to be attached, and an attached one replaces the suggestions with its labels.
+    /// Text, previews and prompts made from the result mask Confidential columns (redaction at the source).
     /// </summary>
     /// <param name="table">The table.</param>
-    /// <param name="labels">The ontology's labels by column, or <see langword="null"/>.</param>
+    /// <param name="labels">The ontology's labels by column, or <see langword="null"/> when the read has no ontology.</param>
     /// <param name="floor">The source's floor, or <see langword="null"/>.</param>
     /// <returns>The labelled table; the same one when nothing changes.</returns>
     public static Table Apply(Table table, IReadOnlyDictionary<string, Sensitivity>? labels, Sensitivity? floor)
@@ -71,6 +73,9 @@ public static class OntologySensitivity
         ArgumentNullException.ThrowIfNull(table);
         var changed = false;
         var anyConfidential = labels?.Values.Contains(Sensitivity.Confidential) == true;
+        var hinted = labels is null
+            ? SensitivityHints.Suggest(table).Select(hint => hint.Column).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
         var columns = table.Columns.Select(column =>
         {
             var label = column.Sensitivity;
@@ -79,6 +84,10 @@ public static class OntologySensitivity
                 label = label is { } own ? SensitivityHints.Stricter(own, known) : known;
             }
             else if (labels is not null && (anyConfidential || SensitivityHints.IsSensitiveName(column.Name)))
+            {
+                label = Sensitivity.Confidential;
+            }
+            else if (hinted?.Contains(column.Name) == true)
             {
                 label = Sensitivity.Confidential;
             }

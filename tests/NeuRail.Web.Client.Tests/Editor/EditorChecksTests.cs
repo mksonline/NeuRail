@@ -12,38 +12,40 @@ public sealed class EditorChecksTests
         Names = WorkspaceNames.Of(["Audience"], ["OpenAIKey"], ["Docs"]),
     };
 
+    private static List<string> Messages(IEnumerable<Core.Validation.ValidationIssue> issues) => [.. issues.Select(issue => issue.Message)];
+
     private Core.Descriptors.PropertyDescriptor FieldsProperty(string id) => TestWidgets.Fields.Properties.Single(property => property.Id == id);
 
     [Fact]
-    public void ProblemsOf_NewLlmChat_ListsTheMissingLinkAndFields()
+    public void IssuesOf_NewLlmChat_ListsTheMissingLinkAndFields()
     {
         var node = _model.AddNode("flowchemy.llm-chat", 0, 0);
 
         Assert.Equal(
-            ["Prompt needs a link from another widget's output.", "Connection is required.", "Model is required."],
-            _model.ProblemsOf(node));
+            [$"The input \"Prompt\" of widget \"{node.Id}\" isn't linked.", "\"Connection\" is required.", "\"Model\" is required."],
+            Messages(_model.IssuesOf(node)));
     }
 
     [Fact]
-    public void ProblemsOf_NumberOutOfRange_SaysTheRange()
+    public void IssuesOf_NumberOutOfRange_SaysTheRange()
     {
         var node = _model.AddNode("flowchemy.llm-chat", 0, 0);
         _model.SetProperty(node.Id, "temperature", JsonValue.Create(3.5));
         _model.SetProperty(node.Id, "maxOutputTokens", JsonValue.Create(0));
 
-        var problems = _model.ProblemsOf(node);
+        var problems = Messages(_model.IssuesOf(node));
 
-        Assert.Contains("Temperature must be from 0 to 2.", problems);
-        Assert.Contains("Max output tokens must be at least 1.", problems);
+        Assert.Contains("\"Temperature\" must be a number from 0 to 2.", problems);
+        Assert.Contains("\"Max output tokens\" must be at least 1.", problems);
     }
 
     [Fact]
-    public void ProblemsOf_EmptyFileObject_IsMissing()
+    public void IssuesOf_EmptyFileObject_IsMissing()
     {
         var node = _model.AddNode("flowchemy.document-loader", 0, 0);
         _model.SetProperty(node.Id, "file", new JsonObject());
 
-        Assert.Contains("File is required.", _model.ProblemsOf(node));
+        Assert.Contains("\"File\" is required.", Messages(_model.IssuesOf(node)));
     }
 
     [Theory]
@@ -51,10 +53,9 @@ public sealed class EditorChecksTests
     [InlineData("path", "$var:Audience.md")]
     [InlineData("store", "$store:Docs")]
     [InlineData("path", "plain text, $ alone and 4$")]
-    [InlineData("total", "$api:OpenAIKey")]
-    public void ProblemsOf_AllowedReference_IsFine(string property, string value)
+    public void IssuesOf_AllowedReference_IsFine(string property, string value)
     {
-        Assert.Empty(_model.ProblemsOf(FieldsProperty(property), JsonValue.Create(value)));
+        Assert.Empty(_model.IssuesOf(FieldsProperty(property), JsonValue.Create(value)));
     }
 
     [Theory]
@@ -64,33 +65,56 @@ public sealed class EditorChecksTests
     [InlineData("path", "$var:Nobody", "refers to the variable Nobody, which doesn't exist")]
     [InlineData("authorization", "$api:Missing", "refers to the API key Missing, which doesn't exist. Add it on the API Keys page")]
     [InlineData("store", "$store:Elsewhere", "Add it on the Document Stores page")]
-    public void ProblemsOf_ReferenceProblem_SaysWhatToDo(string property, string value, string expected)
+    public void IssuesOf_ReferenceProblem_SaysWhatToDo(string property, string value, string expected)
     {
-        Assert.Contains(expected, Assert.Single(_model.ProblemsOf(FieldsProperty(property), JsonValue.Create(value))), StringComparison.Ordinal);
+        Assert.Contains(expected, Assert.Single(_model.IssuesOf(FieldsProperty(property), JsonValue.Create(value))).Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ProblemsOf_NamesNotLoaded_DoesntFlagUnknownNames()
+    public void IssuesOf_ExpressionField_IsReadAsAnExpression()
+    {
+        // An Expression field's problems come from the model too (R4.13), so the card's badge and the field agree.
+        var issue = Assert.Single(_model.IssuesOf(FieldsProperty("total"), JsonValue.Create("$api:OpenAIKey")));
+
+        Assert.Equal((Core.Validation.IssueCodes.InvalidExpression, "total"), (issue.Code, issue.Path));
+        Assert.Contains("can't read API keys", issue.Message, StringComparison.Ordinal);
+        Assert.Empty(_model.IssuesOf(FieldsProperty("total"), JsonValue.Create("$var:Audience + 1")));
+    }
+
+    [Fact]
+    public void IssuesOf_NamesNotLoaded_DoesntFlagUnknownNames()
     {
         var model = new EditorModel(TestWidgets.All);
 
-        Assert.Empty(model.ProblemsOf(FieldsProperty("path"), JsonValue.Create("$var:Anyone")));
+        Assert.Empty(model.IssuesOf(FieldsProperty("path"), JsonValue.Create("$var:Anyone")));
     }
 
     [Fact]
-    public void ProblemsOf_KeyValueTable_ChecksItsValues()
+    public void IssuesOf_KeyValueTable_ChecksItsValues()
     {
         var variables = TestWidgets.PromptTemplate.Properties.Single(property => property.Id == "variables");
 
-        var problems = _model.ProblemsOf(variables, new JsonObject { ["who"] = "$api:OpenAIKey", ["count"] = 3 });
+        var problems = _model.IssuesOf(variables, new JsonObject { ["who"] = "$api:OpenAIKey", ["count"] = 3 });
 
-        Assert.Contains("can't hold an API key", Assert.Single(problems), StringComparison.Ordinal);
+        Assert.Contains("can't hold an API key", Assert.Single(problems).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IssuesOf_Widget_CarryCodesAndTheirProperty()
+    {
+        var node = _model.AddNode("flowchemy.llm-chat", 0, 0);
+
+        var issues = _model.IssuesOf(node);
+
+        Assert.Equal(
+            [(Core.Validation.IssueCodes.RequiredInputNotLinked, null), (Core.Validation.IssueCodes.RequiredPropertyMissing, "credential"), (Core.Validation.IssueCodes.RequiredPropertyMissing, "model")],
+            issues.Select(issue => (issue.Code, issue.Path)));
     }
 
     [Fact]
     public void Names_CompareWithoutCase()
     {
-        Assert.Empty(_model.ProblemsOf(FieldsProperty("path"), JsonValue.Create("$var:audience")));
+        Assert.Empty(_model.IssuesOf(FieldsProperty("path"), JsonValue.Create("$var:audience")));
         Assert.True(WorkspaceNames.Empty.Variables.Count == 0 && !WorkspaceNames.Empty.Loaded);
     }
 

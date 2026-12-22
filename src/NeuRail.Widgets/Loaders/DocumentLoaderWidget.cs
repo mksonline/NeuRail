@@ -12,7 +12,7 @@ namespace NeuRail.Widgets.Loaders;
 /// formats need no change here: a file uploaded to the project, or a file or a whole folder of a document store
 /// (<c>$store:Name</c> and a path, R1.40), read through <see cref="IDocumentStores"/>.
 /// </summary>
-[Widget("flowchemy.document-loader", "Document Loader", "Loaders", Icon = "Description",
+[Widget("flowchemy.document-loader", "Document Loader", "Loaders", Icon = "Description", Keywords = "file, pdf, upload, ocr, read, folder", Audience = WidgetAudience.Expert,
     Description = "Loads an uploaded file, or a file or folder of a document store, as documents.")]
 [Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.",
     Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]

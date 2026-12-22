@@ -9,7 +9,7 @@ namespace NeuRail.Widgets.Logic;
 /// is an expression (R1.49), such as <c>round($var:Minutes * 60)</c> or <c>steps.Summary.response</c>; the linked text
 /// passes through unchanged, so the widget can sit inside a chain.
 /// </summary>
-[Widget(TypeId, "Set Variable", "Logic", Icon = "DataObject", VariablesProperty = nameof(Name),
+[Widget(TypeId, "Set Variable", "Logic", Icon = "DataObject", Keywords = "assign, expression, var, value", VariablesProperty = nameof(Name),
     Description = "Sets a runtime variable to the value of an expression for the widgets after it.")]
 public sealed class SetVariableWidget : WidgetBase
 {

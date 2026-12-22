@@ -154,6 +154,8 @@ public static class TestWidgets
             Icon = icon,
             Description = $"The {name} widget.",
             Version = 1,
+            CategoryOrder = WidgetCategories.OrderOf(category),
+            Audience = typeId == "flowchemy.document-loader" ? WidgetAudience.Expert : WidgetAudience.Everyone,
             Inputs = inputs,
             Outputs = outputs,
             Properties = properties,

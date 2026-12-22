@@ -56,7 +56,7 @@ public sealed class ArtifactApiTests : IAsyncLifetime
         Assert.Equal("facts", Assert.Single(storage.Items).Kind);
         Assert.True(storage.TrashBytes > 0);
         await using var scope = _factory.Services.CreateAsyncScope();
-        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents
+        var audit = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters()
             .Where(row => row.Type == AuditEventTypes.ArtifactsCleared).Select(row => row.Subject).ToListAsync(Ct);
         Assert.Contains($"{_projectId:N} renders: 1", Assert.Single(audit), StringComparison.Ordinal);
     }

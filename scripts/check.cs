@@ -5,6 +5,7 @@
 // Each test project writes its TRX and coverage report to its own folder under TestResults/check. When coverlet crashes while
 // saving a project's hit counts, that project runs once more; if it crashes again, the summary names the project and the
 // gates it couldn't measure say "unverified" instead of "BELOW GATE".
+// It also reports the source files over 400 lines (R4.23): a report, not a gate.
 using System.Diagnostics;
 using System.Globalization;
 using System.Xml;
@@ -12,6 +13,8 @@ using System.Xml.Linq;
 
 const string Solution = "NeuRail.slnx";
 const int MaxDetailLines = 6;
+const int LargeFileLines = 400;
+const int LargestFilesShown = 5;
 
 var root = FindRepositoryRoot(Environment.CurrentDirectory);
 if (root is null)
@@ -104,6 +107,18 @@ if (gates.Count == 0)
     summary.Add("    FAILED: no coverage gate table in docs/CONVENTIONS.md");
 }
 
+// The size report: code files in src and scripts over LargeFileLines lines, largest first. EF Core migrations and build
+// output don't count. The whole list goes to TestResults/check/size-report.txt; a passing run's summary also shows the
+// largest few, and a failing one leaves the room to the failures, so the summary stays within 20 lines.
+var large = LargeFiles(root);
+Directory.CreateDirectory(results);
+File.WriteAllLines(Path.Join(results, "size-report.txt"), large.Select(file => $"{file.Lines,6}  {file.Path}"));
+summary.Add($"  Size      {large.Count} source files over {LargeFileLines} lines (a report, not a gate; all in TestResults/check/size-report.txt)");
+if (testsPassed && gatesPassed)
+{
+    summary.AddRange(large.Take(LargestFilesShown).Select(file => $"    {file.Lines,5}  {file.Path}"));
+}
+
 return Finish(summary, testsPassed && gatesPassed);
 
 static int Finish(List<string> summary, bool passed)
@@ -115,6 +130,22 @@ static int Finish(List<string> summary, bool passed)
     }
 
     return passed ? 0 : 1;
+}
+
+static List<(string Path, int Lines)> LargeFiles(string root)
+{
+    string[] extensions = [".cs", ".razor", ".js"];
+    string[] skipped = ["bin", "obj", "Migrations", "node_modules"];
+    return [.. new[] { "src", "scripts" }
+        .Select(folder => Path.Join(root, folder))
+        .Where(Directory.Exists)
+        .SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        .Where(file => extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+        .Where(file => !Path.GetRelativePath(root, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => skipped.Contains(part, StringComparer.Ordinal)))
+        .Select(file => (Path: Path.GetRelativePath(root, file).Replace('\\', '/'), Lines: File.ReadLines(file).Count()))
+        .Where(file => file.Lines > LargeFileLines)
+        .OrderByDescending(file => file.Lines)
+        .ThenBy(file => file.Path, StringComparer.Ordinal)];
 }
 
 static string? FindRepositoryRoot(string start)

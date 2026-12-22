@@ -28,11 +28,11 @@
                 <span class="@($"health-dot {health.Level.ToString().ToLowerInvariant()}")" role="img" aria-label="@($"Ontology: {health.Text}")"></span>
             </MudTooltip>
         }
-        @if (Problems.Count > 0)
+        @if (Issues.Count > 0)
         {
-            <MudTooltip Text="@string.Join(" ", Problems)" Placement="Placement.Top">
-                <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" Class="badge"
-                         aria-label="@($"Problems: {string.Join(" ", Problems)}")" role="img" />
+            <MudTooltip Text="@IssuesText" Placement="Placement.Top">
+                <MudIcon Icon="@IssuesIcon" Color="@IssuesColor" Size="Size.Small" Class="@($"badge issues-badge {Level.ToString()!.ToLowerInvariant()}")"
+                         aria-label="@($"{IssuesLabel}: {IssuesText}")" role="img" />
             </MudTooltip>
         }
         <button type="button" class="@(Node.BreaksBefore ? "breakpoint on nodrag" : "breakpoint nodrag")" @onclick="ToggleBreakpoint" @onclick:stopPropagation="true"
@@ -132,7 +132,7 @@
     else
     {
         <section class="section">
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Problems[0]</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Issues[0].Issue.Message</MudText>
         </section>
     }
 </div>

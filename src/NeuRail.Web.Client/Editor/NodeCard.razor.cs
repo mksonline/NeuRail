@@ -1,4 +1,6 @@
 using NeuRail.Core.Descriptors;
+using NeuRail.Core.Validation;
+using NeuRail.Web.Client.Api;
 using NeuRail.Core.Widgets;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -20,7 +22,7 @@ public sealed partial class NodeCard
     private string _labelDraft = string.Empty;
     private bool _focusLabel;
     private bool _showAdvanced;
-    private (int Node, int Session, bool Selected, int Local) _rendered = (-1, -1, false, 0);
+    private (int Node, int Session, bool Selected, int Local, string? Loop) _rendered = (-1, -1, false, 0, null);
     private int _local;
 
     /// <summary>The widget.</summary>
@@ -31,6 +33,13 @@ public sealed partial class NodeCard
     /// <summary>Whether the widget is selected.</summary>
     [Parameter]
     public bool Selected { get; set; }
+
+    /// <summary>
+    /// The widget's loop state (R4.16): <c>in-loop</c> while it is on a loop of links, <c>loop-route</c> while it is on
+    /// the route a refused link would close; <see langword="null"/> otherwise.
+    /// </summary>
+    [Parameter]
+    public string? Loop { get; set; }
 
     /// <summary>The editor's shared state.</summary>
     [CascadingParameter]
@@ -45,7 +54,7 @@ public sealed partial class NodeCard
         StepStatus.NotTaken => " run-not-taken",
         StepStatus.Paused => " run-paused",
         _ => string.Empty,
-    };
+    } + (Loop is null ? string.Empty : " " + Loop);
 
     private StepState? Step => Session.Run.StepOf(Node.Id);
 
@@ -85,7 +94,34 @@ public sealed partial class NodeCard
     private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
 
 
-    private IReadOnlyList<string> Problems => Session.Model.ProblemsOf(Node);
+    // The card's issues (R4.13): the browser's checks, the server's Check and a refused run's, each problem once.
+    private IReadOnlyList<CheckIssueDto> Issues => Session.IssuesOf(Node);
+
+    private IssueSeverity? Level => EditorIssues.Highest(Issues);
+
+    // One line per problem, with its advice and code, in Check's words.
+    private string IssuesText => string.Join(" ", Issues.Select(item => EditorIssues.Text(item.Issue)));
+
+    private string IssuesIcon => Level switch
+    {
+        IssueSeverity.Error => MudBlazor.Icons.Material.Filled.Error,
+        IssueSeverity.Warning => MudBlazor.Icons.Material.Filled.Warning,
+        _ => MudBlazor.Icons.Material.Filled.Info,
+    };
+
+    private MudBlazor.Color IssuesColor => Level switch
+    {
+        IssueSeverity.Error => MudBlazor.Color.Error,
+        IssueSeverity.Warning => MudBlazor.Color.Warning,
+        _ => MudBlazor.Color.Info,
+    };
+
+    private string IssuesLabel => Level switch
+    {
+        IssueSeverity.Error => "Errors",
+        IssueSeverity.Warning => "Warnings",
+        _ => "Advice",
+    };
 
     // Corrections (the overrides editor) are made in the Decisions tab, not on the card (R3.18).
     private IReadOnlyList<PropertyDescriptor> BasicProperties =>
@@ -117,7 +153,7 @@ public sealed partial class NodeCard
     /// <inheritdoc />
     protected override bool ShouldRender()
     {
-        var now = (Node.Revision, Session.Revision, Selected, _local);
+        var now = (Node.Revision, Session.Revision, Selected, _local, Loop);
         if (now == _rendered)
         {
             return false;

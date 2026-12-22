@@ -6,4 +6,12 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="Version">The stored version; send it back with the next save, which fails with 409 when it is stale.</param>
 /// <param name="UpdatedAt">When the workflow last changed (UTC).</param>
 /// <param name="Document">The workflow.</param>
-public sealed record WorkflowDto(int Version, DateTime UpdatedAt, WorkflowDocument Document);
+public sealed record WorkflowDto(int Version, DateTime UpdatedAt, WorkflowDocument Document)
+{
+    /// <summary>
+    /// What opening upgraded (R4.17): one FCH3005 note per widget an older version of which was stored, saying what
+    /// changed in the migration's own words. <see cref="Document"/> already holds the upgrade; the stored copy changes
+    /// only when it is saved. Empty when nothing was upgraded.
+    /// </summary>
+    public IReadOnlyList<CheckIssueDto> Upgrades { get; init; } = [];
+}

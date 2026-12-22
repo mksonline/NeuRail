@@ -168,8 +168,9 @@ public sealed class ProfileTests : ClientTestContext
 
         dialogs.Find("#email-other").Click();
 
+        // MudButton calls OnClick from its own async handler, so the dialog can change after Click returns (Iteration 4 close).
+        dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#email-code")));
         Assert.NotNull(Field(dialogs, "new-email"));
-        Assert.Empty(dialogs.FindAll("#email-code"));
     }
 
     [Fact]

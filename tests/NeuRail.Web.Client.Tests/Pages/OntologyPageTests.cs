@@ -142,7 +142,8 @@ public sealed class OntologyPageTests : ClientTestContext
 
         cut.Find("#undo").Click();
 
-        Assert.Equal(OntologySamples.Billing, cut.Find("#ontology-text").GetAttribute("value"));
+        // Reset and undo go through MudButton's async handler, so the text can change after Click returns (Iteration 4 close).
+        cut.WaitForAssertion(() => Assert.Equal(OntologySamples.Billing, cut.Find("#ontology-text").GetAttribute("value")));
         Assert.Empty(cut.FindAll("#undo"));
     }
 

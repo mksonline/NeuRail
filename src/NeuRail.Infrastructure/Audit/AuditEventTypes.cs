@@ -36,6 +36,12 @@ public static class AuditEventTypes
     /// <summary>A user downloaded a file a widget made (DEC-099), such as a deck or a video.</summary>
     public const string FileDownloaded = "artifacts.downloaded";
 
+    /// <summary>A project was exported as a project file (R4.5, DEC-109); the subject is the project's name.</summary>
+    public const string ProjectExported = "project.exported";
+
+    /// <summary>An export was refused because a property value looks like a secret (R4.5, DEC-109); the subject is the project's name.</summary>
+    public const string ProjectExportRefused = "project.export-refused";
+
     /// <summary>A project was imported from a project file (R1.11, R1.32).</summary>
     public const string ProjectImported = "project.imported";
 
@@ -131,6 +137,32 @@ public static class AuditEventTypes
 
     /// <summary>A user saved their profile; the values are personal data and stay out of the audit log (DEC-038).</summary>
     public const string ProfileUpdated = "account.profile-updated";
+
+    /// <summary>A project was created (R4.10); the subject is its id, and the details say how: new, import, duplicate or template.</summary>
+    public const string ProjectCreated = "project.created";
+
+    /// <summary>A project's name, description, category or Configuration was changed (R4.10); the subject is its id.</summary>
+    public const string ProjectUpdated = "project.updated";
+
+    /// <summary>A workflow was saved (R4.10); the subject is the project's id and the workflow's, and the details hold the new version and the workflow's hash.</summary>
+    public const string WorkflowSaved = "workflow.saved";
+
+    /// <summary>
+    /// A run started (R4.10), written before its first step so a run that dies leaves a trace; the subject is the
+    /// project's id and the workflow's, and the details hold the run's id, the workflow's hash, the trigger and whether
+    /// the user was an administrator.
+    /// </summary>
+    public const string RunStarted = "run.started";
+
+    /// <summary>A run ended (R4.10); the details hold the run's id, how it ended, how long it took, its steps and its tokens.</summary>
+    public const string RunFinished = "run.finished";
+
+    /// <summary>
+    /// A paused run continued with edits (DEC-091, Iteration 4 close): the subject is the project's id and the workflow's,
+    /// and the details hold the run's id, the edited widget's id and the hash of the workflow as it now runs, so the audit
+    /// names what ran after the edit and not only what started.
+    /// </summary>
+    public const string RunEdited = "run.edited";
 
     /// <summary>A user deleted one remembered chat (R2.7); the subject is its title.</summary>
     public const string ConversationDeleted = "conversation.deleted";

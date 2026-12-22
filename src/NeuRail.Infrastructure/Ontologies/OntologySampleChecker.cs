@@ -118,8 +118,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             return false;
         }
 
-        var values = table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).Take(IOntologySampleChecker.MaxRows).Select(Table.CellText).ToList();
-        return values.Count >= 3 && values.Count(SensitivityHints.IsSensitiveValue) * 2 > values.Count;
+        return SensitivityHints.LookSensitive(table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).Take(IOntologySampleChecker.MaxRows).Select(Table.CellText));
     }
 
     /// <summary>
@@ -139,10 +138,12 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             : column.Sensitivity ?? Sensitivity.Internal);
     }
 
-    // How a thing's table is read: its source as neurail.source names it, the whole table, capped.
+    // How a thing's table is read: its source as neurail.source names it, the whole table, capped. The check labels
+    // each column from the ontology it is checking (SensitivityOf), so the read doesn't tag by hints (DEC-108): a hint
+    // would hide the FCH7304 suggestion and mask a detail the ontology lowered with a reason.
     private static DataTableQuery? Query(OntologyClass thing, int maxRows) =>
         thing.Annotation(OntologyAnnotations.Source) is { Length: > 0 } source && thing.Annotation(OntologyAnnotations.Table) is { Length: > 0 } table
-            ? OntologyContextPackBuilder.QueryFor(source, table, maxRows)
+            ? OntologyContextPackBuilder.QueryFor(source, table, maxRows) is { } query ? query with { TagByHints = false } : null
             : null;
 
     private async Task<Table?> ReadAsync(

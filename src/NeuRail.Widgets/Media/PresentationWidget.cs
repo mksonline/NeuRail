@@ -21,7 +21,7 @@ namespace NeuRail.Widgets.Media;
 /// from the Storyboard text input; SOURCES and IMAGES name files in the folder. Every inference (a column guessed, a join
 /// assumed) is a warning in the Issues tab and a decision in the Decisions tab; errors stop the run.
 /// </summary>
-[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow", Version = 2, DraftProfile = "No handout; Redraw pictures kept as pictures",
+[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow", Keywords = "powerpoint, pptx, slides, deck, storyboard", Version = 2, DraftProfile = "No handout; Redraw pictures kept as pictures",
     Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder, kept in the workspace.")]
 public sealed class PresentationWidget : WidgetBase
 {
@@ -216,7 +216,7 @@ public sealed class PresentationWidget : WidgetBase
                     context.ReportIssue(ValidationIssue.Warning(
                         IssueCodes.HandoutSkipped,
                         "The handout PDF was made but the workspace couldn't keep it, so the deck has no handout.",
-                        "Ask the administrator to raise Flowchemy:Artifacts:MaxArtifactMegabytes, or turn Handout PDF off."));
+                        "Ask an administrator to raise the limit on a file's size, or turn Handout PDF off."));
                 }
             }
         }
@@ -466,7 +466,7 @@ public sealed class PresentationWidget : WidgetBase
                 ? ("Presentation got both a storyboard file and storyboard text.", "Clear the Storyboard file, or unlink Storyboard text.")
                 : ("Presentation has no storyboard.", "Set Storyboard to a file in the folder, or link storyboard text to it.");
             context.ReportIssue(ValidationIssue.Error(IssueCodes.StoryboardMissing, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.StoryboardMissing };
         }
 
         if (linked is not null)
@@ -480,7 +480,7 @@ public sealed class PresentationWidget : WidgetBase
             const string recommendation = "Copy the storyboard into the widget's folder, or fix the Storyboard file name.";
             var message = $"The folder has no storyboard \"{name}\".";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.StoryboardMissing, message, recommendation));
-            throw new WidgetException(message, recommendation);
+            throw new WidgetException(message, recommendation) { Code = IssueCodes.StoryboardMissing };
         }
 
         using var copy = await loader.ReadAllAsync(path, MaxStoryboardBytes, cancellationToken);

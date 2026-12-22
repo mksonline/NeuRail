@@ -67,13 +67,18 @@ public sealed partial class EditorModel
 
     /// <summary>Loads a workflow, replacing what the model held; the result counts as saved.</summary>
     /// <param name="workflow">The workflow from the server.</param>
-    public void Load(WorkflowDocument workflow)
+    /// <param name="upgraded">
+    /// Whether opening upgraded widgets of older versions (R4.17): the result then counts as changed, so Save is offered
+    /// and keeps the upgrade; the stored copy stays as it was until then.
+    /// </param>
+    public void Load(WorkflowDocument workflow, bool upgraded = false)
     {
         ArgumentNullException.ThrowIfNull(workflow);
         _id = workflow.Id;
         _name = workflow.Name;
         _nodes.Clear();
         _links.Clear();
+        _loops = null;
         foreach (var widget in workflow.Widgets)
         {
             _nodes.Add(new EditorNode(
@@ -109,7 +114,7 @@ public sealed partial class EditorModel
 
         LoadFrames(workflow.Frames);
         Viewport = workflow.Viewport ?? new Viewport(0, 0, 1);
-        IsDirty = false;
+        IsDirty = upgraded;
         Changed?.Invoke();
     }
 
@@ -336,9 +341,9 @@ public sealed partial class EditorModel
             return $"The input {name} already has a link. Remove it first, or add another input with + input.";
         }
 
-        if (!IsLoopBack(from, to) && Reaches(to.WidgetId, from.WidgetId))
+        if (LoopClosedBy(from, to) is { } route)
         {
-            return $"This link would make a loop: {target.DisplayName} already feeds {source.DisplayName}.";
+            return $"This link would make a loop: {Describe(route)}. {LoopAdvice}";
         }
 
         return null;
@@ -577,30 +582,6 @@ public sealed partial class EditorModel
                 return id;
             }
         }
-    }
-
-    // Whether data already flows from one widget to the other, so a link back would close a loop.
-    private bool Reaches(string start, string goal)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<string>([start]);
-        while (pending.TryPop(out var current))
-        {
-            if (current == goal)
-            {
-                return true;
-            }
-
-            if (seen.Add(current))
-            {
-                foreach (var link in _links.Where(link => link.From.WidgetId == current && !IsLoopBack(link.From, link.To)))
-                {
-                    pending.Push(link.To.WidgetId);
-                }
-            }
-        }
-
-        return false;
     }
 
     // Puts the links into one input in card order: named inputs in their order, then unnamed links as they were.

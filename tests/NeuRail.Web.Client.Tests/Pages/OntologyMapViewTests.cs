@@ -344,7 +344,8 @@ public sealed class OntologyMapViewTests : ClientTestContext
         cut.WaitForAssertion(() => Assert.Contains("no rows", cut.Find("#peek-panel-Invoice").TextContent, StringComparison.Ordinal));
         cut.Find("#peek-Invoice").Click();
 
-        Assert.Empty(cut.FindAll("#peek-panel-Invoice"));
+        // MudIconButton calls OnClick from its own async handler, so the panel can close after Click returns (Iteration 4 close).
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#peek-panel-Invoice")));
     }
 
     private static OntologyDocument Saved(IRenderedComponent<OntologyPage> cut) => OntologySerializer.Read(cut.Find("#ontology-text").GetAttribute("value")!).Document!;

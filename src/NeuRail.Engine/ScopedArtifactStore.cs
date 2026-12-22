@@ -10,13 +10,26 @@ namespace NeuRail.Engine;
 /// and the node's definition hash, so a property change gives new keys and two widgets never share one by accident.
 /// Each use is recorded in <see cref="StepArtifacts"/>; a run's artifacts are capped in bytes. Each artifact kept is
 /// labelled at least as high as the step (DEC-099, M13.4b), so widgets that know nothing of labels keep them right.
+/// With <paramref name="refresh"/> (DEC-107) nothing kept is found by its key, so the widget does the work again and
+/// what it keeps then is the current artifact; reading an artifact by its reference and listing still work.
 /// </summary>
-internal sealed class ScopedArtifactStore(IArtifactWorkspace workspace, ArtifactScope scope, StepArtifacts uses, RunArtifactBudget budget, Func<Sensitivity?>? stepLabel = null) : IArtifactStore
+internal sealed class ScopedArtifactStore(
+    IArtifactWorkspace workspace,
+    ArtifactScope scope,
+    StepArtifacts uses,
+    RunArtifactBudget budget,
+    Func<Sensitivity?>? stepLabel = null,
+    bool refresh = false) : IArtifactStore
 {
     /// <inheritdoc />
     public async Task<ArtifactRef?> TryGetAsync(ArtifactKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
+        if (refresh)
+        {
+            return null;
+        }
+
         var found = await workspace.FindAsync(scope, OperationKey(scope, key), cancellationToken).ConfigureAwait(false);
         if (found is not null)
         {

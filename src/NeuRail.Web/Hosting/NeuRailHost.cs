@@ -1,4 +1,3 @@
-using System.Threading.RateLimiting;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Services;
 using NeuRail.Engine;
@@ -94,6 +93,8 @@ internal static class NeuRailHost
         services.AddSingleton<ISourceFingerprints>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
         services.AddSingleton<IDocumentParser, PlainTextDocumentParser>();
         services.AddSingleton<DocumentParserRegistry>();
+        // The only services a widget can resolve (DEC-106); everything else in this container is out of its reach.
+        services.AddNeuRailWidgetServices();
 
         // Identity: local accounts, 12+ character passwords, 15-minute lockout after 5 failures (R1.6).
         // The application name keeps the old Flowchemy name on purpose (DEC-061): the key ring and every stored secret are tied to it.
@@ -163,9 +164,7 @@ internal static class NeuRailHost
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             foreach (var policy in RateLimits.All)
             {
-                options.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
-                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.SensitiveRequestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+                options.AddPolicy(policy, context => RateLimits.Partition(policy, context, limits));
             }
         });
 

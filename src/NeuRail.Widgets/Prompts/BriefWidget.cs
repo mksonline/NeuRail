@@ -7,7 +7,7 @@ namespace NeuRail.Widgets.Prompts;
 /// way (<see cref="TemplateWidgetBase"/>), and keeping its earlier texts as numbered versions. One Brief can feed several
 /// widgets, so tone and audience stay the same everywhere.
 /// </summary>
-[Widget("flowchemy.brief", "Brief", "Prompts", Icon = "Assignment",
+[Widget("flowchemy.brief", "Brief", "Prompts", Icon = "Assignment", Keywords = "prompt, instructions, template, placeholders, versions",
     Description = "Says what to do in plain words, with {input} and {name} placeholders, and keeps earlier versions.")]
 public sealed class BriefWidget : TemplateWidgetBase
 {

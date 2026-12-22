@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Validation;
 using NeuRail.Engine.Tests.SampleWidgets;
 using NeuRail.Widgets.Flow;
 using static NeuRail.Engine.Tests.Workflows;
@@ -179,6 +180,9 @@ public sealed class RunControlTests
             ],
             Describe(events));
         Assert.True(control.TimedOut);
+
+        // DEC-118: the pause limit isn't the step's time limit, so it reads as a plain widget failure.
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(events.OfType<WidgetFailed>()).Code);
     }
 
     [Fact]

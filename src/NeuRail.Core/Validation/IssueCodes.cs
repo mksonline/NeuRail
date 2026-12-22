@@ -88,6 +88,18 @@ public static class IssueCodes
     /// <summary>FCH3010: a Calculate formula, join or group can't be read or evaluated; the message names the formula and the column (R2.12).</summary>
     public const string InvalidFormula = "FCH3010";
 
+    /// <summary>
+    /// FCH3011: a property value looks like a secret, such as an API key pasted into a field (DEC-109): a warning at
+    /// Check, and an error that refuses an export. The message names the widget and the property, never the value.
+    /// </summary>
+    public const string SecretInProperty = "FCH3011";
+
+    /// <summary>
+    /// FCH3012: a warning: a widget was saved by a newer version of its type than this server has (R4.17), so settings
+    /// the newer version added may be unknown here and are reported on their own. Update NeuRail or the widget's package.
+    /// </summary>
+    public const string WidgetNewerVersion = "FCH3012";
+
     /// <summary>FCH4001: a link refers to a port the widget doesn't have.</summary>
     public const string UnknownPort = "FCH4001";
 
@@ -228,6 +240,15 @@ public static class IssueCodes
     /// budget, or it looked like a secret (runs only, DEC-099).
     /// </summary>
     public const string FileNotKept = "FCH6011";
+
+    /// <summary>
+    /// FCH6012: a widget failed without a code of its own (runs only, R4.15): its message says what happened. Also what
+    /// a failure reads as in a run stored before failures carried codes.
+    /// </summary>
+    public const string WidgetFailure = "FCH6012";
+
+    /// <summary>FCH6013: a widget didn't finish within the time limit of a step (runs only, R4.15).</summary>
+    public const string WidgetTimedOut = "FCH6013";
 
     /// <summary>FCH8001: an error: the storyboard still has an OPEN ITEMS list from the AI assistant's draft (M13.1) (runs only).</summary>
     public const string StoryboardOpenItems = "FCH8001";
@@ -483,6 +504,12 @@ public static class IssueCodes
 
     /// <summary>FCH7602: a lowered sensitivity has no reason: <c>neurail.sensitivity_override</c> needs <c>reason</c> (an error).</summary>
     public const string SensitivityLoweredWithoutReason = "FCH7602";
+
+    /// <summary>
+    /// FCH7603: information on a run: a Data Table read with no ontology tagged columns Confidential by their names or
+    /// values, so they are masked (DEC-108). The message lists them and why; attaching an ontology changes a tag.
+    /// </summary>
+    public const string ColumnsTaggedByHints = "FCH7603";
 
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";

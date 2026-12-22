@@ -363,6 +363,7 @@ public sealed class FlowTests
         var events = await Harness(new EngineOptions { MaxItemsPerFrame = 2 }).RunAsync(Loop("a\nb\nc"), Token);
 
         Assert.Contains(events, runEvent => runEvent is IssueRaised { Issue.Code: IssueCodes.TooManyItems });
+        Assert.Contains(events, runEvent => runEvent is WidgetFailed { Code: IssueCodes.TooManyItems });
         Assert.DoesNotContain(events, runEvent => runEvent is IterationStarted);
     }
 

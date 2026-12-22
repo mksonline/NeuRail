@@ -70,7 +70,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         cut.Find("input").Change(string.Empty);
 
         Assert.Equal(string.Empty, Value("llm-chat", "model"));
-        Assert.Contains("Model is required.", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("\"Model\" is required. Set it in the widget, or under \"model\" in the file. (FCH3004)", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -225,9 +225,11 @@ public sealed class PropertyEditorTests : ClientTestContext
         Assert.Contains("The path inside the store goes in its own field.", cut.Markup, StringComparison.Ordinal);
 
         cut.Find(".mud-select-input").MouseDown();
+        // MudSelect opens its list and sets the value after Click returns, so both are waited for (Iteration 4 close).
+        Popovers.WaitForAssertion(() => Assert.Contains("$store:Docs", Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim())));
         Popovers.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "$store:Docs").Click();
 
-        Assert.Equal("$store:Docs", Value("fields", "store"));
+        cut.WaitForAssertion(() => Assert.Equal("$store:Docs", Value("fields", "store")));
     }
 
     [Fact]
@@ -367,5 +369,41 @@ public sealed class PropertyEditorTests : ClientTestContext
             .Add(field => field.Node, widget)
             .Add(field => field.Property, widget.Descriptor!.Properties.Single(each => each.Id == property))
             .AddCascadingValue(_session));
+    }
+
+    [Fact]
+    public void Field_ServerWarningOnTheProperty_ShowsTheWarningStateWithItsAdviceAndCode()
+    {
+        // R4.13: the server's issue keeps its property, and a field has a warning state beside its error state.
+        _session.SetCheck(new CheckResultDto(
+            [
+                new CheckIssueDto("fields", NeuRail.Core.Validation.ValidationIssue.Warning(NeuRail.Core.Validation.IssueCodes.SecretInProperty, "Path holds what looks like a secret.", "Use an API key.")) { Property = "path" },
+                new CheckIssueDto("fields", NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.QuerySelectStar, "Name the columns.")) { Property = "path" },
+                new CheckIssueDto("fields", NeuRail.Core.Validation.ValidationIssue.Warning(NeuRail.Core.Validation.IssueCodes.SecretInProperty, "Another field's.")) { Property = "authorization" },
+            ],
+            new CostEstimateDto(0, 0, 0, 0, null),
+            []));
+
+        var cut = RenderField("fields", "path");
+
+        Assert.Contains("has-warning", cut.Find(".field").ClassName, StringComparison.Ordinal);
+        Assert.Equal("Path holds what looks like a secret. Use an API key. (FCH3011)", cut.Find(".field-note.warning span").TextContent);
+        Assert.Equal("Name the columns. (FCH7502)", cut.Find(".field-note.info span").TextContent);
+        Assert.DoesNotContain("Another field's.", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Field_ServerErrorOnTheProperty_ShowsInTheEditorsErrorLine()
+    {
+        _model.SetProperty("llm-chat", "model", JsonValue.Create("echo"));
+        _session.SetCheck(new CheckResultDto(
+            [new CheckIssueDto("llm-chat", NeuRail.Core.Validation.ValidationIssue.Error(NeuRail.Core.Validation.IssueCodes.InvalidPropertyValue, "Set an assistant or a connection, not both.", "Clear one of them.")) { Property = "model" }],
+            new CostEstimateDto(0, 0, 0, 0, null),
+            []));
+
+        var cut = RenderField("llm-chat", "model");
+
+        Assert.Contains("has-error", cut.Find(".field").ClassName, StringComparison.Ordinal);
+        Assert.Contains("Set an assistant or a connection, not both. Clear one of them. (FCH3003)", cut.Markup, StringComparison.Ordinal);
     }
 }

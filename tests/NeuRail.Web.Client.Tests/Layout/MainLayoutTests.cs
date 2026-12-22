@@ -74,8 +74,8 @@ public sealed class MainLayoutTests : ClientTestContext
 
         cut.Find("#sign-out").Click();
 
-        var snackbar = Assert.Single(Services.GetRequiredService<ISnackbar>().ShownSnackbars);
-        Assert.Equal("You're still signed in: NeuRail can't reach the server.", snackbar.Message);
+        // MudMenuItem closes its menu before it calls OnClick, so the handler can finish after Click returns (Iteration 4 close).
+        cut.WaitForAssertion(() => Assert.Equal("You're still signed in: NeuRail can't reach the server.", Assert.Single(Services.GetRequiredService<ISnackbar>().ShownSnackbars).Message));
         Assert.Empty(Navigation.History);
     }
 

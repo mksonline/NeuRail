@@ -382,7 +382,7 @@ public sealed class OneDriveTests : IDisposable
         await using var db = _database.CreateContext(_workspaceId);
         var saved = await db.DocumentStores.SingleAsync(Ct);
         Assert.Equal(("refresh-from-code", "Ada Lovelace", false), (_vault.Unprotect(saved.ProtectedToken!), saved.Account, saved.TokenAllowsAdding));
-        var audit = await db.AuditEvents.SingleAsync(Ct);
+        var audit = await db.AuditEvents.IgnoreQueryFilters().SingleAsync(Ct);
         Assert.Equal((AuditEventTypes.DocumentStoreConnected, "Contracts", "user-1"), (audit.Type, audit.Subject, audit.UserId));
         Assert.Equal(CloudConnectOutcome.Expired, await connector.CompleteAsync(DocumentStoreKind.OneDrive, state, "code-1", null, Nonce, null, Ct));
     }

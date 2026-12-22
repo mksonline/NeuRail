@@ -61,7 +61,7 @@ public sealed class CredentialApiTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
         var row = await db.Credentials.IgnoreQueryFilters().SingleAsync(row => row.Id == credential.Id, ct);
         Assert.DoesNotContain(ApiKey, row.ProtectedSecrets ?? string.Empty, StringComparison.Ordinal);
-        Assert.True(await db.AuditEvents.AnyAsync(row => row.Type == AuditEventTypes.CredentialCreated, ct));
+        Assert.True(await db.AuditEvents.IgnoreQueryFilters().AnyAsync(row => row.Type == AuditEventTypes.CredentialCreated, ct));
     }
 
     [Fact]

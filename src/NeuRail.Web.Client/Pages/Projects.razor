@@ -39,7 +39,7 @@
                 }
                 <div class="tile-foot">
                     <WidgetIconList Widgets="project.Widgets" />
-                    <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Updated @ListPage.Updated(project.UpdatedAt)</MudText>
+                    <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Updated @ListPage.Updated(project.UpdatedAt) by @Who(project.UpdatedBy)</MudText>
                 </div>
             </article>
         }
@@ -50,6 +50,7 @@
             <th>Category</th>
             <th>Widgets</th>
             <th>Updated</th>
+            <th>By</th>
             <th><span class="visually-hidden">Actions</span></th>
         </tr>
     </ListHead>
@@ -73,6 +74,7 @@
                 </td>
                 <td><WidgetIconList Widgets="project.Widgets" Max="5" /></td>
                 <td class="updated">@ListPage.Updated(project.UpdatedAt)</td>
+                <td class="updated-by">@Who(project.UpdatedBy)</td>
                 <td class="actions">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => RenameAsync(project)" Disabled="Busy"
                                    aria-label="@($"Rename {project.Name}")" id="@($"rename-{project.Id}")" />

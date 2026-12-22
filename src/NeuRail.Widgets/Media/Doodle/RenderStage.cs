@@ -64,7 +64,7 @@ internal sealed class RenderStage(IWidgetContext context, IVideoEncoder encoder,
         var font = await renderer.FontAsync(style, cancellationToken);
         if (font is null)
         {
-            findings.Error(0, IssueCodes.FontMissing, "No TrueType font is installed on this server, so the video's text can't be lettered.", "Install a font such as Liberation Sans or DejaVu Sans, or set Flowchemy:Media:FontFolders.");
+            findings.Error(0, IssueCodes.FontMissing, "No TrueType font is installed on this server, so the video's text can't be lettered.", "Install a font such as Liberation Sans or DejaVu Sans, or ask an administrator to add a font folder.");
         }
         else if (style.Font is { Length: > 0 } wanted && !wanted.Equals(font, StringComparison.OrdinalIgnoreCase))
         {

@@ -17,4 +17,8 @@ public sealed record ProjectDto(
     DateTime UpdatedAt,
     IReadOnlyList<ProjectWidgetDto> Widgets,
     string? Category = null,
-    NeuRail.Core.Model.ProjectConfiguration? Configuration = null);
+    NeuRail.Core.Model.ProjectConfiguration? Configuration = null)
+{
+    /// <summary>The user name of who last updated it (R4.11), or <see langword="null"/> when unknown, as for a project from before actors were recorded.</summary>
+    public string? UpdatedBy { get; init; }
+}

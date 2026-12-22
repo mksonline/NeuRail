@@ -27,8 +27,8 @@ public sealed class LabelFlowTests
         _stores = new MemoryStores(_time);
         _stores.Write("a.txt", "alpha");
         var services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(_time)
-            .AddSingleton<IDocumentStores>(_stores)
+            .AddSingleton<TimeProvider>(_time).AddWidgetService<TimeProvider>()
+            .AddSingleton<IDocumentStores>(_stores).AddWidgetService<IDocumentStores>()
             .AddSingleton<IArtifactWorkspace>(_artifacts)
             .AddSingleton<ISourceFingerprints>(_artifacts)
             .BuildServiceProvider();

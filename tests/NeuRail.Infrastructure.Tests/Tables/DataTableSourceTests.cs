@@ -52,6 +52,82 @@ public sealed class DataTableSourceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReadAsync_CsvWithNoOntology_TagsEmailByNameAndCardNumbersByValue()
+    {
+        _stores.Files["people.csv"] = Encoding.UTF8.GetBytes(
+            "name,email,ssn,city,reference\nAna,ana@example.com,123-45-6789,Lima,4111 1111 1111 1111\nBo,bo@example.com,987-65-4321,Oslo,5500 0000 0000 0004\nCy,cy@example.com,555-12-3456,Rome,4012 8888 8888 1881\n");
+
+        var table = await ReadAsync(new DataTableQuery { Store = "Data", Path = "people.csv" });
+
+        // name and city stay unlabelled; email and ssn by their names, reference by its values (R4.3, DEC-108).
+        Assert.Equal(
+            [("name", null), ("email", Sensitivity.Confidential), ("ssn", Sensitivity.Confidential), ("city", null), ("reference", Sensitivity.Confidential)],
+            table.Columns.Select(column => (column.Name, column.Sensitivity)));
+        var shown = string.Join("|", table.Rows[0].Select((cell, index) => SensitivityHints.CellText(table.Columns[index], cell)));
+        Assert.Equal($"Ana|{SensitivityHints.Mask}|{SensitivityHints.Mask}|Lima|{SensitivityHints.Mask}", shown);
+    }
+
+    [Fact]
+    public async Task ReadAsync_SqliteWithNoOntology_TagsEmailByNameAndCardNumbersByValue()
+    {
+        var table = await ReadAsync(new DataTableQuery
+        {
+            Connection = new("Invoices"),
+            Sql = "SELECT client, 'billing@' || lower(client) || '.example' AS email, '4111 1111 1111 1111' AS reference FROM Invoices",
+        });
+
+        Assert.Equal(
+            [("client", null), ("email", Sensitivity.Confidential), ("reference", Sensitivity.Confidential)],
+            table.Columns.Select(column => (column.Name, column.Sensitivity)));
+    }
+
+    [Fact]
+    public async Task ReadAsync_TagByHintsOff_LeavesTheColumnsToTheCaller()
+    {
+        _stores.Files["people.csv"] = Encoding.UTF8.GetBytes("name,email\nAna,ana@example.com\n");
+
+        var plain = await ReadAsync(new DataTableQuery { Store = "Data", Path = "people.csv", TagByHints = false });
+        var floored = await ReadAsync(new DataTableQuery { Store = "Data", Path = "people.csv", TagByHints = false, Floor = Sensitivity.Internal });
+
+        Assert.All(plain.Columns, column => Assert.Null(column.Sensitivity));
+        Assert.All(floored.Columns, column => Assert.Equal(Sensitivity.Internal, column.Sensitivity));
+    }
+
+    [Fact]
+    public void ValueHinted_UnderAnOntology_KeepsTheHintForColumnsWithNoStatedLabel()
+    {
+        // An ontology that says nothing about "reference" doesn't unmask its card numbers; one that states a label does.
+        var table = new Table(
+            "orders",
+            [new("item", ColumnType.Text), new("reference", ColumnType.Text), new("contact", ColumnType.Text)],
+            [["Tea", "4111 1111 1111 1111", "a@x.io"], ["Mug", "5500 0000 0000 0004", "b@x.io"], ["Pot", "4012 8888 8888 1881", "c@x.io"]]);
+
+        var result = DataTableSource.ValueHinted(table, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CONTACT" });
+
+        Assert.Equal([null, Sensitivity.Confidential, null], result.Columns.Select(column => column.Sensitivity));
+        Assert.Same(table, DataTableSource.ValueHinted(table, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reference", "contact" }));
+    }
+
+    [Fact]
+    public async Task ReadAsync_SqliteMisspeltColumn_SaysWhichNameIsUnknown()
+    {
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Connection = new("Invoices"), Sql = "SELECT clinet FROM Invoices" }));
+
+        Assert.Equal("SQLite couldn't run the statement: it has no column named \"clinet\".", exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_SqliteFailureThatIsNotAboutTheStatementsNames_IsGenericWithAReference()
+    {
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Connection = new("Invoices"), Sql = "SELECT randomblob(5000000) AS big" }));
+
+        // SQLite's own text ("string or blob too big") stays in the server log; the run gets a reference to it (R4.4).
+        Assert.Matches("^SQLite couldn't run the statement \\(reference [0-9a-f]{8}\\)\\.$", exception.Message);
+        Assert.DoesNotContain("blob", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+    }
+
+    [Fact]
     public async Task ReadAsync_SelectWithParameter_BindsIt()
     {
         var table = await ReadAsync(new DataTableQuery

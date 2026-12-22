@@ -8,6 +8,14 @@ namespace NeuRail.Core.Runs;
 /// <param name="Recommendation">What the user can do about it, when there is something to do.</param>
 public sealed record WidgetFailed(string WidgetId, string Message, string? Recommendation) : RunEvent
 {
+    /// <summary>
+    /// The failure's issue code (R4.15, DEC-118): the widget's own (<c>WidgetException.Code</c>), the engine's for a
+    /// refusal, or <c>FCH6012</c> for a failure without one. <see langword="null"/> only in runs stored before codes
+    /// existed, which read as <c>FCH6012</c>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Code { get; init; }
+
     /// <summary>The model tokens it used before it failed (DEC-091); <see langword="null"/> when it called no model.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelUsage? Usage { get; init; }

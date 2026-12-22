@@ -75,4 +75,37 @@ public sealed class SensitivityHintsTests
         Assert.Contains($"| Ana | {SensitivityHints.Mask} |", text, StringComparison.Ordinal);
         Assert.Contains("| Bo |  |", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Suggest_NamesFirstThenValues_InColumnOrder()
+    {
+        var table = new Table(
+            "people",
+            [new("name", ColumnType.Text), new("email", ColumnType.Text), new("contact", ColumnType.Text), new("city", ColumnType.Text)],
+            [["Ana", "a@x.io", "ana@example.com", "Lima"], ["Bo", null, "bo@example.com", "Oslo"], ["Cy", "c@x.io", "none", "Rome"], ["Di", "d@x.io", "di@example.com", "Bern"]]);
+
+        var hints = SensitivityHints.Suggest(table);
+
+        Assert.Equal([new("email", SensitivityHintReason.Name), new("contact", SensitivityHintReason.Values)], hints);
+    }
+
+    [Theory]
+    [InlineData(new[] { "a@x.io", "b@x.io" }, false)]
+    [InlineData(new[] { "a@x.io", "b@x.io", "c@x.io" }, true)]
+    [InlineData(new[] { "a@x.io", "b@x.io", "n/a", "unknown" }, false)]
+    [InlineData(new[] { "a@x.io", "b@x.io", "c@x.io", "unknown" }, true)]
+    [InlineData(new string[0], false)]
+    public void LookSensitive_NeedsThreeValuesAndMoreThanHalf(string[] values, bool expected) =>
+        Assert.Equal(expected, SensitivityHints.LookSensitive(values));
+
+    [Fact]
+    public void Suggest_LooksAtTheFirstValuesOnly()
+    {
+        // Sensitive values past the sample don't count: the hint is a suggestion from what is read first, not a scan.
+        var rows = Enumerable.Range(0, SensitivityHints.MaxSampleValues).Select(index => (IReadOnlyList<object?>)[$"note {index}"])
+            .Concat(Enumerable.Range(0, SensitivityHints.MaxSampleValues * 2).Select(index => (IReadOnlyList<object?>)[$"p{index}@example.com"]))
+            .ToList();
+
+        Assert.Empty(SensitivityHints.Suggest(new Table("notes", [new("remark", ColumnType.Text)], rows)));
+    }
 }

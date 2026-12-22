@@ -37,7 +37,7 @@ public sealed partial class ToolRunner(
         var settings = options.Value;
         if (!settings.Enabled)
         {
-            return Failed("Tools are turned off on this server.", "The administrator turns them on with the setting Flowchemy:Tools:Enabled.");
+            return Failed("Tools are turned off on this server.", "Ask an administrator to turn tools on.");
         }
 
         var tool = await db.Tools.AsNoTracking().FirstOrDefaultAsync(row => row.Name == request.Tool.Name, cancellationToken).ConfigureAwait(false);
@@ -67,7 +67,7 @@ public sealed partial class ToolRunner(
             {
                 return Failed(
                     $"The tool {tool.Name} has no network permission, and this server can't keep it off the network.",
-                    "The administrator can allow tools without network isolation with Flowchemy:Tools:AllowWithoutNetworkIsolation (see the Environment page).");
+                    "Ask an administrator to allow tools without network isolation (the Environment page says what is missing).");
             }
         }
 

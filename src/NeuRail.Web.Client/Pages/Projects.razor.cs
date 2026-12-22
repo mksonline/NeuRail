@@ -70,4 +70,9 @@ public sealed partial class Projects
     /// <inheritdoc />
     protected override Task<ProjectPageDto> FetchAsync(string search, int page, CancellationToken cancellationToken) =>
         Api.GetProjectsAsync(search, page, PageSize, cancellationToken);
+
+    /// <summary>Who did something, as the lists show it (R4.11): the user's name, or "unknown" for a row from before actors were recorded.</summary>
+    /// <param name="userName">The user's name, or <see langword="null"/>.</param>
+    /// <returns>The name, or <c>unknown</c>.</returns>
+    public static string Who(string? userName) => string.IsNullOrWhiteSpace(userName) ? "unknown" : userName;
 }

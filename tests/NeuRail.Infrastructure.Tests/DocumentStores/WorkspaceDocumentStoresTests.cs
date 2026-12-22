@@ -123,6 +123,6 @@ public sealed class WorkspaceDocumentStoresTests : IDisposable
         var large = await Assert.ThrowsAsync<WidgetException>(() => stores.AddAsync("Notes", "b.md", new MemoryStream(new byte[100]), Ct));
 
         Assert.Contains("never overwrites", exists.Recommendation, StringComparison.Ordinal);
-        Assert.Contains("MaxFileBytes", large.Recommendation, StringComparison.Ordinal);
+        Assert.Equal("Use a smaller file, or ask an administrator to raise the limit on a store file's size.", large.Recommendation);
     }
 }

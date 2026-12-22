@@ -17,7 +17,7 @@ namespace NeuRail.Widgets.Models;
 /// the Question input or, in the run panel's Chat tab, from the message; a follow-up is first rewritten into a full
 /// question using the conversation. Passages go to the model as quoted data, never as instructions.
 /// </summary>
-[Widget("flowchemy.chat", "Chat", "Models", Icon = "Forum",
+[Widget("flowchemy.chat", "Chat", "Models", Icon = "Forum", Keywords = "ai, llm, rag, question, answer, citations, knowledge",
     Description = "Answers questions from the knowledge linked to it, and cites the files it used.")]
 public sealed partial class ChatWidget : ModelWidgetBase
 {

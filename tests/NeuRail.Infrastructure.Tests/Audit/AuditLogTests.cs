@@ -57,5 +57,53 @@ public sealed class AuditLogTests : IDisposable
         await Assert.ThrowsAsync<ArgumentNullException>(() => new AuditLog(db, FixedTimeProvider.Default).WriteAsync(null!, Token));
     }
 
+    [Fact]
+    public async Task WriteAsync_Details_AreSavedAsJson()
+    {
+        // R4.10: ids, hashes, counts and statuses beside the subject.
+        var workspace = _database.AddWorkspace();
+        await using var db = _database.CreateContext(workspace);
+
+        await new AuditLog(db, FixedTimeProvider.Default).WriteAsync(
+            new AuditEntry(AuditEventTypes.RunFinished, "user-1", workspace, "project/main")
+            {
+                Details = new Dictionary<string, object?> { ["status"] = "Succeeded", ["steps"] = 4, ["target"] = null },
+            },
+            Token);
+
+        Assert.Equal("{\"status\":\"Succeeded\",\"steps\":4,\"target\":null}", (await db.AuditEvents.SingleAsync(Token)).Details);
+    }
+
+    [Fact]
+    public async Task WriteAsync_DetailsTooLongOrEmpty_AreLeftOutAndTheEventIsStillRecorded()
+    {
+        var workspace = _database.AddWorkspace();
+        await using var db = _database.CreateContext(workspace);
+        var log = new AuditLog(db, FixedTimeProvider.Default);
+
+        await log.WriteAsync(new AuditEntry(AuditEventTypes.RunStarted, "user-1", workspace) { Details = new Dictionary<string, object?> { ["note"] = new string('x', AuditEvent.MaxDetailsLength) } }, Token);
+        await log.WriteAsync(new AuditEntry(AuditEventTypes.RunStarted, "user-1", workspace) { Details = new Dictionary<string, object?>() }, Token);
+
+        Assert.Equal([null, null], await db.AuditEvents.Select(row => row.Details).ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task AuditEvents_OfAnotherWorkspace_AreNotRead()
+    {
+        // Audit rows have the workspace filter of every other table (M15).
+        var mine = _database.AddWorkspace();
+        var theirs = _database.AddWorkspace();
+        await using (var db = _database.CreateContext(theirs))
+        {
+            await new AuditLog(db, FixedTimeProvider.Default).WriteAsync(new AuditEntry(AuditEventTypes.RunStarted, "user-2", theirs, "theirs"), Token);
+        }
+
+        await using var own = _database.CreateContext(mine);
+        await new AuditLog(own, FixedTimeProvider.Default).WriteAsync(new AuditEntry(AuditEventTypes.RunStarted, "user-1", mine, "mine"), Token);
+
+        Assert.Equal(["mine"], await own.AuditEvents.Select(row => row.Subject).ToListAsync(Token));
+        Assert.Equal(2, await own.AuditEvents.IgnoreQueryFilters().CountAsync(Token));
+    }
+
     public void Dispose() => _database.Dispose();
 }
