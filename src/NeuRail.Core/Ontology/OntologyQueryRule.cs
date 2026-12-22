@@ -56,6 +56,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
 
     private readonly OntologyDocument _document;
     private readonly string? _source;
+    private readonly bool _isFile;
 
     /// <summary>Creates the check for one ontology.</summary>
     /// <param name="document">The ontology the query must stay inside.</param>
@@ -68,18 +69,22 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         ArgumentNullException.ThrowIfNull(document);
         _document = document;
         _source = source;
+        _isFile = source is not null && References.ReferenceSyntax.Store.HasReferences(source);
     }
 
     /// <summary>
     /// The columns a whole-table read may select: the confirmed details of the thing the table is, and the columns of
     /// its confirmed links, in the ontology's order.
     /// </summary>
-    /// <param name="table">The table, with or without its schema, such as <c>dbo.orders</c>.</param>
+    /// <param name="table">
+    /// The table, with or without its schema, such as <c>dbo.orders</c>. In a document store, the file's whole path, and
+    /// its sheet for a workbook, as <c>neurail.table</c> writes it.
+    /// </param>
     /// <returns>The columns; <see langword="null"/> when the table isn't a confirmed thing of this source.</returns>
     public IReadOnlyList<string>? ConfirmedColumns(string table)
     {
         ArgumentNullException.ThrowIfNull(table);
-        return Thing(table.Split('.')) is { } thing ? [.. ColumnList(thing)] : null;
+        return (_isFile ? FileThing(table) : Thing(table.Split('.'))) is { } thing ? [.. ColumnList(thing)] : null;
     }
 
     /// <inheritdoc />
@@ -219,10 +224,15 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         return false;
     }
 
-    private string? Thing(IReadOnlyList<string> name) =>
+    private string? Thing(IReadOnlyList<string> name) => Thing(table => SameTable(table.Split('.'), name));
+
+    // A file has no schema: jan.2026.csv isn't feb.2026.csv, though their last two parts agree.
+    private string? FileThing(string file) => Thing(table => string.Equals(table, file, StringComparison.OrdinalIgnoreCase));
+
+    private string? Thing(Func<string, bool> isTable) =>
         _document.Classes
             .Where(pair => pair.Value.IsConfirmed && (_source is null || string.Equals(pair.Value.Annotation(OntologyAnnotations.Source), _source, StringComparison.OrdinalIgnoreCase)))
-            .Where(pair => pair.Value.Annotation(OntologyAnnotations.Table) is { } table && SameTable(table.Split('.'), name))
+            .Where(pair => pair.Value.Annotation(OntologyAnnotations.Table) is { } table && isTable(table))
             .Select(pair => pair.Key)
             .FirstOrDefault();
 

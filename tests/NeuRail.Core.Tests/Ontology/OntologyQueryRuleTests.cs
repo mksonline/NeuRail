@@ -136,6 +136,21 @@ public sealed class OntologyQueryRuleTests
     public void Check_GuardErrorFirst_RuleDoesNotRun() =>
         Assert.Equal(IssueCodes.QueryNotARead, Assert.Single(Check("DELETE FROM payments")).Code);
 
+    [Theory]
+    [InlineData("jan.2026.csv", "feb.2026.csv")]
+    [InlineData("2025/sales.csv", "2026/sales.csv")]
+    [InlineData("a.xlsx#Q1.Sales", "b.xlsx#Q1.Sales")]
+    public void ConfirmedColumns_FilesThatEndAlike_MatchTheWholeName(string confirmed, string other)
+    {
+        var customer = Invoices.Classes["Customer"]
+            .WithAnnotation(OntologyAnnotations.Source, "$store:Data")
+            .WithAnnotation(OntologyAnnotations.Table, confirmed);
+        var rule = new OntologyQueryRule(Invoices with { Classes = Invoices.Classes.SetItem("Customer", customer) }, "$store:Data");
+
+        Assert.Equal(["id", "name", "email"], rule.ConfirmedColumns(confirmed.ToUpperInvariant()));
+        Assert.Null(rule.ConfirmedColumns(other));
+    }
+
     [Fact]
     public void ConfirmedColumns_ConfirmedThing_ListsItsConfirmedColumnsInOrder()
     {
