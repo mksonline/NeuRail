@@ -134,7 +134,7 @@ public sealed class OntologySuggestionFinderTests
     public void Find_FewerThanTwentyRows_SuggestsNothing()
     {
         var (found, tooFew) = OntologySuggestionFinder.Find(
-            Document([Of("Person", 19, ("Code", i => $"c{i}"))]), Rows([Of("Person", 19, ("Code", i => $"c{i}"))]), TestContext.Current.CancellationToken);
+            Document([Of("Person", 19, ("Code", i => $"c{i}"))]), Rows([Of("Person", 19, ("Code", i => $"c{i}"))]), new OntologySampleChecker.PersonalValues(), TestContext.Current.CancellationToken);
 
         Assert.Empty(found);
         Assert.Equal(["Person"], tooFew);
@@ -185,12 +185,37 @@ public sealed class OntologySuggestionFinderTests
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 
+    [Fact]
+    public void Find_HundredsOfThingsWithLongTexts_StaysQuick()
+    {
+        // Notes of 4,000 characters are nobody's key, so they are never compared with an ID.
+        var notes = Enumerable.Range(0, 1_000).Select(i => $"{i:0000}{new string('n', 3_996)}").ToList();
+        var (_, table) = Of("Note", 1_000, ("Row_ID", i => 1_000 + i), ("Note_Key", i => notes[i]), ("First", i => notes[i % 500]), ("Second", i => notes[i % 400]));
+        var things = Enumerable.Range(0, 300).Select(n => new Sample($"T{n}", table)).ToList();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var found = Find(things);
+
+        Assert.DoesNotContain(found, each => each.Kind == Link);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public void Find_KeysLongerThanAHundredCharacters_AreNotLinks()
+    {
+        IReadOnlyList<OntologySuggestion> With(int length) => Find(
+            [Of("Person", 60, ("EmpID", i => $"{i:000}".PadLeft(length, 'k')), ("MgrID", i => $"{i % 9:000}".PadLeft(length, 'k')))], "EmpID: { identifier: true }");
+
+        Assert.Contains(With(100), each => each.Kind == Link);
+        Assert.DoesNotContain(With(101), each => each.Kind == Link);
+    }
+
     private static OntologySuggestion Only(OntologySuggestionKind kind, Sample sample) => Assert.Single(Find(sample), each => each.Kind == kind);
 
     private static IReadOnlyList<OntologySuggestion> Find(Sample sample) => Find([sample]);
 
     private static IReadOnlyList<OntologySuggestion> Find(IReadOnlyList<Sample> samples, string slots = "", string more = "", string extraClasses = "", string moreDetails = "") =>
-        OntologySuggestionFinder.Find(Document(samples, slots, more, extraClasses, moreDetails), Rows(samples), TestContext.Current.CancellationToken).Suggestions;
+        OntologySuggestionFinder.Find(Document(samples, slots, more, extraClasses, moreDetails), Rows(samples), new OntologySampleChecker.PersonalValues(), TestContext.Current.CancellationToken).Suggestions;
 
     private static Dictionary<string, Table> Rows(IReadOnlyList<Sample> samples) => samples.ToDictionary(each => each.Thing, each => each.Table);
 

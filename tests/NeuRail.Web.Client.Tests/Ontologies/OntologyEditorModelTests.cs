@@ -22,6 +22,8 @@ public sealed class OntologyEditorModelTests
         Assert.Empty(model.Problems);
         Assert.False(model.IsDirty);
         Assert.Equal(2, model.Document.Classes.Count);
+        // One text, read once: a large ontology opens sooner.
+        Assert.Same(model.Document, model.SavedDocument);
     }
 
     [Fact]

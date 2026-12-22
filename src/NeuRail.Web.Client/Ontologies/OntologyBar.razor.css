@@ -26,37 +26,3 @@
 .proposals li span {
     flex: 1;
 }
-
-.preview {
-    margin: 6px 0 0;
-    font-size: 0.875rem;
-}
-
-.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .link.suggested { animation: none; }
-    .card, .ring-fill { transition: none; }
-}
-
-/* Explain (M11.2d): the reads Chat would run, one per line. */
-.explain {
-    margin-top: 4px;
-    font-size: 0.75rem;
-}
-
-.explain summary {
-    cursor: pointer;
-    color: var(--mud-palette-text-secondary);
-}
-
-.explain code {
-    white-space: pre-wrap;
-    word-break: break-word;
-}

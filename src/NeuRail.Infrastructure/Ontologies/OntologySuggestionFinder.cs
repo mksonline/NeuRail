@@ -29,19 +29,24 @@ internal static class OntologySuggestionFinder
     // The values compared with IDs in one check: with hundreds of things on one table, every number is an ID of all of them.
     private const int MaxComparisons = 20_000_000;
 
+    // A longer text is a sentence, not a key; comparing long texts with hundreds of things would take a check minutes.
+    private const int MaxKeyLength = 100;
+
     private static readonly string[] KeyEndings = ["id", "no", "number", "code", "key"];
     private static readonly string[] OwnerWords = ["mgr", "manager", "parent", "owner"];
 
     /// <summary>Finds the suggestions.</summary>
     /// <param name="document">The ontology.</param>
     /// <param name="rowsByThing">The rows read for each thing whose table could be read.</param>
+    /// <param name="personal">Which columns' values look personal, as far as the check has looked.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The suggestions, best first, and the things with too few rows to suggest anything.</returns>
     public static (IReadOnlyList<OntologySuggestion> Suggestions, IReadOnlyList<string> TooFewRows) Find(
-        OntologyDocument document, IReadOnlyDictionary<string, Table> rowsByThing, CancellationToken cancellationToken = default)
+        OntologyDocument document, IReadOnlyDictionary<string, Table> rowsByThing, PersonalValues personal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(rowsByThing);
+        ArgumentNullException.ThrowIfNull(personal);
         var facts = new Dictionary<(Table Table, int Column), Facts>();
         var labels = new ColumnLabels(document);
         var candidates = new List<Candidate>();
@@ -59,7 +64,7 @@ internal static class OntologySuggestionFinder
                 cancellationToken.ThrowIfCancellationRequested();
                 var slot = document.SlotOf(thing, detail)!;
                 var column = table.IndexOf(slot.Annotation(OntologyAnnotations.Column) ?? detail);
-                if (column < 0 || document.IsLink(slot) || !MayShow(labels, thing, detail, slot, table, column))
+                if (column < 0 || document.IsLink(slot) || !MayShow(labels, personal, thing, detail, slot, table, column))
                 {
                     continue;
                 }
@@ -74,7 +79,7 @@ internal static class OntologySuggestionFinder
         }
 
         var identifiers = Identifiers(document, candidates);
-        var links = Links(document, rowsByThing, candidates, identifiers, facts, labels, cancellationToken);
+        var links = Links(document, rowsByThing, candidates, identifiers, facts, labels, personal, cancellationToken);
         var linked = links.Select(link => (link.Thing, link.Detail)).ToHashSet();
         var things = Things(document, candidates.Where(each => !linked.Contains((each.Thing, each.Detail)) && !IsIdentifier(identifiers, each)));
         return ([.. identifiers.Values.Select(each => each.Suggestion).Concat(links.Take(MaxLinks)).Concat(things).Take(MaxSuggestions)], tooFew);
@@ -116,6 +121,7 @@ internal static class OntologySuggestionFinder
         Dictionary<string, (Candidate Detail, OntologySuggestion Suggestion)> identifiers,
         Dictionary<(Table Table, int Column), Facts> facts,
         ColumnLabels labels,
+        PersonalValues personal,
         CancellationToken cancellationToken)
     {
         var targets = new List<Target>();
@@ -128,7 +134,7 @@ internal static class OntologySuggestionFinder
             else if (document.SlotNamesOf(thing).FirstOrDefault(detail => document.SlotOf(thing, detail)?.Identifier == true) is { } identifier
                 && document.SlotOf(thing, identifier) is { } slot
                 && table.IndexOf(document.ValuesOf(thing) ?? slot.Annotation(OntologyAnnotations.Column) ?? identifier) is >= 0 and var column
-                && MayShow(labels, thing, identifier, slot, table, column))
+                && MayShow(labels, personal, thing, identifier, slot, table, column))
             {
                 if (!facts.TryGetValue((table, column), out var known))
                 {
@@ -145,7 +151,7 @@ internal static class OntologySuggestionFinder
         {
             cancellationToken.ThrowIfCancellationRequested();
             var values = each.Facts.Values;
-            if (each.Slot.Identifier == true || IsIdentifier(identifiers, each) || values.Count < IOntologySampleChecker.MinRowsToSuggest
+            if (each.Slot.Identifier == true || IsIdentifier(identifiers, each) || values.Count < IOntologySampleChecker.MinRowsToSuggest || each.Facts.Longest > MaxKeyLength
                 || !(each.Facts.IsWhole || each.Facts.IsText) || (each.Facts.IsWhole && each.Facts.Largest <= MaxCounting && !LooksLikeKey(each.Detail) && !NamesAnOwner(each.Detail)))
             {
                 continue;
@@ -160,7 +166,7 @@ internal static class OntologySuggestionFinder
                 }
 
                 var matched = values.Count(target.Facts.Keys.Contains);
-                if (matched < values.Count * MinMatch || each.Facts.Keys.Count(target.Facts.Keys.Contains) < MinTargets)
+                if (matched < values.Count * MinMatch || (left -= each.Facts.Keys.Count) < 0 || each.Facts.Keys.Count(target.Facts.Keys.Contains) < MinTargets)
                 {
                     continue;
                 }
@@ -190,9 +196,9 @@ internal static class OntologySuggestionFinder
         identifiers.TryGetValue(each.Thing, out var identifier) && identifier.Detail.Detail == each.Detail;
 
     // A Confidential column, by any detail that reads it, and one whose values look personal, is never talked about.
-    private static bool MayShow(ColumnLabels labels, string thing, string detail, OntologySlot slot, Table table, int column) =>
+    private static bool MayShow(ColumnLabels labels, PersonalValues personal, string thing, string detail, OntologySlot slot, Table table, int column) =>
         labels.On(thing, table.Columns[column], SensitivityOf(detail, slot, table.Columns[column])) != Sensitivity.Confidential
-        && !SensitivitySuggested(detail, slot, table, column);
+        && !SensitivitySuggested(detail, slot, table, column, personal);
 
     // EmpID, emp_no, OrderNumber, "country code".
     private static bool LooksLikeKey(string name) => KeyEndings.Any(ending => Plain(name).EndsWith(ending, StringComparison.OrdinalIgnoreCase));
@@ -214,7 +220,8 @@ internal static class OntologySuggestionFinder
     /// <param name="IsWhole">Whether all are whole numbers.</param>
     /// <param name="IsText">Whether the column is text.</param>
     /// <param name="Largest">The largest number.</param>
-    private sealed record Facts(IReadOnlyList<string> Values, IReadOnlySet<string> Keys, int Distinct, bool IsWhole, bool IsText, decimal Largest)
+    /// <param name="Longest">How many characters the longest value has.</param>
+    private sealed record Facts(IReadOnlyList<string> Values, IReadOnlySet<string> Keys, int Distinct, bool IsWhole, bool IsText, decimal Largest, int Longest)
     {
         public static Facts Of(Table table, int column)
         {
@@ -227,7 +234,8 @@ internal static class OntologySuggestionFinder
                 cells.Select(value => Table.CellText(value).Trim()).Distinct(StringComparer.Ordinal).Count(),
                 cells.Count > 0 && numbers.Count == cells.Count && numbers.TrueForAll(decimal.IsInteger),
                 table.Columns[column].Type == ColumnType.Text,
-                numbers.Count > 0 ? numbers.Max() : 0);
+                numbers.Count > 0 ? numbers.Max() : 0,
+                values.Count > 0 ? values.Max(value => value.Length) : 0);
         }
     }
 }

@@ -16,7 +16,7 @@ namespace NeuRail.Web.Client.Ontologies;
 /// </summary>
 public sealed partial class OntologyGraphView : IAsyncDisposable
 {
-    private static readonly string[] Heads = ["confirmed", "draft", "selected", "kind"];
+    private static readonly string[] Heads = ["confirmed", "draft", "selected", "kind", "suggested"];
 
     private ElementReference _root;
     private IJSObjectReference? _module;
@@ -30,6 +30,8 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     private bool _legend;
     private bool _guessSeen;
     private OntologyGraph? _drawn;
+    private HashSet<string>? _near;
+    private readonly CancellationTokenSource _gone = new();
     private string? _show;
     private HashSet<string> _confirmedNow = [];
     private HashSet<string> _newNow = [];
@@ -55,10 +57,6 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     [Parameter]
     public EventCallback<OntologySelection> SelectionChanged { get; set; }
 
-    /// <summary>The things a tried question touches; <see langword="null"/> without a question.</summary>
-    [Parameter]
-    public IReadOnlyList<string>? Lit { get; set; }
-
     /// <summary>Whether the ontology was checked on data since it was opened.</summary>
     [Parameter]
     public bool Checked { get; set; }
@@ -82,18 +80,22 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
         && !Picture.Document!.Slots.Values.Any(slot => slot.Annotation(OntologyAnnotations.Match) is not null);
 
     // The one circle Tab stops at; the arrow keys go on from there, and Tab goes on to its chips.
-    private string? Reachable => new[] { _focused, Selection.Thing }.FirstOrDefault(thing => thing is not null && Picture.Document!.Classes.ContainsKey(thing)) ?? Graph!.Nodes[0].Thing;
+    private string? Reachable => new[] { _focused, Selection.Thing }.FirstOrDefault(thing => thing is not null && Picture.Document!.Classes.ContainsKey(thing) && Graph!.Shows(thing)) ?? Graph!.Nodes.FirstOrDefault(node => Graph.Shows(node.Thing))?.Thing;
 
     /// <summary>Glides to a thing or a link.</summary>
     /// <param name="selection">The thing or link; nothing for the whole ontology.</param>
     /// <returns>A task that completes when the glide has started.</returns>
-    public Task FlyToAsync(OntologySelection selection)
+    public async Task FlyToAsync(OntologySelection selection)
     {
         ArgumentNullException.ThrowIfNull(selection);
+        await OpenAroundAsync(selection);
         var target = selection.Kind is OntologySelectionKind.Link or OntologySelectionKind.IsA
             ? Graph?.Edges.FirstOrDefault(edge => edge.Selection == selection)?.Key
             : selection.Thing;
-        return target is null ? Task.CompletedTask : CallAsync("flyTo", target);
+        if (target is not null)
+        {
+            await CallAsync("flyTo", target);
+        }
     }
 
     /// <summary>A circle was moved.</summary>
@@ -102,7 +104,9 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     /// <param name="y">Its centre, from the top.</param>
     /// <returns>A task that completes when the page knows.</returns>
     [JSInvokable]
-    public Task NodeMoved(string node, double x, double y) => PlaceAsync(Picture.Moved(node, x, y), $"Move {node}");
+    public Task NodeMoved(string node, double x, double y) => Graph?.Tiles.FirstOrDefault(tile => tile.Key == node) is { } tile
+        ? BoxMoved(tile.Source, x - tile.X, y - tile.Y)
+        : PlaceAsync(Picture.Moved(node, x, y), $"Move {node}");
 
     /// <summary>A box was moved with everything in it.</summary>
     /// <param name="source">The source.</param>
@@ -118,6 +122,12 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     [JSInvokable]
     public Task NodeClicked(string node)
     {
+        if (Picture.Document?.Classes.ContainsKey(node) != true)
+        {
+            // A tile or something proposed: the panel's overview has the list.
+            return SelectAsync(OntologySelection.Whole);
+        }
+
         _focused = node;
         return SelectAsync(OntologySelection.OfThing(node));
     }
@@ -127,7 +137,7 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     /// <returns>A task that completes when the page knows.</returns>
     [JSInvokable]
     public Task LinkClicked(string link) =>
-        Graph?.Edges.FirstOrDefault(edge => edge.Key == link) is { } edge ? SelectAsync(edge.Selection) : Task.CompletedTask;
+        Graph?.Edges.FirstOrDefault(edge => edge.Key == link) is { } edge ? SelectAsync(edge.Selection) : SelectAsync(OntologySelection.Whole);
 
     /// <summary>The background was pressed, or Escape: nothing is selected.</summary>
     /// <returns>A task that completes when the page knows.</returns>
@@ -146,7 +156,7 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     public async Task ArrowPressed(string node, string key)
     {
         if (Graph is null || key is null || !Enum.TryParse<GraphDirection>(key.Replace("Arrow", string.Empty, StringComparison.Ordinal), out var direction)
-            || GraphNavigation.Next(Graph.Nodes, Graph.Edges, node, direction) is not { } next)
+            || GraphNavigation.Next([.. Graph.Nodes.Where(each => Graph.Shows(each.Thing))], Graph.Edges, node, direction) is not { } next)
         {
             return;
         }
@@ -173,6 +183,12 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        if (!_disposed)
+        {
+            await _gone.CancelAsync();
+            _gone.Dispose();
+        }
+
         _disposed = true;
         Preferences.Changed -= OnPreferencesChanged;
         try
@@ -223,6 +239,12 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
             await CallAsync("show", added);
         }
 
+        if (_showGuesses)
+        {
+            _showGuesses = false;
+            await CallAsync("showGuesses");
+        }
+
         if (_startsRename)
         {
             _startsRename = false;
@@ -239,6 +261,7 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        _near = Focused is null ? null : NearTo(Focused);
         if (ReferenceEquals(_drawn, Graph))
         {
             return;
@@ -252,6 +275,13 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
         _newNow = known is null ? [] : [.. Graph?.Edges.Select(edge => edge.Key).Where(key => !known.Contains(key)) ?? []];
         // A thing that an edit just added, wherever it was made, is brought into view.
         _show = _drawn is not null && Selection is { Kind: OntologySelectionKind.Thing, Thing: { } thing } && _drawn.Nodes.All(node => node.Thing != thing) ? thing : null;
+        Arrive(_drawn, Graph);
+        if (_drawn is { Nodes.Count: > 0 } && _drawn.Nodes.Any(node => node.State == GraphState.Draft) && Graph is { Nodes.Count: > 0 } now && now.Nodes.All(node => node.State == GraphState.Confirmed)
+            && now.Nodes.Any(node => _confirmedNow.Contains(node.Thing)))
+        {
+            _ = SayEverythingAsync();
+        }
+
         _drawn = Graph;
     }
 
@@ -265,25 +295,11 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
 
     private bool IsNear(GraphEdge edge) => Reachable is { } thing && (edge.Thing == thing || edge.Target == thing);
 
-    // While a question is tried, what it doesn't touch goes quiet: an outline with its text at full contrast.
-    private bool IsQuiet(params ReadOnlySpan<string> things)
-    {
-        foreach (var thing in things)
-        {
-            if (Lit?.Contains(thing) == false)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private string NodeClass(GraphNode node) =>
-        $"node {StateClass(node.State)}{(Selection.Kind == OntologySelectionKind.Thing && Selection.Thing == node.Thing ? " selected" : string.Empty)}{(IsQuiet(node.Thing) ? " quiet" : string.Empty)}{(_confirmedNow.Contains(node.Thing) ? " just-confirmed" : string.Empty)}";
+        $"node {StateClass(node.State)}{(Selection.Kind == OntologySelectionKind.Thing && Selection.Thing == node.Thing ? " selected" : string.Empty)}{(IsQuiet(node) ? " quiet" : string.Empty)}{(_confirmedNow.Contains(node.Thing) ? " just-confirmed" : string.Empty)}{(_arrived.ContainsKey(node.Thing) ? " just-arrived" : string.Empty)}";
 
     private string EdgeClass(GraphEdge edge) =>
-        $"edge {StateClass(edge.State)}{(edge.Kind == GraphEdgeKind.IsA ? " kind" : string.Empty)}{(Selection == edge.Selection ? " selected" : string.Empty)}{(IsQuiet(edge.Thing, edge.Target) ? " quiet" : string.Empty)}{(_confirmedNow.Contains(edge.Key) ? " just-confirmed" : string.Empty)}{(_newNow.Contains(edge.Key) ? " just-added" : string.Empty)}";
+        $"edge {StateClass(edge.State)}{(edge.Kind == GraphEdgeKind.IsA ? " kind" : string.Empty)}{(Selection == edge.Selection ? " selected" : string.Empty)}{(IsQuiet(edge) ? " quiet" : string.Empty)}{(_confirmedNow.Contains(edge.Key) ? " just-confirmed" : string.Empty)}{(_newNow.Contains(edge.Key) ? " just-added" : string.Empty)}";
 
     private string ChipClass(GraphEdge edge) => $"chip {EdgeClass(edge)[5..]}";
 
@@ -291,7 +307,7 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
 
     // The circles fade in one after another when the graph first shows, all within 0.4 s however many there are.
     private string NodeStyle(GraphNode node, int index, int count) => Css(
-        $"left:{node.X - node.Radius:0.##}px;top:{node.Y - node.Radius:0.##}px;width:{2 * node.Radius}px;height:{2 * node.Radius}px;--thing:{ThingColours.Fill(node.Colour, IsDark)};--on-thing:{ThingColours.Text(IsDark)};--wait:{300.0 * index / count:0}ms");
+        $"left:{node.X - node.Radius:0.##}px;top:{node.Y - node.Radius:0.##}px;width:{2 * node.Radius}px;height:{2 * node.Radius}px;--thing:{ThingColours.Fill(node.Colour, IsDark)};--on-thing:{ThingColours.Text(IsDark)};--wait:{300.0 * index / count:0}ms{(_arrived.GetValueOrDefault(node.Thing) is var from && from != default ? Css($";--from-x:{from.X:0.##}px;--from-y:{from.Y:0.##}px") : string.Empty)}");
 
     // A step that changes the picture only. A circle dropped where it was is drawn again, since the pointer moved it.
     private Task PlaceAsync(OntologyLayout layout, string what) => InvokeAsync(async () =>

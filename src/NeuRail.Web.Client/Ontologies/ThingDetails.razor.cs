@@ -28,6 +28,10 @@ public sealed partial class ThingDetails
     [Parameter]
     public Guid OntologyId { get; set; }
 
+    /// <summary>Raised when a detail is dragged out of the table, and with <see langword="null"/> when it is let go.</summary>
+    [Parameter]
+    public EventCallback<DraggedDetail?> Dragged { get; set; }
+
     /// <summary>A thing's colour as a style, for its dot.</summary>
     [Parameter]
     [EditorRequired]
@@ -76,6 +80,10 @@ public sealed partial class ThingDetails
         ThingLook.IsConfidential(name, slot) ? "confidential" : null,
         string.Equals(slot.Annotation(OntologyAnnotations.Status), OntologyAnnotations.Draft, StringComparison.OrdinalIgnoreCase) ? "not used by Chat" : null,
     }.OfType<string>());
+
+    private bool CanDrag(string detail) => !Disabled && OntologyMapEdits.WhyNotAThing(Document, Thing, detail) is null;
+
+    private Task StartDragAsync(string detail) => CanDrag(detail) ? Dragged.InvokeAsync(new DraggedDetail(Thing, detail)) : Task.CompletedTask;
 
     private void Choose(string detail) => _detail = _detail == detail ? null : detail;
 

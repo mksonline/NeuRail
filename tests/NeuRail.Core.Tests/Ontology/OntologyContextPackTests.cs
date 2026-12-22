@@ -310,4 +310,29 @@ public sealed class OntologyContextPackTests
         Assert.Equal("SELECT DISTINCT Designation FROM Employees (at most 50 values)", OntologyContextPackBuilder.Reads(Hr, ["Designation"], null, "hr", 50).Reads.Single().Statement);
         Assert.Equal(["Designation: no confirmed details"], OntologyContextPackBuilder.Reads(wrong, ["Designation"], null, "hr", 50).Skipped);
     }
+
+    [Fact]
+    public void Named_NothingNamed_IsEmptyAndTouchedIsEverything()
+    {
+        Assert.Empty(OntologyContextPackBuilder.Named(Hr, "what is the weather"));
+        Assert.Equal(["Employee", "Designation"], OntologyContextPackBuilder.Touched(Hr, "what is the weather"));
+        Assert.Equal(["Designation"], OntologyContextPackBuilder.Named(Hr, "list the designations"));
+        Assert.Equal(["Designation"], OntologyContextPackBuilder.Touched(Hr, "list the designations"));
+    }
+
+    [Fact]
+    public void Named_WithDrafts_CountsDraftThingsAndLinks()
+    {
+        var draft = OntologyValue.Of(OntologyAnnotations.Draft);
+        var document = Hr with
+        {
+            Classes = Hr.Classes.SetItem("Department", new OntologyClass { Annotations = OntologyMap.Of((OntologyAnnotations.Status, draft)) }),
+            Slots = Hr.Slots.SetItem("manager", Hr.Slots["manager"] with { Annotations = Hr.Slots["manager"].Annotations.SetItem(OntologyAnnotations.Status, draft) }),
+        };
+
+        Assert.Empty(OntologyContextPackBuilder.Named(document, "which department is it"));
+        Assert.Equal(["Department"], OntologyContextPackBuilder.Named(document, "which department is it", drafts: true));
+        Assert.Empty(OntologyContextPackBuilder.Named(document, "who reports to her"));
+        Assert.Equal(["Employee"], OntologyContextPackBuilder.Named(document, "who reports to her", drafts: true));
+    }
 }

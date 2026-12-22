@@ -21,6 +21,7 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
     private OntologyLayout? _layout;
     private OntologySelection? _drawn;
     private OntologySampleReport? _report;
+    private readonly List<GraphAnswer> _answers = [];
     private int _addSource;
 
     public OntologyGraphViewTests()
@@ -112,7 +113,7 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
         Assert.Equal("-1", cut.Find("[data-node='Employee']").GetAttribute("tabindex"));
 
         // Enter on a focused button is its click.
-        cut.Find("[data-node='Designation']").Click();
+        cut.On("[data-node='Designation']", each => each.Click());
         Assert.Equal(OntologySelection.OfThing("Designation"), _selection);
     }
 
@@ -132,9 +133,9 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
     {
         var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#graph-find").Input("boss");
+        cut.On("#graph-find", each => each.Input("boss"));
         cut.WaitForAssertion(() => Assert.Contains("boss", cut.Find("#graph-hits").TextContent, StringComparison.Ordinal));
-        cut.Find("#graph-find").KeyDown("Enter");
+        cut.On("#graph-find", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.Equal(OntologySelection.OfLink("Employee", "manager"), _selection));
         cut.WaitForAssertion(() => _canvas.VerifyInvoke("flyTo"));
@@ -146,7 +147,7 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
     {
         var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#graph-find").Input("zebra");
+        cut.On("#graph-find", each => each.Input("zebra"));
 
         cut.WaitForAssertion(() => Assert.Contains("Nothing starts with that", cut.Find("#graph-no-hits").TextContent, StringComparison.Ordinal));
     }
@@ -196,7 +197,7 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
         var cut = Show(OntologySamples.HrYaml);
         Assert.Empty(cut.FindAll("#graph-legend"));
 
-        cut.Find("#graph-help").Click();
+        cut.On("#graph-help", each => each.Click());
 
         Assert.Equal(3, cut.FindAll("#graph-legend li").Count);
         Assert.Equal("true", cut.Find("#graph-help").GetAttribute("aria-expanded"));
@@ -209,18 +210,9 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
         var cut = Show(drafts);
         Assert.Contains("only counts come back", cut.Find("#graph-guess").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#graph-guess-close").Click();
+        cut.On("#graph-guess-close", each => each.Click());
 
         Assert.Empty(cut.FindAll("#graph-guess"));
-    }
-
-    [Fact]
-    public void Question_Tried_QuietsWhatItDoesntTouch()
-    {
-        var cut = Show(OntologySamples.HrYaml, ["Designation"]);
-
-        Assert.Contains("quiet", cut.Find("[data-node='Employee']").ClassList);
-        Assert.DoesNotContain("quiet", cut.Find("[data-node='Designation']").ClassList);
     }
 
     [Fact]
@@ -260,15 +252,19 @@ public sealed partial class OntologyGraphViewTests : ClientTestContext
         _canvas.VerifyInvoke("dispose");
     }
 
-    private IRenderedComponent<OntologyGraphView> Show(string text, IReadOnlyList<string>? lit = null, string? suggested = null)
+    private IRenderedComponent<OntologyGraphView> Show(string text, string? question = null, string? suggested = null, string? focused = null)
     {
         _model.Load(new OntologyDto(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, suggested, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1));
-        _picture.Update(_model);
+        _picture.Update(_model, _report);
         IRenderedComponent<OntologyGraphView>? cut = null;
         cut = Render<OntologyGraphView>(parameters => parameters
             .Add(view => view.Model, _model)
             .Add(view => view.Picture, _picture)
-            .Add(view => view.Lit, lit)
+            .Add(view => view.Preview, question is null ? null : QuestionPreview.Of(_model.Document!, question))
+            .Add(view => view.Focused, focused)
+            .Add(view => view.FocusedChanged, thing => cut!.Render(again => again.Add(view => view.Focused, thing)))
+            .Add(view => view.Answered, _answers.Add)
+            .Add(view => view.QuestionEnded, () => cut!.Render(again => again.Add(view => view.Preview, null)))
             .Add(view => view.LinkAdded, link => _drawn = link)
             .Add(view => view.AddSource, () => _addSource++)
             .Add(view => view.Changed, chosen =>

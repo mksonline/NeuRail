@@ -153,7 +153,9 @@
     background: var(--mud-palette-action-default-hover);
 }
 
-.more {
+.more,
+
+.fold {
     min-height: 28px;
     padding: 4px 8px;
     border: 0;
@@ -166,7 +168,8 @@
     pointer-events: auto;
 }
 
-.more:hover:enabled {
+.more:hover:enabled,
+.fold:hover:enabled {
     background: var(--mud-palette-action-default-hover);
     text-decoration: underline;
 }
@@ -217,7 +220,8 @@
     fill: var(--slate);
 }
 
-.head.selected {
+.head.selected,
+.head.suggested {
     fill: var(--mud-palette-primary);
 }
 
@@ -280,7 +284,20 @@
 }
 
 .node.quiet.draft {
-    border-style: dashed;
+    border: 2px dashed var(--slate);
+}
+
+.edge.quiet .line {
+    stroke-width: 1;
+}
+
+/* What Chat would use for the question: dots run along it, the way the value points. */
+.edge .flow {
+    stroke: var(--mud-palette-primary);
+    stroke-width: 6;
+    stroke-dasharray: 0 24;
+    stroke-linecap: round;
+    pointer-events: none;
 }
 
 .node.selected {
@@ -291,6 +308,7 @@
 .chip:focus-visible,
 .box-label:focus-visible,
 .more:focus-visible,
+.fold:focus-visible,
 .handle:focus-visible,
 .tick:focus-visible,
 .verdict button:focus-visible {
@@ -674,31 +692,231 @@
     to { opacity: 0; transform: scale(0.3); }
 }
 
-/* The first time the graph shows, the circles come in one after another and then the arrows: 0.6 s in all, once. */
-.world.first-draw .node {
-    animation: graph-appear 200ms ease-out var(--wait, 0ms) both;
+/* What is proposed: a "?" on it, and its answers always in sight. */
+.node.suggested {
+    cursor: pointer;
 }
 
-.world.first-draw .chip-place,
-.world.first-draw .links {
-    animation: graph-appear 200ms ease-out 400ms both;
+.node.suggested .name {
+    font-size: 0.8125rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.proposal {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transform: translate(-50%, -50%);
+}
+
+.proposal .chip {
+    cursor: default;
+}
+
+.proposal .wording,
+.proposal .chip {
+    font-weight: 600;
+}
+
+.proposal .verdict {
+    position: static;
+    padding: 0;
+    transform: none;
+}
+
+/* A collapsed box: one tile that stays readable however far the view is. */
+.tile {
+    position: absolute;
+    display: grid;
+    gap: 2px;
+    justify-items: center;
+    align-content: center;
+    width: 140px;
+    min-height: 88px;
+    padding: 10px 8px;
+    border: 1px solid var(--slate);
+    border-radius: 24px;
+    background: var(--mud-palette-surface);
+    box-shadow: 5px 5px 0 -1px var(--mud-palette-surface), 5px 5px 0 0 var(--slate);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    transform: translate(-50%, -50%) scale(var(--steady, 1));
+}
+
+.tile .name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tile .line-under {
+    font-size: 0.75rem;
+}
+
+.tile .open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 0.75rem;
+    color: var(--mud-palette-primary);
+}
+
+.tile .open ::deep .mud-icon-root,
+.fold ::deep .mud-icon-root {
+    font-size: 16px;
+}
+
+.tile.quiet {
+    border-width: 1px;
+    box-shadow: none;
+}
+
+.tile:focus-visible,
+.fold:focus-visible {
+    outline: 3px solid var(--mud-palette-text-primary);
+    outline-offset: 3px;
+}
+
+.fold {
+    display: inline-grid;
+    place-items: center;
+    min-width: 28px;
+    vertical-align: top;
+    margin-top: 8px;
+}
+
+.chip-place.steady {
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(var(--steady, 1));
+}
+
+.edge.gathered .line {
+    stroke-width: calc(1.75px * var(--steady, 1));
+}
+
+/* Too far away to read: names stay, the small print goes. */
+.graph-canvas.far .node .line-under,
+.graph-canvas.far .role,
+.graph-canvas.far .unit {
+    display: none;
+}
+
+/* A detail is being dragged over the graph. */
+.graph-canvas.taking {
+    box-shadow: inset 0 0 0 3px var(--mud-palette-primary);
+}
+
+.canvas-overlay.note p {
+    margin: 0;
+}
+
+#graph-focused,
+.everything {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.full-ring {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    overflow: visible;
+}
+
+.full-ring circle {
+    fill: none;
+    stroke: var(--mud-palette-success);
+    stroke-width: 4;
+}
+
+/* What moves, and what it says (spec §6.6). Only drafts and a tried question move on their own; everything here is off for
+   someone who asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+    /* The first time the graph shows, the circles come in one after another and then the arrows: 0.6 s in all, once. */
+    .world.first-draw .node {
+        animation: graph-appear 200ms ease-out var(--wait, 0ms) both;
+    }
+
+    .world.first-draw .chip-place,
+    .world.first-draw .links,
+    .world.first-draw .proposal {
+        animation: graph-appear 200ms ease-out 400ms both;
+    }
+
+    /* New: it arrives where it is, or comes out of the thing whose column it is made from. */
+    .node.just-arrived {
+        animation: graph-arrive 250ms ease-out;
+    }
+
+    .edge.just-added .line {
+        animation: graph-appear 200ms ease-out 150ms both;
+    }
+
+    .node.suggested,
+    .edge.suggested .line,
+    .proposal .chip {
+        animation: graph-appear 250ms ease-out both;
+    }
+
+    /* A draft waits for an answer. */
+    .lively .node.draft:not(.selected, .just-arrived) {
+        animation: graph-pulse 2.4s ease-in-out infinite;
+    }
+
+    .lively .edge.draft:not(.kind) .line {
+        animation: graph-breathe 2.4s linear infinite;
+    }
+
+    /* The question's path. */
+    .edge .flow {
+        animation: graph-flow 1.2s linear infinite;
+    }
+
+    .full-ring circle {
+        transform-origin: center;
+        animation: graph-full 600ms ease-out;
+    }
 }
 
 @keyframes graph-appear {
     from { opacity: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .node, .handle, .tick, .verdict { transition: none; }
+@keyframes graph-arrive {
+    from { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.4); }
+}
 
-    .node.just-confirmed,
-    .edge.just-confirmed .line,
-    .chip.just-added,
-    .node.leaving { animation: none; }
+@keyframes graph-pulse {
+    50% { border-color: color-mix(in srgb, var(--slate) 35%, transparent); }
+}
+
+@keyframes graph-breathe {
+    to { stroke-dashoffset: -26; }
+}
+
+@keyframes graph-flow {
+    to { stroke-dashoffset: -24; }
+}
+
+@keyframes graph-full {
+    from { stroke-width: 10; opacity: 0.4; transform: scale(1.5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .graph-view *,
+    .graph-view *::before,
+    .graph-view *::after {
+        animation: none !important;
+        transition: none !important;
+    }
 
     .node.just-confirmed::after { display: none; }
-
-    .world.first-draw .node,
-    .world.first-draw .chip-place,
-    .world.first-draw .links { animation: none; }
 }

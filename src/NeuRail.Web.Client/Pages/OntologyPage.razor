@@ -62,13 +62,15 @@
         </div>
 
         <div class="@($"graph-bench{(_wide ? " wide" : string.Empty)}")">
-            <OntologyGraphView @ref="_graph" Model="Model" Picture="Picture" Changed="OnChecked" @bind-Selection="Selection" Lit="_lit" Checked="_dataChecked" LinkAdded="link => _drawn = link"
+            <OntologyGraphView @ref="_graph" Model="Model" Picture="Picture" Changed="OnChecked" @bind-Selection="Selection" Preview="_preview" Focused="@_focus" FocusedChanged="FocusAsync" Dragged="_dragged"
+                               Answered="AnswerAsync" QuestionEnded="EndQuestionAsync" Checked="_dataChecked" LinkAdded="link => _drawn = link"
                                AddSource="ReadSourcesAsync" Disabled="Busy" />
             <OntologyPanel Model="Model" Picture="Picture" @bind-Selection="Selection" New="_drawn" Located="LocateAsync" OntologyId="Id" Report="Report" ReportHolds="_reportHolds"
-                           ReportChanged="OnDataChecked" Disabled="Busy" Changed="OnChecked" @bind-Wide="_wide" StartsWithText="@(ViewName == "text")" Name="@Name" NameChanged="RenameAsync"
+                           ReportChanged="OnDataChecked" Disabled="Busy" Changed="OnChecked" @bind-Wide="_wide" Preview="_preview" QuestionEnded="EndQuestionAsync" Focused="@_focus" FocusedChanged="FocusAsync"
+                           Dragged="detail => _dragged = detail" Answered="AnswerAsync" AcceptAll="AcceptAll" StartsWithText="@(ViewName == "text")" Name="@Name" NameChanged="RenameAsync"
                            Description="@Description" DescriptionChanged="text => Description = text.Trim()" AddSource="ReadSourcesAsync" />
         </div>
-        <OntologyBar Model="Model" OntologyId="Id" Assistants="Assistants" @bind-Helper="Helper" Disabled="Busy" Changed="() => OnChecked()" Previewed="preview => _lit = preview?.Things" />
+        <OntologyBar @ref="_bar" Model="Model" OntologyId="Id" Assistants="Assistants" @bind-Helper="Helper" Disabled="Busy" Changed="() => OnChecked()" Previewed="OnPreviewed" Proposed="OnProposed" />
         <CommandShortcut Key="z" LeavesTyping="true" OnPressed="Undo" />
         <CommandShortcut Key="z" Shift="true" LeavesTyping="true" OnPressed="Redo" />
     }

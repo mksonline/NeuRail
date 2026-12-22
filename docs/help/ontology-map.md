@@ -26,6 +26,19 @@ Nothing reaches Chat until it is confirmed **and** saved.
 3. Click a circle. The panel says what NeuRail made of it. Correct what is wrong and press **Confirm**.
 4. Press **Save**.
 
+## Let the data help
+Press **Check on data**. NeuRail reads up to 1,000 rows of each table and brings back counts, never the values. From a
+table of at least 20 rows it suggests what the columns' names can't tell:
+
+| It says | If you accept |
+|---|---|
+| *EmpID is different on all 60 rows: is it the ID?* | EmpID identifies the thing. |
+| *Designation has 6 values across 60 rows: make it a thing?* | Designation becomes a circle, linked to where it came from. |
+| *59 of 59 MgrID values are an EmpID: does an Employee link to an Employee?* | The link is drawn and confirmed. |
+
+Each is dashed in purple on the graph with a **✓** and a **✗**, and listed in the panel. A suggestion is a guess from
+counts, so read it before you accept it. One you dismiss doesn't come back. Confidential columns are never suggested.
+
 ## Say which detail is the ID
 Click the thing, click the detail in the table, and tick **Identifies one …**. A link needs it: without an ID on the
 thing it points at, nothing says which one a value means.
@@ -34,7 +47,7 @@ thing it points at, nothing says which one a value means.
 Press **Add thing**, or double-click an empty place.
 - **From a table or file:** what NeuRail found and isn't on the map yet.
 - **From a column:** every different value becomes one thing. Take Designation out of Employees, and you can ask how many
-  people each designation has.
+  people each designation has. You can also drag a detail out of the panel onto the graph.
 - **Blank:** a draft without data, to say what is missing. Links to it can't be confirmed until it has data.
 
 Double-click a circle, or press **F2** on it, to rename it.
@@ -55,6 +68,31 @@ If the other table holds the value, NeuRail turns the link round and says so.
 **From the keyboard:** choose a circle with Enter, press Tab to reach its dot, Enter to start, the arrow keys to choose the
 other circle, Enter to finish. Esc stops.
 
+## Ask what Chat would do
+Type a question under **Try a question**, such as *who reports to Priya Shah?* What Chat would use stays in colour, with dots
+along the links it may follow. The rest turns to outlines. The panel lists what it would read, what is masked and what isn't
+used. A draft the question names is listed with **Confirm**, since Chat ignores it until then. Nothing runs, and no model is
+asked. Esc ends it.
+
+## Tell the map
+**Tell the map**, under the graph, takes short sentences. Each becomes a proposal to apply or reject.
+- *call cust_mstr Customer*
+- *an employee reports to an employee*
+- *EmpID identifies Employee*
+- *EmpID is also called employee number*
+- *make Designation a thing*
+
+## A large map
+- **F** on a circle, or the focus button in its panel, shows it with only what it is linked to. Esc shows all.
+- The arrows in a box's corner collapse it into one tile. Double-click the tile to open it. When a map has more than 40
+  things, large boxes start collapsed.
+- The small map in the corner shows where you are; click it to go somewhere.
+
+## What moves, and why
+A draft pulses because it waits for you. A new thing grows out of the one it came from. Confirming fills a circle in. The dots of a
+question run the way its links point. Nothing else moves by itself, and with more than twelve drafts they hold still too. If
+your system is set to reduce motion, nothing moves at all.
+
 ## Take something back
 - **Ctrl+Z** and **Ctrl+Shift+Z** step back and forward, fifty steps, also after you saved. Inside a text field they undo
   your typing there.
@@ -69,5 +107,3 @@ keeps your reason. NeuRail marks columns such as Salary by itself.
 ## The rest of the panel
 - **YAML / JSON** is the same ontology as text. Edit either; the other follows.
 - **Problems** lists what to look at, for what is selected.
-- **Tell the map**, under the graph, takes short sentences such as *call cust_mstr Customer*.
-- **Try a question** shows which things and links a question would use, without asking a model.

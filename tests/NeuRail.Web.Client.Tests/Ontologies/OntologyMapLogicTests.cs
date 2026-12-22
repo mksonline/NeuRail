@@ -166,23 +166,165 @@ public sealed class OntologyMapLogicTests
         var document = Hr with { Classes = OntologyMap.Of(("Designation", Hr.Classes["Designation"]), ("Person", Hr.Classes["Employee"])) };
 
         Assert.Equal("Person", OntologyMapEdits.FindThing(document, "Employees"));
-        Assert.Equal(["Person"], QuestionPreview.Of(document, "how many employees").Things);
+    }
+
+    [Theory]
+    [InlineData("who reports to Priya Shah?")]
+    [InlineData("list the designations")]
+    [InlineData("the weather")]
+    [InlineData("")]
+    public void QuestionPreview_IsThePacksThingsLinksAndReads(string question)
+    {
+        var preview = QuestionPreview.Of(Hr, question);
+        var pack = OntologyContextPackBuilder.Build(Hr, question);
+
+        Assert.Equal(pack.Things, preview.Things);
+        Assert.Equal(pack.Links, preview.Links);
+        Assert.Equal(
+            OntologyContextPackBuilder.Reads(Hr, pack.Things, null, Hr.Name, NeuRail.Core.Data.TableLimits.TextRows).Reads.Select(read => $"{read.Source}: {read.Statement}"), preview.Reads);
+        Assert.Equal(Hr.Classes.Keys.Except(pack.Things), preview.NotUsed);
+        Assert.DoesNotContain(preview.Reads, read => read.Contains("Priya", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void QuestionPreview_NamesThingsSourcesAndUnconfirmedLinks()
+    public void QuestionPreview_DraftNamed_IsListedNotLit()
     {
-        var (linked, _) = OntologyMapEdits.AddLink(Map, "Invoice", "CustMstr", LinkCardinality.One, null);
+        var (withBlank, _) = OntologyMapEdits.AddBlankThing(Hr, "Department");
+        var (drawn, link) = OntologyMapEdits.AddLink(withBlank, "Employee", "Employee", LinkCardinality.One, "first_name");
 
-        var preview = QuestionPreview.Of(linked, "total invoices per cust_mstr email?");
-        var nothing = QuestionPreview.Of(linked, "the weather");
+        var preview = QuestionPreview.Of(drawn, "which department is that employee in?");
 
-        Assert.Equal(["CustMstr", "Invoice"], preview.Things);
-        Assert.Equal(["Sales"], preview.Sources);
-        Assert.Empty(preview.Links);
-        Assert.Single(preview.Unconfirmed);
-        Assert.Empty(nothing.Things);
+        Assert.Equal(["Employee"], preview.Things);
+        Assert.Equal([OntologySelection.OfThing("Department"), OntologySelection.OfLink("Employee", link)], preview.Drafts);
+        Assert.DoesNotContain(preview.Links, each => each.Name == link);
+        Assert.False(preview.NamedNothing);
     }
+
+    [Fact]
+    public void QuestionPreview_NothingNamed_SaysSo()
+    {
+        var preview = QuestionPreview.Of(Hr, "what is the weather");
+
+        Assert.True(preview.NamedNothing);
+        Assert.Equal(["Employee", "Designation"], preview.Things);
+        Assert.Empty(preview.Drafts);
+        Assert.Empty(QuestionPreview.Of(Map, "total invoices").Things);
+    }
+
+    [Fact]
+    public void QuestionPreview_ConfidentialDetail_IsMasked() =>
+        Assert.Equal(["Employee.salary"], QuestionPreview.Of(Hr, "average salary").Masked);
+
+    [Fact]
+    public void QuestionPreview_ColumnHiddenByALinkOrAnotherDetail_IsMasked()
+    {
+        var secret = (OntologySlot slot) => slot.WithAnnotation(OntologyAnnotations.Sensitivity, "confidential");
+        var link = OntologyMapEdits.SetSlot(Hr, "Employee", "manager", secret);
+        // A second detail on the salary's column says nothing itself; the read masks it all the same.
+        var pay = Hr with
+        {
+            Classes = Hr.Classes.SetItem("Employee", Hr.Classes["Employee"] with { Slots = [.. Hr.Classes["Employee"].Slots, "pay_band"] }),
+            Slots = Hr.Slots.SetItem("pay_band", new OntologySlot().WithAnnotation(OntologyAnnotations.Column, Hr.SlotOf("Employee", "salary")!.Annotation(OntologyAnnotations.Column) ?? "salary")),
+        };
+
+        Assert.Equal(["Employee.manager", "Employee.salary"], QuestionPreview.Of(link, "average salary").Masked.Order(StringComparer.Ordinal));
+        Assert.Equal(["Employee.pay_band", "Employee.salary"], QuestionPreview.Of(pay, "average salary").Masked.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_ALongRunOfSpaces_AnswersAtOnce()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var (proposal, problem) = OntologyCommands.Parse($"an employee reports{new string(' ', 50_000)}to", Hr);
+
+        Assert.Null(proposal);
+        Assert.NotNull(problem);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData("an employee reports to one employee", "reports to", "Employee", false)]
+    [InlineData("every employee is mentored by many employees", "is mentored by", "Employee", true)]
+    [InlineData("Each Employee  sits   in a Department.", "sits in", "Department", false)]
+    public void Parse_WordedLink_ProposesADraftLinkWithItsTitle(string sentence, string wording, string target, bool many)
+    {
+        var (document, _) = OntologyMapEdits.AddBlankThing(OntologyMapEdits.RejectLink(Hr, "Employee", "manager"), "Department");
+
+        var after = OntologyCommands.Parse(sentence, document).Proposal!.Apply(document);
+
+        var link = Assert.Single(OntologyMapEdits.Links(after), link => link.Title == wording);
+        Assert.Equal(("Employee", target, many ? LinkCardinality.Many : LinkCardinality.One, false), (link.Thing, link.Target, link.Cardinality, link.Confirmed));
+        Assert.Equal(OntologyMapEdits.Links(document).Count + 1, OntologyMapEdits.Links(after).Count);
+    }
+
+    [Fact]
+    public void Parse_WordedLink_WordsTheOneThatHasNoWording()
+    {
+        var plain = OntologyMapEdits.SetSlot(Hr, "Employee", "manager", slot => slot with { Title = null });
+
+        var proposal = OntologyCommands.Parse("an employee answers to an employee", plain).Proposal!;
+
+        Assert.Equal("Say that each Employee answers to one Employee", proposal.Text);
+        Assert.Equal("answers to", proposal.Apply(plain).SlotOf("Employee", "manager")!.Title);
+        Assert.Equal(OntologyMapEdits.Links(plain).Count, OntologyMapEdits.Links(proposal.Apply(plain)).Count);
+        Assert.Contains("says that already", OntologyCommands.Parse("an employee reports to an employee", Hr).Problem, StringComparison.Ordinal);
+        Assert.Contains("made from a column", OntologyCommands.Parse("a designation belongs in an employee", Hr).Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_Identifies_ProposesTheId()
+    {
+        var none = OntologyMapEdits.SetIdentifier(Hr, "Employee", null);
+
+        var proposal = OntologyCommands.Parse("EmpID identifies an Employee", none).Proposal!;
+
+        Assert.Equal("emp_id is the ID of Employee", proposal.Text);
+        Assert.True(proposal.Apply(none).SlotOf("Employee", "emp_id")!.Identifier);
+        Assert.Equal("salary is the ID of Employee, in place of emp_id", OntologyCommands.Parse("salary identifies Employee", Hr).Proposal!.Text);
+        Assert.Equal("Employee has no detail called shoe_size.", OntologyCommands.Parse("shoe_size identifies Employee", none).Problem);
+    }
+
+    [Theory]
+    [InlineData("EmpID is also called staff number, badge")]
+    [InlineData("Employee.emp_id is also called staff number, badge")]
+    public void Parse_DetailIsAlsoCalled_AddsAnAliasToTheDetail(string sentence)
+    {
+        var after = OntologyCommands.Parse(sentence, Hr).Proposal!.Apply(Hr);
+
+        Assert.Superset(new HashSet<string> { "staff number", "badge" }, after.SlotOf("Employee", "emp_id")!.Aliases.ToHashSet());
+        Assert.Equal(Hr.Classes["Employee"], after.Classes["Employee"]);
+    }
+
+    [Fact]
+    public void Parse_DetailOnSeveralThings_AsksWhich()
+    {
+        var document = OntologySerializer.Read("name: x\nclasses:\n  A: { slots: [code] }\n  B: { slots: [code] }\nslots:\n  code: {}\n").Document!;
+
+        Assert.Equal("2 things have a detail called code. Say which, such as A.code.", OntologyCommands.Parse("code is also called number", document).Problem);
+        Assert.NotNull(OntologyCommands.Parse("B.code is also called number", document).Proposal);
+    }
+
+    [Theory]
+    [InlineData("make last_name a thing")]
+    [InlineData("make Employee.LastName a thing")]
+    public void Parse_MakeAThing_ProposesAThingFromTheColumn(string sentence)
+    {
+        var after = OntologyCommands.Parse(sentence, Hr).Proposal!.Apply(Hr);
+
+        Assert.Equal("LastName", after.ValuesOf("LastName"));
+        Assert.Contains("is a link already", OntologyCommands.Parse("make designation a thing", Hr).Problem, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("an Employee has many Designations", "Each Designation belongs to one Employee")]
+    [InlineData("each Employee belongs to one Designation", "Each Employee belongs to one Designation")]
+    [InlineData("Employee is also called worker", "Employee is also called worker")]
+    [InlineData("rename Employee to Person", "Rename Employee to Person")]
+    [InlineData("confirm Employee", "Confirm Employee")]
+    [InlineData("Employee.salary is confidential", "Mark Employee.salary Confidential")]
+    public void Parse_TodaysSentences_ReadAsBefore(string sentence, string text) =>
+        Assert.Equal(text, OntologyCommands.Parse(sentence, Hr).Proposal!.Text);
 
     public static TheoryData<OntologySummaryDto?, HealthLevel?> Healths => new()
     {

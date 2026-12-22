@@ -16,7 +16,6 @@ namespace NeuRail.Web.Client.Pages;
 public sealed partial class OntologyPage : IAsyncDisposable
 {
     private OntologyGraphView? _graph;
-    private IReadOnlyList<string>? _lit;
     private CheckedOnData? _checked;
     private bool _reportHolds;
     private bool _dataChecked;
@@ -196,8 +195,9 @@ public sealed partial class OntologyPage : IAsyncDisposable
     {
         var moved = !ReferenceEquals(Model.Layout, _settled);
         KeepWhatHolds();
-        Picture.Update(Model, Report);
+        Picture.Update(Model, Report, _proposals);
         _settled = Model.Layout;
+        _focus = _focus is { } focused && Picture.Document?.Classes.ContainsKey(focused) == true ? focused : null;
         if (Picture.Document is { } document)
         {
             var wanted = select ?? Selection;
@@ -229,7 +229,7 @@ public sealed partial class OntologyPage : IAsyncDisposable
         _checked = report is null || Model.Document is not { } document ? null : new CheckedOnData(report, document);
         _dataChecked = true;
         KeepWhatHolds();
-        Picture.Update(Model, Report);
+        Picture.Update(Model, Report, _proposals);
         _settled = Model.Layout;
     }
 

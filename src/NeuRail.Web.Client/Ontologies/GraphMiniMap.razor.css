@@ -1,0 +1,35 @@
+.mini {
+    position: absolute;
+    z-index: 10;
+    left: 12px;
+    bottom: 12px;
+    padding: 4px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-2);
+    cursor: pointer;
+}
+
+.mini svg {
+    display: block;
+}
+
+.mini circle,
+.mini rect {
+    fill: var(--mud-palette-text-secondary);
+}
+
+.mini circle.draft {
+    fill: none;
+    stroke: var(--mud-palette-text-secondary);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+}
+
+.mini .lens {
+    fill: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent);
+    stroke: var(--mud-palette-primary);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+}

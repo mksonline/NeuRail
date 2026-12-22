@@ -72,7 +72,7 @@ public sealed partial class OntologyGraphView
     /// <returns>A task that completes when it is gone, or was kept.</returns>
     [JSInvokable]
     public Task DeletePressed(string? node, string? link) => InvokeAsync(() =>
-        CantEdit ? Task.CompletedTask
+        CantEdit || (node is not null && Graph?.Tiles.Any(tile => tile.Key == node) == true) ? Task.CompletedTask
             : RemoveAsync(node is not null ? OntologySelection.OfThing(node) : Graph?.Edges.FirstOrDefault(edge => edge.Key == link)?.Selection ?? Selection));
 
     /// <summary>The empty canvas was double-clicked: something can be added there.</summary>
@@ -94,7 +94,11 @@ public sealed partial class OntologyGraphView
     [JSInvokable]
     public Task NodeDoubleClicked(string node) => InvokeAsync(() =>
     {
-        if (!CantEdit && Model.Document!.Classes.ContainsKey(node))
+        if (Graph?.Tiles.FirstOrDefault(tile => tile.Key == node) is { } tile && !CantEdit)
+        {
+            _ = OpenBoxAsync(tile.Source);
+        }
+        else if (!CantEdit && Model.Document!.Classes.ContainsKey(node))
         {
             StartRename(node);
             StateHasChanged();

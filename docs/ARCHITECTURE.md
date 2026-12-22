@@ -92,6 +92,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 - **Shell and pages:** `MainLayout` with the sections of `AppSections`; list pages share `ListPage` and `PagedListPageBase`; pages that call the API derive from `ApiPageBase`.
 - **API client:** `INeuRailApi` and `IEditorApi`, implemented by `NeuRailApi`; request and response types end in `Dto` (`NeuRail.Web.Client.Api`).
 - **Editor:** `EditorModel` holds the workflow in the browser; `WorkflowCanvas` with `js/canvas.js` is the canvas adapter (DEC-004); `WidgetPanel` and `WidgetSearch` find widgets; `NodeCard` and the property editors render from descriptors.
+- **Ontologies:** `OntologyPage` edits an ontology as a graph of circles, arrows and a box per source with a side panel (`OntologyGraphView` on the same `canvas.js`; DEC-125); its layout is stored beside the document on `OntologyRecord`.
 - **Runs:** `RunMonitor` reads the run events for the Step Inspector, the Live Terminal, the timeline and replay.
 - **Issues:** one list (`EditorSession` with `EditorIssues.Merge`, fed by the browser's checks and `LiveCheck`) for the card, the field and the terminal (DEC-114, DEC-115).
 
@@ -124,5 +125,3 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 
 ## 12. Approved, not built yet
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here.
-- **Ontology graph editor (Iteration 5, M18.2 to M18.4; DEC-125).** Changes §8 and §7's Data Map: a graph of circles, arrows and a box per source with a side panel (Details, YAML / JSON, Problems) replaced the card map in M18.3; `js/canvas.js` shares its pan, zoom, drag and keyboard linking with it (DEC-004 stands, no new package); the layout is stored beside the document on `OntologyRecord`; Check on data suggests an ID, a thing made from a column and links (M18.4). Plans: `docs/superpowers/plans/2026-12-22-m18.2-plan.md` to `2026-12-22-m18.4-plan.md`.
-- Design for both: `docs/superpowers/specs/2026-12-21-ontology-graph-editor-design.md`. What to build and in which order: `docs/iteration/iteration_5_2026-12-22.md`.

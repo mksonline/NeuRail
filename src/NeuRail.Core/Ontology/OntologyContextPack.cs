@@ -55,32 +55,41 @@ public static class OntologyContextPackBuilder
     /// <summary>The characters counted per token when the budget is applied (a common estimate for English).</summary>
     public const int CharactersPerToken = 4;
 
-    /// <summary>
-    /// The confirmed things a question touches: by name, alias or label, by a confirmed detail's name or alias, or by a
-    /// confirmed link, which touches both its ends: by its alias, by the name of its far end when that isn't just the
-    /// target's ("manager"), or by a wording with a word of its own ("reports to", not "has"). Matched word by word with
-    /// simple endings ignored (customers, invoiced). When it touches none, every confirmed thing.
-    /// </summary>
+    /// <summary>What Chat looks at for a question: the things it names (<see cref="Named"/>), or every confirmed thing when it names none.</summary>
     /// <param name="document">The ontology.</param>
     /// <param name="question">The question.</param>
     /// <returns>The things, in the ontology's order.</returns>
-    public static IReadOnlyList<string> Touched(OntologyDocument document, string question)
+    public static IReadOnlyList<string> Touched(OntologyDocument document, string question) =>
+        Named(document, question) is { Count: > 0 } named ? named : [.. document.Classes.Where(pair => pair.Value.IsConfirmed).Select(pair => pair.Key)];
+
+    /// <summary>
+    /// The confirmed things a question names: by name, alias or label, by a confirmed detail's name or alias, or by a
+    /// confirmed link, which touches both its ends: by its alias, by the name of its far end when that isn't just the
+    /// target's ("manager"), or by a wording with a word of its own ("reports to", not "has"). Matched word by word with
+    /// simple endings ignored (customers, invoiced).
+    /// </summary>
+    /// <param name="document">The ontology.</param>
+    /// <param name="question">The question.</param>
+    /// <param name="drafts">Whether drafts count as if they were confirmed, to say which ones the question names.</param>
+    /// <returns>The things, in the ontology's order; empty when it names none.</returns>
+    public static IReadOnlyList<string> Named(OntologyDocument document, string question, bool drafts = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(question);
         var words = Stems(question).ToHashSet(StringComparer.Ordinal);
-        var confirmed = document.Classes.Where(pair => pair.Value.IsConfirmed).Select(pair => pair.Key).ToList();
+        var confirmed = document.Classes.Where(pair => drafts || pair.Value.IsConfirmed).Select(pair => pair.Key).ToList();
+        bool Counts(string thing, string detail) => drafts || document.IsConfirmed(thing, detail);
         bool Mentioned(string? name) => name is { Length: > 0 } && Stems(name) is { Count: > 0 } parts && parts.All(words.Contains);
         var touched = confirmed.Where(thing =>
         {
             var definition = document.Classes.Find(thing)!;
             return Mentioned(thing) || definition.Aliases.Any(Mentioned) || Mentioned(definition.Annotation(OntologyAnnotations.Label))
-                || document.SlotNamesOf(thing).Any(detail => detail.Length >= 4 && document.IsConfirmed(thing, detail)
+                || document.SlotNamesOf(thing).Any(detail => detail.Length >= 4 && Counts(thing, detail)
                     && document.SlotOf(thing, detail) is { } slot && !document.IsLink(slot) && Mentioned(detail))
-                || document.SlotNamesOf(thing).Any(detail => document.IsConfirmed(thing, detail)
+                || document.SlotNamesOf(thing).Any(detail => Counts(thing, detail)
                     && document.SlotOf(thing, detail) is { } slot && !document.IsLink(slot) && slot.Aliases.Any(Mentioned));
         }).ToHashSet(StringComparer.Ordinal);
-        foreach (var link in Links(document, confirmed))
+        foreach (var link in Links(document, confirmed, drafts))
         {
             if (document.SlotOf(link.From, link.Name)!.Aliases.Any(Mentioned)
                 || (link.Role is not null && link.Name.Length >= 3 && Mentioned(link.Name))
@@ -90,7 +99,8 @@ public static class OntologyContextPackBuilder
                 touched.Add(link.To);
             }
         }
-        return touched.Count > 0 ? [.. confirmed.Where(touched.Contains)] : confirmed;
+
+        return [.. confirmed.Where(touched.Contains)];
     }
 
     // Words that join any two things, so they don't say which link a question means.
@@ -337,14 +347,14 @@ public static class OntologyContextPackBuilder
     }
 
     // The confirmed links whose both ends are in the pack.
-    private static List<OntologyPackLink> Links(OntologyDocument document, IReadOnlyList<string> things)
+    private static List<OntologyPackLink> Links(OntologyDocument document, IReadOnlyList<string> things, bool drafts = false)
     {
         var included = things.ToHashSet(StringComparer.Ordinal);
         return
         [
             .. things.SelectMany(thing => document.SlotNamesOf(thing)
                 .Select(detail => (detail, slot: document.SlotOf(thing, detail)))
-                .Where(each => each.slot is not null && document.IsLink(each.slot) && included.Contains(each.slot.Range!) && document.IsConfirmed(thing, each.detail))
+                .Where(each => each.slot is not null && document.IsLink(each.slot) && included.Contains(each.slot.Range!) && (drafts || document.IsConfirmed(thing, each.detail)))
                 .Select(each => new OntologyPackLink(thing, each.detail, each.slot!.Range!, each.slot.Multivalued == true)
                 {
                     Title = string.IsNullOrWhiteSpace(each.slot.Title) ? null : Cut(each.slot.Title.Trim(), OntologyLimits.MaxTitleLength),

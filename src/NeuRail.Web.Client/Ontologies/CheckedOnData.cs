@@ -12,14 +12,27 @@ public sealed record CheckedOnData(OntologySampleReport Report, OntologyDocument
     /// <returns><see langword="true"/> when nothing else changed.</returns>
     public bool StillHolds(OntologyDocument document) => ReferenceEquals(document, Document) || Plain(document).Equals(Plain(Document));
 
-    /// <summary>What still holds after edits: the links that match on the same columns, and the counts of values.</summary>
+    /// <summary>What still holds after edits: the links that match on the same columns, the counts of values, and the suggestions nobody acted on.</summary>
     /// <param name="document">The ontology now.</param>
     /// <returns>The report without the rest.</returns>
     public OntologySampleReport For(OntologyDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return StillHolds(document) ? Report : Report with { Links = [.. Report.Links.Where(match => Joins(document, match) is { } now && now == Joins(Document, match))], Issues = [] };
+        return StillHolds(document) ? Report : Report with
+        {
+            Links = [.. Report.Links.Where(match => Joins(document, match) is { } now && now == Joins(Document, match))],
+            Suggestions = [.. Report.Suggestions.Where(each => OntologySuggestions.Stands(each, document, Document))],
+            Issues = [],
+        };
     }
+
+    /// <summary>The report with a thing made from a column counted: the suggestion it was made of carried its count.</summary>
+    /// <param name="thing">The thing.</param>
+    /// <param name="column">The column it is made from.</param>
+    /// <param name="distinct">How many different values it has.</param>
+    /// <returns>The same check, with the count.</returns>
+    public CheckedOnData Counted(string thing, string column, int distinct) =>
+        this with { Report = Report with { Values = [.. Report.Values.Where(count => count.Thing != thing), new OntologyValueCount(thing, column, distinct, false)] } };
 
     // The columns and tables the link was measured on.
     private static (string?, string?, string?, OntologyHome?, OntologyHome?)? Joins(OntologyDocument document, OntologyLinkMatch match)

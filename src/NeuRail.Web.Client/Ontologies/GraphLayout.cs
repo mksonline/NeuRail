@@ -192,7 +192,11 @@ public static class GraphLayout
         return taken;
     }
 
-    private static (double X, double Y) Free((double X, double Y) anchor, IReadOnlyCollection<(double X, double Y)> taken)
+    /// <summary>The free place nearest to another, for something that isn't in the picture yet.</summary>
+    /// <param name="anchor">The place to stay near.</param>
+    /// <param name="taken">The places in use.</param>
+    /// <returns>The place.</returns>
+    internal static (double X, double Y) Free((double X, double Y) anchor, IReadOnlyCollection<(double X, double Y)> taken)
     {
         var (x, y) = (Snap(anchor.X), Snap(anchor.Y));
         for (var ring = 1; ring <= Reach; ring++)

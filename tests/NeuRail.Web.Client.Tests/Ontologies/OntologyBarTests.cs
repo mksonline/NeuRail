@@ -12,16 +12,18 @@ public sealed class OntologyBarTests : ClientTestContext
 {
     private readonly OntologyEditorModel _model = new();
     private string? _helper;
+    private QuestionPreview? _preview;
+    private IReadOnlyList<OntologyProposal> _proposals = [];
 
     [Fact]
     public void Typing_ASentence_ProposesAndApplies()
     {
         var cut = Show(OntologySamples.Map);
 
-        cut.Find("#map-command").Input("call cust_mstr Customer");
-        cut.Find("#map-command").KeyDown("Enter");
+        cut.On("#map-command", each => each.Input("call cust_mstr Customer"));
+        cut.On("#map-command", each => each.KeyDown("Enter"));
         cut.WaitForAssertion(() => Assert.Contains("Rename CustMstr to Customer", cut.Find("#proposals").TextContent, StringComparison.Ordinal));
-        cut.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Apply").Click();
+        cut.On(screen => screen.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Apply").Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Customer", _model.Document!.Classes.Keys));
     }
@@ -31,8 +33,8 @@ public sealed class OntologyBarTests : ClientTestContext
     {
         var cut = Show(OntologySamples.Map);
 
-        cut.Find("#map-command").Input("make it pretty");
-        cut.Find("#map-command").KeyDown("Enter");
+        cut.On("#map-command", each => each.Input("make it pretty"));
+        cut.On("#map-command", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.Contains("didn't understand", cut.Find("#command-problem").TextContent, StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("#map-helper"));
@@ -47,40 +49,58 @@ public sealed class OntologyBarTests : ClientTestContext
         await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("Helper"));
         Assert.Equal("Helper", _helper);
 
-        cut.Find("#map-command").Input("the customer master is really our customers");
-        cut.Find("#map-command").KeyDown("Enter");
+        cut.On("#map-command", each => each.Input("the customer master is really our customers"));
+        cut.On("#map-command", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("#proposals li")));
         Assert.Contains("Rename CustMstr to Customer", cut.Find("#proposals").TextContent, StringComparison.Ordinal);
-        cut.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Reject").Click();
+        cut.On(screen => screen.FindAll("#proposals button").First(button => button.TextContent.Trim() == "Reject").Click());
         // The button's handler is async, so the list can go after Click returns (the M17 flake pattern).
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#proposals")));
 
         Api.InterpretedLines = ["nothing useful"];
-        cut.Find("#map-command").Input("hmm");
-        cut.Find("#map-command").KeyDown("Enter");
+        cut.On("#map-command", each => each.Input("hmm"));
+        cut.On("#map-command", each => each.KeyDown("Enter"));
         cut.WaitForAssertion(() => Assert.Contains("didn't find a change", cut.Find("#command-problem").TextContent, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TryAQuestion_PreviewsTheThingsAndSource()
+    public void TryAQuestion_TellsThePageWhatChatWouldUse()
     {
-        var cut = Show(OntologySamples.Map);
+        var cut = Show(OntologySamples.HrYaml);
 
-        cut.Find("#map-question").Input("total invoices per customer");
+        cut.On("#map-question", each => each.Input("who reports to Priya"));
+        cut.WaitForAssertion(() => Assert.Equal(["Employee"], _preview?.Things));
 
-        cut.WaitForAssertion(() => Assert.Contains("Would ask Sales about", cut.Find("#question-preview").TextContent, StringComparison.Ordinal));
+        cut.On("#map-question", each => each.KeyDown("Escape"));
+
+        cut.WaitForAssertion(() => Assert.Null(_preview));
+        Assert.True(string.IsNullOrEmpty(cut.Find("#map-question").GetAttribute("value")));
     }
 
     [Fact]
-    public void TryAQuestion_ConfirmedThings_ExplainShowsTheReads()
+    public async Task Proposals_AnsweredOnTheGraph_AreAppliedOrDropped()
     {
-        var cut = Show(OntologySamples.Map.Replace("neurail.status: draft", "neurail.status: confirmed", StringComparison.Ordinal));
+        var cut = Show(OntologySamples.Map);
+        foreach (var sentence in new[] { "confirm Invoice", "make amount a thing" })
+        {
+            cut.On("#map-command", each => each.Input(sentence));
+            cut.On("#map-command", each => each.KeyDown("Enter"));
+        }
 
-        cut.Find("#map-question").Input("total invoices per customer");
+        cut.WaitForAssertion(() => Assert.Equal(2, _proposals.Count));
 
-        cut.WaitForAssertion(() => Assert.Contains(
-            "Sales: SELECT id, customer_id, amount FROM invoices (at most 200 rows, confirmed details only)", cut.Find("#question-explain").TextContent, StringComparison.Ordinal));
+        var (confirm, make) = (_proposals[0].Id, _proposals[1].Id);
+
+        // Answering twice reaches nobody else: the second answer isn't for the one that took its place.
+        await cut.InvokeAsync(() => cut.Instance.AnswerAsync(confirm, yes: true));
+        await cut.InvokeAsync(() => cut.Instance.AnswerAsync(confirm, yes: true));
+        Assert.Equal([make], _proposals.Select(each => each.Id));
+        await cut.InvokeAsync(() => cut.Instance.AnswerAsync(make, yes: false));
+
+        Assert.Empty(_proposals);
+        Assert.True(_model.Document!.Classes["Invoice"].IsConfirmed);
+        Assert.Equal(2, _model.Document.Classes.Count);
     }
 
     private IRenderedComponent<OntologyBar> Show(string text, params string[] assistants)
@@ -91,6 +111,8 @@ public sealed class OntologyBarTests : ClientTestContext
         cut = Render<OntologyBar>(parameters => parameters
             .Add(bar => bar.Model, _model)
             .Add(bar => bar.Assistants, assistants)
+            .Add(bar => bar.Previewed, preview => _preview = preview)
+            .Add(bar => bar.Proposed, proposals => _proposals = proposals)
             .Add(bar => bar.HelperChanged, helper =>
             {
                 _helper = helper;

@@ -96,6 +96,37 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
         Assert.DoesNotContain("@acme.test", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("public", "public", true)]
+    [InlineData("confidential", "public", false)]
+    [InlineData("public", "confidential", false)]
+    public async Task Samples_ALabelLoweredButNotSaved_IsNeverSuggested(string savedLink, string savedKey, bool isSuggested)
+    {
+        // The invoice's customer number, and the ID it would point at: Confidential in the saved ontology, Public in the sent one.
+        var (_, document) = await DraftAsync();
+        var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
+        var link = read.SlotNamesOf("Invoice").Single(detail => read.IsLink(read.SlotOf("Invoice", detail)!));
+        var invoice = read.Classes["Invoice"];
+        var key = read.SlotNamesOf("Customer").Single(detail => read.SlotOf("Customer", detail)!.Identifier == true);
+        string With(string linkLabel, string keyLabel) => OntologySerializer.Write(
+            read with
+            {
+                Classes = read.Classes.SetItem("Invoice", invoice with { Slots = [.. invoice.Slots.Select(slot => slot == link ? "customer_id" : slot)] }),
+                Slots = read.Slots
+                    .SetItem("customer_id", new OntologySlot().WithAnnotation(OntologyAnnotations.Sensitivity, linkLabel))
+                    .SetItem(key, read.Slots[key].WithAnnotation(OntologyAnnotations.Sensitivity, keyLabel)),
+            },
+            OntologyFormat.Yaml);
+        var created = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Lowered", null, OntologyFormat.Yaml, With(savedLink, savedKey)), Ct);
+        var id = (await created.Content.ReadFromJsonAsync<OntologyDto>(Ct))!.Id;
+
+        var response = await _client.PostAsJsonAsync($"api/v1/ontologies/{id}/samples", new OntologySampleDto(With("public", "public"), OntologyFormat.Yaml), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var report = (await response.Content.ReadFromJsonAsync<OntologySampleReport>(JsonSerializerOptions.Web, Ct))!;
+        Assert.Equal(isSuggested, report.Suggestions.Any(each => each.Kind == OntologySuggestionKind.Link && each.Detail == "customer_id" && each.Target == "Customer"));
+    }
+
     [Fact]
     public async Task Peek_AThingNotSavedYet_IsMaskedByTheSavedLabelOfItsColumn()
     {

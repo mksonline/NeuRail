@@ -34,6 +34,35 @@
         }
     }
 
+    @if (Suggestions.Count > 0)
+    {
+        <h3>NeuRail suggests</h3>
+        <ul class="plain suggestions" id="overview-suggestions">
+            @foreach (var suggestion in Suggestions)
+            {
+                var sentence = OntologySuggestions.Sentence(suggestion, Document);
+                <li @key="suggestion.Key">
+                    <p>@if (Graph.Nodes.Count > 1)
+                    {
+                        <span class="quiet">@suggestion.Thing: </span>
+                    }@sentence</p>
+                    <div class="actions">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => Answered.InvokeAsync(new GraphAnswer(suggestion.Key, true))" Disabled="Disabled" aria-label="@($"Accept: {sentence}")">Accept</MudButton>
+                        <MudButton Size="Size.Small" OnClick="() => Answered.InvokeAsync(new GraphAnswer(suggestion.Key, false))" Disabled="Disabled" aria-label="@($"Dismiss: {sentence}")">Dismiss</MudButton>
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (Suggestions.Count > 1)
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="AcceptAll" Disabled="Disabled" id="overview-accept-all">Accept all @Suggestions.Count</MudButton>
+        }
+    }
+    @if (TooFew is { } tooFew)
+    {
+        <p class="quiet" id="overview-too-few">@tooFew</p>
+    }
+
     @if (Graph.Removed.Count > 0)
     {
         <h3>Removed since you saved</h3>

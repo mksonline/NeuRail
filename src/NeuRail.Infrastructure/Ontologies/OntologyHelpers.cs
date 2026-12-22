@@ -41,6 +41,10 @@ public sealed class OntologyHelpers(IAssistantProvider assistants, IChatClientPr
         THING means TEXT           (a one-line description)
         confirm THING
         THING.DETAIL is confidential
+        THING.DETAIL is also called WORD, WORD
+        an ITEM VERB one OWNER     (a link with its own words, such as: an Employee reports to one Employee)
+        DETAIL identifies THING    (the detail that is the thing's ID)
+        make THING.DETAIL a thing  (each different value of the detail becomes a thing)
         If nothing fits, reply with nothing.
         """;
 

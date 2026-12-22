@@ -28,6 +28,84 @@ public sealed class OntologyGraphTests
         Assert.Equal(["Employee", "Designation"], box.Things);
     }
 
+    private static readonly OntologySuggestion[] Suggested =
+    [
+        new(OntologySuggestionKind.Identifier, "Employee", "EmpID", null, 60, 60, 0),
+        new(OntologySuggestionKind.Link, "Employee", "MgrID", "Employee", 59, 9, 59) { NeedsIdentifier = "EmpID" },
+        new(OntologySuggestionKind.ThingFromColumn, "Employee", "Designation", null, 60, 6, 0),
+    ];
+
+    [Fact]
+    public void Build_Suggestions_AreSuggestedNodesEdgesAndAnIdChip()
+    {
+        var document = Read(OntologySamples.FreshHr);
+        var layout = GraphLayout.Arrange(document, OntologyLayout.Empty);
+
+        var graph = OntologyGraph.Build(document, null, layout, [], report: new OntologySampleReport([], []) { Suggestions = Suggested });
+
+        Assert.Single(graph.Nodes);
+        Assert.Empty(graph.Edges);
+        Assert.Equal(["ID? EmpID", "MgrID?", "Designation?"], graph.Guesses.Select(guess => guess.Name));
+        Assert.Equal((null, null), (graph.Guesses[0].Node, graph.Guesses[0].Edge));
+        Assert.Equal(("Employee", "Employee", GraphState.Suggested), (graph.Guesses[1].Edge!.Thing, graph.Guesses[1].Edge!.Target, graph.Guesses[1].Edge!.State));
+        var circle = graph.Guesses[2];
+        Assert.Equal(circle.Node, circle.Edge!.Target);
+        Assert.False(document.Classes.ContainsKey(circle.Node!));
+        Assert.NotEqual((graph.Nodes[0].X, graph.Nodes[0].Y), (circle.X, circle.Y));
+        Assert.Equal("EmpID is different on all 60 rows: is it the ID?", graph.Guesses[0].Sentence);
+        Assert.Equal("59 of 59 MgrID values are an EmpID: does an Employee link to an Employee?", graph.Guesses[1].Sentence);
+        Assert.Equal("Designation has 6 values across 60 rows: make it a thing?", circle.Sentence);
+    }
+
+    [Fact]
+    public void Build_DismissedSuggestion_IsNotDrawn()
+    {
+        var document = Read(OntologySamples.FreshHr);
+        var layout = GraphLayout.Arrange(document, OntologyLayout.Empty.Dismiss("thing:Employee.Designation").Dismiss("id:Employee.EmpID"));
+
+        var graph = OntologyGraph.Build(document, null, layout, [], report: new OntologySampleReport([], []) { Suggestions = Suggested });
+
+        Assert.Equal(["link:Employee.MgrID>Employee"], graph.Guesses.Select(guess => guess.Key));
+    }
+
+    [Fact]
+    public void Build_TypedProposals_NewLinksAndThingsAreDrawn()
+    {
+        var document = Read(OntologySamples.FreshHr);
+        var proposals = new[] { "make Designation a thing", "an employee reports to an employee", "confirm Employee", "call Employee Person" }.Select(line => OntologyCommands.Parse(line, document).Proposal!).ToList();
+
+        var graph = OntologyGraph.Build(document, null, GraphLayout.Arrange(document, OntologyLayout.Empty), [], proposals: proposals);
+
+        Assert.Equal([($"tell:{proposals[0].Id}", "Designation?"), ($"tell:{proposals[1].Id}", "reports to?")], graph.Guesses.Select(guess => (guess.Key, guess.Name)));
+    }
+
+    [Fact]
+    public void Build_CollapsedBox_IsOneTileWithGatheredArrows()
+    {
+        var document = Read("""
+            name: x
+            classes:
+              A: { slots: [b, c], annotations: { neurail.source: one, neurail.table: a } }
+              B: { slots: [self], annotations: { neurail.source: two, neurail.table: b } }
+              C: { slots: [a], annotations: { neurail.source: Two, neurail.table: c } }
+            slots:
+              b: { range: B }
+              c: { range: C }
+              a: { range: A }
+              self: { range: C }
+            """);
+        var layout = GraphLayout.Arrange(document, OntologyLayout.Empty).Collapse("two", true);
+
+        var graph = OntologyGraph.Build(document, null, layout, []);
+
+        var tile = Assert.Single(graph.Tiles);
+        Assert.Equal(("two", 2), (tile.Source, tile.Count));
+        Assert.Equal([true, false, false], graph.Nodes.Select(node => graph.Shows(node.Thing)));
+        Assert.Equal([("A", tile.Key, 2), (tile.Key, "A", 1)], graph.Bundles.Select(bundle => (bundle.From, bundle.To, bundle.Links)));
+        Assert.Equal(4, graph.Edges.Count);
+        Assert.Empty(OntologyGraph.Build(document, null, layout.Collapse("TWO", false), []).Tiles);
+    }
+
     [Fact]
     public void Build_LinkToItself_IsALoopWithItsRole()
     {

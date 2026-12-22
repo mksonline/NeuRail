@@ -80,6 +80,9 @@ public sealed partial class OntologyEditorModel
         Forget();
         LastReset = null;
         Set(ontology.Document, ontology.Format);
+
+        // The same text: reading a large ontology once more takes the browser most of a second.
+        _savedDocument = Document;
     }
 
     /// <summary>Takes the text the user typed and checks it. What is typed until <see cref="EndTyping"/> is one step.</summary>

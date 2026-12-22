@@ -161,6 +161,29 @@
     margin-left: -8px;
 }
 
+.panel ::deep .with-action .row {
+    flex: 1;
+    justify-content: flex-start;
+    width: auto;
+}
+
+.panel ::deep .suggestions li {
+    padding: 8px 0;
+}
+
+.panel ::deep .suggestions li + li {
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.panel ::deep .suggestions p {
+    margin: 0 0 6px;
+}
+
+.panel ::deep #question-reads li {
+    margin-bottom: 8px;
+    overflow-wrap: anywhere;
+}
+
 .panel ::deep .row:hover,
 .panel ::deep .end:hover {
     background: var(--mud-palette-action-default-hover);

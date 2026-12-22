@@ -33,6 +33,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var links = new List<OntologyLinkMatch>();
         var values = new List<OntologyValueCount>();
         var labels = new ColumnLabels(document);
+        var personal = new PersonalValues();
         var rows = new Dictionary<string, Table>(StringComparer.Ordinal);
         var looked = 0;
         foreach (var (name, thing) in document.Classes)
@@ -90,7 +91,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
 
                 // Suggestions from values (spec §5.5b): emails, phone or card numbers under a detail that isn't
                 // Confidential. The message names the detail only, never a value.
-                if (!document.IsLink(slot) && SensitivitySuggested(detail, slot, table, column))
+                if (!document.IsLink(slot) && SensitivitySuggested(detail, slot, table, column, personal))
                 {
                     issues.Add(ValidationIssue.Warning(
                             IssueCodes.OntologyValuesLookSensitive,
@@ -107,7 +108,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             }
         }
 
-        var (suggestions, tooFew) = OntologySuggestionFinder.Find(document, rows, cancellationToken);
+        var (suggestions, tooFew) = OntologySuggestionFinder.Find(document, rows, personal, cancellationToken);
         return new OntologySampleReport(links, issues) { Values = values, Suggestions = suggestions, TooFewRows = tooFew };
     }
 
@@ -147,7 +148,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     /// Whether an unlabelled detail's sample values suggest it is sensitive while it isn't Confidential: at least three values,
     /// and more than half of them look like emails, phone or card numbers, or government ids.
     /// </summary>
-    internal static bool SensitivitySuggested(string detail, OntologySlot slot, Table table, int column)
+    internal static bool SensitivitySuggested(string detail, OntologySlot slot, Table table, int column, PersonalValues personal)
     {
         // A label a user set (or lowered, with FCH7601) is their call: only unlabelled details get the suggestion.
         if (OntologySensitivity.Label(slot) is not null || SensitivityOf(detail, slot, table.Columns[column]) == Sensitivity.Confidential)
@@ -155,7 +156,21 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             return false;
         }
 
-        return SensitivityHints.LookSensitive(table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).Take(IOntologySampleChecker.MaxRows).Select(Table.CellText));
+        return personal.In(table, column);
+    }
+
+    /// <summary>Which columns' values look personal, each looked at once per check: hundreds of things can read one table.</summary>
+    internal sealed class PersonalValues
+    {
+        private readonly Dictionary<(Table Table, int Column), bool> _known = [];
+
+        /// <summary>Whether a column's values look like emails, phone or card numbers, or government ids.</summary>
+        /// <param name="table">The table.</param>
+        /// <param name="column">The column's place in it.</param>
+        /// <returns><see langword="true"/> when more than half of them do.</returns>
+        public bool In(Table table, int column) =>
+            _known.TryGetValue((table, column), out var looks) ? looks
+            : _known[(table, column)] = SensitivityHints.LookSensitive(table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).Take(IOntologySampleChecker.MaxRows).Select(Table.CellText));
     }
 
     /// <summary>

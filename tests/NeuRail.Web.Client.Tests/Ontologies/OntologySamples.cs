@@ -113,6 +113,23 @@ internal static class OntologySamples
 
         """;
 
+    /// <summary>The people table as NeuRail drafts it: one thing, no ID, no link, nothing confirmed.</summary>
+    public const string FreshHr = """
+        name: hr
+        classes:
+          Employee:
+            slots: [EmpID, FirstName, LastName, Designation, Salary, MgrID]
+            annotations: { neurail.source: hr-db, neurail.table: Employees, neurail.status: draft }
+        slots:
+          EmpID: { range: integer }
+          FirstName: {}
+          LastName: {}
+          Designation: {}
+          Salary: { range: decimal }
+          MgrID: { range: integer }
+
+        """;
+
     /// <summary>The people example (<c>hr.ontology.yaml</c>): an employee who reports to an employee, and designations made from a column.</summary>
     public static string HrYaml { get; } = Fixtures.ReadOntology("hr.ontology.yaml");
 

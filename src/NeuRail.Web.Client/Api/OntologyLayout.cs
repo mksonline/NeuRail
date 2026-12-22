@@ -131,6 +131,28 @@ public sealed class OntologyLayout
         return Copy(Things.RemoveRange(Things.Keys.Where(thing => !document.Classes.ContainsKey(thing))));
     }
 
+    /// <summary>The picture with a suggestion dismissed for good.</summary>
+    /// <param name="suggestion">The suggestion's key.</param>
+    /// <returns>The new picture; the same one when the key can't be stored, or as many are stored as fit.</returns>
+    public OntologyLayout Dismiss(string suggestion)
+    {
+        ArgumentNullException.ThrowIfNull(suggestion);
+        return suggestion.Length is 0 or > MaxKeyLength || Dismissed.Count >= MaxEntries || Dismissed.Contains(suggestion)
+            ? this
+            : new OntologyLayout { Things = Things, Collapsed = Collapsed, Dismissed = Dismissed.Add(suggestion) };
+    }
+
+    /// <summary>The picture with a source's box collapsed into one tile, or open again.</summary>
+    /// <param name="source">The source.</param>
+    /// <param name="collapsed">Whether it is collapsed.</param>
+    /// <returns>The new picture; the same one when nothing changed.</returns>
+    public OntologyLayout Collapse(string source, bool collapsed)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var boxes = collapsed ? (source.Length is 0 or > MaxNameLength || Collapsed.Count >= MaxEntries ? Collapsed : Collapsed.Add(source)) : Collapsed.Remove(source);
+        return ReferenceEquals(boxes, Collapsed) ? this : new OntologyLayout { Things = Things, Collapsed = boxes, Dismissed = Dismissed };
+    }
+
     private OntologyLayout Copy(ImmutableDictionary<string, ThingPlace> things) => new() { Things = things, Collapsed = Collapsed, Dismissed = Dismissed };
 
     private static IEnumerable<string> Usable(IEnumerable<string?>? names, int longest) =>

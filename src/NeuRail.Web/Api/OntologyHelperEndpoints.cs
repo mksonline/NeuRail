@@ -50,7 +50,11 @@ internal static class OntologyHelperEndpoints
         }
 
         var labels = OntologyLabels.SavedLabels(before, document);
-        return TypedResults.Ok(report with { Links = [.. report.Links.Select(link => Stricter(labels, document, link))] });
+        return TypedResults.Ok(report with
+        {
+            Links = [.. report.Links.Select(link => Stricter(labels, document, link))],
+            Suggestions = [.. report.Suggestions.Where(each => MaySuggest(labels, document, each))],
+        });
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyPeek>>> PeekAsync(
@@ -148,6 +152,17 @@ internal static class OntologyHelperEndpoints
         }
 
         return match with { Pair = [value, .. pair.Skip(1).Select(cell => Stricter(target, cell))] };
+    }
+
+    // A column saved as Confidential is never suggested, also when the editor's text lowered it and isn't saved. The same
+    // holds for the ID a link would point at.
+    private static bool MaySuggest(Func<string, Dictionary<string, Sensitivity>> saved, OntologyDocument sent, OntologySuggestion suggestion)
+    {
+        bool IsConfidential(string thing, string? detail) => detail is not null && saved(thing).TryGetValue(detail, out var label) && label == Sensitivity.Confidential;
+
+        return !IsConfidential(suggestion.Thing, suggestion.Detail)
+            && (suggestion.Target is not { } target
+                || !IsConfidential(target, suggestion.NeedsIdentifier ?? sent.SlotNamesOf(target).FirstOrDefault(detail => sent.SlotOf(target, detail)?.Identifier == true)));
     }
 
     private static OntologyPeekCell Stricter(Dictionary<string, Sensitivity> saved, OntologyPeekCell cell)

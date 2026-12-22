@@ -14,7 +14,6 @@ public sealed partial class OntologyBar
 {
     private readonly List<OntologyProposal> _proposals = [];
     private OntologyDocument? _previewed;
-    private QuestionPreview? _preview;
     private string? _question;
     private string? _command;
     private string? _problem;
@@ -52,6 +51,10 @@ public sealed partial class OntologyBar
     [Parameter]
     public EventCallback<QuestionPreview?> Previewed { get; set; }
 
+    /// <summary>Raised when the list of proposals changed, so the graph can draw them.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<OntologyProposal>> Proposed { get; set; }
+
     [Inject]
     private IOntologyApi Ontologies { get; set; } = default!;
 
@@ -63,12 +66,36 @@ public sealed partial class OntologyBar
     protected override Task OnParametersSetAsync() =>
         _question is not null && !ReferenceEquals(_previewed, Document) ? AskAsync(_question) : Task.CompletedTask;
 
+    /// <summary>Clears the question, as someone who is done with it does.</summary>
+    /// <returns>A task that completes when the page knows.</returns>
+    public Task EndQuestionAsync() => AskAsync(null);
+
+    /// <summary>Applies or drops a proposal from outside the list.</summary>
+    /// <param name="id">Which one; one that is gone does nothing.</param>
+    /// <param name="yes">Whether to apply it.</param>
+    /// <returns>A task that completes when it is done.</returns>
+    public async Task AnswerAsync(Guid id, bool yes)
+    {
+        if (_proposals.Find(each => each.Id == id) is { } proposal)
+        {
+            await (yes ? ApplyProposal(proposal) : DropAsync(proposal));
+            StateHasChanged();
+        }
+    }
+
     private Task AskAsync(string? question)
     {
         _question = question;
         _previewed = Document;
-        _preview = Document is null || string.IsNullOrWhiteSpace(question) ? null : QuestionPreview.Of(Document, question);
-        return Previewed.InvokeAsync(_preview);
+        return Previewed.InvokeAsync(Document is null || string.IsNullOrWhiteSpace(question) ? null : QuestionPreview.Of(Document, question));
+    }
+
+    private Task QuestionKeyAsync(KeyboardEventArgs args) => args.Key == "Escape" && !string.IsNullOrEmpty(_question) ? AskAsync(null) : Task.CompletedTask;
+
+    private Task DropAsync(OntologyProposal proposal)
+    {
+        _proposals.Remove(proposal);
+        return Proposed.InvokeAsync([.. _proposals]);
     }
 
     private async Task CommandKeyAsync(KeyboardEventArgs args)
@@ -93,6 +120,7 @@ public sealed partial class OntologyBar
             _proposals.Add(proposal);
             _command = null;
             _problem = null;
+            await Proposed.InvokeAsync([.. _proposals]);
             return;
         }
 
@@ -108,6 +136,7 @@ public sealed partial class OntologyBar
             var reply = await Ontologies.InterpretOntologyAsync(OntologyId, new OntologyInterpretDto(sentence, Helper, [.. Document.Classes.Keys.Take(100)]), CancellationToken.None);
             var understood = reply.Lines.Select(line => OntologyCommands.Parse(line, Document).Proposal).OfType<OntologyProposal>().ToList();
             _proposals.AddRange(understood);
+            await Proposed.InvokeAsync([.. _proposals]);
             _problem = understood.Count == 0 ? "The helper model didn't find a change in that sentence." : null;
             _command = understood.Count == 0 ? _command : null;
         }
@@ -119,7 +148,7 @@ public sealed partial class OntologyBar
 
     private async Task ApplyProposal(OntologyProposal proposal)
     {
-        _proposals.Remove(proposal);
+        await DropAsync(proposal);
         try
         {
             if (Model.Apply(proposal.Apply, proposal.Text))

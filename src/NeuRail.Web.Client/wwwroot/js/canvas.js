@@ -4,7 +4,13 @@
 // cards' ports are laid out. It reports only finished gestures to .NET.
 
 const minZoom = 0.25;
+// The ontology graph goes further out: a large one is mostly closed boxes, which stay readable.
+const graphMinZoom = 0.05;
 const maxZoom = 2;
+
+// The room a closed box's tile takes on the ontology graph, with the gap for the arrows between two of them.
+const tileWidth = 190;
+const tileHeight = 140;
 
 // How near an input, in screen pixels, a dragged link is pulled onto it; once snapped, it lets go only further out,
 // so the line doesn't flicker between neighbouring inputs.
@@ -760,8 +766,10 @@ export function attach(root, dotnet, options) {
  *     `div[data-box]` (`data-members`, a JSON list of circles) with its `[data-box-handle]`. A `[data-link-handle]` starts a
  *     link from its circle, `[data-near]` moves with the circle it names, and `[data-own]` is a plain button or field that
  *     the pointer's gestures leave alone.
+ *     `[data-fixed]` on a circle keeps it where it is, `[data-tile]` on one keeps its size on the screen at any zoom, and
+ *     `[data-lens]` is the frame on the small map that follows the view.
  * @param {any} dotnet The .NET object that receives NodeMoved, NodeClicked, NodeDoubleClicked, LinkClicked, LinkDrawn,
- *     BoxMoved, BackgroundClicked, BackgroundDoubleClicked, ArrowPressed, DeletePressed and ViewportChanged.
+ *     BoxMoved, BackgroundClicked, EscapePressed, BackgroundDoubleClicked, ArrowPressed, DeletePressed and ViewportChanged.
  * @param {{ grid: number, edge: number, top: number }} options The grid, and how far a box reaches past its circles' centres.
  * @returns {object} The controller .NET calls back.
  */
@@ -784,12 +792,60 @@ export function attachGraph(root, dotnet, options) {
     let notifyTimer = 0;
     let firstTimer = 0;
     let glide = 0;
+    let lens = null;
+    let shownZoom = 0;
+    let room = Infinity;
 
     const apply = () => {
         world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
-        const size = grid * view.zoom;
+        // Far out, every second dot goes, and every second of those: closer than this they are a grey wash.
+        let size = grid * view.zoom;
+        while (size < 12) {
+            size *= 2;
+        }
+
         root.style.backgroundSize = `${size}px ${size}px`;
         root.style.backgroundPosition = `${view.x}px ${view.y}px`;
+        if (lens) {
+            lens.setAttribute("x", -view.x / view.zoom);
+            lens.setAttribute("y", -view.y / view.zoom);
+            lens.setAttribute("width", root.clientWidth / view.zoom);
+            lens.setAttribute("height", root.clientHeight / view.zoom);
+            // Nothing to find when all of it is in sight.
+            lens.closest(".mini").style.visibility = [...circles.values()].every(sees) ? "hidden" : "";
+        }
+
+        if (shownZoom !== view.zoom) {
+            shownZoom = view.zoom;
+            // Too small to read: the names stay, the small print goes.
+            root.classList.toggle("far", view.zoom < 0.6);
+            const steady = links.filter(link => circles.get(link.from)?.tile || circles.get(link.to)?.tile);
+            if (steady.length > 0) {
+                sizeTiles();
+                steady.forEach(draw);
+            }
+        }
+    };
+
+    const sees = circle => {
+        const x = circle.x * view.zoom + view.x;
+        const y = circle.y * view.zoom + view.y;
+        const r = circle.r * view.zoom;
+        return x - r >= 0 && y - r >= 0 && x + r <= root.clientWidth && y + r <= root.clientHeight;
+    };
+
+    // A tile and what hangs on it are as large on the screen at 20% as at 100%, so a closed box can always be read, as long as
+    // they have room beside each other.
+    const grownAt = zoom => Math.max(1, Math.min(1 / Math.min(1, zoom), room));
+
+    const sizeTiles = () => {
+        const grown = grownAt(view.zoom);
+        world.style.setProperty("--steady", grown);
+        for (const circle of circles.values()) {
+            if (circle.tile) {
+                circle.r = circle.tile * grown;
+            }
+        }
     };
 
     const notifyViewport = () => {
@@ -833,17 +889,37 @@ export function attachGraph(root, dotnet, options) {
 
     const centredOn = (x, y, zoom = view.zoom) => ({ x: root.clientWidth / 2 - x * zoom, y: root.clientHeight / 2 - y * zoom, zoom });
 
-    const fit = smooth => goTo(fitted(root, [
-        ...[...circles.values()].map(circle => ({ left: circle.x - circle.r - 40, top: circle.y - circle.r - 76, right: circle.x + circle.r + 40, bottom: circle.y + circle.r + 24 })),
+    const fittedAt = zoom => fitted(root, [
+        ...[...circles.values()].map(circle => {
+            const r = circle.tile ? circle.tile * grownAt(zoom) : circle.r;
+            return circle.tile ? { left: circle.x - r, top: circle.y - r, right: circle.x + r, bottom: circle.y + r }
+                : { left: circle.x - r - 40, top: circle.y - r - 76, right: circle.x + r + 40, bottom: circle.y + r + 24 };
+        }),
         ...boxes.map(box => extent(box)).filter(box => box),
-    ]), smooth);
+    ], graphMinZoom);
+
+    // Tiles take more of the graph the further out the view is, so the zoom that fits them is found in a few steps.
+    const fit = smooth => {
+        let target = fittedAt(1);
+        for (let i = 0; i < 6 && target.zoom < 1; i++) {
+            target = fittedAt(target.zoom);
+        }
+
+        goTo(target, smooth);
+    };
 
     // Reads what Blazor rendered: where the circles are, and which arrows, chips and boxes go with them.
     const read = () => {
         circles = new Map([...world.querySelectorAll("[data-node]")].map(element => {
             const r = parseFloat(element.dataset.r) || 52;
-            return [element.dataset.node, { element, r, near: [], x: (parseFloat(element.style.left) || 0) + r, y: (parseFloat(element.style.top) || 0) + r }];
+            // A circle is placed by its corner and a tile by its middle, since it grows as the view gets smaller.
+            const tile = element.dataset.tile !== undefined ? r : 0;
+            const off = tile ? 0 : r;
+            return [element.dataset.node, { element, r, tile, off, fixed: element.dataset.fixed !== undefined, near: [], x: (parseFloat(element.style.left) || 0) + off, y: (parseFloat(element.style.top) || 0) + off }];
         }));
+        const tiles = [...circles.values()].filter(circle => circle.tile);
+        room = Math.min(...tiles.flatMap((one, i) => tiles.slice(i + 1).map(other => Math.max(Math.abs(one.x - other.x) / tileWidth, Math.abs(one.y - other.y) / tileHeight))));
+        sizeTiles();
         // What sits on a circle's edge moves with it.
         for (const element of world.querySelectorAll("[data-near]")) {
             const circle = circles.get(element.dataset.near);
@@ -859,6 +935,7 @@ export function attachGraph(root, dotnet, options) {
             lane: Number(group.dataset.lane) || 0,
             lanes: Number(group.dataset.lanes) || 1,
         }));
+        lens = root.querySelector("[data-lens]");
         boxes = [...world.querySelectorAll("[data-box]")].map(element => ({ element, source: element.dataset.box, members: JSON.parse(element.dataset.members || "[]") }));
     };
 
@@ -975,8 +1052,8 @@ export function attachGraph(root, dotnet, options) {
         for (const item of move.items) {
             item.circle.x = item.x + move.dx;
             item.circle.y = item.y + move.dy;
-            item.circle.element.style.left = `${item.circle.x - item.circle.r}px`;
-            item.circle.element.style.top = `${item.circle.y - item.circle.r}px`;
+            item.circle.element.style.left = `${item.circle.x - item.circle.off}px`;
+            item.circle.element.style.top = `${item.circle.y - item.circle.off}px`;
             for (const near of item.circle.near) {
                 near.element.style.left = `${item.circle.x + near.dx}px`;
                 near.element.style.top = `${item.circle.y + near.dy}px`;
@@ -1118,7 +1195,9 @@ export function attachGraph(root, dotnet, options) {
         const link = event.target.closest("[data-chip], g[data-link]");
         const handle = event.target.closest("[data-box-handle]");
         const start = { startX: event.clientX, startY: event.clientY, moved: false, frame: 0 };
-        if (node) {
+        if (node && circles.get(node.dataset.node)?.fixed) {
+            gesture = { ...start, kind: "fixed", name: node.dataset.node };
+        } else if (node) {
             gesture = { ...start, ...moving([node.dataset.node]), kind: "node", name: node.dataset.node };
         } else if (link) {
             gesture = { ...start, kind: "link", name: link.dataset.chip ?? link.dataset.link };
@@ -1164,7 +1243,7 @@ export function attachGraph(root, dotnet, options) {
             root.classList.add("panning");
             view = { ...view, x: gesture.x + dx, y: gesture.y + dy };
             apply();
-        } else if (gesture.kind !== "link") {
+        } else if (gesture.items) {
             const move = gesture;
             move.dx = dx / view.zoom;
             move.dy = dy / view.zoom;
@@ -1207,7 +1286,7 @@ export function attachGraph(root, dotnet, options) {
 
         if (done.moved && done.kind === "pan") {
             notifyViewport();
-        } else if (done.moved && done.kind !== "link") {
+        } else if (done.moved && done.items) {
             settle(done.kind, done.name, done);
         } else if (event.type === "pointercancel") {
             return;
@@ -1220,7 +1299,7 @@ export function attachGraph(root, dotnet, options) {
             } else {
                 dotnet.invokeMethodAsync("BackgroundClicked");
             }
-        } else if (done.kind === "node") {
+        } else if (done.kind === "node" || done.kind === "fixed") {
             dotnet.invokeMethodAsync(isDouble(done.name, event) ? "NodeDoubleClicked" : "NodeClicked", done.name);
         } else if (done.kind === "link") {
             dotnet.invokeMethodAsync("LinkClicked", done.name);
@@ -1229,7 +1308,7 @@ export function attachGraph(root, dotnet, options) {
 
     const zoomAt = (px, py, factor) => {
         stopGlide();
-        view = zoomedAt(view, px, py, factor);
+        view = zoomedAt(view, px, py, factor, graphMinZoom);
         apply();
         notifyViewport();
     };
@@ -1298,7 +1377,7 @@ export function attachGraph(root, dotnet, options) {
         }
 
         if (event.key === "Escape") {
-            dotnet.invokeMethodAsync("BackgroundClicked");
+            dotnet.invokeMethodAsync("EscapePressed");
             return;
         }
 
@@ -1400,6 +1479,7 @@ export function attachGraph(root, dotnet, options) {
 
             links.forEach(draw);
             boxes.forEach(drawBox);
+            apply();
             if (!drawn && circles.size > 0) {
                 drawn = true;
                 world.classList.add("first-draw");
@@ -1419,6 +1499,8 @@ export function attachGraph(root, dotnet, options) {
                 goTo(centredOn(at.x, at.y, Math.max(view.zoom, 0.8)));
             }
         },
+        /** Glides to a place, keeping the zoom. */
+        flyToPoint: (x, y) => goTo(centredOn(x, y)),
         /** Gives a circle the focus, moving the view only when it is out of sight. */
         focusNode: name => {
             const circle = circles.get(name);
@@ -1435,6 +1517,27 @@ export function attachGraph(root, dotnet, options) {
         },
         /** Brings a circle into view, when it is out of sight. */
         show: name => bringIn(circles.get(name)),
+        /** Glides to some circles, with all of them in view. */
+        frame: names => {
+            const some = names.map(name => circles.get(name)).filter(circle => circle);
+            if (some.length > 0) {
+                goTo(fitted(root, some.map(circle => ({ left: circle.x - circle.r, top: circle.y - circle.r - 60, right: circle.x + circle.r, bottom: circle.y + circle.r })), graphMinZoom));
+            }
+        },
+        /** Glides to a box, with all of it in view. */
+        showBox: source => {
+            const box = boxes.find(each => each.source === source);
+            const at = box && extent(box);
+            if (at) {
+                goTo(fitted(root, [at], graphMinZoom));
+            }
+        },
+        /** Shows the whole graph, when a circle that was just proposed is out of sight. */
+        showGuesses: () => {
+            if ([...circles.values()].some(circle => circle.fixed && !sees(circle))) {
+                fit(true);
+            }
+        },
         /** Gives a field on the graph the focus, with its text selected. */
         select: field => {
             field?.focus({ preventScroll: true });
@@ -1479,13 +1582,13 @@ function clientToWorld(root, view, clientX, clientY) {
 }
 
 /** The view zoomed by a factor, within the limits, with the canvas point (px, py) staying where it is. */
-function zoomedAt(view, px, py, factor) {
-    const zoom = Math.min(maxZoom, Math.max(minZoom, view.zoom * factor));
+function zoomedAt(view, px, py, factor, least = minZoom) {
+    const zoom = Math.min(maxZoom, Math.max(least, view.zoom * factor));
     return { x: px - (px - view.x) * (zoom / view.zoom), y: py - (py - view.y) * (zoom / view.zoom), zoom };
 }
 
 /** The view that shows every box { left, top, right, bottom } in the middle, with a margin, at most at 100%. */
-function fitted(root, boxes) {
+function fitted(root, boxes, least = minZoom) {
     if (boxes.length === 0) {
         return { x: 0, y: 0, zoom: 1 };
     }
@@ -1495,7 +1598,7 @@ function fitted(root, boxes) {
     const right = Math.max(...boxes.map(box => box.right));
     const bottom = Math.max(...boxes.map(box => box.bottom));
     const margin = 48;
-    const zoom = Math.min(1, Math.max(minZoom,
+    const zoom = Math.min(1, Math.max(least,
         Math.min((root.clientWidth - 2 * margin) / (right - left), (root.clientHeight - 2 * margin) / (bottom - top))));
     return {
         x: (root.clientWidth - (right - left) * zoom) / 2 - left * zoom,

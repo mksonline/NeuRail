@@ -29,6 +29,7 @@ public sealed partial class OntologyPanel : IDisposable
     private bool _textOpened;
     private bool _changes;
     private bool _following;
+    private bool _asking;
     private int _fresh;
     private string? _formatProblem;
     private int _tab;
@@ -71,6 +72,34 @@ public sealed partial class OntologyPanel : IDisposable
     /// <summary>The link drawn a moment ago, whose wording takes the caret.</summary>
     [Parameter]
     public OntologySelection? New { get; set; }
+
+    /// <summary>What Chat would do with the question being tried; <see langword="null"/> without one.</summary>
+    [Parameter]
+    public QuestionPreview? Preview { get; set; }
+
+    /// <summary>Raised when someone is done with the question.</summary>
+    [Parameter]
+    public EventCallback QuestionEnded { get; set; }
+
+    /// <summary>The thing the graph shows with only its neighbours.</summary>
+    [Parameter]
+    public string? Focused { get; set; }
+
+    /// <summary>Raised when someone focuses on a thing or stops.</summary>
+    [Parameter]
+    public EventCallback<string?> FocusedChanged { get; set; }
+
+    /// <summary>Raised when someone accepts or dismisses a suggestion.</summary>
+    [Parameter]
+    public EventCallback<GraphAnswer> Answered { get; set; }
+
+    /// <summary>Raised when someone accepts every suggestion.</summary>
+    [Parameter]
+    public EventCallback AcceptAll { get; set; }
+
+    /// <summary>Raised when a detail is dragged out of the panel, and with <see langword="null"/> when it is let go.</summary>
+    [Parameter]
+    public EventCallback<DraggedDetail?> Dragged { get; set; }
 
     /// <summary>Whether the panel is wide, for the text.</summary>
     [Parameter]
@@ -130,7 +159,10 @@ public sealed partial class OntologyPanel : IDisposable
 
     private GraphNode? Node => Selection.Kind == OntologySelectionKind.Thing ? Graph?.Nodes.FirstOrDefault(node => node.Thing == Selection.Thing) : null;
 
-    private string Heading => Selection.Kind switch
+    // The question has the panel until someone selects something.
+    private QuestionPreview? Asked => Selection.Kind == OntologySelectionKind.None ? Preview : null;
+
+    private string Heading => Asked is not null ? "What Chat would do" : Selection.Kind switch
     {
         OntologySelectionKind.Thing or OntologySelectionKind.IsA => Selection.Thing!,
         OntologySelectionKind.Link => $"{Selection.Thing}: {OntologyNames.Words(Selection.Link!)}",
@@ -174,6 +206,13 @@ public sealed partial class OntologyPanel : IDisposable
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        if (Asked is not null != _asking)
+        {
+            _asking = !_asking;
+            _fresh++;
+            Tab = _asking ? DetailsTab : Tab;
+        }
+
         var following = _following;
         _following = false;
         if (Selection == _shown)

@@ -51,7 +51,8 @@
                 <tbody>
                     @foreach (var detail in Details)
                     {
-                        <tr @key="detail.Name" class="@(_detail == detail.Name ? "chosen" : null)" @onclick="() => Choose(detail.Name)">
+                        <tr @key="detail.Name" class="@(_detail == detail.Name ? "chosen" : null)" @onclick="() => Choose(detail.Name)"
+                            draggable="@(CanDrag(detail.Name) ? "true" : null)" title="@(CanDrag(detail.Name) ? "Drag it onto the graph to make it a thing" : null)" @ondragstart="() => StartDragAsync(detail.Name)" @ondragend="() => Dragged.InvokeAsync(null)">
                             <th scope="row"><button type="button" class="cell" aria-expanded="@(_detail == detail.Name ? "true" : "false")" id="@($"detail-{detail.Name}")">@detail.Name</button></th>
                             <td>@detail.Column</td><td>@detail.Kind</td><td>@detail.Marks</td>
                         </tr>

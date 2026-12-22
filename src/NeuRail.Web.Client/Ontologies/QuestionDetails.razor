@@ -1,0 +1,63 @@
+@inherits OntologyEditPart
+@* The panel while a question is tried: what Chat would use, read and leave out. Nothing runs. *@
+<div class="question-details" id="question-details">
+    <p class="sentence" id="question-preview" role="status">@Summary</p>
+    @if (Preview.Links.Count > 0)
+    {
+        <h3>Links it may use</h3>
+        <ul class="plain" id="question-links">
+            @foreach (var edge in Graph.Edges.Where(Preview.Uses))
+            {
+                <li @key="edge.Key">@edge.Sentence</li>
+            }
+        </ul>
+    }
+    @if (Preview.Drafts.Count > 0)
+    {
+        <h3>Drafts the question names</h3>
+        <p class="quiet">Chat ignores these until they are confirmed.</p>
+        <ul class="plain" id="question-drafts">
+            @foreach (var draft in Preview.Drafts)
+            {
+                <li @key="draft" class="with-action">
+                    <button type="button" class="row grow" @onclick="() => SelectionChanged.InvokeAsync(draft)">@Name(draft)</button>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => ConfirmAsync(draft)" Disabled="Disabled" aria-label="@($"Confirm {Name(draft)}")">Confirm</MudButton>
+                </li>
+            }
+        </ul>
+        @if (_problem is { } problem)
+        {
+            <p class="field-problem" role="alert" id="question-problem">@problem</p>
+        }
+    }
+    @if (Preview.Reads.Count + Preview.NotRead.Count > 0)
+    {
+        <h3>What it would read</h3>
+        <ul class="plain" id="question-reads">
+            @foreach (var read in Preview.Reads)
+            {
+                <li @key="read"><code>@read</code></li>
+            }
+            @foreach (var reason in Preview.NotRead)
+            {
+                <li @key="reason" class="quiet">Not read: @reason.</li>
+            }
+        </ul>
+    }
+    @if (Preview.Reads.Count > 0)
+    {
+        <p class="quiet" id="question-hints">Values that look like emails, phone or card numbers are masked too when Chat reads them.</p>
+    }
+    @if (Preview.Masked.Count > 0)
+    {
+        <h3>Masked</h3>
+        <p id="question-masked">@string.Join(", ", Preview.Masked). Chat knows these exist, but never sees a value.</p>
+    }
+    @if (Preview.NotUsed.Count > 0)
+    {
+        <h3>Not used</h3>
+        <p id="question-unused">@Some(Preview.NotUsed)</p>
+    }
+    <p class="quiet" id="question-nothing-ran">Nothing has run.</p>
+    <MudButton Size="Size.Small" OnClick="Ended" id="question-end">Stop trying the question</MudButton>
+</div>

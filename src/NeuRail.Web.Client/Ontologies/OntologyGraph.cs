@@ -86,6 +86,45 @@ public sealed record GraphEdge(
     public string Label => $"{Sentence}{(State == GraphState.Draft ? " A draft." : string.Empty)}{(Problems > 0 ? $" {OntologyGraph.Count(Problems, "problem")}." : string.Empty)}{(Change is { } change ? $" It was {OntologyGraph.SinceSaved(change)}." : string.Empty)}";
 }
 
+/// <summary>
+/// Something proposed and not in the ontology (spec §5.7): what Check on data suggests, or a sentence someone typed. It is
+/// drawn dashed in the accent colour with a "?", to accept or to dismiss.
+/// </summary>
+/// <param name="Key">Names it: the suggestion's key, or <c>tell:</c> and the proposal's id.</param>
+/// <param name="Thing">The thing it is about.</param>
+/// <param name="Name">What its chip or its circle says, such as "Designation?".</param>
+/// <param name="Sentence">It as a sentence, for the verdict's buttons.</param>
+/// <param name="X">The place of its circle, or of its chip when it is an ID.</param>
+/// <param name="Y">The place from the top.</param>
+/// <param name="Node">Its circle's key on the canvas, when it proposes a thing; no thing has a key like it.</param>
+/// <param name="Edge">Its arrow, when it proposes a link or a thing that is linked.</param>
+public sealed record GraphGuess(string Key, string Thing, string Name, string Sentence, double X, double Y, string? Node, GraphEdge? Edge);
+
+/// <summary>A source's box that is collapsed: one tile in place of its things.</summary>
+/// <param name="Source">The source.</param>
+/// <param name="Label">What it says: "hr-db · database".</param>
+/// <param name="Count">How many things are in it.</param>
+/// <param name="X">The tile's centre, from the left.</param>
+/// <param name="Y">The tile's centre, from the top.</param>
+public sealed record GraphTile(string Source, string Label, int Count, double X, double Y)
+{
+    /// <summary>The tile's key on the canvas; no thing has a name like it.</summary>
+    public string Key => KeyOf(Source);
+
+    internal static string KeyOf(string source) => $"box:{source.ToUpperInvariant()}";
+}
+
+/// <summary>The arrows between two ends of which one is a tile, drawn as one.</summary>
+/// <param name="From">The thing or tile they leave.</param>
+/// <param name="To">The thing or tile they point at.</param>
+/// <param name="Links">How many there are.</param>
+/// <param name="State">Confirmed when Chat uses any of them.</param>
+public sealed record GraphBundle(string From, string To, int Links, GraphState State)
+{
+    /// <summary>A key no other arrow has.</summary>
+    public string Key => string.Create(CultureInfo.InvariantCulture, $"b{From.Length}:{From}>{To}");
+}
+
 /// <summary>A box around the things of one source.</summary>
 /// <param name="Source">The source.</param>
 /// <param name="Label">What it says: "hr-db · database".</param>
@@ -97,7 +136,7 @@ public sealed record GraphBox(string Source, string Label, IReadOnlyList<string>
 /// An ontology as a picture (spec §6.2): a circle per thing, an arrow per link and per <c>is_a</c>, a box per source. Pure:
 /// the same document, suggestions, layout and problems give the same picture.
 /// </summary>
-public sealed class OntologyGraph
+public sealed partial class OntologyGraph
 {
     private readonly ILookup<OntologySelection, OntologyProblem> _problems;
 
@@ -118,16 +157,35 @@ public sealed class OntologyGraph
     /// <summary>The things the saved ontology has and this one doesn't.</summary>
     public IReadOnlyList<string> Removed { get; private init; } = [];
 
+    /// <summary>What is proposed and not in the ontology.</summary>
+    public IReadOnlyList<GraphGuess> Guesses { get; private init; } = [];
+
+    /// <summary>The collapsed boxes.</summary>
+    public IReadOnlyList<GraphTile> Tiles { get; private init; } = [];
+
+    /// <summary>The arrows to and from the collapsed boxes, gathered.</summary>
+    public IReadOnlyList<GraphBundle> Bundles { get; private init; } = [];
+
+    /// <summary>The things inside the collapsed boxes, which have no circle of their own, with their tile's key.</summary>
+    public IReadOnlyDictionary<string, string> Inside { get; private init; } = new Dictionary<string, string>();
+
+    /// <summary>Whether a thing has a circle of its own.</summary>
+    /// <param name="thing">The thing.</param>
+    /// <returns><see langword="false"/> for one in a collapsed box.</returns>
+    public bool Shows(string thing) => !Inside.ContainsKey(thing);
+
     /// <summary>Draws a document.</summary>
     /// <param name="document">The document.</param>
     /// <param name="suggested">What NeuRail drafted, or <see langword="null"/>.</param>
     /// <param name="layout">Where things are; one without a place goes to the corner, so arrange it first.</param>
     /// <param name="problems">The document's problems.</param>
     /// <param name="saved">The document as last saved, to mark what changed since; <see langword="null"/> to mark nothing.</param>
-    /// <param name="report">What the last Check on data found, for the counts of values.</param>
+    /// <param name="report">What the last Check on data found, for the counts of values and the suggestions.</param>
+    /// <param name="proposals">What someone typed and hasn't answered yet.</param>
     /// <returns>The picture.</returns>
     public static OntologyGraph Build(
-        OntologyDocument document, OntologyDocument? suggested, OntologyLayout layout, IReadOnlyList<OntologyProblem> problems, OntologyDocument? saved = null, OntologySampleReport? report = null)
+        OntologyDocument document, OntologyDocument? suggested, OntologyLayout layout, IReadOnlyList<OntologyProblem> problems, OntologyDocument? saved = null, OntologySampleReport? report = null,
+        IReadOnlyList<OntologyProposal>? proposals = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(layout);
@@ -144,7 +202,8 @@ public sealed class OntologyGraph
             graph = graph.With([.. nodes.Select(node => node with { Line = Values(document, node.Thing, report) ?? node.Line })], edges);
         }
 
-        return saved is null || saved.Equals(document) ? graph : graph.Since(document, saved);
+        graph = saved is null || saved.Equals(document) ? graph : graph.Since(document, saved);
+        return graph.Gathered(layout).Guessing(document, OntologySuggestions.Open(report, layout), proposals ?? []);
     }
 
     /// <summary>The problems of a thing or a link.</summary>
@@ -192,7 +251,8 @@ public sealed class OntologyGraph
             ? string.Create(CultureInfo.InvariantCulture, $"{found.Distinct}{(found.Capped ? "+" : string.Empty)} value{(found is { Distinct: 1, Capped: false } ? string.Empty : "s")}")
             : null;
 
-    private OntologyGraph With(IReadOnlyList<GraphNode> nodes, IReadOnlyList<GraphEdge> edges) => new(nodes, edges, Boxes, _problems) { Removed = Removed };
+    private OntologyGraph With(IReadOnlyList<GraphNode> nodes, IReadOnlyList<GraphEdge> edges) =>
+        new(nodes, edges, Boxes, _problems) { Removed = Removed, Guesses = Guesses, Tiles = Tiles, Bundles = Bundles, Inside = Inside };
 
     // Marks what was added or changed since the ontology was saved. A thing that lives where a saved one did was renamed.
     private OntologyGraph Since(OntologyDocument document, OntologyDocument saved)

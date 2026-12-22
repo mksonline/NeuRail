@@ -55,6 +55,14 @@ public sealed partial class OntologyOverview
     [Parameter]
     public bool ReportHolds { get; set; }
 
+    /// <summary>Raised when someone accepts or dismisses a suggestion.</summary>
+    [Parameter]
+    public EventCallback<GraphAnswer> Answered { get; set; }
+
+    /// <summary>Raised when someone accepts every suggestion.</summary>
+    [Parameter]
+    public EventCallback AcceptAll { get; set; }
+
     /// <summary>The ontology's name.</summary>
     [Parameter]
     public string? Name { get; set; }
@@ -76,6 +84,13 @@ public sealed partial class OntologyOverview
     public EventCallback AddSource { get; set; }
 
     private int Drafts => Document.Classes.Values.Count(thing => !thing.IsConfirmed) + OntologyMapEdits.Links(Document).Count(link => !link.Confirmed && OntologyMapEdits.WhyNotConfirm(Document, link.Thing, link.Name) is null);
+
+    private IReadOnlyList<OntologySuggestion> Suggestions => OntologySuggestions.Open(Report, Model.Layout);
+
+    // Silence would look as if there were nothing to suggest.
+    private string? TooFew => Report?.TooFewRows.Where(Document.Classes.ContainsKey).ToList() is { Count: > 0 } things
+        ? $"{string.Join(", ", things.Take(5))}{(things.Count > 5 ? $" and {things.Count - 5} more" : string.Empty)}: too few rows to tell more ({IOntologySampleChecker.MinRowsToSuggest} needed)."
+        : null;
 
     private IReadOnlyList<GraphBox> Sources => Graph.Boxes;
 
