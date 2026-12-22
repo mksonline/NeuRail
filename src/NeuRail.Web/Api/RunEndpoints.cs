@@ -157,7 +157,7 @@ internal static class RunEndpoints
             }
         }
 
-        var actor = new RunActor(caller.UserId, ApiEndpoints.IsAdministrator(context.User), caller.IpAddress, Infrastructure.Audit.RunTriggers.Editor);
+        var actor = new RunActor(caller.UserId, ApiEndpoints.IsAdministrator(context.User), Infrastructure.Audit.RunTriggers.Editor);
         return TypedResults.ServerSentEvents(history.RecordAsync(id, workflow!, input.TargetWidgetId, events, actor, Abandon, context.RequestAborted));
     }
 

@@ -87,7 +87,7 @@ internal static class DocumentStoreFileEndpoints
     {
         var actor = ApiEndpoints.Actor(context);
         var subject = $"{store.Name}: {path}";
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject), cancellationToken);
     }
 
     // The projects whose saved workflows refer to the store in any text, for the delete confirmation (section K).

@@ -397,7 +397,7 @@ public sealed class DataTableSourceTests : IAsyncLifetime
     {
         await using var scope = host.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(
-            new CredentialInput(name, kind, settings ?? [], secrets ?? []), new AuditActor("user-1", "127.0.0.1"), Token);
+            new CredentialInput(name, kind, settings ?? [], secrets ?? []), new AuditActor("user-1"), Token);
         Assert.Empty(result.Problems);
     }
 

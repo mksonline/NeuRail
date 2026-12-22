@@ -113,7 +113,7 @@ internal static class VariableEndpoints
 
         db.Variables.Remove(variable);
         var actor = ApiEndpoints.Actor(context);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.VariableDeleted, actor.UserId, db.CurrentWorkspaceId, variable.Name, actor.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.VariableDeleted, actor.UserId, db.CurrentWorkspaceId, variable.Name), cancellationToken);
         return TypedResults.NoContent();
     }
 

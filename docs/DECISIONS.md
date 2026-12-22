@@ -129,6 +129,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-121](decisions/DEC-121.md) | 2026-12-21 | Accepted | Search metadata on the widget | Widgets |
 | [DEC-122](decisions/DEC-122.md) | 2026-12-21 | Accepted | One ranked search | Editor and UI |
 | [DEC-123](decisions/DEC-123.md) | 2026-12-21 | Accepted | One file per decision, the architecture as a map, a note per project | Process |
+| [DEC-124](decisions/DEC-124.md) | 2026-12-22 | Accepted | Audit rows keep no client address | Security |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

@@ -167,7 +167,7 @@ internal static class ArtifactEndpoints
         var actor = ApiEndpoints.Actor(context);
         var artifact = opened.Artifact;
         await audit.WriteAsync(
-            new AuditEntry(AuditEventTypes.FileDownloaded, actor.UserId, workspace, $"{id:N} {artifactId:N}: {artifact.Size} {artifact.Sensitivity}", actor.IpAddress),
+            new AuditEntry(AuditEventTypes.FileDownloaded, actor.UserId, workspace, $"{id:N} {artifactId:N}: {artifact.Size} {artifact.Sensitivity}"),
             cancellationToken);
         context.Response.Headers.XContentTypeOptions = "nosniff";
         return TypedResults.Stream(opened.Content, "application/octet-stream", FileLink.NameOf(artifact));
@@ -186,7 +186,7 @@ internal static class ArtifactEndpoints
         }
 
         var actor = ApiEndpoints.Actor(context);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ArtifactDeleted, actor.UserId, workspace, $"{id:N} {artifactId:N}: {bytes}", actor.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ArtifactDeleted, actor.UserId, workspace, $"{id:N} {artifactId:N}: {bytes}"), cancellationToken);
         return TypedResults.NoContent();
     }
 
@@ -295,7 +295,7 @@ internal static class ArtifactEndpoints
 
         var actor = ApiEndpoints.Actor(context);
         await audit.WriteAsync(
-            new AuditEntry(AuditEventTypes.ArtifactsCleared, actor.UserId, workspace, $"{id:N} {(input.RendersOnly ? "renders" : "all")}: {cleared.Count}", actor.IpAddress),
+            new AuditEntry(AuditEventTypes.ArtifactsCleared, actor.UserId, workspace, $"{id:N} {(input.RendersOnly ? "renders" : "all")}: {cleared.Count}"),
             cancellationToken);
         return TypedResults.Ok(new ArtifactsClearedDto(cleared.Count, cleared.Bytes));
     }

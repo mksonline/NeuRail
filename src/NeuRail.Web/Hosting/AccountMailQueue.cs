@@ -36,8 +36,7 @@ internal abstract record AccountMailJob;
 
 /// <summary>Sends a password reset code if the email or user name matches an account with a confirmed email.</summary>
 /// <param name="Identifier">What was typed on the sign-in page's Forgot password? form.</param>
-/// <param name="IpAddress">The client address, for the audit log.</param>
-internal sealed record ResetCodeJob(string Identifier, string? IpAddress) : AccountMailJob;
+internal sealed record ResetCodeJob(string Identifier) : AccountMailJob;
 
 /// <summary>A notice of an account change, with fixed text.</summary>
 /// <param name="To">The confirmed address it goes to.</param>

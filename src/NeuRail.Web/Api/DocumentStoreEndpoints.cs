@@ -323,6 +323,6 @@ internal static class DocumentStoreEndpoints
     internal static Task AuditAsync(string type, DocumentStore store, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, store.Name, actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, store.Name), cancellationToken);
     }
 }

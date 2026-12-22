@@ -75,7 +75,7 @@ internal static class DocumentStoreConnectEndpoints
     {
         var nonce = context.Request.Cookies[DocumentStoreEndpoints.DriveBrowserCookie];
         context.Response.Cookies.Delete(DocumentStoreEndpoints.DriveBrowserCookie, new CookieOptions { Secure = true, Path = "/", SameSite = SameSiteMode.Lax });
-        var outcome = await connector.CompleteAsync(kind, state, code, error, nonce, context.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+        var outcome = await connector.CompleteAsync(kind, state, code, error, nonce, cancellationToken);
         var (service, query) = kind == StoreKind.OneDrive ? ("OneDrive", "onedrive") : ("Google Drive", "googledrive");
         var (word, text) = outcome switch
         {

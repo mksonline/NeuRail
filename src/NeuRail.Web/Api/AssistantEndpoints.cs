@@ -311,7 +311,7 @@ internal static class AssistantEndpoints
     private static Task AuditAsync(string type, Assistant row, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, row.Name, actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, row.Name), cancellationToken);
     }
 
     private static string NameInUse(string name) => $"An assistant named \"{name}\" already exists.";

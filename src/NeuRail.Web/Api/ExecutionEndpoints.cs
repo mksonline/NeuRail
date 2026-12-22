@@ -124,7 +124,7 @@ internal static class ExecutionEndpoints
     private static Task AuditAsync(string subject, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(AuditEventTypes.RunsDeleted, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(AuditEventTypes.RunsDeleted, actor.UserId, db.CurrentWorkspaceId, subject), cancellationToken);
     }
 
     // The project name comes from the project now; a project's runs go with it, so there always is one.

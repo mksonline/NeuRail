@@ -81,7 +81,7 @@ internal static class ConversationEndpoints
     private static Task AuditAsync(string type, string subject, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject, actor.IpAddress), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, subject), cancellationToken);
     }
 
     // The API's fallback policy has signed the caller in, so the id is there.

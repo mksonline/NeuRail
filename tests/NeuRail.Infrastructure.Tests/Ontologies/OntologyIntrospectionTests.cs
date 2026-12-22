@@ -32,7 +32,7 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
         _stores.Files["sales.csv"] = Encoding.UTF8.GetBytes("region,day,amount,won\nNorth,2026-07-01,1200.50,yes\nSouth,2026-08-15,900,no\n");
         await using var scope = _host.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(
-            new CredentialInput("Shop", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "shop.db" }, new Dictionary<string, string?>()), new AuditActor("user-1", null), Token);
+            new CredentialInput("Shop", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "shop.db" }, new Dictionary<string, string?>()), new AuditActor("user-1"), Token);
         Assert.Empty(result.Problems);
     }
 

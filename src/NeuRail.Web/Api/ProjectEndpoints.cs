@@ -193,7 +193,7 @@ internal static class ProjectEndpoints
         var stored = project.Files.ToList();
         db.Projects.Remove(project);
         var actor = ApiEndpoints.Actor(context);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectDeleted, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectDeleted, actor.UserId, db.CurrentWorkspaceId, project.Name), cancellationToken);
         files.DeleteContent(stored);
 
         // Its artifact catalog rows went with it; its artifact folders go too (DEC-092).

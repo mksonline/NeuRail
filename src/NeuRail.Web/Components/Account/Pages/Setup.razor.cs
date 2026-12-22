@@ -27,7 +27,7 @@ public sealed partial class Setup
     private async Task CreateAsync()
     {
         var result = await SetupService.CreateAdminAsync(
-            Input.Email, Input.Password, HttpContext.Connection.RemoteIpAddress?.ToString(), HttpContext.RequestAborted);
+            Input.Email, Input.Password, HttpContext.RequestAborted);
         if (result.Succeeded)
         {
             Navigation.NavigateTo("/", forceLoad: true);

@@ -90,7 +90,7 @@ internal static class ProjectTransferEndpoints
         var secrets = SecretsIn(document);
         if (secrets.Count > 0)
         {
-            await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExportRefused, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress) { Details = new Dictionary<string, object?> { ["project"] = project.Id } }, cancellationToken);
+            await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExportRefused, actor.UserId, db.CurrentWorkspaceId, project.Name) { Details = new Dictionary<string, object?> { ["project"] = project.Id } }, cancellationToken);
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status422UnprocessableEntity,
                 title: "The project wasn't exported: a property holds what looks like a secret.",
@@ -103,7 +103,7 @@ internal static class ProjectTransferEndpoints
             return TypedResults.NoContent();
         }
 
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExported, actor.UserId, db.CurrentWorkspaceId, project.Name, actor.IpAddress) { Details = new Dictionary<string, object?> { ["project"] = project.Id } }, cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectExported, actor.UserId, db.CurrentWorkspaceId, project.Name) { Details = new Dictionary<string, object?> { ["project"] = project.Id } }, cancellationToken);
         return TypedResults.File(Encoding.UTF8.GetBytes(ProjectSerializer.Write(document)), "application/json", FileName(project.Name));
     }
 
@@ -256,7 +256,7 @@ internal static class ProjectTransferEndpoints
         var created = await AddProjectAsync(
             context, db, audit, template ? "template" : "import", name ?? read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken, read.Project.Configuration);
         var actor = ApiEndpoints.Actor(context);
-        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectImported, actor.UserId, db.CurrentWorkspaceId, created.Name, actor.IpAddress), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectImported, actor.UserId, db.CurrentWorkspaceId, created.Name), cancellationToken);
         return new ImportResultDto(await ProjectEndpoints.ToDtoAsync(created, created.Workflows, catalog, db, cancellationToken), issues);
     }
 

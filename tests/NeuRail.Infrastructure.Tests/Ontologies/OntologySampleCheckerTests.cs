@@ -41,7 +41,7 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         _stores.Files["contract-1.txt"] = Encoding.UTF8.GetBytes("Contract C-1 with customer 1234567, contact ap@acme.test, renews 2027-03-01.");
         await using var scope = _host.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(
-            new CredentialInput("Sales", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "sales.db" }, new Dictionary<string, string?>()), new AuditActor("user-1", null), Token);
+            new CredentialInput("Sales", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "sales.db" }, new Dictionary<string, string?>()), new AuditActor("user-1"), Token);
         Assert.Empty(result.Problems);
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
         db.DocumentStores.Add(new DocumentStore { Name = "Contracts", Sensitivity = Sensitivity.Confidential });

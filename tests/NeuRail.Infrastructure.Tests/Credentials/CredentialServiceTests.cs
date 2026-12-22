@@ -9,7 +9,7 @@ namespace NeuRail.Infrastructure.Tests.Credentials;
 
 public sealed class CredentialServiceTests : IAsyncLifetime
 {
-    private static readonly AuditActor Actor = new("user-1", "127.0.0.1");
+    private static readonly AuditActor Actor = new("user-1");
 
     private TestHost _host = null!;
 
