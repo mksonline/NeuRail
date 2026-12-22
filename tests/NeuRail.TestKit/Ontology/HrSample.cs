@@ -35,7 +35,16 @@ public static class HrSample
         new(112, "Iris", "Jansen", "Analyst", 62_150m, 111),
     ];
 
-    /// <summary>The rows.</summary>
+    // What the rows after the first twelve take their names, titles and managers from: enough different names that only the
+    // titles look like a list, and managers that come before their people.
+    private static readonly string[] MoreNames =
+        ["Jonas", "Kira", "Liam", "Mona", "Nils", "Olga", "Pavel", "Quinn", "Rosa", "Sven", "Tara", "Umar", "Vera", "Wim", "Xenia", "Yusuf", "Zoe", "Arlo"];
+
+    private static readonly string[] MoreTitles = ["Engineer", "Analyst", "Designer", "Recruiter"];
+
+    private static readonly int[] MoreManagers = [103, 107, 111, 113, 114, 115, 116];
+
+    /// <summary>The rows. Sixty of them have six titles, nine managers and one person with none.</summary>
     /// <param name="count">How many, at least 12.</param>
     /// <returns>The rows, in number order; each manager comes before their people.</returns>
     public static IReadOnlyList<HrEmployee> Rows(int count = 12)
@@ -46,11 +55,11 @@ public static class HrSample
             .. First,
             .. Enumerable.Range(First.Length, count - First.Length).Select(i => new HrEmployee(
                 101 + i,
-                First[i % 12].FirstName,
+                MoreNames[i % MoreNames.Length],
                 First[((i / 12) + i) % 12].LastName + (i / 12).ToString(CultureInfo.InvariantCulture),
-                i % 2 == 0 ? "Engineer" : "Analyst",
+                MoreTitles[i % MoreTitles.Length],
                 60_000m + (i * 137m),
-                (i % 3) switch { 0 => 103, 1 => 107, _ => 111 })),
+                i < 16 ? 103 : MoreManagers[i % MoreManagers.Length])),
         ];
     }
 

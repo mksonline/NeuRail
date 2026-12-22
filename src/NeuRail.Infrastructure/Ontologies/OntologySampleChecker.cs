@@ -13,7 +13,7 @@ namespace NeuRail.Infrastructure.Ontologies;
 /// <see cref="IOntologySampleChecker.MaxRows"/> rows, through the same <see cref="IDataTableSource"/> a Data Table uses:
 /// required details that are empty (FCH7301), links whose values don't find their target (FCH7302), sources that
 /// can't be read (FCH7303), identifiers that repeat (FCH7305) and rows that lead back to themselves (FCH7306). It counts
-/// the values of a thing made from a column. No message holds a value. Peek reads a few rows and masks Confidential details before they leave the server.
+/// the values of a thing made from a column, and suggests what the values show (<see cref="OntologySuggestionFinder"/>). No message holds a value. Peek reads a few rows and masks Confidential details before they leave the server.
 /// </summary>
 /// <param name="tables">The table reader: read-only connections, row and time caps, the caller's workspace only.</param>
 internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntologySampleChecker
@@ -33,6 +33,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var links = new List<OntologyLinkMatch>();
         var values = new List<OntologyValueCount>();
         var labels = new ColumnLabels(document);
+        var rows = new Dictionary<string, Table>(StringComparer.Ordinal);
         var looked = 0;
         foreach (var (name, thing) in document.Classes)
         {
@@ -41,6 +42,8 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             {
                 continue;
             }
+
+            rows[name] = table;
 
             // A thing made from a column is its values, not the table's rows, so the row rules don't apply to it.
             var only = document.ValuesOf(name);
@@ -104,7 +107,8 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             }
         }
 
-        return new OntologySampleReport(links, issues) { Values = values };
+        var (suggestions, tooFew) = OntologySuggestionFinder.Find(document, rows, cancellationToken);
+        return new OntologySampleReport(links, issues) { Values = values, Suggestions = suggestions, TooFewRows = tooFew };
     }
 
     /// <inheritdoc />
@@ -173,7 +177,7 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
 
     // A column several details read, of one thing or of several on the table, shows by the strictest of their labels. The
     // details are gathered once per document and each column's label worked out once: a thing can have thousands.
-    private sealed class ColumnLabels(OntologyDocument document)
+    internal sealed class ColumnLabels(OntologyDocument document)
     {
         private readonly Lazy<ILookup<(string Table, string Column), (string Detail, OntologySlot Slot)>> _details = new(() => document.Classes.Keys
             .Select(thing => (thing, table: TableOf(document, thing)))
@@ -373,10 +377,10 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         return match;
     }
 
-    private static bool IsEmpty(object? value) => value is null || (value is string text && string.IsNullOrWhiteSpace(text));
+    internal static bool IsEmpty(object? value) => value is null || (value is string text && string.IsNullOrWhiteSpace(text));
 
     // Numbers compare by value ("7" and 7.0 match), text by its trimmed form.
-    private static string Key(object? value) => value switch
+    internal static string Key(object? value) => value switch
     {
         decimal number => number.ToString("G29", CultureInfo.InvariantCulture),
         double number => ((decimal)number).ToString("G29", CultureInfo.InvariantCulture),

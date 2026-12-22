@@ -17,6 +17,9 @@ public interface IOntologySampleChecker
     /// <summary>The most rows Peek shows.</summary>
     const int PeekRows = 3;
 
+    /// <summary>The fewest rows of a table that say enough to suggest anything (<see cref="OntologySampleReport.Suggestions"/>).</summary>
+    const int MinRowsToSuggest = 20;
+
     /// <summary>Checks the things and links that have a source and a table.</summary>
     /// <param name="document">The ontology, as the editor holds it (saved or not).</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
@@ -39,6 +42,51 @@ public sealed record OntologySampleReport(IReadOnlyList<OntologyLinkMatch> Links
 {
     /// <summary>For each thing made from a column, how many different values the rows read hold.</summary>
     public IReadOnlyList<OntologyValueCount> Values { get; init; } = [];
+
+    /// <summary>What the values suggest and the ontology doesn't say yet, best first. Counts only, never a value.</summary>
+    public IReadOnlyList<OntologySuggestion> Suggestions { get; init; } = [];
+
+    /// <summary>The things whose table has too few rows to suggest anything (<see cref="IOntologySampleChecker.MinRowsToSuggest"/>).</summary>
+    public IReadOnlyList<string> TooFewRows { get; init; } = [];
+}
+
+/// <summary>What a suggestion from the values proposes.</summary>
+public enum OntologySuggestionKind
+{
+    /// <summary>A detail that is different on every row: the thing's ID.</summary>
+    Identifier,
+
+    /// <summary>A detail with a few values that repeat: a thing of its own.</summary>
+    ThingFromColumn,
+
+    /// <summary>A detail whose values are another row's ID: a link.</summary>
+    Link,
+}
+
+/// <summary>
+/// Something the values of a sample suggest (<see cref="IOntologySampleChecker.CheckAsync"/>). It names things and details of
+/// the ontology and carries counts, never a value; a Confidential detail is never in one. It isn't part of the ontology
+/// until somebody accepts it.
+/// </summary>
+/// <param name="Kind">What it proposes.</param>
+/// <param name="Thing">The thing that has the detail.</param>
+/// <param name="Detail">The detail.</param>
+/// <param name="Target">For a link, the thing it would point to; otherwise <see langword="null"/>.</param>
+/// <param name="Checked">The non-empty values looked at.</param>
+/// <param name="Distinct">How many of them are different.</param>
+/// <param name="Matched">For a link, how many are an ID of the target; otherwise 0.</param>
+public sealed record OntologySuggestion(OntologySuggestionKind Kind, string Thing, string Detail, string? Target, int Checked, int Distinct, int Matched)
+{
+    /// <summary>For a link, the target's detail that must become its ID with it; <see langword="null"/> when the target has one.</summary>
+    public string? NeedsIdentifier { get; init; }
+
+    /// <summary>Gets the text that names the suggestion, such as <c>link:Employee.MgrID&gt;Employee</c>: a dismissed one is remembered by it.</summary>
+    public string Key => Kind switch
+    {
+        OntologySuggestionKind.Identifier => $"id:{Thing}.{Detail}",
+        OntologySuggestionKind.ThingFromColumn => $"thing:{Thing}.{Detail}",
+        _ => $"link:{Thing}.{Detail}>{Target}",
+    };
 }
 
 /// <summary>How many of a thing made from a column there are, in the rows read.</summary>

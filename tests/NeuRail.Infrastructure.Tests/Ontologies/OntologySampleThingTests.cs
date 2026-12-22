@@ -138,7 +138,66 @@ public sealed class OntologySampleThingTests : IAsyncLifetime
         var many = await CheckAsync(HrFiles.Ontology);
 
         Assert.Equal([new OntologyValueCount("Designation", "Designation", 4, false)], few.Values);
-        Assert.Equal([new OntologyValueCount("Designation", "Designation", 4, true)], many.Values);
+        Assert.Equal([new OntologyValueCount("Designation", "Designation", 6, true)], many.Values);
+    }
+
+    // The ontology as NeuRail drafts it from the table alone: no ID, no link, nothing confirmed.
+    private const string FreshEmployees = """
+        name: hr
+        classes:
+          Employee:
+            slots: [EmpID, FirstName, LastName, Designation, Salary, MgrID]
+            annotations: { neurail.source: hr-db, neurail.table: Employees, neurail.status: draft }
+        slots:
+          EmpID: { range: integer }
+          FirstName: {}
+          LastName: {}
+          Designation: {}
+          Salary: { range: decimal }
+          MgrID: { range: integer }
+        """;
+
+    [Fact]
+    public async Task CheckAsync_FreshEmployees_SuggestsTheIdDesignationAndReportsTo()
+    {
+        _stores.Files["hr.db"] = HrFiles.Db(HrSample.CreateSql(60));
+
+        var report = await CheckAsync(OntologySerializer.Read(FreshEmployees).Document!);
+
+        Assert.Equal(
+            [
+                new OntologySuggestion(OntologySuggestionKind.Identifier, "Employee", "EmpID", null, 60, 60, 0),
+                new OntologySuggestion(OntologySuggestionKind.Link, "Employee", "MgrID", "Employee", 59, 9, 59) { NeedsIdentifier = "EmpID" },
+                new OntologySuggestion(OntologySuggestionKind.ThingFromColumn, "Employee", "Designation", null, 60, 6, 0),
+            ],
+            report.Suggestions);
+        Assert.Empty(report.TooFewRows);
+    }
+
+    [Fact]
+    public async Task CheckAsync_Suggestions_HoldNoValueFromTheData()
+    {
+        _stores.Files["hr.db"] = HrFiles.Db(HrSample.CreateSql(60));
+
+        var report = await CheckAsync(OntologySerializer.Read(FreshEmployees).Document!);
+        var json = System.Text.Json.JsonSerializer.Serialize(report.Suggestions);
+
+        Assert.All(
+            HrSample.Rows(60).SelectMany(row => new[] { row.FirstName, row.LastName, row.Designation, $"{row.EmpID}", $"{row.Salary}" }),
+            value => Assert.DoesNotContain(value, json, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CheckAsync_ConfirmedHrOntology_SuggestsNothing()
+    {
+        var few = await CheckAsync(HrFiles.Ontology);
+        _stores.Files["hr.db"] = HrFiles.Db(HrSample.CreateSql(60));
+        var enough = await CheckAsync(HrFiles.Ontology);
+
+        Assert.Empty(few.Suggestions);
+        Assert.Equal(["Employee"], few.TooFewRows);
+        Assert.Empty(enough.Suggestions);
+        Assert.Empty(enough.TooFewRows);
     }
 
     [Fact]
