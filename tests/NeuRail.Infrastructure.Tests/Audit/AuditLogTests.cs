@@ -21,7 +21,7 @@ public sealed class AuditLogTests : IDisposable
 
         var saved = await db.AuditEvents.SingleAsync(Token);
         Assert.Equal(
-            (AuditEventTypes.CredentialCreated, "user-1", (Guid?)workspace, "Local Ollama"),
+            (AuditEventTypes.CredentialCreated, "user-1", workspace, "Local Ollama"),
             (saved.Type, saved.UserId, saved.WorkspaceId, saved.Subject));
         Assert.Equal(FixedTimeProvider.Default.GetUtcNow().UtcDateTime, saved.OccurredAt);
     }
