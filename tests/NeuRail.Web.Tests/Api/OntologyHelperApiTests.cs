@@ -153,6 +153,58 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
         Assert.DoesNotContain("@acme.test", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
+    // Through a real folder store: each of these opens the file hr/staff.csv that the saved label names.
+    [Theory]
+    [InlineData("$store:Files", "/hr/staff.csv")]
+    [InlineData("$store:Files", "hr\\staff.csv")]
+    [InlineData("$store:Files", "/ hr/staff.csv")]
+    [InlineData("the $STORE:files", "hr/staff.csv")]
+    public async Task SavedLabelOfAStoresFile_TheFileWrittenAnotherWay_StillHolds(string source, string path)
+    {
+        Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Files", "hr"));
+        await File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Files", "hr", "staff.csv"), "id,notes\n1,on leave\n2,on leave\n", Ct);
+        await File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Files", "visits.csv"), "visit,staff\n10,1\n11,2\n", Ct);
+        var store = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Files", null, DocumentStoreKind.Local, "Documents", "Files", true, false, [".csv"]), Ct);
+        Assert.Equal(HttpStatusCode.Created, store.StatusCode);
+        var created = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Staffing", null, OntologyFormat.Yaml, Document("Staff", "$store:Files", "hr/staff.csv", "confidential")), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var saved = (await created.Content.ReadFromJsonAsync<OntologyDto>(Ct))!;
+        var sent = Document("Person", source, path, "public");
+
+        var peek = await _client.PostAsJsonAsync($"api/v1/ontologies/{saved.Id}/peek", new OntologySampleDto(sent, OntologyFormat.Yaml, "Person"), Ct);
+        var samples = await _client.PostAsJsonAsync($"api/v1/ontologies/{saved.Id}/samples", new OntologySampleDto(sent, OntologyFormat.Yaml), Ct);
+        var update = await _client.PutAsJsonAsync($"api/v1/ontologies/{saved.Id}", new OntologyInputDto("Staffing", null, OntologyFormat.Yaml, sent, saved.Version), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, peek.StatusCode);
+        Assert.Equal(2, (await peek.Content.ReadFromJsonAsync<OntologyPeek>(JsonSerializerOptions.Web, Ct))!.Rows.Count);
+        Assert.DoesNotContain("on leave", await peek.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, samples.StatusCode);
+        Assert.Equal(2, Assert.Single((await samples.Content.ReadFromJsonAsync<OntologySampleReport>(JsonSerializerOptions.Web, Ct))!.Links).Matched);
+        Assert.DoesNotContain("on leave", await samples.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        Assert.Contains("Person.remarks confidential → public", await update.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+
+        static string Document(string thing, string source, string path, string label) => $$"""
+            id: https://neurail.local/onto/staffing
+            name: Staffing
+            classes:
+              {{thing}}:
+                slots: [id, remarks]
+                annotations: { neurail.source: '{{source}}', neurail.table: '{{path}}', neurail.status: confirmed }
+              Visit:
+                slots: [visit, who]
+                annotations: { neurail.source: '$store:Files', neurail.table: visits.csv, neurail.status: confirmed }
+            slots:
+              id: { identifier: true, range: integer }
+              remarks:
+                annotations: { neurail.column: notes, neurail.sensitivity: {{label}} }
+              visit: { range: integer }
+              who:
+                range: {{thing}}
+                annotations: { neurail.column: staff }
+            """;
+    }
+
     [Fact]
     public async Task Peek_BadInput_Is400()
     {

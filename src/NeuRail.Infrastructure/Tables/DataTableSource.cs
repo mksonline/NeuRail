@@ -9,6 +9,7 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.DocumentStores;
+using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -184,15 +185,16 @@ internal sealed partial class DataTableSource(
         Dictionary<string, Sensitivity>? labels = null;
         if (!string.IsNullOrWhiteSpace(query.Ontology) && await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false) is { } document)
         {
-            var source = query.Connection.IsEmpty ? ReferenceSyntax.Store.Reference(query.Store ?? string.Empty) : query.Connection.Name;
+            var source = query.Connection.IsEmpty ? ReferenceSyntax.Store.Reference(query.Store?.Trim() ?? string.Empty) : query.Connection.Name;
+            OntologyTableKey? read = named is null ? null : OntologyTableKey.Of(source, named);
             labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
             var stated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (thing, definition) in document.Classes)
             {
-                if (!string.Equals(definition.Annotation(OntologyAnnotations.Source), source, StringComparison.OrdinalIgnoreCase)
-                    || (named is not null && !(query.Connection.IsEmpty
-                        ? string.Equals(definition.Annotation(OntologyAnnotations.Table), named.Trim(), StringComparison.OrdinalIgnoreCase)
-                        : string.Equals(Bare(definition.Annotation(OntologyAnnotations.Table)), Bare(named), StringComparison.OrdinalIgnoreCase))))
+                var home = OntologyTableKey.Of(document, thing);
+                if (read is { } wanted
+                    ? home?.MayBe(wanted) != true
+                    : definition.Annotation(OntologyAnnotations.Source) is not { } from || OntologyTableKey.SourceOf(from) != OntologyTableKey.SourceOf(source))
                 {
                     continue;
                 }
@@ -200,6 +202,13 @@ internal sealed partial class DataTableSource(
                 foreach (var (column, label) in OntologySensitivity.Columns(document, thing))
                 {
                     labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
+                }
+
+                // A label only switches the value hint off where it is surely about this table: a workbook thing that names
+                // no sheet may be about another one.
+                if (read is not null && home != read)
+                {
+                    continue;
                 }
 
                 stated.UnionWith(document.SlotNamesOf(thing)
@@ -252,10 +261,6 @@ internal sealed partial class DataTableSource(
         var columns = table.Columns.Select(column => column with { Sensitivity = column.Sensitivity is { } own ? SensitivityHints.Stricter(own, least) : least }).ToList();
         return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
     }
-
-    // A table's own name, without a schema or quotes: dbo.[customers] and customers are the same table here, as the
-    // ontology rule matches them, so a label can't be missed by how the name is written.
-    private static string? Bare(string? name) => name?.Split('.')[^1].Trim().Trim('[', ']', '"', '`');
 
     // The ontology a read must stay inside; null when it names none.
     private async Task<OntologyDocument?> OntologyAsync(DataTableQuery query, CancellationToken cancellationToken) =>
