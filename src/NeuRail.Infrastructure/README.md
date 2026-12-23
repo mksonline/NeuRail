@@ -13,6 +13,7 @@
 - Every server-side call to a user-supplied URL goes through the outbound guard.
 - Audit rows hold ids, hashes and statuses: no names, values or content (DEC-111, DEC-112).
 - Only an engine's own class names its engine; everything else asks `DatabaseEngine` (DEC-128, `DatabaseEngineTests`).
+- Under an ontology no query runs before its engine has said that all it reads is confirmed (`DatabaseEngine.FirstUnconfirmed`, DEC-131).
 - No ASP.NET Core HTTP types and no Engine reference (`DependencyRulesTests`).
 - Schema changes are migrations: `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`.
 

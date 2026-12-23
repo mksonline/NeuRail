@@ -162,4 +162,12 @@ internal sealed class SqlServerEngine(IEnumerable<IQueryDialect> dialects, Outbo
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>Microsoft's own parser: SQL Server has no authorizer, and its parsed query says what each name is.</remarks>
+    public override string? FirstUnconfirmed(DbCommand command, OntologyQueryRule rule, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return SqlServerReads.FirstUnconfirmed(command.CommandText, rule);
+    }
 }

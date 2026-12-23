@@ -67,6 +67,12 @@ internal static class OntologyQueryReader
     public static Reading Read(List<QueryToken> tokens)
     {
         var reading = new Reading();
+        if (Untraced(tokens) is { } untraced)
+        {
+            reading.Refusals.Add(untraced);
+            return reading;
+        }
+
         var parens = new Stack<Paren>();
         Block? current = null;
         string? cteBody = null;
@@ -467,6 +473,15 @@ internal static class OntologyQueryReader
 
             Name(block, alias, name[^1], reading);
             reading.Tables.Add(new TableRead(name, alias, start, block));
+            // Hints in parentheses are words, with or without WITH. A number there picks an index, and anything else calls the
+            // table as a function: customers('text') searches every column of a full-text table.
+            var hints = at < tokens.Count && tokens[at].Is("WITH") ? at + 1 : at;
+            if (hints + 1 < tokens.Count && tokens[hints].Text == "(" && tokens[hints + 1].Kind != QueryTokenKind.Word)
+            {
+                reading.Refusals.Add($"The query reads {name[^1]} by a number or as a function; with an ontology, name the table plainly.");
+                return at;
+            }
+
             if (at < tokens.Count && tokens[at].Is("WITH") && at + 1 < tokens.Count && tokens[at + 1].Text == "(")
             {
                 // A table hint, WITH (NOLOCK): skip it.
@@ -484,6 +499,36 @@ internal static class OntologyQueryReader
 
         return at;
     }
+
+    // What tells of a column without naming it: rows read by an index a query picks come in that index's order, and the text
+    // that match('…', name) or name MATCH '…' searches for can name another column.
+    private static string? Untraced(List<QueryToken> tokens)
+    {
+        for (var i = 0; i + 1 < tokens.Count; i++)
+        {
+            var (token, next) = (tokens[i], tokens[i + 1]);
+            if ((token.Is("INDEXED") && next.Is("BY")) || (token.Is("FORCESEEK") && next.Text == "(") || (token.Is("INDEX") && next.Text is "(" or "=" && !IsNoIndex(tokens, i + 1)))
+            {
+                return "The query picks an index, whose order can tell of a column the ontology hasn't confirmed; leave the hint out.";
+            }
+
+            if ((IsName(token) && token.Value.Equals("MATCH", StringComparison.OrdinalIgnoreCase) && next.Text == "(")
+                || (token.Is("MATCH") && i > 0 && EndsValue(tokens[i - 1]) && (next.Kind is QueryTokenKind.Text or QueryTokenKind.Parameter or QueryTokenKind.Number || (IsName(next) && !Reserved.Contains(next.Text)))))
+            {
+                return "The query uses MATCH, whose text can search a column the ontology hasn't confirmed; compare with = or LIKE.";
+            }
+        }
+
+        return null;
+    }
+
+    // Whether an operator can follow: a name, a value or a closing parenthesis, or the NOT of NOT MATCH.
+    private static bool EndsValue(QueryToken token) =>
+        token.Text == ")" || token.Is("NOT") || token.Kind is QueryTokenKind.Text or QueryTokenKind.Parameter or QueryTokenKind.Number || (IsName(token) && !Reserved.Contains(token.Text));
+
+    // INDEX(0) and INDEX = 0 ask for the table itself.
+    private static bool IsNoIndex(List<QueryToken> tokens, int at) =>
+        at + 2 < tokens.Count && tokens[at + 1].Text == "0" && (tokens[at + 2].Text == ")" || (tokens[at].Text == "=" && tokens[at + 2].Text == ","));
 
     // Whether a table's alias stands in a way only one engine reads: 'c' is one for SQLite, and limit (…) is one with a hint
     // for SQL Server.

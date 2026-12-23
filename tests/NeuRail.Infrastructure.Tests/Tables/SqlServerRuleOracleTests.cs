@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Validation;
 using NeuRail.Infrastructure.Tables;
+using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace NeuRail.Infrastructure.Tests.Tables;
@@ -49,7 +51,6 @@ public sealed class SqlServerRuleOracleTests
     public void Check_WhateverPasses_NamesOnlyWhatIsConfirmedOrItsOwn()
     {
         var options = new QueryGuardOptions { RowsCapped = true, Rules = [new OntologyQueryRule(Invoices, "invoices")] };
-        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
         var random = new Random(20261223);
         var passed = 0;
         var leaks = new List<string>();
@@ -62,16 +63,7 @@ public sealed class SqlServerRuleOracleTests
             }
 
             passed++;
-            using var reader = new StringReader(query);
-            var parsed = parser.Parse(reader, out _);
-            var tables = new Tables();
-            // Twice: the parser's tree has a query before the CTEs it reads.
-            parsed.Accept(tables);
-            tables.Real.Clear();
-            parsed.Accept(tables);
-            var names = new Names(tables);
-            parsed.Accept(names);
-            if (names.Read.Find(name => !Confirmed.Contains(name) && !names.Given.Contains(name)) is { } leak)
+            if (Leak(query) is { } leak)
             {
                 leaks.Add($"{leak} ← {query}");
             }
@@ -79,6 +71,64 @@ public sealed class SqlServerRuleOracleTests
 
         Assert.True(leaks.Count == 0, string.Join(Environment.NewLine, leaks.OrderBy(leak => leak.Length).Take(15)));
         Assert.True(passed > 200, $"Only {passed} queries passed, too few to say anything.");
+    }
+
+    /// <summary>
+    /// The second wall alone (DEC-131), on every mixed query the parser reads, whatever the check says of it: it names only
+    /// what is confirmed or the query's own. It must also let through all the check does.
+    /// </summary>
+    [Fact]
+    public void SecondWall_WhateverPasses_NamesOnlyWhatIsConfirmedAndRefusesNothingTheCheckAllows()
+    {
+        var rule = new OntologyQueryRule(Invoices, "invoices");
+        var options = new QueryGuardOptions { RowsCapped = true, Rules = [rule] };
+        var random = new Random(20261224);
+        var (passed, caught) = (0, 0);
+        var wrong = new List<string>();
+        for (var i = 0; i < Queries; i++)
+        {
+            var query = OntologyRuleOracleTests.Mix(random, Starts, Pieces);
+            if (SqlServer.Analyze(query) is not { Issues.Count: 0, Statements: [{ Kind: QueryStatementKind.Read }] })
+            {
+                continue;
+            }
+
+            if (SqlServerReads.FirstUnconfirmed(query, rule) is { } refused)
+            {
+                caught++;
+                // OFFSET and FETCH take no column, and x (…) is no function, which the server says itself.
+                if (!Regex.IsMatch(query, "(OFFSET|FETCH NEXT) [A-Za-z]") && !Regex.IsMatch(query, Regex.Escape(refused) + "[\\]\"]? \\(") && !QueryGuard.Check(query, SqlServer, options).Any(issue => issue.Severity == IssueSeverity.Error))
+                {
+                    wrong.Add($"refuses {refused} ← {query}");
+                }
+            }
+            else
+            {
+                passed++;
+                if (Leak(query) is { } leak)
+                {
+                    wrong.Add($"passes {leak} ← {query}");
+                }
+            }
+        }
+
+        Assert.True(wrong.Count == 0, $"{wrong.Count}:{Environment.NewLine}{string.Join(Environment.NewLine, wrong.OrderBy(each => each.Length).Take(15))}");
+        Assert.True(passed > 200 && caught > 200, $"{passed} queries passed and {caught} were refused, too few to say anything.");
+    }
+
+    // The first name a query reads that is neither confirmed nor its own.
+    private static string? Leak(string query)
+    {
+        using var reader = new StringReader(query);
+        var parsed = new TSql170Parser(initialQuotedIdentifiers: true).Parse(reader, out _);
+        var tables = new Tables();
+        // Twice: the parser's tree has a query before the CTEs it reads.
+        parsed.Accept(tables);
+        tables.Real.Clear();
+        parsed.Accept(tables);
+        var names = new Names(tables);
+        parsed.Accept(names);
+        return names.Read.Find(name => !Confirmed.Contains(name) && !names.Given.Contains(name));
     }
 
     // The tables a query reads, the columns it reads where a real table is in reach, and the names it gives itself.
