@@ -141,11 +141,17 @@ public sealed partial class OntologyTextEditor : IAsyncDisposable
         await ReadAsync();
     }
 
-    // Leaving the text ends the pause: what was typed counts before a click elsewhere does its work.
-    private Task OnLeftAsync()
+    // Leaving the text ends the pause: what was typed counts before a click elsewhere does its work. What is typed next is
+    // another step.
+    private async Task OnLeftAsync()
     {
         _pause?.Cancel();
-        return string.Equals(_value, Model.Text, StringComparison.Ordinal) ? Task.CompletedTask : ReadAsync();
+        if (!string.Equals(_value, Model.Text, StringComparison.Ordinal))
+        {
+            await ReadAsync();
+        }
+
+        Model.EndTyping();
     }
 
     private Task ReadAsync()

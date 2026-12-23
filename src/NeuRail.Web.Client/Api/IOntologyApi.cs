@@ -91,9 +91,15 @@ public interface IOntologyApi
     /// <returns>The proposed lines.</returns>
     Task<OntologyInterpretResultDto> InterpretOntologyAsync(Guid id, OntologyInterpretDto input, CancellationToken cancellationToken);
 
-    /// <summary>Asks what NeuRail knows by itself of the table or file a widget reads (R6.7).</summary>
+    /// <summary>Asks what is known of the table or file a widget reads (R6.7).</summary>
     /// <param name="input">What the widget reads.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The description: names, types and tags, never a value.</returns>
     Task<SourceDescriptionsDto> DescribeSourceAsync(SourceDescriptionRequestDto input, CancellationToken cancellationToken);
+
+    /// <summary>Saves what a person says about tables or files (R6.8); an unchanged document accepts what the source is now.</summary>
+    /// <param name="input">The document and what it was opened with.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The description as it is after the save.</returns>
+    Task<SourceDescriptionsDto> SaveSourceAsync(SourceDocumentInputDto input, CancellationToken cancellationToken);
 }

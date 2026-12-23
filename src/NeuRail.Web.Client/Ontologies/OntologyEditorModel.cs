@@ -48,6 +48,12 @@ public sealed partial class OntologyEditorModel
     /// <summary>The workspace's source names (database credentials and <c>$store:</c> names), for the source check.</summary>
     public IReadOnlySet<string>? Sources { get; set; }
 
+    /// <summary>
+    /// Whether this is what is known of a table or file rather than an ontology of the workspace: the panel then offers only
+    /// what a source keeps (names, other names, descriptions, what is confirmed, and the tag).
+    /// </summary>
+    public bool IsSource { get; init; }
+
     /// <summary>The document read from <see cref="Text"/>; <see langword="null"/> when it doesn't read.</summary>
     public OntologyDocument? Document { get; private set; }
 

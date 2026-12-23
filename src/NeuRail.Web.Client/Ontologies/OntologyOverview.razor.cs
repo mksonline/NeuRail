@@ -123,6 +123,13 @@ public sealed partial class OntologyOverview
 
     private async Task ResetEverythingAsync()
     {
+        if (Model.IsSource)
+        {
+            // Nobody adds a link here, so there is nothing to ask; Undo takes it back.
+            await ResetAsync(OntologyScope.Whole, keepAddedLinks: false);
+            return;
+        }
+
         var keep = await Dialogs.ShowMessageBoxAsync(new MudBlazor.MessageBoxOptions
         {
             Title = "Reset everything?",

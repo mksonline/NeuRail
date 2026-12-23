@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Bunit;
 using NeuRail.Core.Data;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Editor;
@@ -10,7 +11,7 @@ using MudBlazor;
 
 namespace NeuRail.Web.Client.Tests.Editor;
 
-/// <summary>The Ontology button of a widget that reads a table, and its read-only dialog (R6.6).</summary>
+/// <summary>The Ontology button of a widget that reads a table, and the dialog that shows and edits what is known of it (R6.6, R6.8).</summary>
 public sealed class SourceOntologyDialogTests : ClientTestContext
 {
     private const string Document = """
@@ -25,8 +26,8 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
             annotations: { neurail.source: hr-db, neurail.table: Teams, neurail.status: draft }
         slots:
           EmpID: { range: integer, identifier: true }
-          Email: { required: true }
-          contact: {}
+          Email: { required: true, annotations: { neurail.sensitivity: confidential } }
+          contact: { annotations: { neurail.sensitivity: confidential } }
           mgr: { range: Employee, annotations: { neurail.column: MgrID, neurail.status: draft } }
           title: {}
         """;
@@ -67,27 +68,175 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
         _dialogs.WaitForAssertion(() => Assert.Equal("Employees", _dialogs.Find("#source-title").TextContent));
         Assert.Equal(new SourceDescriptionRequestDto("hr-db", "Employees"), Api.LastDescribed);
         Assert.Equal(
-            ["EmpID EmpID Whole number, the ID", "Email Email Text, required Confidential from its name", "contact contact Text Confidential from its values", "mgr MgrID Link to Employee"],
-            _dialogs.FindAll("#source-details tbody tr").Select(row => string.Join(' ', row.Children.SelectMany(cell => cell.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))));
+            ["EmpID EmpID Whole number ID", "Email Email Text required, confidential", "contact contact Text confidential"],
+            _dialogs.FindAll("#thing-table tbody tr").Select(row => string.Join(' ', row.Children.SelectMany(cell => cell.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))));
+        Assert.Equal("NeuRail tagged Email (its name), contact (its values).", _dialogs.Find("#source-tags").TextContent);
         Assert.StartsWith("From hr-db. Described 23 Dec 2026", _dialogs.Find("#source-described").TextContent, StringComparison.Ordinal);
         Assert.Contains("when a run reads", _dialogs.Find("#source-unseen").TextContent, StringComparison.Ordinal);
         Assert.Empty(_dialogs.FindAll("#source-change"));
     }
 
     [Fact]
-    public void Open_ItOnlyShows()
+    public void Source_HidesWhatItCantKeep()
     {
-        Set("database", "hr-db");
-        Set("object", "Employees");
-        Api.Described = Describe(valuesSeen: true);
+        OpenEmployees();
 
-        Open();
-
-        _dialogs.WaitForAssertion(() => Assert.Equal(2, _dialogs.FindAll("[data-node]").Count));
+        // The graph is to look at, and the panel offers only what a source keeps.
         Assert.Empty(_dialogs.FindAll(".tick, .handle, .fold, .verdict, #graph-add, #graph-tidy, #graph-find, #graph-guess, #graph-help"));
+        _dialogs.On("#detail-contact", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#detail-settings")));
+        Assert.Empty(_dialogs.FindAll("#thing-remove, #thing-tie, #add-detail, #thing-peek, #detail-column, #detail-kind, #detail-id, #detail-required, #detail-rules, #detail-thing, #detail-remove, #panel-wide, #panel-focus"));
+        Assert.NotEmpty(_dialogs.FindAll("#thing-name"));
+        Assert.Equal(["detail-aliases", "detail-confidential", "detail-name", "detail-usable"], _dialogs.FindAll("#detail-settings input").Select(each => each.Id).Order(StringComparer.Ordinal));
+
+        _dialogs.On("#thing-links button", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#link-details")));
+        Assert.Empty(_dialogs.FindAll("#link-wording, #link-many, #link-required, #link-match, #link-check, #link-swap, #link-back, #link-remove"));
+
+        _dialogs.On("#panel-elsewhere, #panel-back", each => each.Click());
+        Assert.Empty(_dialogs.FindAll("#ontology-name, #overview-check, #overview-add-source"));
         Assert.Empty(_dialogs.FindAll("#source-unseen"));
-        Assert.DoesNotContain("draft", string.Join(' ', _dialogs.FindAll("[aria-label]").Select(each => each.GetAttribute("aria-label"))), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(["Close"], _dialogs.FindAll(".mud-dialog-actions button").Select(button => button.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Edit_RenameAndLower_SavesTheMergedDocument()
+    {
+        OpenEmployees();
+        Assert.True(_dialogs.Find("#source-save").HasAttribute("disabled"));
+
+        _dialogs.On("#thing-meaning", each => each.Change("One person we employ"));
+        _dialogs.On("#detail-contact", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#detail-confidential")));
+        _dialogs.On("#detail-confidential", each => each.Change(false));
+
+        // Nothing changes before it says why.
+        _dialogs.WaitForAssertion(() => Assert.Contains("Every workflow here", _dialogs.Find("#detail-lower label").TextContent, StringComparison.Ordinal));
+        Assert.True(_dialogs.Find("#lower-confirm").HasAttribute("disabled"));
+        _dialogs.On("#lower-reason", each => each.Input("only test data"));
+        _dialogs.On("#lower-confirm", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Equal("Unsaved changes", _dialogs.Find("#source-state").TextContent));
+        _dialogs.On("#source-save", each => each.Click());
+
+        _dialogs.WaitForAssertion(() => Assert.Equal(string.Empty, _dialogs.Find("#source-state").TextContent));
+        var saved = Api.LastSourceSaved!;
+        Assert.Equal(("hr-db", "Employees", 3, "abc"), (saved.Source, saved.Objects[0].Name, saved.Objects[0].Version, saved.Objects[0].Described));
+        var document = OntologySerializer.Read(saved.Document, saved.Format).Document!;
+        Assert.Equal("One person we employ", document.Classes["Employee"].Description);
+        Assert.Equal("internal", document.SlotOf("Employee", "contact")!.Annotation(OntologyAnnotations.Sensitivity));
+
+        // The text is the same document, and the next save goes over this one.
+        Assert.Contains("only test data", saved.Document, StringComparison.Ordinal);
+        _dialogs.On("#thing-meaning", each => each.Change("Someone we employ"));
+        _dialogs.WaitForAssertion(() => Assert.False(_dialogs.Find("#source-save").HasAttribute("disabled")));
+        _dialogs.On("#source-save", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Equal(4, Api.LastSourceSaved!.Objects[0].Version));
+    }
+
+    [Fact]
+    public void Edit_Undo_TakesItBack()
+    {
+        OpenEmployees();
+
+        _dialogs.On("#thing-meaning", each => each.Change("One person we employ"));
+        _dialogs.WaitForAssertion(() => Assert.False(_dialogs.Find("#source-undo").HasAttribute("disabled")));
+        _dialogs.On("#source-undo", each => each.Click());
+
+        _dialogs.WaitForAssertion(() => Assert.True(_dialogs.Find("#source-save").HasAttribute("disabled")));
+        Assert.Equal(string.Empty, _dialogs.Find("#thing-meaning").GetAttribute("value") ?? string.Empty);
+    }
+
+    [Fact]
+    public void Changed_IsSaidOnceAndAcceptingStopsIt()
+    {
+        Api.Described = Describe(valuesSeen: true) is var opened ? opened with { Objects = [opened.Objects[0] with { Moved = true, Marks = [new("contact", false, "text", "a whole number")] }] } : null;
+        OpenEmployees(set: false);
+
+        Assert.Equal(
+            ["It is read from another server, database or folder than when this was last saved", "contact, which you edited, was text and is a whole number"],
+            _dialogs.FindAll("#source-change li").Select(line => line.TextContent));
+        var text = Api.Described!.Document;
+        _dialogs.On("#source-accept", each => each.Click());
+
+        _dialogs.WaitForAssertion(() => Assert.Empty(_dialogs.FindAll("#source-change")));
+        Assert.Equal(text, Api.LastSourceSaved!.Document);
+    }
+
+    [Fact]
+    public void Gone_IsUnderlinedAndMarkedAndCanBeRemoved()
+    {
+        var opened = Describe(valuesSeen: true);
+        Api.Described = opened with
+        {
+            Generated = Document.Replace("[EmpID, Email, contact, mgr]", "[EmpID, Email, mgr]", StringComparison.Ordinal),
+            Objects = [opened.Objects[0] with { Marks = [new("contact", true, "text", "gone")] }],
+        };
+        OpenEmployees(set: false);
+
+        // On the graph, in the problems and in the text.
+        Assert.Single(_dialogs.FindAll("[data-node='Employee'] .badge.warning"));
+        Assert.Contains("1 problem", _dialogs.Find("[data-node='Employee']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        _dialogs.FindAll(".mud-tab")[1].Click();
+        _dialogs.WaitForAssertion(() => Assert.NotEmpty(_dialogs.FindAll(".backdrop .problem.warning")));
+
+        _dialogs.On("#detail-contact", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Contains("no longer has this column", _dialogs.Find("#detail-gone").TextContent, StringComparison.Ordinal));
+        _dialogs.On("#detail-remove", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Empty(_dialogs.FindAll("#detail-contact")));
+        _dialogs.On("#source-save", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.DoesNotContain("contact", Api.LastSourceSaved?.Document ?? "contact", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Save_409_KeepsWhatWasTyped()
+    {
+        OpenEmployees();
+        Api.FailWith(nameof(IOntologyApi.SaveSourceAsync), new ApiException("The source changed elsewhere.", 409));
+
+        _dialogs.On("#thing-meaning", each => each.Change("One person we employ"));
+        _dialogs.WaitForAssertion(() => Assert.False(_dialogs.Find("#source-save").HasAttribute("disabled")));
+        _dialogs.On("#source-save", each => each.Click());
+
+        _dialogs.WaitForAssertion(() => Assert.Contains("while you were editing", _dialogs.Find("#source-save-problem").TextContent, StringComparison.Ordinal));
+        Assert.Equal("One person we employ", _dialogs.Find("#thing-meaning").GetAttribute("value"));
+        Assert.Equal("Unsaved changes", _dialogs.Find("#source-state").TextContent);
+    }
+
+    [Fact]
+    public void Close_Unsaved_Asks()
+    {
+        OpenEmployees();
+        _dialogs.On("#thing-meaning", each => each.Change("One person we employ"));
+        _dialogs.WaitForAssertion(() => Assert.Equal("Unsaved changes", _dialogs.Find("#source-state").TextContent));
+
+        _dialogs.On("#source-close", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Contains("isn't saved", _dialogs.Markup, StringComparison.Ordinal));
+        _dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Keep editing").Click();
+        _dialogs.WaitForAssertion(() => Assert.DoesNotContain("Keep editing", _dialogs.Markup, StringComparison.Ordinal));
+        Assert.Single(_dialogs.FindAll("#source-ontology"));
+
+        _dialogs.On("#source-close", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Contains("isn't saved", _dialogs.Markup, StringComparison.Ordinal));
+        _dialogs.FindAll("button").Last(button => button.TextContent.Trim() == "Close").Click();
+        _dialogs.WaitForAssertion(() => Assert.Empty(_dialogs.FindAll("#source-ontology")));
+    }
+
+    [Fact]
+    public void Close_Saved_AsksNothing()
+    {
+        OpenEmployees();
+
+        _dialogs.On("#source-close", each => each.Click());
+
+        _dialogs.WaitForAssertion(() => Assert.Empty(_dialogs.FindAll("#source-ontology")));
+    }
+
+    [Fact]
+    public void MoreThanTwentyTables_SaysSo()
+    {
+        Api.Described = Describe(valuesSeen: true) with { More = 3 };
+        OpenEmployees(set: false);
+
+        Assert.Contains("the first 2 are here, 3 are not", _dialogs.Find("#source-more").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -114,7 +263,7 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
 
         Open();
 
-        _dialogs.WaitForAssertion(() => Assert.Equal(["New: Grade", "Gone: Phone, Fax"], _dialogs.FindAll("#source-change li").Select(line => line.TextContent)));
+        _dialogs.WaitForAssertion(() => Assert.Equal(["Employees: New: Grade", "Employees: Gone: Phone, Fax"], _dialogs.FindAll("#source-change li").Select(line => line.TextContent)));
     }
 
     [Fact]
@@ -172,11 +321,21 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
     private static SourceDescriptionsDto Describe(bool valuesSeen, SourceChangeDto? change = null) => new(
         Document,
         [
-            new("Employee", "hr-db", "Employees", new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc), valuesSeen, new Dictionary<string, SensitivityHintReason> { ["Email"] = SensitivityHintReason.Name, ["contact"] = SensitivityHintReason.Values }, change),
+            new("Employee", "hr-db", "Employees", new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc), valuesSeen, new Dictionary<string, SensitivityHintReason> { ["Email"] = SensitivityHintReason.Name, ["contact"] = SensitivityHintReason.Values }, change, 3, "abc"),
             new("Team", "hr-db", "Teams", new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc), valuesSeen, new Dictionary<string, SensitivityHintReason>()),
-        ]);
+        ],
+        Document);
 
     private void Set(string property, string value) => _model.SetProperty(_node.Id, property, JsonValue.Create(value));
+
+    private void OpenEmployees(bool set = true)
+    {
+        Set("database", "hr-db");
+        Set("object", "Employees");
+        Api.Described = set ? Describe(valuesSeen: true) : Api.Described;
+        Open();
+        _dialogs.WaitForAssertion(() => Assert.NotEmpty(_dialogs.FindAll("#thing-table")));
+    }
 
     private void Open() => Card(_node).On(".ontology", button => button.Click());
 

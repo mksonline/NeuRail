@@ -71,4 +71,8 @@ public sealed partial class NeuRailApi
     /// <inheritdoc />
     public Task<SourceDescriptionsDto> DescribeSourceAsync(SourceDescriptionRequestDto input, CancellationToken cancellationToken) =>
         SendAsync<SourceDescriptionsDto>(HttpMethod.Post, "source-descriptions", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<SourceDescriptionsDto> SaveSourceAsync(SourceDocumentInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<SourceDescriptionsDto>(HttpMethod.Put, "source-descriptions", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
 }

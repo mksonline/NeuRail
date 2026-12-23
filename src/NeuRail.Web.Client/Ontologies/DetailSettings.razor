@@ -10,6 +10,17 @@
     {
         <p class="quiet">@Thing is made from this column, so the detail stays.</p>
     }
+    else if (Model.IsSource)
+    {
+        <dl class="facts">
+            <div><dt>Column</dt><dd id="detail-reads">@Column</dd></div>
+            <div><dt>Kind</dt><dd>@OntologyKinds.Words(Kind)</dd></div>
+        </dl>
+        @if (IsGone)
+        {
+            <p class="quiet" id="detail-gone">The source no longer has this column. What you said about it counts again if the column comes back; remove the detail to drop it.</p>
+        }
+    }
     else if (Columns.Count > 0)
     {
         <ChoiceField Id="detail-column" Label="Column" Value="@Column" Commit="ReadAsync" Disabled="Disabled">
@@ -24,7 +35,7 @@
     {
         <EditField Id="detail-column" Label="Column" Value="@Column" Commit="ReadAsync" MaxLength="128" Disabled="Disabled" />
     }
-    @if (Values.Count == 0)
+    @if (Values.Count == 0 && !Model.IsSource)
     {
         <ChoiceField Id="detail-kind" Label="Kind" Value="@Kind" Commit="SetKindAsync" Disabled="Disabled">
             @if (OntologyKinds.All.All(each => each.Range != Kind))
@@ -39,18 +50,21 @@
     }
     <EditField Id="detail-aliases" Label="Also called" Value="@string.Join(", ", Slot.Aliases)" Commit="NameAlsoAsync" MaxLength="500" Placeholder="Other names people use, with commas between" Disabled="Disabled" />
     <div class="checks">
-        @if (!IsFromColumn)
+        @if (!IsFromColumn && !Model.IsSource)
         {
             <CheckField Id="detail-id" Label="@($"Identifies one {Thing}")" Value="@(Slot.Identifier == true)" Commit="SetIdAsync" Disabled="Disabled" />
         }
-        <CheckField Id="detail-required" Label="Must have a value" Value="@(Slot.Required == true)" Commit="SetRequiredAsync" Disabled="Disabled" />
+        @if (!Model.IsSource)
+        {
+            <CheckField Id="detail-required" Label="Must have a value" Value="@(Slot.Required == true)" Commit="SetRequiredAsync" Disabled="Disabled" />
+        }
         <CheckField Id="detail-usable" Label="Chat may use it" Value="@IsUsable" Commit="SetUsableAsync" Disabled="Disabled" />
         <CheckField Id="detail-confidential" Label="Confidential: masked wherever it is shown" Value="@IsConfidential" Commit="SetConfidentialAsync" Disabled="Disabled" />
     </div>
     @if (_lowering)
     {
         <div class="lower" id="detail-lower">
-            <label for="lower-reason">Why may it be shown? The change is audited, and Check keeps warning about it (FCH7601).</label>
+            <label for="lower-reason">@WhyShown</label>
             <input id="lower-reason" @bind="_reason" @bind:event="oninput" @onkeydown="ReasonKeyAsync" maxlength="500" placeholder="Such as: only test data" />
             <div class="actions">
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="LowerAsync" Disabled="@string.IsNullOrWhiteSpace(_reason)" id="lower-confirm">Lower to Internal</MudButton>
@@ -58,26 +72,29 @@
             </div>
         </div>
     }
-    <details class="more-rules" id="detail-rules">
-        <summary>More rules@(HasRules ? " •" : string.Empty)</summary>
-        <EditField Id="detail-values" Label="Only these values" Value="@string.Join(", ", Values)" Commit="SetValuesAsync" MaxLength="2000" Placeholder="With commas between; empty for any value" Disabled="Disabled" />
-        <EditField Id="detail-pattern" Label="Looks like (a regular expression)" Value="@Slot.Pattern" Commit="SetPatternAsync" MaxLength="500" Placeholder="^E[0-9]{4}$" Disabled="Disabled" />
-    </details>
+    @if (!Model.IsSource)
+    {
+        <details class="more-rules" id="detail-rules">
+            <summary>More rules@(HasRules ? " •" : string.Empty)</summary>
+            <EditField Id="detail-values" Label="Only these values" Value="@string.Join(", ", Values)" Commit="SetValuesAsync" MaxLength="2000" Placeholder="With commas between; empty for any value" Disabled="Disabled" />
+            <EditField Id="detail-pattern" Label="Looks like (a regular expression)" Value="@Slot.Pattern" Commit="SetPatternAsync" MaxLength="500" Placeholder="^E[0-9]{4}$" Disabled="Disabled" />
+        </details>
+    }
     @if (Problem is { } problem)
     {
         <p class="field-problem" role="alert" id="detail-problem">@problem</p>
     }
     <div class="actions">
-        @if (!IsFromColumn && Slot.Identifier != true)
+        @if (!IsFromColumn && !Model.IsSource && Slot.Identifier != true)
         {
             <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Hub" OnClick="MakeThingAsync" Disabled="@(Disabled || WhyNotAThing is not null)" id="detail-thing">Make this a thing</MudButton>
         }
-        @if (!IsFromColumn)
+        @if (!IsFromColumn && (!Model.IsSource || IsGone))
         {
             <MudButton Size="Size.Small" Color="Color.Error" OnClick="RemoveDetailAsync" Disabled="Disabled" id="detail-remove">Remove</MudButton>
         }
     </div>
-    @if (!IsFromColumn && Slot.Identifier != true && (WhyNotAThing ?? (IsConfidential ? "As a thing, its values stay masked, so Chat can't tell them apart." : null)) is { } note)
+    @if (!IsFromColumn && !Model.IsSource && Slot.Identifier != true && (WhyNotAThing ?? (IsConfidential ? "As a thing, its values stay masked, so Chat can't tell them apart." : null)) is { } note)
     {
         <p class="quiet" id="detail-thing-note">@note</p>
     }

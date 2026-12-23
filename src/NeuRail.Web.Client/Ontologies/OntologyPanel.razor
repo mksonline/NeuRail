@@ -8,7 +8,7 @@
             <span class="dot" style="@DotStyle(node.Thing)" aria-hidden="true"></span>
         }
         <h2 id="panel-title">@Heading</h2>
-        @if (Selection.Kind == OntologySelectionKind.Thing && Asked is null)
+        @if (Selection.Kind == OntologySelectionKind.Thing && Asked is null && FocusedChanged.HasDelegate)
         {
             <MudIconButton Icon="@Icons.Material.Filled.CenterFocusStrong" Size="Size.Small" OnClick="() => FocusedChanged.InvokeAsync(Focused == Selection.Thing ? null : Selection.Thing)"
                            Color="@(Focused == Selection.Thing ? Color.Primary : Color.Default)" aria-label="@($"Show only {Selection.Thing} and what it is linked to")" title="Show only this and what it is linked to (F)" aria-pressed="@(Focused == Selection.Thing ? "true" : "false")" id="panel-focus" />
@@ -17,8 +17,11 @@
         {
             <MudIconButton Icon="@Icons.Material.Filled.MyLocation" Size="Size.Small" OnClick="() => Located.InvokeAsync(Selection)" aria-label="Show it on the graph" id="panel-locate" />
         }
-        <MudIconButton Icon="@(Wide ? Icons.Material.Filled.CloseFullscreen : Icons.Material.Filled.OpenInFull)" Size="Size.Small" OnClick="() => WideChanged.InvokeAsync(!Wide)"
-                       aria-label="@(Wide ? "Make the panel narrower" : "Make the panel wider")" aria-pressed="@(Wide ? "true" : "false")" id="panel-wide" />
+        @if (WideChanged.HasDelegate)
+        {
+            <MudIconButton Icon="@(Wide ? Icons.Material.Filled.CloseFullscreen : Icons.Material.Filled.OpenInFull)" Size="Size.Small" OnClick="() => WideChanged.InvokeAsync(!Wide)"
+                           aria-label="@(Wide ? "Make the panel narrower" : "Make the panel wider")" aria-pressed="@(Wide ? "true" : "false")" id="panel-wide" />
+        }
     </header>
     <MudTabs Elevation="0" Rounded="true" KeepPanelsAlive="true" MinimumTabWidth="80px" TabPanelsClass="panel-body" @bind-ActivePanelIndex="Tab" id="panel-tabs">
         <MudTabPanel Text="Details">

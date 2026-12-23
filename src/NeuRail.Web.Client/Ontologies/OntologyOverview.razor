@@ -1,21 +1,27 @@
 @inherits OntologyEditPart
 @* The whole ontology in the panel: what Chat understands, Check on data, and every thing and link, so the graph can be read without seeing it. *@
 <div class="overview" id="overview">
-    <EditField Id="ontology-name" Label="Name" Value="@Name" Commit="NameAsync" MaxLength="@NeuRail.Core.References.ReferenceNames.MaxLength" Disabled="Disabled" />
-    <EditField Id="ontology-description" Label="Description" Value="@Description" Commit="DescribeAsync" MaxLength="200" Placeholder="What it is about" Disabled="Disabled" />
-    <div class="coverage">
-        <svg viewBox="0 0 36 36" class="ring" aria-hidden="true">
-            <circle cx="18" cy="18" r="15.5" class="ring-track" />
-            <circle cx="18" cy="18" r="15.5" class="ring-fill" style="@RingStyle" />
-        </svg>
-        <span id="overview-coverage">@CoverageText</span>
-    </div>
+    @if (!Model.IsSource)
+    {
+        <EditField Id="ontology-name" Label="Name" Value="@Name" Commit="NameAsync" MaxLength="@NeuRail.Core.References.ReferenceNames.MaxLength" Disabled="Disabled" />
+        <EditField Id="ontology-description" Label="Description" Value="@Description" Commit="DescribeAsync" MaxLength="200" Placeholder="What it is about" Disabled="Disabled" />
+        <div class="coverage">
+            <svg viewBox="0 0 36 36" class="ring" aria-hidden="true">
+                <circle cx="18" cy="18" r="15.5" class="ring-track" />
+                <circle cx="18" cy="18" r="15.5" class="ring-fill" style="@RingStyle" />
+            </svg>
+            <span id="overview-coverage">@CoverageText</span>
+        </div>
+    }
     <div class="actions">
     @if (Drafts > 0)
     {
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ConfirmAllAsync" Disabled="Disabled" id="overview-confirm-all">Confirm all drafts</MudButton>
     }
-    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="Check" Disabled="@(!CanCheck || Checking)" id="overview-check">@(Checking ? "Checking…" : "Check on data")</MudButton>
+    @if (!Model.IsSource)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="Check" Disabled="@(!CanCheck || Checking)" id="overview-check">@(Checking ? "Checking…" : "Check on data")</MudButton>
+    }
     </div>
     @if (CheckProblem is { } problem)
     {
@@ -98,7 +104,10 @@
     {
         <p class="quiet">No source yet.</p>
     }
-    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSource" Disabled="Disabled" id="overview-add-source">Add a source</MudButton>
+    @if (!Model.IsSource)
+    {
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSource" Disabled="Disabled" id="overview-add-source">Add a source</MudButton>
+    }
 
     <h3>Things</h3>
     <ul class="rows" id="overview-things">

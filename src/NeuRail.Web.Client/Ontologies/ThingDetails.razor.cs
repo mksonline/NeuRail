@@ -46,6 +46,14 @@ public sealed partial class ThingDetails
 
     private OntologyClass Definition => Document.Classes[Thing];
 
+    private string StateText => (Model.IsSource, Definition.IsConfirmed) switch
+    {
+        (true, true) => "Confirmed.",
+        (true, false) => "NeuRail's draft, not confirmed yet.",
+        (_, true) => "Confirmed: Chat uses it.",
+        _ => "A draft: Chat ignores it.",
+    };
+
     private string Home => Definition.Annotation(OntologyAnnotations.Source) is not { } source ? "Nowhere yet: it has no data."
         : Document.ValuesOf(Thing) is { } column ? $"{ThingLook.SourceName(source)}, one per different value of {Definition.Annotation(OntologyAnnotations.Table)}.{column}"
         : Definition.Annotation(OntologyAnnotations.Table) is { } table ? $"{ThingLook.SourceName(source)}, {table}"
@@ -81,7 +89,7 @@ public sealed partial class ThingDetails
         string.Equals(slot.Annotation(OntologyAnnotations.Status), OntologyAnnotations.Draft, StringComparison.OrdinalIgnoreCase) ? "not used by Chat" : null,
     }.OfType<string>());
 
-    private bool CanDrag(string detail) => !Disabled && OntologyMapEdits.WhyNotAThing(Document, Thing, detail) is null;
+    private bool CanDrag(string detail) => !Disabled && !Model.IsSource && OntologyMapEdits.WhyNotAThing(Document, Thing, detail) is null;
 
     private Task StartDragAsync(string detail) => CanDrag(detail) ? Dragged.InvokeAsync(new DraggedDetail(Thing, detail)) : Task.CompletedTask;
 
