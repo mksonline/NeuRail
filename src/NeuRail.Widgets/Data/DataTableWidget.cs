@@ -37,7 +37,7 @@ public sealed class DataTableWidget : WidgetBase
     public CredentialRef Connection { get; set; }
 
     /// <summary>The table or view to read whole, with <see cref="Connection"/>.</summary>
-    [Property("Table", Placeholder = "e.g. Invoices", Description = "A table or view to read. Or write a SELECT below instead.")]
+    [Property("Table", Editor = Editors.Table, Placeholder = "e.g. Invoices", Description = "A table or view to read. Or write a SELECT below instead.")]
     public string? TableName { get; set; }
 
     /// <summary>
@@ -57,7 +57,7 @@ public sealed class DataTableWidget : WidgetBase
     public string? Path { get; set; }
 
     /// <summary>The sheet of an Excel <see cref="Path"/>; empty for the first one.</summary>
-    [Property("Sheet", Placeholder = "e.g. Orders", Description = "For an Excel file: the sheet to read. Empty: the first sheet. Row 1 names the columns; formulas give their last saved value.")]
+    [Property("Sheet", Editor = Editors.Sheet, Placeholder = "e.g. Orders", Description = "For an Excel file: the sheet to read. Empty: the first sheet. Row 1 names the columns; formulas give their last saved value.")]
     public string? Sheet { get; set; }
 
     /// <summary>The most rows to read.</summary>
@@ -192,8 +192,8 @@ public sealed class DataTableWidget : WidgetBase
         await context.Artifacts.PutAsync(rows with { Sensitivity = ArtifactJson.Highest(table) ?? floor }, cancellationToken);
     }
 
-    // With no ontology the source tags columns by their names and values (DEC-108); the step says which and how to
-    // change it. Under a Confidential floor every column is masked anyway, so there is nothing to tell apart.
+    // With no ontology the source tags columns by their names and values (DEC-108), and by what earlier reads of the same
+    // table found (DEC-132); the step says which, why and how to change it. Under a Confidential floor every column is masked anyway, so there is nothing to tell apart.
     private void ReportHints(IWidgetContext context, Table table, string? ontology)
     {
         if (ontology is not null || Floor == Sensitivity.Confidential)
@@ -201,14 +201,14 @@ public sealed class DataTableWidget : WidgetBase
             return;
         }
 
-        var confidential = table.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var tagged = SensitivityHints.Suggest(table).Where(hint => confidential.Contains(hint.Column)).ToList();
+        var hints = SensitivityHints.Suggest(table).ToDictionary(hint => hint.Column, hint => hint.Reason, StringComparer.OrdinalIgnoreCase);
+        var tagged = table.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name).ToList();
         if (tagged.Count == 0)
         {
             return;
         }
 
-        var list = string.Join(", ", tagged.Select(hint => $"{hint.Column} ({(hint.Reason == SensitivityHintReason.Name ? "its name" : "its values")})"));
+        var list = string.Join(", ", tagged.Select(column => $"{column} ({(!hints.TryGetValue(column, out var reason) ? "known from this source" : reason == SensitivityHintReason.Name ? "its name" : "its values")})"));
         context.ReportIssue(ValidationIssue.Info(
             IssueCodes.ColumnsTaggedByHints,
             $"{tagged.Count} {(tagged.Count == 1 ? "column was" : "columns were")} tagged Confidential and masked: {list}.",

@@ -8,7 +8,9 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.DocumentStores;
+using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -27,6 +29,7 @@ namespace NeuRail.Infrastructure.Tables;
 /// <param name="files">Reads store files, up to the store file limit, for an engine whose database is one.</param>
 /// <param name="tableFiles">Reads CSV files and Excel sheets.</param>
 /// <param name="ontologies">The workspace's ontologies, for a read that must stay inside one.</param>
+/// <param name="describer">Describes what is read, and knows the tags of every earlier read.</param>
 /// <param name="logger">The logger: ids and counts only.</param>
 internal sealed partial class DataTableSource(
     NeuRailDbContext db,
@@ -35,8 +38,12 @@ internal sealed partial class DataTableSource(
     StoreFileReader files,
     TableFileReader tableFiles,
     IOntologies ontologies,
+    TableDescriber describer,
     ILogger<DataTableSource> logger) : IDataTableSource
 {
+    // Far more columns than one ontology holds, so that a table far down a big catalog is still found.
+    private const int MaxCatalogRows = 50_000;
+
     /// <inheritdoc />
     public async Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
     {
@@ -50,18 +57,77 @@ internal sealed partial class DataTableSource(
         var timeout = query.Timeout <= TimeSpan.Zero || query.Timeout > TimeSpan.FromMinutes(5) ? TimeSpan.FromSeconds(30) : query.Timeout;
         using var limit = new CancellationTokenSource(timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        TableRead read;
         try
         {
-            var read = query.Connection.IsEmpty
+            read = query.Connection.IsEmpty
                 ? await ReadFileAsync(query, maxRows, linked.Token).ConfigureAwait(false)
                 : await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
             Log.Read(logger, read.Table.Rows.Count, read.Table.Columns.Count, read.Table.Truncated);
-            return TableLabels.Apply(query, read);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new WidgetException($"Reading the table took longer than {timeout.TotalSeconds:0} seconds.", "Read fewer rows, add a WHERE, or allow more time in the widget.");
         }
+
+        // A read whose caller labels the columns itself (Check on data, Peek) takes no shared tags and describes nothing.
+        var shared = query.TagByHints && db.CurrentWorkspaceId is { } workspace
+            ? await describer.ShareAsync(workspace, query, read, token => LookAsync(read, token), cancellationToken).ConfigureAwait(false)
+            : SharedTags.None;
+        return TableLabels.Apply(query, read, shared);
+    }
+
+    // The structure of what a whole read's name can mean: from the catalog, or from the file's first rows.
+    private async Task<IReadOnlyList<SourceLook>> LookAsync(TableRead read, CancellationToken cancellationToken) =>
+        ReferenceSyntax.Store.HasReferences(read.Source)
+            ? [await LookAsync(read.Source, read.Named!, cancellationToken).ConfigureAwait(false)]
+            : [.. SourceStructure.Named(read.Named!, (await StructuresAsync(read.Source, cancellationToken).ConfigureAwait(false)).Structures, each => each.Name).Select(each => new SourceLook(each, null))];
+
+    /// <summary>Looks at a file or a sheet: its columns, typed by its first rows.</summary>
+    /// <param name="source">The store's reference.</param>
+    /// <param name="name">The file's path, with its sheet for a workbook.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The structure and the rows looked at.</returns>
+    /// <exception cref="WidgetException">The file can't be read as a table.</exception>
+    internal async Task<SourceLook> LookAsync(string source, string name, CancellationToken cancellationToken)
+    {
+        var (path, sheet) = SheetPath.Split(name);
+        var (store, file) = StoreFileReader.Locate(source, path, TableFiles.Extensions, "a CSV or .xlsx file");
+        var sample = await tableFiles.ReadAsync(store, file, sheet, FileOntologyIntrospector.SampleRows, cancellationToken).ConfigureAwait(false);
+        if (sample.Problem is { } problem)
+        {
+            throw new WidgetException(problem, TableFileReader.HeaderAdvice);
+        }
+
+        var table = sample.ToTable();
+        return new SourceLook(SourceStructure.OfRows(ReferenceSyntax.Store.Reference(store), sample.Key, table), table);
+    }
+
+    /// <summary>The tokens of a query in a database's own language. The query isn't checked and never runs.</summary>
+    /// <param name="credential">The database credential's name.</param>
+    /// <param name="query">The query as written, with its fills.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The tokens.</returns>
+    /// <exception cref="WidgetException">The credential doesn't exist or isn't a database.</exception>
+    internal async Task<IReadOnlyList<QueryToken>> TokensAsync(string credential, string query, CancellationToken cancellationToken)
+    {
+        var (name, engine, _) = await OpenAsync(credential, "Create a database credential under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
+        var filled = QueryTemplate.Parameterize(query);
+        return DialectOf(engine, name).Analyze(filled.Problem is null ? filled.Text : query).Tokens;
+    }
+
+    /// <summary>The structure of every table and view of a database, from its catalog.</summary>
+    /// <param name="credential">The database credential's name.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The structures, and whether the database has more than are read.</returns>
+    /// <exception cref="WidgetException">The credential doesn't exist, isn't a database, or a statement failed.</exception>
+    internal async Task<(IReadOnlyList<SourceStructure> Structures, bool IsCut)> StructuresAsync(string credential, CancellationToken cancellationToken)
+    {
+        var (engine, columns, links) = await ReadSchemaAsync(credential, MaxCatalogRows, cancellationToken).ConfigureAwait(false);
+        var structures = SourceStructure.OfDatabase(credential, engine, columns, links);
+
+        // The last table of a cut catalog may miss columns: better not known than described wrongly.
+        return (columns.Truncated ? [.. structures.SkipLast(1)] : structures, columns.Truncated);
     }
 
     // A workbook read with no sheet named still has one: its key says which was read.
@@ -93,7 +159,7 @@ internal sealed partial class DataTableSource(
                 "Open the workbook in Excel, fix the cells that show an error, and save it so its formulas have values."));
         }
 
-        return new TableRead(table, file.Key, null, ontology);
+        return new TableRead(table, ReferenceSyntax.Store.Reference(store), file.Key, null, ontology);
     }
 
     // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
@@ -139,7 +205,7 @@ internal sealed partial class DataTableSource(
             throw new WidgetException($"{refused.Code}: {refused.Message}", refused.Recommendation);
         }
 
-        var tokens = rule is not null && !string.IsNullOrWhiteSpace(query.Sql) ? dialect.Analyze(sql).Tokens : null;
+        var tokens = !string.IsNullOrWhiteSpace(query.Sql) ? dialect.Analyze(sql).Tokens : null;
         var table = await engine.ReadAsync(values, sql, timeout, files, async command =>
         {
             command.CommandText = sql;
@@ -152,7 +218,7 @@ internal sealed partial class DataTableSource(
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table;
-        return new TableRead(table, query.Table, tokens, ontology);
+        return new TableRead(table, name, query.Table, tokens, ontology);
     }
 
     // The second wall (DEC-131) refused what QueryGuard let through: a gap in the check, so the log says so, without the

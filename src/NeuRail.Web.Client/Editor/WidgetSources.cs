@@ -37,4 +37,21 @@ internal static class WidgetSources
         return node.Descriptor?.Properties.FirstOrDefault(property => property.Editor == editor) is { } property
             && node.ValueOf(property) is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
     }
+
+    /// <summary>What a widget reads as a table, for its Ontology button.</summary>
+    /// <param name="node">The widget.</param>
+    /// <param name="session">The editor's session, which knows the database credentials.</param>
+    /// <returns>A table, a <c>SELECT</c> or a file; <see langword="null"/> while the widget doesn't say.</returns>
+    public static SourceDescriptionRequestDto? Read(EditorNode node, EditorSession session)
+    {
+        if (Of(node, session) is not { } source)
+        {
+            return null;
+        }
+
+        var (table, query) = (Text(node, Editors.Table), Text(node, Editors.Query));
+        return source.Path is { } path ? new SourceDescriptionRequestDto(source.Name, Path: path, Sheet: Text(node, Editors.Sheet))
+            : ReferenceSyntax.Store.HasReferences(source.Name) || (table is null && query is null) ? null
+            : new SourceDescriptionRequestDto(source.Name, table, query);
+    }
 }

@@ -1,6 +1,7 @@
 using NeuRail.Core.References;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.DocumentStores;
 using NeuRail.Infrastructure.Search;
 using NeuRail.Web.Client.Api;
@@ -154,11 +155,15 @@ internal static class DocumentStoreEndpoints
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
+        var before = store.Name;
         Apply(store, input, folder, types, roots, timeProvider.GetUtcNow().UtcDateTime);
         if (await SaveAsync(AuditEventTypes.DocumentStoreUpdated, store, context, db, audit, cancellationToken) is { } lost)
         {
             return lost;
         }
+
+        await SourceDescriptionStore.RenameAsync(
+            db, ReferenceSyntax.Store.Reference(before), ReferenceSyntax.Store.Reference(store.Name), cancellationToken);
 
         return TypedResults.Ok(ToDto(store));
     }
@@ -174,6 +179,7 @@ internal static class DocumentStoreEndpoints
 
         db.DocumentStores.Remove(store);
         await AuditAsync(AuditEventTypes.DocumentStoreDeleted, store, context, db, audit, cancellationToken);
+        await SourceDescriptionStore.RemoveAsync(db, ReferenceSyntax.Store.Reference(store.Name), cancellationToken);
 
         // An uploaded-files store's files go with it.
         folders.DeleteUploadsFolder(store);

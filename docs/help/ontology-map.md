@@ -20,6 +20,15 @@ together. Chat reads it before it answers. You draw it; you never have to write 
 Nothing reaches Chat until it is confirmed **and** saved. To give Chat the ontology, name it in a Data Table's **Ontology**
 field, or link a **Data Map** into Chat's **Ontology** input.
 
+## What NeuRail knows by itself
+You don't need an ontology to begin. Press **Ontology** on a Data Table's card: it shows each table or file the widget
+reads as a circle, with its columns, their kinds and which are Confidential, and why. A column is Confidential when its
+name or its values look personal, and it is then masked in every Data Table on that source. When the columns change,
+NeuRail describes the table again and says what is different.
+
+This picture is only to look at. To confirm things for Chat, or to show a column that isn't confidential after all, make
+an ontology as below and name it in the widget's **Ontology** field.
+
 ## Start
 1. Open **Ontologies**, press **Add New**, then **Blank ontology**.
 2. Press **Add a source** and pick a database or a store. NeuRail reads the names of the tables and columns, never the

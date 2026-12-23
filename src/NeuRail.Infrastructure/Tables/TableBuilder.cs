@@ -166,6 +166,29 @@ internal static class TableBuilder
         }
     }
 
+    /// <summary>The names a read gives a whole table's columns.</summary>
+    /// <param name="names">The columns as the source writes them, in order.</param>
+    /// <returns>The names, in the same order.</returns>
+    public static IReadOnlyList<string> NamesOf(IReadOnlyList<string?> names)
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return [.. names.Select((name, i) => Unique(name, i, used))];
+    }
+
+    /// <summary>The name a read gives a column when no other column of the read has it.</summary>
+    /// <param name="name">The column as the source writes it.</param>
+    /// <returns>The name.</returns>
+    public static string NameOf(string name) => Unique(name, 0, []);
+
+    /// <summary>
+    /// Whether a name only says a column's place, as a column gets whose own name has no letter a formula can use: another
+    /// read of the same table may give it another number.
+    /// </summary>
+    /// <param name="name">The name, as a read gives it.</param>
+    /// <returns><see langword="true"/> for names like <c>Column3</c>.</returns>
+    public static bool IsPlace(string name) =>
+        name.StartsWith("Column", StringComparison.OrdinalIgnoreCase) && name.Length > 6 && name.AsSpan(6).IndexOfAnyExcept("0123456789_") < 0;
+
     private static string Unique(string? raw, int index, HashSet<string> used)
     {
         // Names formulas can write: letters, digits and _, starting with a letter or _ (Unit Price → Unit_Price).

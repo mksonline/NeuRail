@@ -100,14 +100,14 @@ internal sealed class StepReads
 }
 
 /// <summary>One read of a step: a file's content or a folder's listing, and its hash then.</summary>
-/// <param name="Kind">A file or a folder.</param>
+/// <param name="Kind">A file, a folder or a file's tags.</param>
 /// <param name="Store">The store's name.</param>
 /// <param name="Path">The file or folder inside the store.</param>
-/// <param name="Hash">The file's SHA-256, or the listing's hash.</param>
+/// <param name="Hash">The file's SHA-256, the listing's hash or the tags' stamp.</param>
 internal sealed record SourceRead(SourceReadKind Kind, string Store, string Path, string Hash)
 {
     /// <summary>The label <i>Why did this run?</i> names when the read changed.</summary>
-    public string Label => $"read:{Store}/{Path}";
+    public string Label => Kind == SourceReadKind.Tags ? "source-tags" : $"read:{Store}/{Path}";
 }
 
 /// <summary>What a <see cref="SourceRead"/> covers.</summary>
@@ -118,6 +118,9 @@ internal enum SourceReadKind
 
     /// <summary>A folder's listing.</summary>
     Folder,
+
+    /// <summary>What is known of a table file's sensitive columns.</summary>
+    Tags,
 }
 
 /// <summary>
@@ -199,12 +202,22 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocument
             var hash = await checker.HashAsync(store, path, cancellationToken).ConfigureAwait(false);
             reads.Add(new SourceRead(SourceReadKind.File, store, path, hash));
             reads.Raise(await stores.SensitivityAsync(store, cancellationToken).ConfigureAwait(false));
-        }
-        else
-        {
-            reads.Unverifiable();
+
+            // The stamp is taken before the read: a tag added while it runs makes the next run read again, never the other
+            // way round. A tag this read added itself is read again here, or the next run would run for nothing.
+            var tags = await checker.TagsAsync(store, path, cancellationToken).ConfigureAwait(false);
+            var table = await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
+            if (await checker.TagsAsync(store, path, cancellationToken).ConfigureAwait(false) is var now && now != tags)
+            {
+                tags = now;
+                table = await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
+            }
+
+            reads.Add(new SourceRead(SourceReadKind.Tags, store, path, tags));
+            return table;
         }
 
+        reads.Unverifiable();
         return await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
     }
 }
@@ -214,7 +227,7 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocument
 /// file's size and time come from its folder's listing, and an unchanged file's hash comes from
 /// <see cref="ISourceFingerprints"/> instead of reading it again.
 /// </summary>
-internal sealed class SourceChecker(IDocumentStores stores, ISourceFingerprints? fingerprints, string workspaceId)
+internal sealed class SourceChecker(IDocumentStores stores, ISourceFingerprints? fingerprints, ISourceTags? tags, string workspaceId)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Store, string Folder), Lazy<Task<IReadOnlyList<StoreItem>>>> _listings = new();
 
@@ -268,6 +281,10 @@ internal sealed class SourceChecker(IDocumentStores stores, ISourceFingerprints?
         return hash;
     }
 
+    /// <summary>The stamp of what is known of a table file's sensitive columns; empty in a host that knows nothing.</summary>
+    public Task<string> TagsAsync(string store, string path, CancellationToken cancellationToken) =>
+        tags?.StampAsync(workspaceId, store, path, cancellationToken) ?? Task.FromResult(string.Empty);
+
     /// <summary>
     /// Whether a read is as it was: a folder lists the same entries, a file has the same hash. A store or file that can't
     /// be reached any more counts as changed.
@@ -276,6 +293,11 @@ internal sealed class SourceChecker(IDocumentStores stores, ISourceFingerprints?
     {
         try
         {
+            if (read.Kind == SourceReadKind.Tags)
+            {
+                return await TagsAsync(read.Store, read.Path, cancellationToken).ConfigureAwait(false) == read.Hash;
+            }
+
             return read.Kind == SourceReadKind.Folder
                 ? StepReads.ListingHash(await ListAsync(read.Store, read.Path, cancellationToken).ConfigureAwait(false)) == read.Hash
                 : await FileAsync(read.Store, read.Path, cancellationToken).ConfigureAwait(false) is not null

@@ -5,7 +5,11 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Runs;
+using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Web.Client.Api;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -35,7 +39,7 @@ public sealed class TableReuseApiTests : IAsyncLifetime
         var data = Path.Join(_factory.DocumentsDirectory, "Data");
         Directory.CreateDirectory(data);
         await File.WriteAllTextAsync(Path.Join(data, "people.csv"), "name,team\nAna,Blue\nBo,Red\n", Ct);
-        var store = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Data", null, DocumentStoreKind.Local, "Documents", "Data", false, false, [".csv"]), Ct);
+        var store = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Data", null, Client.Api.DocumentStoreKind.Local, "Documents", "Data", false, false, [".csv"]), Ct);
         Assert.Equal(HttpStatusCode.Created, store.StatusCode);
     }
 
@@ -63,7 +67,38 @@ public sealed class TableReuseApiTests : IAsyncLifetime
         Assert.DoesNotContain("Blue", after.Outputs[0].Text, StringComparison.Ordinal);
     }
 
-    private async Task<WidgetSucceeded> RunAsync(Guid project)
+    [Fact]
+    public async Task Run_AnotherReadFoundATag_ReadsTheFileAgainAndMasksIt()
+    {
+        // Two emails say too little for a tag; the sheet's third makes the column one.
+        var path = Path.Join(_factory.DocumentsDirectory, "Data", "people.csv");
+        await File.WriteAllTextAsync(path, "name,contact\nAna,ana@example.com\nBo,bo@example.com\n", Ct);
+        var project = await NeuRailAppFactory.CreateProjectAsync(_client, "Tags");
+        var first = await RunAsync(project, ontology: null);
+        var kept = await RunAsync(project, ontology: null);
+
+        await TagAsync("people.csv", "contact");
+        var after = await RunAsync(project, ontology: null);
+        var again = await RunAsync(project, ontology: null);
+
+        Assert.Contains("ana@example.com", first.Outputs[0].Text, StringComparison.Ordinal);
+        Assert.True(kept.FromCache);
+        Assert.False(after.FromCache);
+        Assert.Equal(["source-tags"], after.Why!.Changed);
+        Assert.DoesNotContain("example.com", after.Outputs[0].Text, StringComparison.Ordinal);
+        Assert.True(again.FromCache);
+    }
+
+    private async Task TagAsync(string path, string column)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var row = await db.SourceDescriptions.IgnoreQueryFilters().SingleAsync(row => row.Name == path, Ct);
+        await scope.ServiceProvider.GetRequiredService<SourceDescriptionStore>().SaveAsync(
+            row.WorkspaceId, new SourceStructure(row.SourceName, row.Name, DescribedColumn.Read(row.Columns), IsFile: true), new FoundTags([column], ValuesSeen: true), isFresh: false, Ct);
+    }
+
+    private async Task<WidgetSucceeded> RunAsync(Guid project, string? ontology = "$onto:People")
     {
         var workflow = new WorkflowDocument
         {
@@ -77,7 +112,7 @@ public sealed class TableReuseApiTests : IAsyncLifetime
                     Type = "flowchemy.data-table",
                     Version = 1,
                     Position = new Position(0, 0),
-                    Properties = new JsonObject { ["store"] = "$store:Data", ["path"] = "people.csv", ["ontology"] = "$onto:People" },
+                    Properties = new JsonObject { ["store"] = "$store:Data", ["path"] = "people.csv", ["ontology"] = ontology },
                 },
             ],
         };

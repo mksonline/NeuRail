@@ -33,6 +33,7 @@ public sealed class WorkflowRunner
     private readonly ILogger _logger;
     private readonly IArtifactWorkspace? _artifacts;
     private readonly ISourceFingerprints? _fingerprints;
+    private readonly ISourceTags? _sourceTags;
     private readonly HashSet<Type> _widgetServices;
 
     /// <summary>Creates a runner.</summary>
@@ -69,6 +70,7 @@ public sealed class WorkflowRunner
         _cache = stepCache ?? new StepCache(timeProvider, options);
         _artifacts = services.GetService(typeof(IArtifactWorkspace)) as IArtifactWorkspace;
         _fingerprints = services.GetService(typeof(ISourceFingerprints)) as ISourceFingerprints;
+        _sourceTags = services.GetService(typeof(ISourceTags)) as ISourceTags;
         _widgetServices = services.GetService(typeof(IEnumerable<WidgetServiceType>)) is IEnumerable<WidgetServiceType> listed
             ? [.. listed.Select(service => service.Type)]
             : [];
@@ -734,6 +736,7 @@ public sealed class WorkflowRunner
             Scope = step is not null && state.Options.Project is { } project ? Scope(widget, state, project, step) : null,
             ArtifactWorkspace = _artifacts,
             Fingerprints = _fingerprints,
+            SourceTags = _sourceTags,
             Refresh = Refreshes(state, widget),
         };
 
@@ -1068,7 +1071,7 @@ public sealed class WorkflowRunner
             return reads[0].Label;
         }
 
-        var checker = new SourceChecker(stores, _fingerprints, state.WorkspaceId);
+        var checker = new SourceChecker(stores, _fingerprints, _sourceTags, state.WorkspaceId);
         foreach (var read in reads.OrderBy(read => read.Kind))
         {
             if (!await checker.UnchangedAsync(read, cancellationToken).ConfigureAwait(false))

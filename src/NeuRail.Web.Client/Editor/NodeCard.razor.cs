@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Validation;
 using NeuRail.Web.Client.Api;
@@ -40,6 +41,9 @@ public sealed partial class NodeCard
     /// </summary>
     [Parameter]
     public string? Loop { get; set; }
+
+    [Inject]
+    private MudBlazor.IDialogService Dialogs { get; set; } = default!;
 
     /// <summary>The editor's shared state.</summary>
     [CascadingParameter]
@@ -147,6 +151,11 @@ public sealed partial class NodeCard
             return (text, label);
         }
     }
+
+    // A widget that says what table it reads can show what is known of it (R6.6), whatever its type.
+    private bool ReadsATable => Node.Descriptor?.Outputs.Any(port => port.DataType == BuiltInDataTypes.TableSource.Id) == true;
+
+    private Task ShowOntologyAsync() => SourceOntologyDialog.ShowAsync(Dialogs, Node.DisplayName, WidgetSources.Read(Node, Session));
 
     private Task ShowArtifactsAsync() => Session.ShowArtifacts?.Invoke(Node.Id, null) ?? Task.CompletedTask;
 

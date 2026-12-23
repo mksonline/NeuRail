@@ -60,6 +60,19 @@ public sealed class DataTableWidgetTests
     }
 
     [Fact]
+    public async Task Execute_ATagThisReadCouldNotTell_SaysItWasKnown()
+    {
+        var people = new Table("people", [new TableColumn("contact", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }], [["ana@example.com"]]);
+        var harness = new WidgetTestHarness<DataTableWidget>(
+            w => { w.Store = "$store:Data"; w.Path = "people.csv"; w.MaxRows = 1; },
+            services => services.AddSingleton<IDataTableSource>(new FakeSource { Result = people }));
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("1 column was tagged Confidential and masked: contact (known from this source).", Assert.Single(harness.Context.Reported).Message);
+    }
+
+    [Fact]
     public async Task Execute_OntologyAttachedOrConfidentialFloorOrNothingTagged_SaysNothing()
     {
         var email = new Table("people", [new TableColumn("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }], [["a@x.io"]]);

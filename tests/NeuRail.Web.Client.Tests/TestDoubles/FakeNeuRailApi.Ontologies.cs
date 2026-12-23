@@ -188,4 +188,19 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
 
     private OntologyDto Find(Guid id) =>
         OntologyList.FirstOrDefault(ontology => ontology.Id == id) ?? throw new ApiException("Not found", 404);
+
+    /// <summary>What <see cref="DescribeSourceAsync"/> answers; <see langword="null"/> for a source the workspace doesn't have.</summary>
+    public SourceDescriptionsDto? Described { get; set; }
+
+    /// <summary>What was asked last.</summary>
+    public SourceDescriptionRequestDto? LastDescribed { get; private set; }
+
+    /// <inheritdoc />
+    public Task<SourceDescriptionsDto> DescribeSourceAsync(SourceDescriptionRequestDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"DescribeSource {input.Source}", cancellationToken);
+        LastDescribed = input;
+        return Described is { } described ? Task.FromResult(described) : throw new ApiException("Not found", 404);
+    }
 }

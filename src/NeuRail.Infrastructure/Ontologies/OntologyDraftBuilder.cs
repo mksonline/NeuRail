@@ -150,11 +150,20 @@ internal sealed class OntologyDraftBuilder
         _order.Add(name);
     }
 
-    // The slot's name: the wanted name when it is free or holds the same definition, else named after the thing.
+    // The slot's name: the wanted name when it is free or holds the same definition, else named after the thing. A detail
+    // that had its column's name says its column then, or the column's label would be looked for under the new name.
     private string Slot(string wanted, string thing, OntologySlot slot, List<string> taken)
     {
         bool Fits(string name) => !taken.Contains(name, StringComparer.Ordinal) && (!_slots.TryGetValue(name, out var existing) || existing.Equals(slot));
-        var name = Fits(wanted) ? wanted : Unique($"{Snake(thing)}_{wanted}", candidate => !Fits(candidate));
+        var name = wanted;
+        if (!Fits(wanted))
+        {
+            slot = slot.Annotation(OntologyAnnotations.Column) is null
+                ? slot with { Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of(wanted))) }
+                : slot;
+            name = Unique($"{Snake(thing)}_{wanted}", candidate => !Fits(candidate));
+        }
+
         if (!_slots.ContainsKey(name))
         {
             _slots[name] = slot;

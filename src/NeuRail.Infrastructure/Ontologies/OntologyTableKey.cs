@@ -102,7 +102,7 @@ public readonly record struct OntologyTableKey
     // full-width letters for plain ones, so those are one here, though they can be two names elsewhere. Taking letters
     // apart (FormKD) can leave small ones, hence the case again. What can't be normalized is replaced: a lone surrogate
     // (by EnumerateRunes) and U+FFFE.
-    private static string Fold(string text)
+    internal static string Fold(string text)
     {
         text = text.Trim().ToUpperInvariant();
         return Ascii.IsValid(text) ? text

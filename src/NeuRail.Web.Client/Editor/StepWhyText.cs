@@ -55,6 +55,7 @@ public static class StepWhyText
             "input-settings" => "an input's settings",
             "linked-outputs" => "which of its outputs are linked",
             "store-label" => "the label of a store it reads",
+            "source-tags" => "what is known of the sensitive columns of a file it reads",
             _ => label,
         };
     }

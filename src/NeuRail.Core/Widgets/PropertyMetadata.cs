@@ -29,7 +29,7 @@ internal sealed record PropertyMetadata(
         var valueType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         var kind = KindOf(valueType)
             ?? throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has the unsupported type {property.PropertyType.Name}");
-        if (attribute.Editor is Editors.Expression or Editors.Store or Editors.Ontology or Editors.Path or Editors.Role && kind != PropertyKind.String)
+        if (attribute.Editor is Editors.Expression or Editors.Store or Editors.Ontology or Editors.Path or Editors.Table or Editors.Sheet or Editors.Role && kind != PropertyKind.String)
         {
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} uses the {attribute.Editor} editor, which needs a string property");
         }

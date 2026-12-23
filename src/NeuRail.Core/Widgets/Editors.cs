@@ -66,6 +66,18 @@ public static class Editors
     /// </summary>
     public const string Path = "path";
 
+    /// <summary>
+    /// The table or view of the widget's <see cref="Credential"/> field that it reads (DEC-132): set it on a
+    /// <see langword="string"/> property. It is a text box; the key tells the editor what the widget reads.
+    /// </summary>
+    public const string Table = "table";
+
+    /// <summary>
+    /// The sheet of the workbook in the widget's <see cref="Path"/> field (DEC-132): set it on a <see langword="string"/>
+    /// property. It is a text box; the key tells the editor what the widget reads.
+    /// </summary>
+    public const string Sheet = "sheet";
+
     /// <summary>A role picker for a string property that holds a role id (R1.52, <see cref="Roles.RoleCatalog"/>).</summary>
     public const string Role = "role";
 

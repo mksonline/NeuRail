@@ -21,7 +21,7 @@ public sealed partial class OntologyGraphView
     // The circle that takes the focus back from the field on it.
     private string? _refocus;
 
-    private bool CantEdit => Disabled || Model.Document is null;
+    private bool CantEdit => ReadOnly || Disabled || Model.Document is null;
 
     /// <summary>A line was drawn from a circle to a circle.</summary>
     /// <param name="from">The thing it was drawn from.</param>

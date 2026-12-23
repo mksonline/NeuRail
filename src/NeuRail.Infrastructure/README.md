@@ -5,7 +5,7 @@
 **Entry points.**
 - `InfrastructureServiceCollectionExtensions.AddNeuRailInfrastructure`.
 - `Data/NeuRailDbContext.cs` (tables, workspace query filters) and `Data/Migrations/`.
-- `Vaults/`, `Credentials/`, `Network/` (outbound guard), `Audit/AuditLog.cs`, `Artifacts/`, `Tables/` (`Engines/`: one class per database engine; `TableFileReader`: CSV files and Excel sheets), `Ontologies/`.
+- `Vaults/`, `Credentials/`, `Network/` (outbound guard), `Audit/AuditLog.cs`, `Artifacts/`, `Tables/` (`Engines/`: one class per database engine; `TableFileReader`: CSV files and Excel sheets), `Descriptions/` (what NeuRail knows by itself of each table or file), `Ontologies/`.
 
 **Invariants.**
 - Every workspace-owned table has the workspace query filter; nothing reads across workspaces.
@@ -14,6 +14,7 @@
 - Audit rows hold ids, hashes and statuses: no names, values or content (DEC-111, DEC-112).
 - Only an engine's own class names its engine; everything else asks `DatabaseEngine` (DEC-128, `DatabaseEngineTests`).
 - Under an ontology no query runs before its engine has said that all it reads is confirmed (`DatabaseEngine.FirstUnconfirmed`, DEC-131).
+- A `SourceDescription` holds names, types and tags, never a value; tags only add, and a read stops when they can't be read (DEC-132).
 - No ASP.NET Core HTTP types and no Engine reference (`DependencyRulesTests`).
 - Schema changes are migrations: `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`.
 

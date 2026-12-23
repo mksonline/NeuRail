@@ -61,11 +61,18 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     [Parameter]
     public bool Checked { get; set; }
 
+    /// <summary>Whether the graph is only to look at: nothing on it adds, confirms, renames or removes, and it says nothing of drafts.</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
     [Inject]
     private IJSRuntime JS { get; set; } = default!;
 
     [Inject]
     private UserPreferencesState Preferences { get; set; } = default!;
+
+    private string HowTo => "Ontology graph: drag the background to pan, the wheel zooms, arrow keys go from circle to circle, Enter selects, Shift with an arrow key moves"
+        + (ReadOnly ? string.Empty : ", F shows one circle with its neighbours, F2 renames, Delete removes, Escape selects nothing");
 
     private OntologyGraph? Graph => Picture.Graph;
 
@@ -76,7 +83,7 @@ public sealed partial class OntologyGraphView : IAsyncDisposable
     private string Zoom => string.Create(CultureInfo.InvariantCulture, $"{_zoom * 100:0}%");
 
     // Someone opens a guess: only drafts, and no link was ever measured.
-    private bool IsGuess => !_guessSeen && !Checked && Graph!.Nodes.All(node => node.State == GraphState.Draft)
+    private bool IsGuess => !ReadOnly && !_guessSeen && !Checked && Graph!.Nodes.All(node => node.State == GraphState.Draft)
         && !Picture.Document!.Slots.Values.Any(slot => slot.Annotation(OntologyAnnotations.Match) is not null);
 
     // The one circle Tab stops at; the arrow keys go on from there, and Tab goes on to its chips.

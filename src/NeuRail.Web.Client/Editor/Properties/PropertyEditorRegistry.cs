@@ -28,6 +28,8 @@ public sealed class PropertyEditorRegistry
         [Editors.Versions] = typeof(VersionsPropertyEditor),
         [Editors.Tool] = typeof(ToolPropertyEditor),
         [Editors.Path] = typeof(TextPropertyEditor),
+        [Editors.Table] = typeof(TextPropertyEditor),
+        [Editors.Sheet] = typeof(TextPropertyEditor),
     };
 
     /// <summary>Registers or replaces the editor for a key.</summary>

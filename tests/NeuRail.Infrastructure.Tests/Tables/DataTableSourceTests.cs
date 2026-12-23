@@ -464,7 +464,16 @@ public sealed class DataTableSourceTests : IAsyncLifetime
 /// <summary>The <c>invoices.db</c> fixture (iteration 2 §9): a SQLite file created by the test.</summary>
 internal static class InvoicesDb
 {
-    public static byte[] Create()
+    public static byte[] Create() => Create("""
+        CREATE TABLE Invoices (id INTEGER PRIMARY KEY, client TEXT NOT NULL, amount NUMERIC, issued DATE, paid BOOLEAN);
+        INSERT INTO Invoices VALUES (1, 'Acme', 120.50, '2026-01-05', 1);
+        INSERT INTO Invoices VALUES (2, 'Acme', 80, '2026-02-10', 0);
+        INSERT INTO Invoices VALUES (3, 'Globex', 200, '2026-03-01', 1);
+        INSERT INTO Invoices VALUES (4, 'Initech', NULL, '2026-03-20', 0);
+        """);
+
+    /// <summary>A SQLite file made by some statements.</summary>
+    public static byte[] Create(string sql)
     {
         var path = Path.Combine(Path.GetTempPath(), "neurail-tests", Guid.NewGuid().ToString("N") + ".db");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -474,13 +483,7 @@ internal static class InvoicesDb
             {
                 connection.Open();
                 using var command = connection.CreateCommand();
-                command.CommandText = """
-                    CREATE TABLE Invoices (id INTEGER PRIMARY KEY, client TEXT NOT NULL, amount NUMERIC, issued DATE, paid BOOLEAN);
-                    INSERT INTO Invoices VALUES (1, 'Acme', 120.50, '2026-01-05', 1);
-                    INSERT INTO Invoices VALUES (2, 'Acme', 80, '2026-02-10', 0);
-                    INSERT INTO Invoices VALUES (3, 'Globex', 200, '2026-03-01', 1);
-                    INSERT INTO Invoices VALUES (4, 'Initech', NULL, '2026-03-20', 0);
-                    """;
+                command.CommandText = sql;
                 command.ExecuteNonQuery();
             }
 
