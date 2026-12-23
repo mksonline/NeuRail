@@ -91,7 +91,7 @@ public sealed class LiveTerminalTests : ClientTestContext
         Assert.Equal(["LLM Chat: FCH3004: \"Model\" is required. Set it in the widget.", "FCH4007: Too many widgets."], lines.Select(line => line.TextContent.Trim()));
         Assert.Contains("error", lines[0].ClassName, StringComparison.Ordinal);
         Assert.Contains("warning", lines[1].ClassName, StringComparison.Ordinal);
-        lines[0].QuerySelector("button")!.Click();
+        cut.On(screen => screen.FindAll("#open-problems li")[0].QuerySelector("button")!.Click());
         Assert.Equal("llm", shown);
     }
 

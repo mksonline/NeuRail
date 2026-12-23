@@ -229,10 +229,9 @@ public sealed class EditorComponentTests : ClientTestContext
         cut.On("button[aria-label='Move tone up']", each => each.Click());
         Assert.Equal(["tone", "greeting"], _model.Find("template")!.NamesOf("input"));
 
-        var entries = cut.FindAll(".entry");
-        entries[1].DragStart();
-        cut.FindAll(".entry")[0].DragEnter();
-        cut.FindAll(".entry")[0].Drop();
+        cut.On(screen => screen.FindAll(".entry")[1].DragStart());
+        cut.On(screen => screen.FindAll(".entry")[0].DragEnter());
+        cut.On(screen => screen.FindAll(".entry")[0].Drop());
 
         Assert.Equal(["greeting", "tone"], _model.Find("template")!.NamesOf("input"));
         Assert.Equal(["greeting", "tone", null], _model.Links.Select(link => link.Name));
@@ -360,7 +359,7 @@ public sealed class EditorComponentTests : ClientTestContext
         Assert.Equal(3, cut.FindAll("g.link.in-loop").Count);
         Assert.Contains("(FCH4005)", cut.Find("[data-node=back] .issues-badge").GetAttribute("aria-label"), StringComparison.Ordinal);
 
-        cut.InvokeAsync(() => model.RemoveNode("back"));
+        cut.On(_ => model.RemoveNode("back"));
 
         Assert.Empty(cut.FindAll(".card.in-loop"));
         Assert.Empty(cut.FindAll("g.link.in-loop"));
@@ -470,7 +469,7 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = RenderPanel(onAdd: type => added = type);
 
         cut.On("[data-widget='flowchemy.llm-chat']", each => each.Click());
-        cut.Find("[data-widget='flowchemy.text-output']").DragStart();
+        cut.On("[data-widget='flowchemy.text-output']", each => each.DragStart());
 
         Assert.Equal("flowchemy.llm-chat", added);
         Assert.Equal("flowchemy.text-output", _session.DraggedWidget);

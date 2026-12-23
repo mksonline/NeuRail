@@ -82,7 +82,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         cut.On("button[aria-label='Insert a reference into Path']", each => each.Click());
 
         Assert.Equal(["$var:Audience", "$var:Tone"], Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
-        MenuItem("$var:Tone").Click();
+        ClickMenuItem("$var:Tone");
         Assert.Equal("$var:Tone", Value("fields", "path"));
     }
 
@@ -94,7 +94,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("fields", "authorization");
 
         cut.On("button[aria-label='Insert a reference into Authorization']", each => each.Click());
-        MenuItem("$api:OpenAIKey").Click();
+        ClickMenuItem("$api:OpenAIKey");
 
         Assert.Equal("Bearer $api:OpenAIKey", Value("fields", "authorization"));
     }
@@ -184,7 +184,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         RenderHosts();
         var cut = RenderField("fields", "tone");
 
-        cut.Find(".mud-select-input").MouseDown();
+        cut.On(".mud-select-input", each => each.MouseDown());
         Popovers.On(screen => screen.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "Very formal").Click());
 
         Assert.Equal("veryFormal", Value("fields", "tone"));
@@ -197,7 +197,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("llm-chat", "credential");
 
         Assert.Equal("credentials", cut.Find("a[aria-label='Open the credentials for Connection']").GetAttribute("href"));
-        cut.Find(".mud-select-input").MouseDown();
+        cut.On(".mud-select-input", each => each.MouseDown());
         Assert.Equal(["Echo", "Local Ollama"], Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
         Popovers.On(screen => screen.FindAll(".mud-list-item")[1].Click());
         Assert.Equal("Local Ollama", Value("llm-chat", "credential"));
@@ -209,7 +209,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         RenderHosts();
         _model.SetProperty("llm-chat", "credential", JsonValue.Create("Imported"));
         var cut = RenderField("llm-chat", "credential");
-        cut.Find(".mud-select-input").MouseDown();
+        cut.On(".mud-select-input", each => each.MouseDown());
         Assert.Contains("Imported", Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
 
         _session.SetResources([], [], WorkspaceNames.Of([], [], []));
@@ -224,7 +224,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("fields", "store");
         Assert.Contains("The path inside the store goes in its own field.", cut.Markup, StringComparison.Ordinal);
 
-        cut.Find(".mud-select-input").MouseDown();
+        cut.On(".mud-select-input", each => each.MouseDown());
         // MudSelect opens its list and sets the value after Click returns, so both are waited for (Iteration 4 close).
         Popovers.WaitForAssertion(() => Assert.Contains("$store:Docs", Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim())));
         Popovers.On(screen => screen.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "$store:Docs").Click());
@@ -283,7 +283,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         var cut = RenderField("fields", "store");
 
         Assert.Contains("refers to the document store Gone, which doesn't exist", cut.Markup, StringComparison.Ordinal);
-        cut.Find(".mud-select-input").MouseDown();
+        cut.On(".mud-select-input", each => each.MouseDown());
         Assert.Equal(["$store:Gone"], Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
     }
 
@@ -293,7 +293,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         RenderHosts();
         var cut = RenderField("document-loader", "file");
 
-        cut.Find(".mud-select-input").MouseDown();
+        cut.On(".mud-select-input", each => each.MouseDown());
         Popovers.On(screen => screen.FindAll(".mud-list-item").Single(item => item.TextContent.Trim() == "sample.md").Click());
 
         var file = _model.Find("document-loader")!.Properties["file"]!;
@@ -354,7 +354,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         cut = RenderField("fields", "total");
         cut.On("button[aria-label='Insert a reference into Total']", each => each.Click());
         Assert.DoesNotContain("$api:", Popovers.Markup, StringComparison.Ordinal);
-        MenuItem("$var:Audience").Click();
+        ClickMenuItem("$var:Audience");
 
         cut.WaitForAssertion(() => Assert.Equal("2 * $var:Audience", Value("fields", "total")), TimeSpan.FromSeconds(5));
         cut.WaitForAssertion(() => Assert.Contains("Looks right.", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));

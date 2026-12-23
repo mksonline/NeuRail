@@ -67,9 +67,11 @@ public sealed class OntologiesTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<OntologiesPage>();
         cut.On("#add button", each => each.Click());
-        Popovers.WaitForElement("#add-blank").Click();
+        Popovers.WaitForElement("#add-blank");
+        Popovers.On("#add-blank", each => each.Click());
 
-        dialogs.WaitForElement("#ontology-name").Input(" Sales ");
+        dialogs.WaitForElement("#ontology-name");
+        dialogs.On("#ontology-name", each => each.Input(" Sales "));
         dialogs.On("#ontology-create", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateOntology Sales", Api.Calls));
@@ -83,9 +85,11 @@ public sealed class OntologiesTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<OntologiesPage>();
         cut.On("#add button", each => each.Click());
-        Popovers.WaitForElement("#add-blank").Click();
+        Popovers.WaitForElement("#add-blank");
+        Popovers.On("#add-blank", each => each.Click());
 
-        dialogs.WaitForElement("#ontology-name").Input("two words");
+        dialogs.WaitForElement("#ontology-name");
+        dialogs.On("#ontology-name", each => each.Input("two words"));
 
         Assert.True(dialogs.Find("#ontology-create").HasAttribute("disabled"));
     }
@@ -101,7 +105,7 @@ public sealed class OntologiesTests : ClientTestContext
         cut.On($"#delete-{ontology.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("can't be deleted while these workflows use it: Reports · Monthly.", dialogs.Markup, StringComparison.Ordinal));
-        Button(dialogs, "OK").Click();
+        ClickButton(dialogs, "OK");
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteOntology", StringComparison.Ordinal));
     }
 
@@ -113,7 +117,7 @@ public sealed class OntologiesTests : ClientTestContext
         var cut = Render<OntologiesPage>();
         cut.On($"#delete-{ontology.Id}", each => each.Click());
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Contains($"DeleteOntology {ontology.Id}", Api.Calls));
         cut.WaitForAssertion(() => Assert.Equal("No ontologies yet. Press Add New to describe a database or file, or import one.", cut.Find("#empty").TextContent));

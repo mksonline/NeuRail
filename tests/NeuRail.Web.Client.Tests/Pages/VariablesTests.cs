@@ -98,7 +98,7 @@ public sealed class VariablesTests : ClientTestContext
         Api.AddVariable("Audience", "World");
         var cut = RenderVariables();
 
-        cut.InvokeAsync(() => cut.FindComponents<MudTextField<string>>()[0].Instance.ValueChanged.InvokeAsync("zzz"));
+        cut.On(_ => cut.FindComponents<MudTextField<string>>()[0].Instance.ValueChanged.InvokeAsync("zzz"));
 
         cut.WaitForAssertion(() => Assert.Equal("No variable matches the search.", cut.Find("#empty").TextContent));
     }
@@ -157,7 +157,7 @@ public sealed class VariablesTests : ClientTestContext
     public void Add_InvalidName_ShowsTheRuleAndCantSave(string name)
     {
         var dialogs = RenderHosts();
-        Render<VariablesPage>().Find("#add").Click();
+        Render<VariablesPage>().On("#add", each => each.Click());
 
         dialogs.On("#variable-name", each => each.Input(name));
 
@@ -169,7 +169,7 @@ public sealed class VariablesTests : ClientTestContext
     public void Add_ValueWithAReference_ShowsWhyAndCantSave()
     {
         var dialogs = RenderHosts();
-        Render<VariablesPage>().Find("#add").Click();
+        Render<VariablesPage>().On("#add", each => each.Click());
 
         dialogs.On("#variable-name", each => each.Input("Greeting"));
         dialogs.On("#variable-value", each => each.Input("Hi $var:Audience"));
@@ -198,7 +198,7 @@ public sealed class VariablesTests : ClientTestContext
     public void Add_Cancelled_CreatesNothing()
     {
         var dialogs = RenderHosts();
-        Render<VariablesPage>().Find("#add").Click();
+        Render<VariablesPage>().On("#add", each => each.Click());
 
         dialogs.On("#variable-cancel", each => each.Click());
 
@@ -246,7 +246,7 @@ public sealed class VariablesTests : ClientTestContext
         cut.On($"#delete-{variable.Id}", each => each.Click());
 
         Assert.Contains("These projects still use $var:Audience, which will stop working: Hello World, Report.", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("No variables yet. Press Add New to create one.", cut.Find("#empty").TextContent));
         Assert.Contains($"DeleteVariable {variable.Id}", Api.Calls);
@@ -261,7 +261,7 @@ public sealed class VariablesTests : ClientTestContext
         cut.On($"#delete-{variable.Id}", each => each.Click());
 
         Assert.Contains("No saved project uses it.", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Keep").Click();
+        ClickButton(dialogs, "Keep");
 
         dialogs.WaitForAssertion(() => Assert.DoesNotContain("No saved project uses it.", dialogs.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteVariable", StringComparison.Ordinal));

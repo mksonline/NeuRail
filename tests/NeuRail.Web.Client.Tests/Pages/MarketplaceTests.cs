@@ -72,7 +72,7 @@ public sealed class MarketplaceTests : ClientTestContext
         var cut = Render<Marketplace>();
         cut.On($"#delete-{id}", each => each.Click());
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Contains($"DeleteTemplate {id}", Api.Calls));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#tiles .tile")));

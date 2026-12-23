@@ -67,7 +67,7 @@ public sealed class ProjectDraftRunTests : ClientTestContext
         cut.On("#run", each => each.Click());
         cut.On("#run-mode button", each => each.Click());
 
-        MenuItem("Final").Click();
+        ClickMenuItem("Final");
 
         Assert.Equal("Run", cut.Find("#run-start").TextContent.Trim());
         cut.On("#run-start", each => each.Click());

@@ -95,9 +95,9 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var cut = Render<Credentials>();
         cut.On("#add-openai-compatible", each => each.Click());
-        Field(cut, "name").Input("OpenAI");
-        Field(cut, "field-baseUrl").Input("https://api.example.test/v1");
-        Field(cut, "field-apiKey").Input("sk-test");
+        cut.On(screen => Field(screen, "name").Input("OpenAI"));
+        cut.On(screen => Field(screen, "field-baseUrl").Input("https://api.example.test/v1"));
+        cut.On(screen => Field(screen, "field-apiKey").Input("sk-test"));
 
         cut.On("#save", each => each.Click());
 
@@ -114,8 +114,8 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var cut = Render<Credentials>();
         cut.On("#add-openai-compatible", each => each.Click());
-        Field(cut, "name").Input("Local server");
-        Field(cut, "field-baseUrl").Input("http://localhost:8080/v1");
+        cut.On(screen => Field(screen, "name").Input("Local server"));
+        cut.On(screen => Field(screen, "field-baseUrl").Input("http://localhost:8080/v1"));
 
         cut.On("#save", each => each.Click());
 
@@ -175,7 +175,7 @@ public sealed class CredentialsTests : ClientTestContext
         var hosted = AddCredential("OpenAI", "openai-compatible", "https://api.example.test/v1", hasSecret: true, isLocal: false);
         var cut = Render<Credentials>();
         cut.On($"#edit-{hosted.Id}", each => each.Click());
-        Field(cut, "name").Input("OpenAI (work)");
+        cut.On(screen => Field(screen, "name").Input("OpenAI (work)"));
 
         cut.On("#save", each => each.Click());
 

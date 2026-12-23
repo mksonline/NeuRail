@@ -208,9 +208,8 @@ public sealed class ProjectChatTests : ClientTestContext
         cut.WaitForAssertion(() => cut.Find("#run"));
         cut.On("#run", each => each.Click());
         // The tabs render after the run panel opens: wait for the Chat tab, then click it once.
-        AngleSharp.Dom.IElement? chat = null;
-        cut.WaitForAssertion(() => chat = cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat"));
-        chat!.Click();
+        cut.WaitForAssertion(() => cut.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat"));
+        cut.On(screen => screen.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat").Click());
 
         // The tab's content renders after the click, and after the page's async load under a busy test run: wait for it.
         cut.WaitForAssertion(() => cut.Find("#chat"));

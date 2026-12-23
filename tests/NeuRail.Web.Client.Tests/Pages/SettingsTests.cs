@@ -153,7 +153,7 @@ public sealed class SettingsTests : ClientTestContext
         cut.WaitForAssertion(() => cut.Find(".remembered-delete"));
         cut.On(".remembered-delete", each => each.Click());
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Contains($"DeleteConversation {conversation.Id}", Api.Calls));
         cut.WaitForAssertion(() => cut.Find("#remembered-empty"));
@@ -169,7 +169,7 @@ public sealed class SettingsTests : ClientTestContext
         cut.WaitForAssertion(() => cut.Find(".remembered-delete"));
         cut.On(".remembered-delete", each => each.Click());
 
-        Button(dialogs, "Keep").Click();
+        ClickButton(dialogs, "Keep");
 
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteConversation", StringComparison.Ordinal));
         Assert.Single(cut.FindAll(".remembered-chat"));
@@ -186,7 +186,7 @@ public sealed class SettingsTests : ClientTestContext
         cut.WaitForAssertion(() => cut.Find("#remembered-delete-all"));
         cut.On("#remembered-delete-all", each => each.Click());
 
-        Button(dialogs, "Delete all").Click();
+        ClickButton(dialogs, "Delete all");
 
         cut.WaitForAssertion(() => Assert.Contains("DeleteConversations", Api.Calls));
         cut.WaitForAssertion(() => cut.Find("#remembered-empty"));
@@ -203,7 +203,7 @@ public sealed class SettingsTests : ClientTestContext
         cut.WaitForAssertion(() => cut.Find("#remembered-delete-all"));
         cut.On("#remembered-delete-all", each => each.Click());
 
-        Button(dialogs, "Delete all").Click();
+        ClickButton(dialogs, "Delete all");
 
         cut.WaitForAssertion(() => Assert.Equal("The server answered 500.", cut.Find("#error").TextContent.Trim()));
     }
