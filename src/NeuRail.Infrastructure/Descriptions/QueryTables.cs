@@ -23,13 +23,13 @@ internal static class QueryTables
             }
             else if (isNext && token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName or QueryTokenKind.Text && !token.Is("SELECT"))
             {
-                var name = token.Value;
+                var parts = new List<string> { token.Value };
                 while (i + 2 < read.Count && read[i + 1].Text == ".")
                 {
-                    name += "." + read[i += 2].Value;
+                    parts.Add(read[i += 2].Value);
                 }
 
-                names.Add(name);
+                names.Add(string.Join('.', parts));
                 isNext = false;
             }
             else if (token.Text == ",")

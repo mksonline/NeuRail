@@ -137,6 +137,6 @@ public sealed class SourceStructureTests
             new Table(
                 "Schema",
                 [.. new[] { "table_name", "column_name", "column_type", "pk", "not_null" }.Select(name => new TableColumn(name, ColumnType.Text))],
-                [.. columns.Select(column => (IReadOnlyList<object?>)[table, column.Name, column.Type, column.Key == 1 ? "1" : "0", column.Required == 1 ? "1" : "0"])]),
+                [.. columns.Select(column => new object?[] { table, column.Name, column.Type, column.Key == 1 ? "1" : "0", column.Required == 1 ? "1" : "0" })]),
             new Table("Schema", [], [])));
 }

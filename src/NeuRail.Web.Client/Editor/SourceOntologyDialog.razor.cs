@@ -108,20 +108,24 @@ public sealed partial class SourceOntologyDialog : IDisposable
     private IEnumerable<DetailRow> Details(SourceObjectDto shown)
     {
         var document = _picture.Document!;
-        foreach (var name in document.SlotNamesOf(shown.Thing))
+        return document.SlotNamesOf(shown.Thing).Select(name => Detail(document, shown, name)).OfType<DetailRow>();
+    }
+
+    private static DetailRow? Detail(OntologyDocument document, SourceObjectDto shown, string name)
+    {
+        if (document.SlotOf(shown.Thing, name) is not { } slot)
         {
-            if (document.SlotOf(shown.Thing, name) is { } slot)
-            {
-                var column = slot.Annotation(OntologyAnnotations.Column) ?? name;
-                var range = OntologyKinds.Of(document, slot);
-                var kind = document.Classes.ContainsKey(range) ? $"Link to {range}" : OntologyKinds.Words(range);
-                yield return new DetailRow(
-                    name,
-                    column,
-                    kind + (slot.Identifier == true ? ", the ID" : slot.Required == true ? ", required" : string.Empty),
-                    shown.Tags.TryGetValue(column, out var reason) ? reason == SensitivityHintReason.Name ? "its name" : "its values" : null);
-            }
+            return null;
         }
+
+        var column = slot.Annotation(OntologyAnnotations.Column) ?? name;
+        var range = OntologyKinds.Of(document, slot);
+        var kind = document.Classes.ContainsKey(range) ? $"Link to {range}" : OntologyKinds.Words(range);
+        return new DetailRow(
+            name,
+            column,
+            kind + (slot.Identifier == true ? ", the ID" : slot.Required == true ? ", required" : string.Empty),
+            shown.Tags.TryGetValue(column, out var reason) ? reason == SensitivityHintReason.Name ? "its name" : "its values" : null);
     }
 
     private void Select(OntologySelection selection) => _thing = selection.Thing ?? _thing;

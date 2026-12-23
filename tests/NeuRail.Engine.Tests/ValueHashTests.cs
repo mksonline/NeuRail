@@ -57,8 +57,9 @@ public sealed class ValueHashTests
     {
         var loop = new Loop();
         loop.Next = loop;
+        using var stream = new MemoryStream([1]);
 
-        Assert.All([new object(), new MemoryStream([1]), (Func<int>)(() => 1), typeof(string), loop, new Throws(), new[] { new object() }, new Holds(new object())], value => Assert.Null(ValueHash.Of(value)));
+        Assert.All([new object(), stream, (Func<int>)(() => 1), typeof(string), loop, new Throws(), new[] { new object() }, new Holds(new object())], value => Assert.Null(ValueHash.Of(value)));
     }
 
     private static OntologyDocument Ontology(string thing, bool confirmed = true) => new()
