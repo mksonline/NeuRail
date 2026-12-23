@@ -80,9 +80,15 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         TableThings? twice = null;
         foreach (var table in read.Tables)
         {
-            // A CTE counts only after it is defined: before that, the name is a real table (WITH a AS (… FROM b), b AS (…)).
-            if (table.Name.Count == 1 && read.Ctes.TryGetValue(table.Name[0], out var defined) && defined.At < table.At)
+            if (table.Name.Count == 1 && read.Ctes.TryGetValue(table.Name[0], out var defined))
             {
+                // WITH a AS (… FROM b), b AS (…): SQLite reads the CTE there, SQL Server the real table.
+                if (defined.At > table.At)
+                {
+                    return [ValidationIssue.Error(
+                        IssueCodes.QueryOutsideOntology, $"The query reads {table.Name[0]} before it defines a CTE of that name, which databases read differently.", "Give the CTE another name.")];
+                }
+
                 // A server that tells case apart reads the real table.
                 if (defined.Name != table.Name[0])
                 {
@@ -111,6 +117,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
                 // With an alias, the table's own name means nothing here: customers.x then belongs to a query further out.
                 table.Block.Tables.Add(things);
                 table.Block.Aliases[table.Alias ?? table.Name[^1]] = things;
+                table.Block.Own.Add((table.Name[^1], things));
             }
             else
             {
@@ -185,6 +192,11 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         var found = false;
         return Outward(column.Block, readers, block =>
         {
+            if (block.Own.Exists(own => string.Equals(own.Name, column.Qualifier, StringComparison.OrdinalIgnoreCase) && !own.Table.Columns.Contains(column.Column)))
+            {
+                return false;
+            }
+
             if (!block.Aliases.TryGetValue(column.Qualifier!, out var table))
             {
                 return null;
@@ -198,29 +210,31 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     }
 
     // Asks each level a name can be looked for in, from its own outward, until one decides. SQLite looks on from a CTE's body
-    // to the levels around each SELECT that reads the CTE, so they all count. True when none says no.
+    // to the levels around each SELECT that reads the CTE, so they all count. A subquery in FROM doesn't see the tables beside
+    // it (APPLY's does), so a yes from its own FROM doesn't end the search. True when none says no.
     private static bool Outward(OntologyQueryReader.Block start, Dictionary<string, List<OntologyQueryReader.Block>> readers, Func<OntologyQueryReader.Block, bool?> allows)
     {
-        var seen = new HashSet<OntologyQueryReader.Block>();
-        var ahead = new Stack<OntologyQueryReader.Block>([start]);
-        while (ahead.TryPop(out var block))
+        var seen = new HashSet<(OntologyQueryReader.Block, bool)>();
+        var ahead = new Stack<(OntologyQueryReader.Block Block, bool Seen)>([(start, true)]);
+        while (ahead.TryPop(out var level))
         {
-            if (!seen.Add(block))
+            if (!seen.Add(level))
             {
                 continue;
             }
 
-            if (allows(block) is { } decided)
+            var decided = allows(level.Block);
+            if (decided == false)
             {
-                if (!decided)
-                {
-                    return false;
-                }
+                return false;
+            }
 
+            if (decided == true && level.Seen)
+            {
                 continue;
             }
 
-            foreach (var next in Around(block, readers))
+            foreach (var next in Around(level.Block, readers))
             {
                 ahead.Push(next);
             }
@@ -229,17 +243,18 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         return true;
     }
 
-    // The level around a block; for a CTE's body, the ones around each block that reads the CTE.
-    private static IEnumerable<OntologyQueryReader.Block> Around(OntologyQueryReader.Block block, Dictionary<string, List<OntologyQueryReader.Block>> readers)
+    // The level around a block, and whether the block surely sees its tables; for a CTE's body, the levels around each block
+    // that reads the CTE.
+    private static IEnumerable<(OntologyQueryReader.Block Block, bool Seen)> Around(OntologyQueryReader.Block block, Dictionary<string, List<OntologyQueryReader.Block>> readers)
     {
-        var found = new List<OntologyQueryReader.Block>();
+        var found = new List<(OntologyQueryReader.Block, bool)>();
         var ctes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ahead = new Stack<OntologyQueryReader.Block>([block]);
         while (ahead.TryPop(out var each))
         {
             if (each.Parent is { } parent)
             {
-                found.Add(parent);
+                found.Add((parent, !each.IsDerived));
             }
             else if (each.Cte is { } cte && ctes.Add(cte) && readers.TryGetValue(cte, out var blocks))
             {

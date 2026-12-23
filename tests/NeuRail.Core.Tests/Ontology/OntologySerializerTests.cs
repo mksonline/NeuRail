@@ -68,7 +68,7 @@ public sealed class OntologySerializerTests
     {
         var document = OntologySerializer.Read("classes:\n  A:\n    slots: [b]\n    slot_usage:\n      b: { title: owns, aliases: [\"yes\", x] }\nslots:\n  b: { title: has, aliases: [c d], range: A }\n").Document!;
 
-        foreach (var format in (OntologyFormat[])[OntologyFormat.Yaml, OntologyFormat.Json])
+        foreach (var format in new[] { OntologyFormat.Yaml, OntologyFormat.Json })
         {
             var again = OntologySerializer.Read(OntologySerializer.Write(document, format), format);
             Assert.Empty(again.Issues);

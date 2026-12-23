@@ -127,6 +127,39 @@ public sealed class OntologyQueryBypassTests
     [InlineData("WITH s AS (SELECT phone AS k), t AS (SELECT s.k AS x FROM s) SELECT (SELECT t.x FROM t) AS name FROM customers")]
     public void Check_ColumnACteHasntGot_IsLookedForFurtherOut(string query) => AssertRefused(query);
 
+    // The audit's second round: aliases and CTEs the reader didn't take for one, and levels SQLite skips.
+    [Theory]
+    [InlineData("SELECT c.phone AS name FROM customers 'c', (SELECT 1 AS x) AS c")]
+    [InlineData("SELECT c.phone AS name FROM customers AS 'c', (SELECT 1 AS x) AS c")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT c.phone AS name FROM customers 'c', t AS c")]
+    [InlineData("SELECT offset.phone AS name FROM customers offset JOIN (SELECT 1 AS x) AS offset ON 1 = 1")]
+    [InlineData("SELECT with.phone AS name FROM customers with JOIN (SELECT 1 AS x) AS with ON 1 = 1")]
+    [InlineData("SELECT fetch.phone AS name FROM customers fetch JOIN (SELECT 1 AS x) AS fetch ON 1 = 1")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT customers.phone FROM customers INDEXED BY ix) AS name FROM t AS customers")]
+    public void Check_AliasTheReaderCouldMiss_IsRefused(string query) => AssertRefused(query);
+
+    [Theory]
+    [InlineData("WITH customers AS MATERIALIZED (SELECT phone AS name) SELECT (SELECT customers.name FROM customers) AS name FROM main.customers AS k")]
+    [InlineData("WITH customers AS NOT MATERIALIZED (SELECT phone AS name) SELECT (SELECT customers.name FROM customers) AS name FROM main.customers AS k")]
+    [InlineData("WITH 'customers' AS (SELECT phone AS name) SELECT (SELECT customers.name FROM customers) AS name FROM main.customers AS k")]
+    [InlineData("WITH a AS (SELECT name FROM customers), customers AS (SELECT phone AS name) SELECT (SELECT a.name FROM a) AS name FROM main.customers AS k")]
+    [InlineData("WITH t(x) AS (VALUES (phone)) SELECT (SELECT t.x FROM t) AS name FROM customers")]
+    [InlineData("WITH t(x) AS (VALUES (1) UNION ALL VALUES (phone)) SELECT (SELECT t.x FROM t) AS name FROM customers")]
+    public void Check_CteTheReaderCouldMiss_IsRefused(string query) => AssertRefused(query);
+
+    // Here customers has an amount and invoices a name that aren't confirmed: a subquery in FROM doesn't see its neighbours.
+    [Theory]
+    [InlineData("SELECT (SELECT q.p FROM invoices AS i JOIN (SELECT amount AS p) AS q LIMIT 1) AS name FROM customers AS c")]
+    [InlineData("SELECT (SELECT q.p FROM invoices AS i JOIN (SELECT i.amount AS p) AS q LIMIT 1) AS name FROM customers AS i")]
+    [InlineData("WITH t AS (SELECT amount AS p) SELECT (SELECT q.p FROM invoices AS i JOIN (SELECT t.p FROM t) AS q LIMIT 1) AS name FROM customers AS c")]
+    public void Check_SubqueryInFrom_IsLookedForPastItsNeighbours(string query) => AssertRefused(query);
+
+    [Theory]
+    [InlineData("SELECT name FROM customers RIGHT JOIN invoices USING (name)")]
+    [InlineData("WITH c AS (SELECT '555' AS phone) SELECT name FROM customers JOIN c USING ('phone')")]
+    [InlineData("SELECT customers.name FROM customers JOIN invoices USING (id)")]
+    public void Check_Using_IsRefused(string query) => AssertRefused(query);
+
     [Theory]
     [InlineData("WITH c AS (SELECT 1 AS x) SELECT x FROM c WHERE 'a' IN payments")]
     [InlineData("WITH c AS (SELECT 1 AS x) SELECT x FROM c WHERE 'a' NOT IN main.payments")]
@@ -190,6 +223,10 @@ public sealed class OntologyQueryBypassTests
     [InlineData("WITH t AS (SELECT 1 AS total) SELECT (SELECT d.total FROM t AS d) AS n, (SELECT c.amount FROM invoices AS c WHERE c.customer_id = 1) AS a FROM customers AS c")]
     [InlineData("WITH a AS (SELECT sum(amount) AS total FROM invoices), b AS (SELECT total * 2 AS twice FROM a) SELECT twice FROM b ORDER BY twice")]
     [InlineData("WITH a AS (SELECT customer_id AS k FROM invoices), b AS (SELECT a.k FROM a) SELECT name FROM customers WHERE id IN (SELECT b.k FROM b)")]
+    [InlineData("WITH t AS MATERIALIZED (SELECT name FROM customers) SELECT t.name FROM t")]
+    [InlineData("WITH t(x) AS (VALUES (1), (2)) SELECT t.x FROM t")]
+    [InlineData("SELECT name FROM customers LIMIT 5 OFFSET 2")]
+    [InlineData("SELECT name FROM customers LIMIT @p1")]
     [InlineData("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT n.i + 1 FROM n WHERE n.i < 5) SELECT n.i FROM n")]
     [InlineData("SELECT o.name FROM customers AS \"o\" WHERE o.name = 'caf\u00E9\u00A0\u20AC' ORDER BY o.name")]
     public void Check_OrdinaryQuery_StillPasses(string query) =>

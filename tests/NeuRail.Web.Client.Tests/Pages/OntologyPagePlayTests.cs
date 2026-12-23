@@ -190,8 +190,8 @@ public sealed class OntologyPagePlayTests : ClientTestContext
     [Fact]
     public void Ask_TwoThingsThatReadTheSame_BothAreListed()
     {
-        const string Thing = "slots: [code], annotations: { neurail.source: db, neurail.table: ";
-        var cut = Open($"name: x\nclasses:\n  Gamma: {{ {Thing}g }} }}\n  Alpha: {{ {Thing}t }} }}\n  Beta: {{ {Thing}t }} }}\nslots:\n  code: {{}}\n");
+        const string Body = "slots: [code], annotations: { neurail.source: db, neurail.table: ";
+        var cut = Open($"name: x\nclasses:\n  Gamma: {{ {Body}g }} }}\n  Alpha: {{ {Body}t }} }}\n  Beta: {{ {Body}t }} }}\nslots:\n  code: {{}}\n");
 
         cut.On("#map-question", each => each.Input("alpha and beta"));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("#question-reads li").Count));

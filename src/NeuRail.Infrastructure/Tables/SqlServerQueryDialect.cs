@@ -122,6 +122,7 @@ public sealed class SqlServerQueryDialect : IQueryDialect
                 TSqlTokenType.QuotedIdentifier => new QueryToken(QueryTokenKind.QuotedName, text, token.Offset, text.Length >= 2 ? text[1..^1] : text),
                 TSqlTokenType.LeftParenthesis or TSqlTokenType.RightParenthesis or TSqlTokenType.Comma or TSqlTokenType.Dot or TSqlTokenType.Semicolon =>
                     new QueryToken(QueryTokenKind.Punctuation, text, token.Offset, text),
+                TSqlTokenType.Identifier => new QueryToken(QueryTokenKind.Word, text, token.Offset, text),
                 _ when text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') => new QueryToken(QueryTokenKind.Word, text, token.Offset, text),
                 _ => new QueryToken(QueryTokenKind.Operator, text, token.Offset, text),
             };

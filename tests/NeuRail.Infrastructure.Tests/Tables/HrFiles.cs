@@ -27,7 +27,7 @@ internal static class HrFiles
     /// <summary>A SQLite database made by a script, as bytes.</summary>
     public static byte[] Db(string? sql = null)
     {
-        var path = Path.Combine(Path.GetTempPath(), "neurail-tests", Guid.NewGuid().ToString("N") + ".db");
+        var path = Path.Join(Path.GetTempPath(), "neurail-tests", Guid.NewGuid().ToString("N") + ".db");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         try
         {

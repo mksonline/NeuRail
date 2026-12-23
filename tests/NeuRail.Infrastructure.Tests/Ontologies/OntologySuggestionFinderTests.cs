@@ -258,7 +258,7 @@ public sealed class OntologySuggestionFinderTests
     private static Sample Of(string thing, int rows, params (string Name, Func<int, object?> Value)[] columns) => new(thing, new Table(
         thing,
         [.. columns.Select(column => new TableColumn(column.Name, Table.TypeOf(Cell(column.Value(1))) ?? ColumnType.Text))],
-        [.. Enumerable.Range(0, rows).Select(i => (IReadOnlyList<object?>)[.. columns.Select(column => Cell(column.Value(i)))])]));
+        [.. Enumerable.Range(0, rows).Select(IReadOnlyList<object?> (i) => [.. columns.Select(column => Cell(column.Value(i)))])]));
 
     private static object? Cell(object? value) => value is int number ? (decimal)number : value;
 

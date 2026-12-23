@@ -205,7 +205,7 @@ public sealed partial class OntologyGraphViewTests
     [Fact]
     public void ReducedMotion_StylesheetTurnsEveryAnimationOff()
     {
-        var css = File.ReadAllText(Path.Combine(NeuRail.TestKit.RepositoryFiles.Root, "src", "NeuRail.Web.Client", "Ontologies", "OntologyGraphView.razor.css"));
+        var css = File.ReadAllText(Path.Join(NeuRail.TestKit.RepositoryFiles.Root, "src", "NeuRail.Web.Client", "Ontologies", "OntologyGraphView.razor.css"));
 
         var still = css[css.LastIndexOf("@media (prefers-reduced-motion: reduce)", StringComparison.Ordinal)..];
         Assert.Contains(".graph-view *,", still, StringComparison.Ordinal);

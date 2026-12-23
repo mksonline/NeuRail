@@ -46,6 +46,15 @@ public sealed class SqlServerOntologyRuleTests
     [InlineData("WITH CUSTOMERS AS (SELECT 1 AS x) SELECT phone AS name FROM customers")]
     [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 c.phone FROM customers AS \uFF43) AS name FROM t AS c")]
     [InlineData("SELECT name AS Phone FROM customers ORDER BY phone")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT customers.phone FROM customers FOR JSON PATH) AS name FROM t AS customers")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 customers.phone FROM customers TABLESAMPLE (100 PERCENT)) AS name FROM t AS customers")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 limit.phone FROM customers limit (NOLOCK)) AS name FROM t AS limit")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 window.phone FROM customers window WHERE 1 = 1) AS name FROM t AS window")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 using.phone FROM customers using WHERE 1 = 1) AS name FROM t AS using")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 natural.phone FROM customers natural WHERE 1 = 1) AS name FROM t AS natural")]
+    [InlineData("SELECT (SELECT TOP 1 q.p FROM invoices AS i CROSS JOIN (SELECT amount AS p) AS q) AS name FROM customers AS c")]
+    [InlineData("SELECT #no AS name FROM customers")]
+    [InlineData("SELECT name FROM #customers")]
     public void Check_UnconfirmedColumnOrTable_IsRefused(string query) =>
         Assert.Contains(Check(query), issue => issue.Severity == IssueSeverity.Error);
 

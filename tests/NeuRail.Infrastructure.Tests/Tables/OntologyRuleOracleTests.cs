@@ -42,6 +42,10 @@ public sealed class OntologyRuleOracleTests
         "SELECT name AS n , 1 AS x FROM customers",
         "WITH s AS ( SELECT 1 AS k ) , t AS ( SELECT s . k AS x FROM s ) SELECT ( SELECT t . x FROM t ) AS n FROM customers",
         "SELECT ( SELECT d . k FROM ( SELECT 1 AS k ) AS d ) AS n FROM customers AS c",
+        "SELECT ( SELECT q . p FROM invoices AS i JOIN ( SELECT 1 AS p ) AS q LIMIT 1 ) AS n FROM customers AS c",
+        "WITH t ( x ) AS ( VALUES ( 1 ) ) SELECT ( SELECT t . x FROM t ) AS n FROM customers",
+        "WITH a AS ( SELECT name FROM customers ) , b AS ( SELECT 1 AS name ) SELECT ( SELECT a . name FROM a ) AS n FROM main . customers AS k",
+        "WITH t AS ( SELECT 1 AS x ) SELECT ( SELECT customers . name FROM customers ) AS n FROM t AS customers",
     ];
 
     private static readonly string[] Pieces =
@@ -55,7 +59,8 @@ public sealed class OntologyRuleOracleTests
         "NATURAL JOIN c", "JOIN c x", "JOIN customers x ON 1", "NOT INDEXED", "WINDOW payments AS ( ORDER BY 1 )", "UNION ALL SELECT payment_id FROM payments",
         "IS DISTINCT FROM", "OVER ( ORDER BY 1 )", "FROM customers", "FROM payments",
         "C", "CUSTOMERS", "\u00E9", "\u00C9", "AS \u00E9", "AS \u00C9", "\u00E9 . phone", "c . phone", "customers\u00A0", "x\u20ACDISTINCT", "\u00A0", "\uFEFF",
-        "?1", "?1FROM", "?FROM", "@p1", "$a(", "$a(()", "rowid", ". rowid", "t", "s", "AS c", "AS t", "t . phone", "IN payments", "'x' IN payments", "IN ( 1 )",
+        "?1", "?1FROM", "?FROM", "@p1", "$a(", "$a(()", "rowid", ". rowid", "'c'", "AS 'c'", "MATERIALIZED", "AS MATERIALIZED", "AS NOT MATERIALIZED", "( VALUES ( phone ) )", "VALUES ( phone )", "main . customers AS k",
+        "a", "b", "i", "q", "p", "i . amount", "AS i", "AS q", "RIGHT JOIN invoices", "USING ( name )", "USING ( id )", "INDEXED BY ix", "INDEXED BY ix ,", "fetch", "with", "window", "t", "s", "AS c", "AS t", "t . phone", "IN payments", "'x' IN payments", "IN ( 1 )",
     ];
 
     [Fact]
@@ -66,8 +71,9 @@ public sealed class OntologyRuleOracleTests
         using (var create = connection.CreateCommand())
         {
             create.CommandText = """
-                CREATE TABLE customers (id, name, email, phone, date, "left", "top", "current", "like", "offset");
-                CREATE TABLE invoices (id, customer_id, amount, issued, phone, date);
+                CREATE TABLE customers (id, name, email, phone, date, "left", "top", "current", "like", "offset", amount);
+                CREATE TABLE invoices (id, customer_id, amount, issued, phone, date, name);
+                CREATE INDEX ix ON customers (id);
                 CREATE TABLE payments (payment_id, name, id);
                 """;
             create.ExecuteNonQuery();

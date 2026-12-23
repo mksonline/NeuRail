@@ -61,7 +61,7 @@ public sealed class DataTableThingTests : IAsyncLifetime
         var table = await ReadAsync(Db("hr", "Designation"));
         var file = await ReadAsync(File("files", "Designation"));
 
-        foreach (var each in (Table[])[table, file])
+        foreach (var each in new[] { table, file })
         {
             Assert.Equal("Designation", Assert.Single(each.Columns).Name);
             Assert.Equal(["Analyst", "Director", "Engineer", "Manager"], each.Rows.Select(row => (string)row[0]!).Order(StringComparer.Ordinal));

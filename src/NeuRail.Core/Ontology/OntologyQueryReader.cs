@@ -31,10 +31,10 @@ internal static class OntologyQueryReader
         "SS", "MS",
     };
 
-    // The soft words that go on after a table in FROM, so they aren't its alias (unless a comma follows).
+    // The words of a join, which go on after a table in FROM, so they aren't its alias (unless a comma follows).
     private static readonly HashSet<string> AfterTable = new(StringComparer.OrdinalIgnoreCase)
     {
-        "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "USING", "LIMIT", "OFFSET", "WITH", "WINDOW", "FETCH",
+        "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS",
     };
 
     // Functions whose first argument is a type or a date part, not a column: CONVERT(int, x), DATEADD(day, 1, d).
@@ -58,7 +58,7 @@ internal static class OntologyQueryReader
     {
         "IN", "EXISTS", "ON", "AS", "FROM", "JOIN", "VALUES", "OVER", "AND", "OR", "NOT", "WHERE", "SELECT", "WHEN", "THEN",
         "ELSE", "HAVING", "BY", "UNION", "ALL", "ANY", "SOME", "WITH", "APPLY", "USING", "DISTINCT", "CASE", "BETWEEN", "TOP",
-        "EXCEPT", "INTERSECT", "LIMIT", "OFFSET", "ESCAPE", "IS", "RECURSIVE",
+        "EXCEPT", "INTERSECT", "LIMIT", "OFFSET", "ESCAPE", "IS", "RECURSIVE", "MATERIALIZED",
     };
 
     /// <summary>Reads a query.</summary>
@@ -102,7 +102,8 @@ internal static class OntologyQueryReader
                 continue;
             }
 
-            if (token.Is("SELECT"))
+            // VALUES can stand for a SELECT, and its names are looked for the same way: AS (VALUES (phone)).
+            if (token.Is("SELECT") || token.Is("VALUES"))
             {
                 // A SELECT makes its parentheses a query, however they started: DISTINCT (VALUES (0) UNION SELECT … FROM t).
                 if (parens.TryPop(out var outer))
@@ -111,15 +112,15 @@ internal static class OntologyQueryReader
                 }
 
                 selected |= parens.Count == 0;
-                current = new Block(outer?.Saved, parens.Count, selected ? null : cteBody);
+                current = new Block(outer?.Saved, parens.Count, selected ? null : cteBody, outer is { Derived: true });
                 continue;
             }
 
             Clause(tokens, i, current, parens.Count);
             var inFunction = parens.TryPeek(out var top) && top.Function is not null;
-            if (token.Is("AS") && i + 1 < tokens.Count && tokens[i + 1].Text == "(")
+            if (token.Is("AS") && Body(tokens, i + 1) is { } body)
             {
-                // A CTE: name AS ( or name(a, b) AS (. Only a leading WITH defines them, never one inside a subquery; after
+                // A CTE: name AS ( or name(a, b) AS (, with SQLite's [NOT] MATERIALIZED before the (. Only a leading WITH defines them, never one inside a subquery; after
                 // the SELECT, name AS ( is a window (WINDOW w AS (…)), which names no table.
                 if (parens.Count > 0 || !tokens[0].Is("WITH"))
                 {
@@ -133,7 +134,12 @@ internal static class OntologyQueryReader
                 {
                     cteBody = Define(cte.Name, cte.At, reading);
                 }
+                else if (!selected)
+                {
+                    reading.Refusals.Add("The query names a CTE in a way the ontology can't check; use plain letters, digits and _.");
+                }
 
+                i = body - 1;
                 continue;
             }
 
@@ -153,6 +159,13 @@ internal static class OntologyQueryReader
             if (token.Is("IN") && i + 1 < tokens.Count && tokens[i + 1].Text != "(")
             {
                 reading.Refusals.Add("The query reads a table after IN; with an ontology, write IN (SELECT column FROM table).");
+                continue;
+            }
+
+            // USING compares a column it names once, also as text ('phone'), and takes it from either table.
+            if (token.Is("USING") && i + 1 < tokens.Count && tokens[i + 1].Text == "(")
+            {
+                reading.Refusals.Add("The query joins with USING, which compares columns of both tables; with an ontology, write the columns after ON.");
                 continue;
             }
 
@@ -359,6 +372,22 @@ internal static class OntologyQueryReader
             || after.Is("FETCH") || after.Is("NULLS") || after.Is("COLLATE");
     }
 
+    // Where a CTE's ( stands after AS, past [NOT] MATERIALIZED; null when none follows.
+    private static int? Body(List<QueryToken> tokens, int at)
+    {
+        if (at + 1 < tokens.Count && tokens[at].Is("NOT") && tokens[at + 1].Is("MATERIALIZED"))
+        {
+            at++;
+        }
+
+        if (at < tokens.Count && tokens[at].Is("MATERIALIZED"))
+        {
+            at++;
+        }
+
+        return at < tokens.Count && tokens[at].Text == "(" ? at : null;
+    }
+
     // A CTE with a column list, name(a, b) AS (…): the name before the list and where it stands.
     private static (string Name, int At)? Cte(List<QueryToken> tokens, int close)
     {
@@ -425,6 +454,14 @@ internal static class OntologyQueryReader
             }
 
             var alias = Alias(tokens, ref at);
+            if (at < tokens.Count && (tokens[at].Kind == QueryTokenKind.Text || (alias is null && tokens[at].Is("AS"))
+                || (alias is null && tokens[at].Is("LIMIT") && at + 1 < tokens.Count && tokens[at + 1].Text == "(")))
+            {
+                // SQLite takes 'c' for an alias; SQL Server takes limit for one, with a hint in the parentheses.
+                reading.Refusals.Add($"The query names the table {name[^1]} in a way the ontology can't check; write its alias plainly after AS.");
+                return at;
+            }
+
             Name(block, alias, name[^1], reading);
             reading.Tables.Add(new TableRead(name, alias, start, block));
             if (at < tokens.Count && tokens[at].Is("WITH") && at + 1 < tokens.Count && tokens[at + 1].Text == "(")
@@ -527,7 +564,7 @@ internal static class OntologyQueryReader
         }
 
         if (at < tokens.Count && IsName(tokens[at]) && !Reserved.Contains(tokens[at].Text)
-            && (!AfterTable.Contains(tokens[at].Text) || (at + 1 < tokens.Count && tokens[at + 1].Text == ",")))
+            && (!GoesOn(tokens, at) || (at + 1 < tokens.Count && tokens[at + 1].Text == ",")))
         {
             at++;
             return tokens[at - 1].Value;
@@ -536,10 +573,22 @@ internal static class OntologyQueryReader
         return null;
     }
 
+    // Whether the query goes on with this word after a table. One engine or the other takes each of the rest as an alias, and
+    // LIMIT, WITH, WINDOW, USING and NATURAL too unless what follows makes them the clause.
+    private static bool GoesOn(List<QueryToken> tokens, int at)
+    {
+        var after = at + 1 < tokens.Count ? tokens[at + 1] : null;
+        return AfterTable.Contains(tokens[at].Text)
+            || (tokens[at].Is("LIMIT") && after is { Kind: QueryTokenKind.Number or QueryTokenKind.Parameter or QueryTokenKind.Operator } or { Text: "(" })
+            || ((tokens[at].Is("WITH") || tokens[at].Is("USING")) && after?.Text == "(")
+            || (tokens[at].Is("WINDOW") && after is not null && IsName(after) && at + 2 < tokens.Count && tokens[at + 2].Is("AS"))
+            || (tokens[at].Is("NATURAL") && JoinFollows(tokens, at));
+    }
+
     private static bool IsName(QueryToken token) => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName;
 
     /// <summary>One SELECT: its enclosing block, how deep its parentheses are, and what it reads and names.</summary>
-    internal sealed class Block(Block? parent, int depth, string? cte)
+    internal sealed class Block(Block? parent, int depth, string? cte, bool inFrom)
     {
         public Block? Parent { get; } = parent;
 
@@ -548,10 +597,19 @@ internal static class OntologyQueryReader
         /// <summary>The CTE whose body it is in; null after the first SELECT outside them.</summary>
         public string? Cte { get; } = cte;
 
+        /// <summary>Whether it is a subquery in its parent's FROM, which doesn't see the tables beside it.</summary>
+        public bool IsDerived { get; } = inFrom;
+
         /// <summary>Alias or table name to the things on its table; null for a CTE or a subquery.</summary>
         public Dictionary<string, OntologyQueryRule.TableThings?> Aliases { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public List<OntologyQueryRule.TableThings> Tables { get; } = [];
+
+        /// <summary>
+        /// Its tables under their own names, whatever alias was read: customers FOR JSON PATH and customers TABLESAMPLE (…)
+        /// have none, though a word follows.
+        /// </summary>
+        public List<(string Name, OntologyQueryRule.TableThings Table)> Own { get; } = [];
 
         /// <summary>The names its tables and subqueries go by.</summary>
         public HashSet<string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
