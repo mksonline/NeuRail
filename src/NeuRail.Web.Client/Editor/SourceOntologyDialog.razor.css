@@ -47,7 +47,7 @@
 @media (max-width: 960px) {
     .bench {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 240px auto;
+        grid-template-rows: 340px auto;
         height: auto;
     }
 }

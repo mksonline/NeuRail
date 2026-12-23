@@ -6,6 +6,10 @@
         <p class="quiet" id="detail-shared">@string.Join(", ", AlsoIn) @(AlsoIn.Count == 1 ? "has" : "have") this detail too. What you change here changes @Thing only.</p>
     }
     <EditField Id="detail-name" Label="Name" Value="@Detail" Commit="RenameAsync" MaxLength="128" Disabled="Disabled" />
+    @if (Model.IsSource)
+    {
+        <EditField Id="detail-meaning" Label="What it holds" Value="@Slot.Description" Commit="DescribeAsync" MaxLength="500" Placeholder="In plain words, such as: the name they go by" Disabled="Disabled" />
+    }
     @if (IsFromColumn)
     {
         <p class="quiet">@Thing is made from this column, so the detail stays.</p>

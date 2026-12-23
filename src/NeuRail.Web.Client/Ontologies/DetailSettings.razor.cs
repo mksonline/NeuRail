@@ -115,6 +115,9 @@ public sealed partial class DetailSettings
     private Task<string?> NameAlsoAsync(string names) => SetAsync(
         document => OntologyMapEdits.SetSlot(document, Thing, Detail, slot => slot with { Aliases = OntologyMapEdits.Words(names.Split(',')) }), $"Change what {Thing}'s {Detail} is also called");
 
+    private Task<string?> DescribeAsync(string text) => SetAsync(
+        document => OntologyMapEdits.SetSlot(document, Thing, Detail, slot => slot with { Description = text.Length == 0 ? null : text }), $"Describe {Thing}'s {Detail}");
+
     private Task<bool> SetIdAsync(bool on) => TickAsync(
         document => OntologyMapEdits.SetIdentifier(document, Thing, on ? Detail : null), on ? $"Make {Detail} the ID of {Thing}" : $"Take the ID off {Thing}'s {Detail}");
 

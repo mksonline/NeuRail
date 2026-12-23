@@ -21,11 +21,11 @@
                     <p class="quiet"><span id="source-described">From @ThingLook.SourceName(shown.Source). Described @When(shown.DescribedAt).</span>
                         @if (shown.Tags.Count > 0)
                         {
-                            <span id="source-tags">@Tagged(shown)</span>
+                            @(" ")<span id="source-tags">@Tagged(shown)</span>
                         }
                         @if (!shown.ValuesSeen)
                         {
-                            <span id="source-unseen">Tags come from the columns' names so far. NeuRail looks at the values when a run reads the whole table.</span>
+                            @(" ")<span id="source-unseen">Tags come from the columns' names so far. NeuRail looks at the values when a run reads the whole table.</span>
                         }
                     </p>
                 }

@@ -85,9 +85,9 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
         Assert.Empty(_dialogs.FindAll(".tick, .handle, .fold, .verdict, #graph-add, #graph-tidy, #graph-find, #graph-guess, #graph-help"));
         _dialogs.On("#detail-contact", each => each.Click());
         _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#detail-settings")));
-        Assert.Empty(_dialogs.FindAll("#thing-remove, #thing-tie, #add-detail, #thing-peek, #detail-column, #detail-kind, #detail-id, #detail-required, #detail-rules, #detail-thing, #detail-remove, #panel-wide, #panel-focus"));
+        Assert.Empty(_dialogs.FindAll("#thing-remove, #thing-tie, .colours, #add-detail, #thing-peek, #detail-column, #detail-kind, #detail-id, #detail-required, #detail-rules, #detail-thing, #detail-remove, #panel-wide, #panel-focus"));
         Assert.NotEmpty(_dialogs.FindAll("#thing-name"));
-        Assert.Equal(["detail-aliases", "detail-confidential", "detail-name", "detail-usable"], _dialogs.FindAll("#detail-settings input").Select(each => each.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["detail-aliases", "detail-confidential", "detail-meaning", "detail-name", "detail-usable"], _dialogs.FindAll("#detail-settings input").Select(each => each.Id).Order(StringComparer.Ordinal));
 
         _dialogs.On("#thing-links button", each => each.Click());
         _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#link-details")));
@@ -107,6 +107,7 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
         _dialogs.On("#thing-meaning", each => each.Change("One person we employ"));
         _dialogs.On("#detail-contact", each => each.Click());
         _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#detail-confidential")));
+        _dialogs.On("#detail-meaning", each => each.Change("How to reach them"));
         _dialogs.On("#detail-confidential", each => each.Change(false));
 
         // Nothing changes before it says why.
@@ -122,7 +123,11 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
         Assert.Equal(("hr-db", "Employees", 3, "abc"), (saved.Source, saved.Objects[0].Name, saved.Objects[0].Version, saved.Objects[0].Described));
         var document = OntologySerializer.Read(saved.Document, saved.Format).Document!;
         Assert.Equal("One person we employ", document.Classes["Employee"].Description);
+        Assert.Equal("How to reach them", document.SlotOf("Employee", "contact")!.Description);
         Assert.Equal("internal", document.SlotOf("Employee", "contact")!.Annotation(OntologyAnnotations.Sensitivity));
+
+        // What someone allowed with a reason is no problem to look at each time.
+        Assert.Contains("Problems 0", _dialogs.Find("#source-ontology .panel").TextContent, StringComparison.Ordinal);
 
         // The text is the same document, and the next save goes over this one.
         Assert.Contains("only test data", saved.Document, StringComparison.Ordinal);

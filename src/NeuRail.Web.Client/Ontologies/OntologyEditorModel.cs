@@ -299,7 +299,9 @@ public sealed partial class OntologyEditorModel
         var result = OntologyValidator.Default.Check(text, format, context);
         Document = result.Document;
         Positions = result.Positions;
-        Problems = [.. result.Issues.Select(issue => new OntologyProblem(issue, result.Positions.Find(issue.Path)))];
+
+        // On a source, a tag someone lowered with a reason is settled: it isn't said again each time.
+        Problems = [.. result.Issues.Where(issue => !IsSource || issue.Code != IssueCodes.SensitivityLowered).Select(issue => new OntologyProblem(issue, result.Positions.Find(issue.Path)))];
     }
 
     /// <summary>Checks the text again, after <see cref="Sources"/> arrived.</summary>
