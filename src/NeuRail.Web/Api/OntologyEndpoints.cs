@@ -130,7 +130,7 @@ internal static partial class OntologyEndpoints
             Document = input.Document,
             CreatedAt = now,
             UpdatedAt = now,
-            UpdatedBy = UserName(context),
+            UpdatedBy = ApiEndpoints.UserName(context),
             Version = 1,
         };
         db.Ontologies.Add(row);
@@ -204,7 +204,7 @@ internal static partial class OntologyEndpoints
         row.Document = input.Document;
         row.RemovedLabels = RemovedLabel.Write(OntologyLabels.Removed(removed, before, after));
         row.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
-        row.UpdatedBy = UserName(context);
+        row.UpdatedBy = ApiEndpoints.UserName(context);
         row.Version++;
         var actor = ApiEndpoints.Actor(context);
         var reason = ApiEndpoints.Optional(input.Reason);
@@ -262,7 +262,10 @@ internal static partial class OntologyEndpoints
         return name is null ? TypedResults.NotFound() : TypedResults.Ok(new OntologyUsageDto(await WorkflowsUsingAsync(db, name, cancellationToken)));
     }
 
-    private static string Describe(ValidationIssue issue) => $"{issue.Code}: {issue.Message} {issue.Recommendation}".Trim();
+    /// <summary>An issue in one line, for a problem's messages.</summary>
+    /// <param name="issue">The issue.</param>
+    /// <returns>Its code, message and advice.</returns>
+    internal static string Describe(ValidationIssue issue) => $"{issue.Code}: {issue.Message} {issue.Recommendation}".Trim();
 
     private static ValidationProblem DocumentProblem(string field, IEnumerable<ValidationIssue> issues) =>
         TypedResults.ValidationProblem(
@@ -292,9 +295,6 @@ internal static partial class OntologyEndpoints
         var saved = await db.Ontologies.Where(row => row.Id == id).ExecuteUpdateAsync(row => row.SetProperty(each => each.Layout, layout), cancellationToken);
         return saved == 0 ? TypedResults.NotFound() : TypedResults.NoContent();
     }
-
-    private static string? UserName(HttpContext context) =>
-        context.User.Identity?.Name is { Length: > 0 } name ? name[..Math.Min(name.Length, OntologyRecord.MaxUpdatedByLength)] : null;
 
     private static OntologyDto ToDto(OntologyRecord row) => new(
         row.Id,

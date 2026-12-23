@@ -101,7 +101,7 @@ internal static partial class OntologyEndpoints
             row.RemovedLabels = RemovedLabel.Write(OntologyLabels.Removed(removed, null, filled));
             row.Version++;
             row.UpdatedAt = now;
-            row.UpdatedBy = UserName(context);
+            row.UpdatedBy = ApiEndpoints.UserName(context);
         }
 
         var actor = ApiEndpoints.Actor(context);

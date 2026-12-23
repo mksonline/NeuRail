@@ -120,7 +120,7 @@ internal sealed partial class DataTableSource(
         const string Advice = "Press Ontology on this Data Table to look through it. Save or accept it there and this reminder stops.";
         if (lowered.Due is [var (table, review), ..])
         {
-            var marks = review.Marks.Take(5).Select(mark => mark.IsGone ? $"{mark.Column} is gone" : $"{mark.Column} was {SourceStructure.KindName(mark.Was)} and is {SourceStructure.KindName(mark.Now)}");
+            var marks = review.Marks.Take(5).Select(mark => mark.IsGone ? $"{mark.Column} is gone" : $"{mark.Column} was {mark.WasWords} and is {mark.NowWords}");
             var what = string.Join(", ", (review.Moved ? ["it is read from another place"] : Array.Empty<string>()).Concat(marks));
             return ValidationIssue.Warning(IssueCodes.SourceChangedSinceReview, $"{table} changed since you last looked at its ontology: {what}. Your changes to it still count.", Advice);
         }

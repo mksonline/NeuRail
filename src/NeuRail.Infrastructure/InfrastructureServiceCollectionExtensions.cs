@@ -91,7 +91,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<DocumentStores.StoreFileReader>();
         services.TryAddScoped<Tables.TableFileReader>();
         services.TryAddScoped<Tables.DataTableSource>();
-        services.TryAddScoped(provider => new Descriptions.SourceDescriber(provider.GetRequiredService<Tables.DataTableSource>(), provider.GetRequiredService<Descriptions.SourceDescriptionStore>()));
+        services.TryAddScoped(provider => new Descriptions.SourceDescriber(provider.GetRequiredService<Tables.DataTableSource>(), provider.GetRequiredService<Descriptions.SourceDescriptionStore>(), provider.GetRequiredService<Descriptions.SourceEditStore>()));
         services.TryAddScoped<IDataTableSource>(provider => provider.GetRequiredService<Tables.DataTableSource>());
         services.TryAddScoped<Ontologies.DatabaseOntologyIntrospector>();
         services.TryAddScoped<Ontologies.FileOntologyIntrospector>();

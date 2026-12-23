@@ -46,4 +46,11 @@ public sealed record SourceReview(bool Moved, IReadOnlyList<ColumnMark> Marks)
 /// <param name="IsGone">Whether the source no longer has it.</param>
 /// <param name="Was">Its kind when the edits were saved; <see langword="null"/> for text.</param>
 /// <param name="Now">Its kind now; <see langword="null"/> for text, or when it is gone.</param>
-public sealed record ColumnMark(string Column, bool IsGone, string? Was, string? Now);
+public sealed record ColumnMark(string Column, bool IsGone, string? Was, string? Now)
+{
+    /// <summary>Its kind when the edits were saved, in words.</summary>
+    public string WasWords => SourceStructure.KindName(Was);
+
+    /// <summary>Its kind now, in words.</summary>
+    public string NowWords => IsGone ? "gone" : SourceStructure.KindName(Now);
+}

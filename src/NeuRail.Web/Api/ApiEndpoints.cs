@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using NeuRail.Infrastructure.Audit;
+using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Hosting;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -107,6 +108,12 @@ internal static class ApiEndpoints
     /// <returns>The user id; never the client address, which the audit log doesn't keep.</returns>
     public static AuditActor Actor(HttpContext context) =>
         new(context.User.FindFirstValue(ClaimTypes.NameIdentifier));
+
+    /// <summary>The user's name, as rows keep who changed them last.</summary>
+    /// <param name="context">The request.</param>
+    /// <returns>The name, or <see langword="null"/>.</returns>
+    public static string? UserName(HttpContext context) =>
+        context.User.Identity?.Name is { Length: > 0 } name ? name[..Math.Min(name.Length, OntologyRecord.MaxUpdatedByLength)] : null;
 
     /// <summary>Whether the request's user is an administrator.</summary>
     /// <param name="user">The request's user.</param>
