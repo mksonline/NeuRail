@@ -54,7 +54,8 @@ public sealed partial class DetailSettings
     // An edit of this detail; it may give this thing a copy under another name, which the panel then follows.
     private async Task<string?> SetAsync(Func<OntologyDocument, OntologyDocument> edit, string what)
     {
-        var (thing, detail, now) = (Thing, Detail, (string?)Detail);
+        var (thing, detail) = (Thing, Detail);
+        string? now = detail;
         var problem = await EditAsync(
             document =>
             {

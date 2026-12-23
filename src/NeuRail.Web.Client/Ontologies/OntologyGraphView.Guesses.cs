@@ -69,7 +69,9 @@ public sealed partial class OntologyGraphView
     public async Task FrameAsync(string thing)
     {
         await OpenAroundAsync(OntologySelection.OfThing(thing));
-        await CallAsync("frame", (object)NearTo(thing).Select(EndOf).Distinct().ToArray());
+        // One argument that is a list, not a list of arguments.
+        object ends = NearTo(thing).Select(EndOf).Distinct().ToArray();
+        await CallAsync("frame", ends);
     }
 
     private HashSet<string> NearTo(string thing) =>

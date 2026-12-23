@@ -121,14 +121,14 @@ internal sealed class ContradictionRule : IOntologyRule
         var column = document.ValuesOf(name);
         var shown = SafetyRule.Short(column ?? string.Empty);
         var slot = details.Count == 1 ? document.SlotOf(name, details[0]) : null;
-        var (problem, advice) = column is null ? ("doesn't name one", "Write the column's name, or remove neurail.values_of.")
+        (string? problem, string? advice) = column is null ? ("doesn't name one", "Write the column's name, or remove neurail.values_of.")
             : details.Count != 1 ? ($"has {details.Count} details and links", $"Keep the one detail that reads {shown}; other details belong to the thing its table's rows are.")
             : slot is null ? (null, null)
             : document.IsLink(slot) ? ($"has the link {details[0]}", $"Give it one detail that reads {shown} instead; links belong to the thing its table's rows are.")
             : !string.Equals(slot.Annotation(OntologyAnnotations.Column) ?? details[0], column, StringComparison.OrdinalIgnoreCase)
                 ? ($"its detail {details[0]} reads {SafetyRule.Short(slot.Annotation(OntologyAnnotations.Column) ?? details[0])}", $"Set {details[0]}'s neurail.column to {shown}.")
             : slot.Identifier != true ? ($"its detail {details[0]} isn't the identifier", $"Set identifier: true on {details[0]}.")
-            : ((string?)null, (string?)null);
+            : (null, null);
         if (problem is not null)
         {
             issues.Add(ValidationIssue.Error(

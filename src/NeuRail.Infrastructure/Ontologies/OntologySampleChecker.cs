@@ -346,9 +346,9 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
         var values = table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).ToList();
         var matched = values.Count(value => targets.ContainsKey(Key(value)));
         var first = values.FirstOrDefault(value => targets.ContainsKey(Key(value)));
-        var pair = first is null
+        IReadOnlyList<OntologyPeekCell>? pair = first is null
             ? null
-            : (IReadOnlyList<OntologyPeekCell>)[Shown(first), .. Cells(document, labels, target, targetTable, targets[Key(first)])];
+            : [Shown(first), .. Cells(document, labels, target, targetTable, targets[Key(first)])];
         var match = new OntologyLinkMatch(thing, link, target, values.Count, matched, pair) { Empty = table.Rows.Count - values.Count, Always = always };
 
         // The link's value is the target's identifier: it shows only where both columns may.

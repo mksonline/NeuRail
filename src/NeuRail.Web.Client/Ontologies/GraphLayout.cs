@@ -14,16 +14,16 @@ public static class GraphLayout
     public const int Grid = 24;
 
     /// <summary>From one layer to the next.</summary>
-    public const int LayerGap = 312;
+    public const double LayerGap = 312;
 
     /// <summary>From one row to the next.</summary>
-    public const int RowGap = 192;
+    public const double RowGap = 192;
 
     /// <summary>Between two boxes.</summary>
     public const int BoxGap = 96;
 
     /// <summary>From the outermost circles' centres to their box's left, right and lower edge.</summary>
-    public const int BoxEdge = 96;
+    public const double BoxEdge = 96;
 
     /// <summary>From the topmost circles' centres to their box's upper edge, with room for its label and a loop.</summary>
     public const int BoxTop = 168;
@@ -90,7 +90,8 @@ public static class GraphLayout
         var perRow = Math.Max(MaxRows, (int)Math.Ceiling(Math.Sqrt(blank.Count)));
         for (var i = 0; i < blank.Count; i++)
         {
-            places[blank[i]] = (BoxEdge + (i % perRow * LayerGap), bottom + BoxTop + (i / perRow * RowGap));
+            var (row, column) = Math.DivRem(i, perRow);
+            places[blank[i]] = (BoxEdge + (column * LayerGap), bottom + BoxTop + (row * RowGap));
         }
 
         return places;

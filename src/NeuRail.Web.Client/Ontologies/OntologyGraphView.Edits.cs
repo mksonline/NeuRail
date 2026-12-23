@@ -110,7 +110,7 @@ public sealed partial class OntologyGraphView
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     // On the circle's edge, to the right (1) or the left (-1) of its lowest point.
-    private static string NearStyle(GraphNode node, int side) => Css($"left:{node.X + (side * node.Radius * 0.72):0.##}px;top:{node.Y + (node.Radius * 0.72):0.##}px");
+    private static string NearStyle(GraphNode node, int side) => Css($"left:{node.X + (side * (node.Radius * 0.72)):0.##}px;top:{node.Y + (node.Radius * 0.72):0.##}px");
 
     private string IsChosen(OntologySelection selection) => Selection == selection ? " chosen" : string.Empty;
 
