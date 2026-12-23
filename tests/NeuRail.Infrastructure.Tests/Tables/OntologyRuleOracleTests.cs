@@ -60,7 +60,7 @@ public sealed class OntologyRuleOracleTests
         "IS DISTINCT FROM", "OVER ( ORDER BY 1 )", "FROM customers", "FROM payments",
         "C", "CUSTOMERS", "\u00E9", "\u00C9", "AS \u00E9", "AS \u00C9", "\u00E9 . phone", "c . phone", "customers\u00A0", "x\u20ACDISTINCT", "\u00A0", "\uFEFF",
         "?1", "?1FROM", "?FROM", "@p1", "$a(", "$a(()", "rowid", ". rowid", "'c'", "AS 'c'", "MATERIALIZED", "AS MATERIALIZED", "AS NOT MATERIALIZED", "( VALUES ( phone ) )", "VALUES ( phone )", "main . customers AS k",
-        "a", "b", "i", "q", "p", "i . amount", "AS i", "AS q", "RIGHT JOIN invoices", "USING ( name )", "USING ( id )", "INDEXED BY ix", "INDEXED BY ix ,", "fetch", "with", "window", "t", "s", "AS c", "AS t", "t . phone", "IN payments", "'x' IN payments", "IN ( 1 )",
+        "a", "b", "i", "q", "p", "i . amount", "AS i", "AS q", "RIGHT JOIN invoices", "USING ( name )", "USING ( id )", "INDEXED BY ix", "INDEXED BY ix ,", "fetch", "with", "window", "limit", "indexed", "\"limit\"", "AS \"limit\"", "AS indexed", "indexed BY amount", "limit abs ( 1 )", "\"limit\" . amount", "indexed . amount", "t", "s", "AS c", "AS t", "t . phone", "IN payments", "'x' IN payments", "IN ( 1 )",
     ];
 
     [Fact]
@@ -74,6 +74,7 @@ public sealed class OntologyRuleOracleTests
                 CREATE TABLE customers (id, name, email, phone, date, "left", "top", "current", "like", "offset", amount);
                 CREATE TABLE invoices (id, customer_id, amount, issued, phone, date, name);
                 CREATE INDEX ix ON customers (id);
+                CREATE INDEX amount ON invoices (id);
                 CREATE TABLE payments (payment_id, name, id);
                 """;
             create.ExecuteNonQuery();
@@ -95,7 +96,7 @@ public sealed class OntologyRuleOracleTests
         var leaks = new List<string>();
         for (var i = 0; i < Queries; i++)
         {
-            var query = Next(random);
+            var query = Mix(random, Starts, Pieces);
             reads.Clear();
             var status = raw.sqlite3_prepare_v2(connection.Handle!, query, out var statement);
             statement?.Dispose();
@@ -118,14 +119,14 @@ public sealed class OntologyRuleOracleTests
         Assert.True(passed > 1_000, $"Only {passed} queries passed, too few to say anything.");
     }
 
-    // A real query with one to four pieces added, swapped or dropped.
-    private static string Next(Random random)
+    /// <summary>A real query with one to four pieces added, swapped or dropped.</summary>
+    internal static string Mix(Random random, string[] starts, string[] pieces)
     {
-        var tokens = Starts[random.Next(Starts.Length)].Split(' ').ToList();
+        var tokens = starts[random.Next(starts.Length)].Split(' ').ToList();
         for (var changes = random.Next(1, 5); changes > 0; changes--)
         {
             var at = random.Next(1, tokens.Count + 1);
-            var piece = Pieces[random.Next(Pieces.Length)];
+            var piece = pieces[random.Next(pieces.Length)];
             switch (random.Next(5))
             {
                 case 0 when at < tokens.Count:

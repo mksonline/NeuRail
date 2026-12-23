@@ -136,6 +136,9 @@ public sealed class OntologyQueryBypassTests
     [InlineData("SELECT with.phone AS name FROM customers with JOIN (SELECT 1 AS x) AS with ON 1 = 1")]
     [InlineData("SELECT fetch.phone AS name FROM customers fetch JOIN (SELECT 1 AS x) AS fetch ON 1 = 1")]
     [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT customers.phone FROM customers INDEXED BY ix) AS name FROM t AS customers")]
+    [InlineData("SELECT (SELECT \"limit\".amount FROM invoices limit abs(1)) AS name FROM customers AS \"limit\"")]
+    [InlineData("SELECT (SELECT \"limit\".amount FROM invoices limit CASE WHEN 1 THEN 1 END) AS name FROM customers AS \"limit\"")]
+    [InlineData("SELECT (SELECT indexed.amount FROM invoices indexed BY amount LIMIT 1) AS name FROM customers AS indexed")]
     public void Check_AliasTheReaderCouldMiss_IsRefused(string query) => AssertRefused(query);
 
     [Theory]
@@ -227,6 +230,7 @@ public sealed class OntologyQueryBypassTests
     [InlineData("WITH t(x) AS (VALUES (1), (2)) SELECT t.x FROM t")]
     [InlineData("SELECT name FROM customers LIMIT 5 OFFSET 2")]
     [InlineData("SELECT name FROM customers LIMIT @p1")]
+    [InlineData("SELECT c.name, (SELECT max(i.amount) FROM invoices i WHERE i.customer_id = c.id) AS top_amount FROM customers c")]
     [InlineData("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT n.i + 1 FROM n WHERE n.i < 5) SELECT n.i FROM n")]
     [InlineData("SELECT o.name FROM customers AS \"o\" WHERE o.name = 'caf\u00E9\u00A0\u20AC' ORDER BY o.name")]
     public void Check_OrdinaryQuery_StillPasses(string query) =>

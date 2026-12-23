@@ -119,7 +119,8 @@ public sealed class SqlServerQueryDialect : IQueryDialect
                 TSqlTokenType.Integer or TSqlTokenType.Numeric or TSqlTokenType.Real or TSqlTokenType.Money or TSqlTokenType.HexLiteral =>
                     new QueryToken(QueryTokenKind.Number, text, token.Offset, text),
                 TSqlTokenType.Variable => new QueryToken(QueryTokenKind.Parameter, text, token.Offset, text),
-                TSqlTokenType.QuotedIdentifier => new QueryToken(QueryTokenKind.QuotedName, text, token.Offset, text.Length >= 2 ? text[1..^1] : text),
+                // [name] and "name": with QUOTED_IDENTIFIER on, as the client connects, double quotes hold a name.
+                TSqlTokenType.QuotedIdentifier or TSqlTokenType.AsciiStringOrQuotedIdentifier => new QueryToken(QueryTokenKind.QuotedName, text, token.Offset, UnquoteName(text)),
                 TSqlTokenType.LeftParenthesis or TSqlTokenType.RightParenthesis or TSqlTokenType.Comma or TSqlTokenType.Dot or TSqlTokenType.Semicolon =>
                     new QueryToken(QueryTokenKind.Punctuation, text, token.Offset, text),
                 TSqlTokenType.Identifier => new QueryToken(QueryTokenKind.Word, text, token.Offset, text),
@@ -134,6 +135,11 @@ public sealed class SqlServerQueryDialect : IQueryDialect
 
         return tokens;
     }
+
+    private static string UnquoteName(string text) =>
+        text.Length < 2 ? text
+            : text[0] == '[' ? text[1..^1].Replace("]]", "]", StringComparison.Ordinal)
+            : text[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
 
     private static string Unquote(string literal)
     {

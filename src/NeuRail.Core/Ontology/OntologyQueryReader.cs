@@ -285,7 +285,7 @@ internal static class OntologyQueryReader
         var token = tokens[i];
         var before = tokens[i - 1];
         var after = i + 1 < tokens.Count ? tokens[i + 1] : null;
-        if (before.Text == "(" && paren?.Function is { } function && TypeFirst.Contains(function))
+        if (before.Text == "(" && paren?.Function is { } function && TypeFirst.Contains(function) && (after?.Text is "," or "(" || after?.Is("FROM") == true))
         {
             return false;
         }
@@ -454,10 +454,13 @@ internal static class OntologyQueryReader
             }
 
             var alias = Alias(tokens, ref at);
-            if (at < tokens.Count && (tokens[at].Kind == QueryTokenKind.Text || (alias is null && tokens[at].Is("AS"))
-                || (alias is null && tokens[at].Is("LIMIT") && at + 1 < tokens.Count && tokens[at + 1].Text == "(")))
+            if (alias is not null && !tokens[at - 2].Is("AS"))
             {
-                // SQLite takes 'c' for an alias; SQL Server takes limit for one, with a hint in the parentheses.
+                block.Unsure.Add(alias);
+            }
+
+            if (NamesOtherwise(tokens, at, alias))
+            {
                 reading.Refusals.Add($"The query names the table {name[^1]} in a way the ontology can't check; write its alias plainly after AS.");
                 return at;
             }
@@ -480,6 +483,19 @@ internal static class OntologyQueryReader
         }
 
         return at;
+    }
+
+    // Whether a table's alias stands in a way only one engine reads: 'c' is one for SQLite, and limit (…) is one with a hint
+    // for SQL Server.
+    private static bool NamesOtherwise(List<QueryToken> tokens, int at, string? alias)
+    {
+        if (at >= tokens.Count)
+        {
+            return false;
+        }
+
+        var limit = tokens[at].Is("LIMIT") && at + 1 < tokens.Count && tokens[at + 1].Text == "(";
+        return tokens[at].Kind == QueryTokenKind.Text || (alias is null && (limit || tokens[at].Is("AS")));
     }
 
     // After a subquery in FROM closes: its alias, an optional column list, and the rest of the FROM list.
@@ -578,11 +594,14 @@ internal static class OntologyQueryReader
     private static bool GoesOn(List<QueryToken> tokens, int at)
     {
         var after = at + 1 < tokens.Count ? tokens[at + 1] : null;
-        return AfterTable.Contains(tokens[at].Text)
-            || (tokens[at].Is("LIMIT") && after is { Kind: QueryTokenKind.Number or QueryTokenKind.Parameter or QueryTokenKind.Operator } or { Text: "(" })
-            || ((tokens[at].Is("WITH") || tokens[at].Is("USING")) && after?.Text == "(")
-            || (tokens[at].Is("WINDOW") && after is not null && IsName(after) && at + 2 < tokens.Count && tokens[at + 2].Is("AS"))
-            || (tokens[at].Is("NATURAL") && JoinFollows(tokens, at));
+        return tokens[at].Text.ToUpperInvariant() switch
+        {
+            "LIMIT" => after is { Kind: QueryTokenKind.Number or QueryTokenKind.Parameter or QueryTokenKind.Operator } or { Text: "(" },
+            "WITH" or "USING" => after?.Text == "(",
+            "WINDOW" => after is not null && IsName(after) && at + 2 < tokens.Count && tokens[at + 2].Is("AS"),
+            "NATURAL" => JoinFollows(tokens, at),
+            var word => AfterTable.Contains(word),
+        };
     }
 
     private static bool IsName(QueryToken token) => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName;
@@ -596,6 +615,9 @@ internal static class OntologyQueryReader
 
         /// <summary>The CTE whose body it is in; null after the first SELECT outside them.</summary>
         public string? Cte { get; } = cte;
+
+        /// <summary>The aliases written without AS: the word can be a clause's (customers TABLESAMPLE (…)), so none is sure.</summary>
+        public HashSet<string> Unsure { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Whether it is a subquery in its parent's FROM, which doesn't see the tables beside it.</summary>
         public bool IsDerived { get; } = inFrom;

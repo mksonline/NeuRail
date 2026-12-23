@@ -185,8 +185,8 @@ public sealed class OntologyQueryRule : IQueryGuardRule
         || Outward(column.Block, readers, block => block.Tables.Count == 0 ? null : block.Tables.Any(table => table.Columns.Contains(column.Column)));
 
     // t.column: t is a table alias, CTE or subquery of that name, from the column's level outward. SQLite looks further out
-    // when a CTE or subquery has no such column, and a server that tells case apart when the name is written otherwise: then
-    // every other t it could reach must allow the column too.
+    // when a CTE or subquery has no such column, a server that tells case apart when the name is written otherwise, and both
+    // when the word taken for the alias is a clause's: then every other t it could reach must allow the column too.
     private static bool QualifiedAllowed(OntologyQueryReader.ColumnRead column, Dictionary<string, List<OntologyQueryReader.Block>> readers)
     {
         var found = false;
@@ -205,7 +205,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
             found = true;
             return table is null ? null
                 : !table.Columns.Contains(column.Column) ? false
-                : block.Names.TryGetValue(column.Qualifier!, out var written) && written == column.Qualifier ? true : null;
+                : !block.Unsure.Contains(column.Qualifier!) && block.Names.TryGetValue(column.Qualifier!, out var written) && written == column.Qualifier ? true : null;
         }) && found;
     }
 
