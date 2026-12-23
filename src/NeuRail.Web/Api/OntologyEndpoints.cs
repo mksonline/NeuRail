@@ -267,8 +267,7 @@ internal static partial class OntologyEndpoints
             new Dictionary<string, string[]> { [field] = [.. issues.Where(issue => issue.Severity == IssueSeverity.Error).Take(20).Select(Describe)] },
             title: ProblemTitle);
 
-    private static ValidationProblem Problem(string field, string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] }, title: ProblemTitle);
+    private static ValidationProblem Problem(string field, string message) => ApiEndpoints.FieldProblem(field, message, ProblemTitle);
 
     private static ProblemHttpResult Conflict() => TypedResults.Problem(
         statusCode: StatusCodes.Status409Conflict,

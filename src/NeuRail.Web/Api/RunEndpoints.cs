@@ -239,8 +239,7 @@ internal static class RunEndpoints
         yield return new RunCompleted(RunStatus.Failed, issues, 0);
     }
 
-    private static ValidationProblem Problem(string field, string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] }, title: "The workflow can't run.");
+    private static ValidationProblem Problem(string field, string message) => ApiEndpoints.FieldProblem(field, message, "The workflow can't run.");
 
     /// <summary>Why a request's workflow can't be read: a 404 or a 400.</summary>
     /// <param name="Result">The answer to send.</param>

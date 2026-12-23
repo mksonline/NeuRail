@@ -30,13 +30,7 @@ internal static class ResultLabels
         var secret = table.Columns.Select((_, i) =>
             items is null || items.Count != table.Columns.Count
             || items[i].Exists(token => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName && confidential.Contains(token.Value))).ToList();
-        if (!secret.Contains(true))
-        {
-            return table;
-        }
-
-        var columns = table.Columns.Select((column, i) => secret[i] ? column with { Sensitivity = Sensitivity.Confidential } : column).ToList();
-        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
+        return TableLabels.Relabelled(table, (column, i) => secret[i] ? Sensitivity.Confidential : column.Sensitivity);
     }
 
     // The items of the one top-level SELECT, split at its commas; null when the query has more than one SELECT.

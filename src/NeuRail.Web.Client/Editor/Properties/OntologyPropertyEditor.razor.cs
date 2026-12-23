@@ -1,7 +1,5 @@
-using System.Text.Json.Nodes;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
-using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Ontologies;
 using Microsoft.AspNetCore.Components;
@@ -49,22 +47,8 @@ public sealed partial class OntologyPropertyEditor
         get
         {
             var upstream = Session.Model.Links.Where(link => link.To.WidgetId == Node.Id).Select(link => Session.Model.Find(link.From.WidgetId)).OfType<EditorNode>().Distinct().ToList();
-            return [.. (upstream.Count > 0 ? upstream : [Node]).Select(SourceOf).OfType<OntologySourceDto>().Distinct().Take(10)];
+            return [.. (upstream.Count > 0 ? upstream : [Node]).Select(node => WidgetSources.Of(node, Session)).OfType<OntologySourceDto>().Distinct().Take(10)];
         }
-    }
-
-    // A widget's source: its database credential, or its store with the path inside it.
-    private OntologySourceDto? SourceOf(EditorNode node)
-    {
-        string? Value(string editor) => node.Descriptor?.Properties.FirstOrDefault(property => property.Editor == editor) is { } property
-            && node.ValueOf(property) is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
-
-        if (Value(Editors.Credential) is { } credential && Session.DatabaseCredentials.Contains(credential))
-        {
-            return new OntologySourceDto(credential);
-        }
-
-        return Value(Editors.Store) is { } store && ReferenceSyntax.Store.ReferencedNames(store) is [_] ? new OntologySourceDto(store, Value(Editors.Path)) : null;
     }
 
     private async Task CreateAsync()

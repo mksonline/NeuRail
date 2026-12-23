@@ -103,10 +103,10 @@ public sealed class DataTableSourceTests : IAsyncLifetime
             [new("item", ColumnType.Text), new("reference", ColumnType.Text), new("contact", ColumnType.Text)],
             [["Tea", "4111 1111 1111 1111", "a@x.io"], ["Mug", "5500 0000 0000 0004", "b@x.io"], ["Pot", "4012 8888 8888 1881", "c@x.io"]]);
 
-        var result = DataTableSource.ValueHinted(table, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CONTACT" });
+        var result = TableLabels.ValueHinted(table, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CONTACT" });
 
         Assert.Equal([null, Sensitivity.Confidential, null], result.Columns.Select(column => column.Sensitivity));
-        Assert.Same(table, DataTableSource.ValueHinted(table, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reference", "contact" }));
+        Assert.Same(table, TableLabels.ValueHinted(table, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reference", "contact" }));
     }
 
     [Fact]

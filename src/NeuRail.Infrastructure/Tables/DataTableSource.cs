@@ -9,7 +9,6 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.DocumentStores;
-using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -53,20 +52,11 @@ internal sealed partial class DataTableSource(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
-            Table table;
-            var named = query.Table;
-            IReadOnlyList<QueryToken>? tokens = null;
-            if (query.Connection.IsEmpty)
-            {
-                (table, named) = await ReadFileAsync(query, maxRows, linked.Token).ConfigureAwait(false);
-            }
-            else
-            {
-                (table, tokens) = await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
-            }
-
-            Log.Read(logger, table.Rows.Count, table.Columns.Count, table.Truncated);
-            return await LabelAsync(query, table, named, tokens, linked.Token).ConfigureAwait(false);
+            var read = query.Connection.IsEmpty
+                ? await ReadFileAsync(query, maxRows, linked.Token).ConfigureAwait(false)
+                : await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
+            Log.Read(logger, read.Table.Rows.Count, read.Table.Columns.Count, read.Table.Truncated);
+            return TableLabels.Apply(query, read);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -74,8 +64,8 @@ internal sealed partial class DataTableSource(
         }
     }
 
-    // The table, and how neurail.table names what was read: a workbook read with no sheet named still has one.
-    private async Task<(Table Table, string Key)> ReadFileAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
+    // A workbook read with no sheet named still has one: its key says which was read.
+    private async Task<TableRead> ReadFileAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
     {
         var (store, path) = StoreFileReader.Locate(query.Store, query.Path, TableFiles.Extensions, "a CSV or .xlsx file");
         var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
@@ -103,7 +93,7 @@ internal sealed partial class DataTableSource(
                 "Open the workbook in Excel, fix the cells that show an error, and save it so its formulas have values."));
         }
 
-        return (table, file.Key);
+        return new TableRead(table, file.Key, null, ontology);
     }
 
     // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
@@ -134,9 +124,7 @@ internal sealed partial class DataTableSource(
         return new Table(table.Name, table.Columns, rows.Count > maxRows ? [.. rows.Take(maxRows)] : rows, table.Sources) { Truncated = table.Truncated || rows.Count > maxRows };
     }
 
-    // The table, and the tokens of a query the user wrote under an ontology, so its result is labelled by where its values
-    // come from (ResultLabels).
-    private async Task<(Table Table, IReadOnlyList<QueryToken>? Tokens)> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<TableRead> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var (name, engine, values) = await OpenAsync(
             query.Connection.Name ?? string.Empty, "Create a database credential under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
@@ -163,7 +151,8 @@ internal sealed partial class DataTableSource(
 
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-        return (query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table, tokens);
+        table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table;
+        return new TableRead(table, query.Table, tokens, ontology);
     }
 
     // The second wall (DEC-131) refused what QueryGuard let through: a gap in the check, so the log says so, without the
@@ -175,91 +164,6 @@ internal sealed partial class DataTableSource(
         return new WidgetException(
             $"{IssueCodes.QueryOutsideOntology}: {engine.Name} would read {what} for this query, which isn't confirmed in the ontology {ontology}.",
             "Write a plain SELECT on confirmed things and their confirmed details, or confirm this one first.");
-    }
-
-    // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
-    // for its detail (or a name that looks personal) and the source's floor, so every text made from the table masks it.
-    // With no ontology the columns are tagged by their names and the values read (DEC-108).
-    private async Task<Table> LabelAsync(DataTableQuery query, Table table, string? named, IReadOnlyList<QueryToken>? tokens, CancellationToken cancellationToken)
-    {
-        Dictionary<string, Sensitivity>? labels = null;
-        if (!string.IsNullOrWhiteSpace(query.Ontology) && await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false) is { } document)
-        {
-            var source = query.Connection.IsEmpty ? ReferenceSyntax.Store.Reference(query.Store?.Trim() ?? string.Empty) : query.Connection.Name;
-            OntologyTableKey? read = named is null ? null : OntologyTableKey.Of(source, named);
-            labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
-            var stated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (thing, definition) in document.Classes)
-            {
-                var home = OntologyTableKey.Of(document, thing);
-                if (read is { } wanted
-                    ? home?.MayBe(wanted) != true
-                    : definition.Annotation(OntologyAnnotations.Source) is not { } from || OntologyTableKey.SourceOf(from) != OntologyTableKey.SourceOf(source))
-                {
-                    continue;
-                }
-
-                foreach (var (column, label) in OntologySensitivity.Columns(document, thing))
-                {
-                    labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
-                }
-
-                // A label only switches the value hint off where it is surely about this table: a workbook thing that names
-                // no sheet may be about another one.
-                if (read is not null && home != read)
-                {
-                    continue;
-                }
-
-                stated.UnionWith(document.SlotNamesOf(thing)
-                    .Select(detail => (detail, slot: document.SlotOf(thing, detail)))
-                    .Where(each => each.slot is not null && OntologySensitivity.Label(each.slot) is not null)
-                    .Select(each => each.slot!.Annotation(OntologyAnnotations.Column) ?? each.detail));
-            }
-
-            if (query.TagByHints)
-            {
-                table = ValueHinted(table, stated);
-            }
-
-            if (tokens is not null)
-            {
-                var confidential = labels.Where(pair => pair.Value == Sensitivity.Confidential).Select(pair => pair.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                table = ResultLabels.MarkConfidential(table, tokens, confidential);
-            }
-        }
-
-        return labels is null && !query.TagByHints ? Floored(table, query.Floor) : OntologySensitivity.Apply(table, labels, query.Floor);
-    }
-
-    // Under an ontology the value hint still holds for a column whose detail states no sensitivity (DEC-108): attaching
-    // an ontology that says nothing about a column of card numbers doesn't unmask it. A stated label wins, so a column is
-    // shown by lowering it there, with a reason.
-    internal static Table ValueHinted(Table table, HashSet<string> stated)
-    {
-        var hinted = SensitivityHints.Suggest(table)
-            .Where(hint => hint.Reason == SensitivityHintReason.Values && !stated.Contains(hint.Column))
-            .Select(hint => hint.Column)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (hinted.Count == 0)
-        {
-            return table;
-        }
-
-        var columns = table.Columns.Select(column => hinted.Contains(column.Name) ? column with { Sensitivity = Sensitivity.Confidential } : column).ToList();
-        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
-    }
-
-    // A read whose caller labels the columns itself (DataTableQuery.TagByHints off) gets the floor and nothing else.
-    private static Table Floored(Table table, Sensitivity? floor)
-    {
-        if (floor is not { } least)
-        {
-            return table;
-        }
-
-        var columns = table.Columns.Select(column => column with { Sensitivity = column.Sensitivity is { } own ? SensitivityHints.Stricter(own, least) : least }).ToList();
-        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
     }
 
     // The ontology a read must stay inside; null when it names none.
