@@ -1,0 +1,39 @@
+/* The graph's own overlay style is scoped to the graph, so the menu places itself. */
+.add-menu {
+    position: absolute;
+    z-index: 15;
+    display: grid;
+    width: 280px;
+    padding: 6px;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-8);
+}
+
+.add-menu button {
+    display: grid;
+    justify-content: start;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.add-menu button:hover {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.add-menu button:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+}
+
+.add-menu span {
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}

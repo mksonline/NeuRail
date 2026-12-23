@@ -1,5 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
 
 namespace NeuRail.Web.Api;
 
@@ -58,9 +59,22 @@ internal static class OntologyLabels
     /// <param name="sent">The editor's document, maybe not saved.</param>
     /// <param name="thing">The thing in the sent document, maybe not saved.</param>
     /// <returns>The saved labels by detail name.</returns>
-    public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing)
+    public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing) =>
+        SavedLabels(Saved.Of(saved), sent, thing);
+
+    /// <summary><see cref="SavedLabels(OntologyDocument, OntologyDocument, string)"/> for many things of one document: each is worked out once.</summary>
+    /// <param name="saved">The saved document.</param>
+    /// <param name="sent">The editor's document, maybe not saved.</param>
+    /// <returns>A thing's saved labels by detail name.</returns>
+    public static Func<string, Dictionary<string, Sensitivity>> SavedLabels(OntologyDocument saved, OntologyDocument sent)
     {
         var old = Saved.Of(saved);
+        var known = new Dictionary<string, Dictionary<string, Sensitivity>>(StringComparer.Ordinal);
+        return thing => known.TryGetValue(thing, out var labels) ? labels : known[thing] = SavedLabels(old, sent, thing);
+    }
+
+    private static Dictionary<string, Sensitivity> SavedLabels(Saved old, OntologyDocument sent, string thing)
+    {
         var labels = new Dictionary<string, Sensitivity>(StringComparer.Ordinal);
         foreach (var detail in sent.Classes.ContainsKey(thing) ? sent.SlotNamesOf(thing) : [])
         {
@@ -104,10 +118,12 @@ internal static class OntologyLabels
     private static (string Source, string Table, string Column) KeyOf(OntologyDocument document, string thing, string detail, OntologySlot slot)
     {
         var definition = document.Classes[thing];
-        var source = (definition.Annotation(OntologyAnnotations.Source) ?? string.Empty).ToUpperInvariant();
-        // The table's own name, without a schema or quotes, as reads match it.
-        var table = (definition.Annotation(OntologyAnnotations.Table) is { Length: > 0 } named ? named.Split('.')[^1].Trim().Trim('[', ']', '"', '`') : thing).ToUpperInvariant();
-        return (source, table, (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant());
+        var source = definition.Annotation(OntologyAnnotations.Source) ?? string.Empty;
+        // The table's own name, without a schema or quotes, as reads match it; a store's file by its whole name.
+        var table = (definition.Annotation(OntologyAnnotations.Table) is not { Length: > 0 } named ? thing
+            : ReferenceSyntax.Store.HasReferences(source) ? named.Trim()
+            : named.Split('.')[^1].Trim().Trim('[', ']', '"', '`')).ToUpperInvariant();
+        return (source.ToUpperInvariant(), table, (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant());
     }
 
     private static string Lower(Sensitivity label) => label.ToString().ToLowerInvariant();

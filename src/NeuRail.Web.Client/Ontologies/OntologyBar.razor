@@ -1,0 +1,39 @@
+@* The bar under the picture of an ontology: edit by typing, and try a question. *@
+<div class="dock">
+    <div class="dock-box" aria-label="Edit by typing">
+        <MudTextField T="string" @bind-Value="_command" Label="Tell the map" Placeholder="@CommandHint" Immediate="true" MaxLength="500" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      OnKeyDown="CommandKeyAsync" Disabled="Disabled" id="map-command" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.KeyboardReturn"
+                      OnAdornmentClick="ProposeAsync" AdornmentAriaLabel="Propose the change" />
+        @if (Assistants.Count > 0)
+        {
+            <MudSelect T="string" Value="Helper" ValueChanged="HelperChanged" Label="Helper model" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable="true"
+                       id="map-helper" HelperText="Rewrites sentences NeuRail doesn't know by itself">
+                @foreach (var assistant in Assistants)
+                {
+                    <MudSelectItem Value="@assistant">@assistant</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        @if (_problem is { } problem)
+        {
+            <p class="note" id="command-problem">@problem</p>
+        }
+        @if (_proposals.Count > 0)
+        {
+            <ul class="proposals" id="proposals" aria-label="Proposed changes">
+                @foreach (var proposal in _proposals)
+                {
+                    <li @key="proposal">
+                        <span>@proposal.Text</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="() => ApplyProposal(proposal)" Disabled="Disabled">Apply</MudButton>
+                        <MudButton Size="Size.Small" OnClick="() => DropAsync(proposal)">Reject</MudButton>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+    <div class="dock-box" aria-label="Try a question">
+        <MudTextField T="string" Value="_question" ValueChanged="AskAsync" Label="Try a question" Placeholder="e.g. total invoiced for customers whose contract renews in March"
+                      Immediate="true" MaxLength="4000" DebounceInterval="200" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" OnKeyDown="QuestionKeyAsync" id="map-question" />
+    </div>
+</div>

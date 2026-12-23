@@ -108,7 +108,7 @@ public sealed class SqliteQueryDialect : IQueryDialect
         {
             var c = query[i];
             var start = i;
-            if (char.IsWhiteSpace(c))
+            if (c <= 0x7F && char.IsWhiteSpace(c))
             {
                 i++;
             }
@@ -117,6 +117,12 @@ public sealed class SqliteQueryDialect : IQueryDialect
                 while (i < query.Length && query[i] is not ('\n' or '\r'))
                 {
                     i++;
+                }
+
+                // SQLite reads on to the \n: a lone \r would show the check text the database takes as a comment.
+                if (i < query.Length && query[i] == '\r' && !At(query, i + 1, '\n'))
+                {
+                    return (tokens, Unreadable("A -- comment ends with a lone carriage return, which databases read differently."));
                 }
 
                 tokens.Add(new QueryToken(QueryTokenKind.Comment, query[start..i], start, query[(start + 2)..i]));
@@ -161,33 +167,44 @@ public sealed class SqliteQueryDialect : IQueryDialect
                 var inner = query[(start + 1)..(i - 1)];
                 // SQLite reads a quoted text next to a dot as a name ('customers'.'email'), so it is one here too: the
                 // ontology check and the result labels then see the column it reads.
-                var dotted = (tokens.Count > 0 && tokens[^1].Text == ".") || NextIsDot(query, i);
+                var dotted = (tokens.FindLast(token => token.Kind != QueryTokenKind.Comment)?.Text == ".") || NextIsDot(query, i);
                 tokens.Add(c == '\'' && !dotted
                     ? new QueryToken(QueryTokenKind.Text, query[start..i], start, inner.Replace("''", "'", StringComparison.Ordinal))
                     : new QueryToken(QueryTokenKind.QuotedName, query[start..i], start, close == ']' ? inner : inner.Replace(new string(close, 2), close.ToString(), StringComparison.Ordinal)));
             }
-            else if (char.IsDigit(c) || (c == '.' && i + 1 < query.Length && char.IsDigit(query[i + 1])))
+            else if (char.IsAsciiDigit(c) || (c == '.' && i + 1 < query.Length && char.IsAsciiDigit(query[i + 1])))
             {
-                while (i < query.Length && (char.IsLetterOrDigit(query[i]) || query[i] is '_' or '.' || (query[i] is '+' or '-' && query[i - 1] is 'e' or 'E' && !query[start..i].StartsWith("0x", StringComparison.OrdinalIgnoreCase))))
+                while (i < query.Length && (IsNameChar(query[i]) || query[i] is '.' || (query[i] is '+' or '-' && query[i - 1] is 'e' or 'E' && !query[start..i].StartsWith("0x", StringComparison.OrdinalIgnoreCase))))
                 {
                     i++;
                 }
 
                 tokens.Add(new QueryToken(QueryTokenKind.Number, query[start..i], start, query[start..i]));
             }
-            else if (c is '@' or ':' or '$' or '?' or '#' && i + 1 < query.Length && (char.IsLetterOrDigit(query[i + 1]) || query[i + 1] == '_'))
+            else if (c == '?')
             {
+                // Digits only: ?1FROM is ?1 and then FROM.
                 i++;
-                while (i < query.Length && (char.IsLetterOrDigit(query[i]) || query[i] is '_' or '$'))
+                while (i < query.Length && char.IsAsciiDigit(query[i]))
                 {
                     i++;
                 }
 
                 tokens.Add(new QueryToken(QueryTokenKind.Parameter, query[start..i], start, query[start..i]));
             }
-            else if (char.IsLetter(c) || c == '_')
+            else if (c is '@' or ':' or '$' or '#' && i + 1 < query.Length && IsNameChar(query[i + 1]))
             {
-                while (i < query.Length && (char.IsLetterOrDigit(query[i]) || query[i] is '_' or '$'))
+                i++;
+                while (i < query.Length && IsNameChar(query[i]))
+                {
+                    i++;
+                }
+
+                tokens.Add(new QueryToken(QueryTokenKind.Parameter, query[start..i], start, query[start..i]));
+            }
+            else if (IsNameChar(c))
+            {
+                while (i < query.Length && IsNameChar(query[i]))
                 {
                     i++;
                 }
@@ -198,6 +215,11 @@ public sealed class SqliteQueryDialect : IQueryDialect
             {
                 i++;
                 tokens.Add(new QueryToken(QueryTokenKind.Punctuation, c.ToString(), start, c.ToString()));
+            }
+            else if (c > 0x7F)
+            {
+                return (tokens, ValidationIssue.Error(
+                    IssueCodes.QueryUnreadable, $"The query has a space that isn't a plain one (U+{(int)c:X4}), which databases read as part of a name.", "Replace it with a plain space."));
             }
             else
             {
@@ -322,14 +344,34 @@ public sealed class SqliteQueryDialect : IQueryDialect
         }
     }
 
+    // SQLite takes every character beyond ASCII as part of a name, a symbol or a mark too. The spaces among them, and the
+    // byte order mark, which it skips in some places, are refused instead: nobody sees them.
+    private static bool IsNameChar(char c) =>
+        char.IsAsciiLetterOrDigit(c) || c is '_' or '$' || (c > 0x7F && !char.IsWhiteSpace(c) && c != '\uFEFF');
+
     private static bool At(string text, int index, char c) => index < text.Length && text[index] == c;
 
-    // Whether the next character that isn't white space is a dot.
+    // Whether the next character that isn't white space or in a comment is a dot.
     private static bool NextIsDot(string text, int index)
     {
-        while (index < text.Length && char.IsWhiteSpace(text[index]))
+        while (index < text.Length)
         {
-            index++;
+            if (char.IsWhiteSpace(text[index]))
+            {
+                index++;
+            }
+            else if (text[index] == '-' && At(text, index + 1, '-'))
+            {
+                index = text.IndexOf('\n', index) is >= 0 and var line ? line : text.Length;
+            }
+            else if (text[index] == '/' && At(text, index + 1, '*'))
+            {
+                index = text.IndexOf("*/", index + 2, StringComparison.Ordinal) is >= 0 and var close ? close + 2 : text.Length;
+            }
+            else
+            {
+                break;
+            }
         }
 
         return At(text, index, '.');

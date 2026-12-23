@@ -11,11 +11,11 @@ namespace NeuRail.Widgets.Data;
 
 /// <summary>
 /// Reads a table (R2.10): from a database credential (SQLite or SQL Server), a table by name or a read-only
-/// <c>SELECT</c>; or a CSV file in a document store. The read itself happens in <see cref="IDataTableSource"/>, which
+/// <c>SELECT</c>; or a CSV file or an Excel sheet in a document store. The read itself happens in <see cref="IDataTableSource"/>, which
 /// refuses anything but a single read before it reaches the database and caps rows and time.
 /// </summary>
-[Widget(TypeId, "Data Table", "Data", Icon = "TableChart", Keywords = "sql, database, query, csv, sqlite, sql server, rows",
-    Description = "Reads rows from a database (SQLite, SQL Server) or a CSV file, as a table with typed columns.")]
+[Widget(TypeId, "Data Table", "Data", Icon = "TableChart", Keywords = "database, query, csv, excel, xlsx, sqlite, sql server, rows",
+    Description = "Reads rows from a database (SQLite, SQL Server), a CSV file or an Excel sheet, as a table with typed columns.")]
 public sealed class DataTableWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -32,8 +32,8 @@ public sealed class DataTableWidget : WidgetBase
     [Output("Source", Description = "What this table reads, without reading it: link it to a Data Map to describe it.")]
     public Output<TableSource> Source { get; } = new();
 
-    /// <summary>A database credential; empty to read a CSV file from <see cref="Store"/>.</summary>
-    [Property("Database", Description = "A database credential (SQLite or SQL Server). Leave it empty to read a CSV file from a store.")]
+    /// <summary>A database credential; empty to read a file from <see cref="Store"/>.</summary>
+    [Property("Database", Description = "A database credential (SQLite or SQL Server). Leave it empty to read a CSV or Excel file from a store.")]
     public CredentialRef Connection { get; set; }
 
     /// <summary>The table or view to read whole, with <see cref="Connection"/>.</summary>
@@ -48,13 +48,17 @@ public sealed class DataTableWidget : WidgetBase
         Description = "One statement that only reads, starting with SELECT or WITH. {{item}} and $var:Name are sent as parameters, never as text. Anything else is refused before it reaches the database.")]
     public QueryText? Query { get; set; }
 
-    /// <summary>The store holding the CSV file, as <c>$store:Name</c>, when no database is chosen.</summary>
-    [Property("Store", Editor = Editors.Store, Placeholder = "e.g. $store:Data", Description = "For a CSV file: the store that holds it.")]
+    /// <summary>The store holding the file, as <c>$store:Name</c>, when no database is chosen.</summary>
+    [Property("Store", Editor = Editors.Store, Placeholder = "e.g. $store:Data", Description = "For a CSV or Excel file: the store that holds it.")]
     public string? Store { get; set; }
 
-    /// <summary>The CSV file inside <see cref="Store"/>.</summary>
-    [Property("File", Editor = Editors.Path, Placeholder = "e.g. sales.csv", Description = "For a CSV file: its path inside the store. The first line names the columns.")]
+    /// <summary>The CSV or .xlsx file inside <see cref="Store"/>.</summary>
+    [Property("File", Editor = Editors.Path, Placeholder = "e.g. sales.csv", Description = "For a CSV or Excel (.xlsx) file: its path inside the store. The first line or row names the columns.")]
     public string? Path { get; set; }
+
+    /// <summary>The sheet of an Excel <see cref="Path"/>; empty for the first one.</summary>
+    [Property("Sheet", Placeholder = "e.g. Orders", Description = "For an Excel file: the sheet to read. Empty: the first sheet. Row 1 names the columns; formulas give their last saved value.")]
+    public string? Sheet { get; set; }
 
     /// <summary>The most rows to read.</summary>
     [Property("Row cap", Min = 1, Max = TableLimits.MaxRows, Description = "Reads at most this many rows; the table says when the source had more.")]
@@ -88,16 +92,17 @@ public sealed class DataTableWidget : WidgetBase
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
-        var csv = !string.IsNullOrWhiteSpace(Store) || !string.IsNullOrWhiteSpace(Path);
+        var sheet = !string.IsNullOrWhiteSpace(Sheet);
+        var file = sheet || !string.IsNullOrWhiteSpace(Store) || !string.IsNullOrWhiteSpace(Path);
         var table = !string.IsNullOrWhiteSpace(TableName);
         var query = !string.IsNullOrWhiteSpace(Query?.Text);
-        if (!Connection.IsEmpty && csv)
+        if (!Connection.IsEmpty && file)
         {
-            yield return Error("Choose a database or a CSV file in a store, not both.", "Clear the database, or clear the store and the file.", "connection");
+            yield return Error("Choose a database or a file in a store, not both.", "Clear the database, or clear the store, the file and the sheet.", "connection");
         }
-        else if (Connection.IsEmpty && !csv)
+        else if (Connection.IsEmpty && !file)
         {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Choose a database, or a CSV file in a store.", "Pick a database credential, or a store and a file.")
+            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Choose a database, or a CSV or Excel file in a store.", "Pick a database credential, or a store and a file.")
                 .AtPath("connection");
         }
         else if (!Connection.IsEmpty && table == query)
@@ -106,7 +111,7 @@ public sealed class DataTableWidget : WidgetBase
                 ? Error("Give a table or a SELECT, not both.", "Clear the table name, or clear the SELECT.", "tableName")
                 : ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Give a table to read, or a SELECT.", "Type a table name such as Invoices, or write a SELECT.").AtPath("tableName");
         }
-        else if (csv)
+        else if (file)
         {
             if (StoreField.Check(Store, "store") is { } issue)
             {
@@ -114,12 +119,16 @@ public sealed class DataTableWidget : WidgetBase
             }
             else if (StoreField.NameOf(Store) is null || StoreField.Normalize(Path).Length == 0)
             {
-                yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "A CSV file needs its store and its path.", "Pick the store, then the file inside it.").AtPath(Store is null ? "store" : "path");
+                yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "A file needs its store and its path.", "Pick the store, then the file inside it.").AtPath(Store is null ? "store" : "path");
+            }
+            else if (sheet && TableFiles.CanRead(Path) && !SheetPath.IsWorkbook(Path?.Trim()))
+            {
+                yield return Error("Only an Excel file (.xlsx) has sheets.", "Clear the sheet, or pick an .xlsx file.", "sheet");
             }
 
             if (table || query)
             {
-                yield return Error("A CSV file is read whole: it has no table or SELECT.", "Clear the table name and the SELECT, or choose a database.", table ? "tableName" : "query");
+                yield return Error("A file is read whole: it has no table or SELECT.", "Clear the table name and the SELECT, or choose a database.", table ? "tableName" : "query");
             }
         }
 
@@ -146,7 +155,7 @@ public sealed class DataTableWidget : WidgetBase
         var ontology = OntologyField.NameOf(Ontology);
         Sensitivity? floor = Floor == Sensitivity.Public ? null : Floor;
         var tableSource = Connection.IsEmpty
-            ? new TableSource(ReferenceSyntax.Store.Reference(StoreField.NameOf(Store) ?? string.Empty), path, ontology)
+            ? new TableSource(ReferenceSyntax.Store.Reference(StoreField.NameOf(Store) ?? string.Empty), path is null ? null : SheetPath.Join(path, Sheet), ontology)
             : new TableSource(Connection.Name, string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(), ontology);
         context.Set(Source, tableSource with { Floor = floor });
 
@@ -163,6 +172,7 @@ public sealed class DataTableWidget : WidgetBase
                 Connection = Connection,
                 Store = StoreField.NameOf(Store),
                 Path = path,
+                Sheet = string.IsNullOrWhiteSpace(Sheet) ? null : Sheet.Trim(),
                 Table = string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(),
                 Sql = string.IsNullOrWhiteSpace(Query?.Text) ? null : Query.Text,
                 Parameters = Query?.Parameters ?? new Dictionary<string, object?>(),
@@ -171,6 +181,7 @@ public sealed class DataTableWidget : WidgetBase
                 Name = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim(),
                 Ontology = ontology,
                 Floor = floor,
+                Report = context.ReportIssue,
             },
             cancellationToken);
         context.Set(Table, table);

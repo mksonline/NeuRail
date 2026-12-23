@@ -1,0 +1,11 @@
+@* A labelled list to choose from. A choice that can't be made says why, and the list shows what holds again. *@
+<div class="edit-field">
+    <label for="@Id">@Label</label>
+    <select id="@Id" @key="_again" value="@(Value ?? string.Empty)" disabled="@Disabled" aria-describedby="@(_problem is null ? null : $"{Id}-problem")" @onchange="ChooseAsync">
+        @ChildContent
+    </select>
+    @if (_problem is not null)
+    {
+        <p class="field-problem" role="alert" id="@($"{Id}-problem")">@_problem</p>
+    }
+</div>

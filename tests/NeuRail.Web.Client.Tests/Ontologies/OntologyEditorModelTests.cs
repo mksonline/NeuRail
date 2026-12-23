@@ -22,6 +22,8 @@ public sealed class OntologyEditorModelTests
         Assert.Empty(model.Problems);
         Assert.False(model.IsDirty);
         Assert.Equal(2, model.Document.Classes.Count);
+        // One text, read once: a large ontology opens sooner.
+        Assert.Same(model.Document, model.SavedDocument);
     }
 
     [Fact]
@@ -163,16 +165,147 @@ public sealed class OntologyEditorModelTests
     }
 
     [Fact]
-    public void Edit_AfterAReset_CantBeUndone()
+    public void UndoRedo_AcrossAnEditATypingRunAResetAndAMove_GoInOrder()
     {
         var model = Loaded(OntologySamples.Billing, OntologySamples.Suggested);
+        var texts = new List<string> { model.Text };
+        model.Apply(document => OntologyMapEdits.Rename(document, "Invoice", "Bill"), "Rename Invoice to Bill");
+        texts.Add(model.Text);
+        model.Edit(model.Text + "description: M\n");
+        model.Edit(model.Text[..^1] + "ine\n");
+        texts.Add(model.Text);
         model.Reset(OntologyScope.ForThing("Customer"));
+        texts.Add(model.Text);
+        model.Place(model.Layout.With("Customer", new ThingPlace(24, 48, 1)), "Move Customer");
 
-        model.Edit(model.Text + "\n");
+        var labels = new List<string>();
+        while (model.CanUndo)
+        {
+            labels.Add(model.UndoLabel);
+            model.Undo();
+            Assert.Equal(texts[Math.Min(texts.Count - 1, 4 - labels.Count)], model.Text);
+        }
+
+        Assert.Equal(["Undo: Move Customer", "Undo reset", "Undo: typing", "Undo: Rename Invoice to Bill"], labels);
+        Assert.False(model.IsDirty);
+        Assert.False(model.Layout.Things.ContainsKey("Customer"));
+
+        Assert.Equal("Redo: Rename Invoice to Bill", model.RedoLabel);
+        model.Redo();
+        model.Redo();
+        model.Redo();
+        Assert.Equal((texts[3], "thing Customer"), (model.Text, model.LastReset));
+        model.Redo();
+        Assert.Equal(24, model.Layout.Things["Customer"].X);
+        Assert.False(model.CanRedo);
+    }
+
+    [Fact]
+    public void NewEdit_DropsTheRedo()
+    {
+        var model = Loaded(OntologySamples.Billing);
+        model.Apply(document => OntologyMapEdits.Confirm(document, "Customer"), "Confirm Customer");
+        model.Undo();
+        Assert.True(model.CanRedo);
+
+        model.Apply(document => OntologyMapEdits.Confirm(document, "Invoice"), "Confirm Invoice");
+
+        Assert.False(model.CanRedo);
+        Assert.Equal("Redo", model.RedoLabel);
+    }
+
+    [Fact]
+    public void History_KeepsFiftySteps()
+    {
+        var model = Loaded(OntologySamples.Billing);
+        for (var i = 0; i < OntologyEditorModel.MaxSteps + 10; i++)
+        {
+            model.Place(model.Layout.With("Customer", new ThingPlace(i, 0, 0)), "Move Customer");
+        }
+
+        var undone = 0;
+        for (; model.CanUndo; undone++)
+        {
+            model.Undo();
+        }
+
+        Assert.Equal(OntologyEditorModel.MaxSteps, undone);
+        Assert.Equal(9, model.Layout.Things["Customer"].X);
+    }
+
+    [Fact]
+    public void Place_DoesNotMakeTheModelDirty()
+    {
+        var model = Loaded(OntologySamples.Billing);
+
+        model.Place(model.Layout.With("Customer", new ThingPlace(0, 0, 3)), "Colour Customer");
+
+        Assert.False(model.IsDirty);
+        Assert.True(model.CanUndo);
+    }
+
+    [Fact]
+    public void Rename_CarriesTheThingsPlace()
+    {
+        var model = Loaded(OntologySamples.Billing);
+        model.Settle(model.Layout.With("Customer", new ThingPlace(240, 120, 5)));
+
+        model.Apply(document => OntologyMapEdits.Rename(document, "Customer", "Client"), "Rename Customer to Client");
+
+        Assert.Equal(new ThingPlace(240, 120, 5), model.Layout.Things["Client"]);
+        Assert.False(model.Layout.Things.ContainsKey("Customer"));
+        model.Undo();
+        Assert.Equal(new ThingPlace(240, 120, 5), model.Layout.Things["Customer"]);
+    }
+
+    [Fact]
+    public void EndTyping_ClosesTheRun()
+    {
+        var model = Loaded(OntologySamples.Billing);
+        model.Edit(OntologySamples.Billing + "# a\n");
+        model.EndTyping();
+        model.Edit(OntologySamples.Billing + "# b\n");
+
         model.Undo();
 
+        Assert.EndsWith("# a\n", model.Text, StringComparison.Ordinal);
+        Assert.True(model.CanUndo);
+    }
+
+    [Fact]
+    public void Saved_KeepsTheHistory()
+    {
+        var model = Loaded(OntologySamples.Billing);
+        model.Apply(document => OntologyMapEdits.Rename(document, "Invoice", "Bill"), "Rename Invoice to Bill");
+
+        model.Saved(Ontology(model.Text));
+
+        Assert.False(model.IsDirty);
+        model.Undo();
+        Assert.Equal(OntologySamples.Billing, model.Text);
+        Assert.True(model.IsDirty);
+    }
+
+    [Fact]
+    public void Discard_IsAStep()
+    {
+        var model = Loaded(OntologySamples.Billing);
+        model.Edit(OntologySamples.Billing + "description: Mine\n");
+        model.Discard();
+
+        model.Undo();
+
+        Assert.Contains("description: Mine", model.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Apply_AnEditThatChangesNothing_IsNoStep()
+    {
+        var model = Loaded(OntologySamples.Billing);
+
+        Assert.False(model.Apply(document => document, "nothing"));
+
         Assert.False(model.CanUndo);
-        Assert.Contains("Drafted from customers.", model.Text, StringComparison.Ordinal);
     }
 
     [Fact]

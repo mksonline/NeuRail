@@ -1,0 +1,28 @@
+.note {
+    color: var(--mud-palette-text-secondary);
+    margin: 4px 0;
+}
+
+.dock {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+}
+
+.proposals {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+
+.proposals li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.proposals li span {
+    flex: 1;
+}

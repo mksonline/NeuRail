@@ -80,7 +80,7 @@ public sealed class ProjectPageTests : ClientTestContext
         RenderHosts();
         var cut = RenderPage();
 
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
 
         Assert.Equal(
             ["Import", "Export", "Configuration", "Files", "Duplicate", "Save as template", "Delete project"],
@@ -92,7 +92,7 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
 
         MenuItem("Files").Click();
 
@@ -106,12 +106,12 @@ public sealed class ProjectPageTests : ClientTestContext
         Api.AddAssistant("Reviewer");
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
 
         MenuItem("Configuration").Click();
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#configuration-timeout")));
-        dialogs.Find("#configuration-timeout").Change("45");
-        dialogs.Find("#configuration-save").Click();
+        dialogs.On("#configuration-timeout", each => each.Change("45"));
+        dialogs.On("#configuration-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"ConfigureProject {_project.Id}||45", Api.Calls));
     }
@@ -123,7 +123,7 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
 
         MenuItem(item).Click();
 
@@ -136,7 +136,7 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
         MenuItem("Delete project").Click();
 
         Button(dialogs, "Delete").Click();
@@ -153,7 +153,7 @@ public sealed class ProjectPageTests : ClientTestContext
         Api.DeleteProjectHold = delete.Task;
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
         MenuItem("Delete project").Click();
 
         Button(dialogs, "Delete").Click();
@@ -170,7 +170,7 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
         MenuItem("Delete project").Click();
 
         Button(dialogs, "Keep").Click();
@@ -186,7 +186,7 @@ public sealed class ProjectPageTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.DeleteProjectAsync), new ApiException("Not Found", 404));
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("button[aria-label='Project settings']").Click();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
         MenuItem("Delete project").Click();
 
         Button(dialogs, "Delete").Click();
@@ -199,14 +199,14 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("#rename").Click();
+        cut.On("#rename", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#project-description")));
 
         var description = dialogs.Find("#project-description");
         Assert.Equal("First try", description.GetAttribute("value") ?? description.TextContent);
         Assert.Equal("Demos", dialogs.Find("#project-category").GetAttribute("value"));
-        dialogs.Find("#project-name").Input("Hello NeuRail");
-        dialogs.Find("#project-save").Click();
+        dialogs.On("#project-name", each => each.Input("Hello NeuRail"));
+        dialogs.On("#project-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Hello NeuRail", cut.Find("h1#name").TextContent));
         Assert.Contains("UpdateProject Hello NeuRail|First try|Demos", Api.Calls);
@@ -217,10 +217,10 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("#rename").Click();
+        cut.On("#rename", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#project-cancel")));
 
-        dialogs.Find("#project-cancel").Click();
+        dialogs.On("#project-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#project-name")));
         Assert.Equal("Hello World", cut.Find("h1#name").TextContent);

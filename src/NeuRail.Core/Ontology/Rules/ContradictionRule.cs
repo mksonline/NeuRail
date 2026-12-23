@@ -4,7 +4,7 @@ namespace NeuRail.Core.Ontology.Rules;
 
 /// <summary>
 /// Layer 3 (FCH72xx): the document doesn't disagree with itself: cardinalities, <c>is_a</c> cycles, identifiers,
-/// aliases, and links that join a number to text.
+/// aliases, things made from a column, and links that join a number to text.
 /// </summary>
 internal sealed class ContradictionRule : IOntologyRule
 {
@@ -16,6 +16,7 @@ internal sealed class ContradictionRule : IOntologyRule
             Cardinality(slot, $"slots.{name}", name, issues);
         }
 
+        var reused = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (name, thing) in document.Classes)
         {
             foreach (var (slotName, usage) in thing.SlotUsage)
@@ -34,6 +35,8 @@ internal sealed class ContradictionRule : IOntologyRule
 
             Identifiers(document, name, issues);
             Joins(document, context, name, thing, issues);
+            ValuesOf(document, name, thing, issues);
+            SlotAliases(document, name, reused, issues);
         }
 
         Cycles(document, issues);
@@ -103,6 +106,68 @@ internal sealed class ContradictionRule : IOntologyRule
                 IssueCodes.OntologyTwoIdentifiers,
                 $"{name} has {identifiers.Count} identifiers ({string.Join(", ", identifiers)}); one identifies each thing.",
                 "Keep identifier: true on one of them.").AtPath($"classes.{name}"));
+        }
+    }
+
+    // A thing made from a column is that column's values and nothing else: one detail, which reads the column and is the ID.
+    private static void ValuesOf(OntologyDocument document, string name, OntologyClass thing, List<ValidationIssue> issues)
+    {
+        if (!thing.Annotations.ContainsKey(OntologyAnnotations.ValuesOf))
+        {
+            return;
+        }
+
+        var details = document.SlotNamesOf(name);
+        var column = document.ValuesOf(name);
+        var shown = SafetyRule.Short(column ?? string.Empty);
+        var slot = details.Count == 1 ? document.SlotOf(name, details[0]) : null;
+        (string? problem, string? advice) = column is null ? ("doesn't name one", "Write the column's name, or remove neurail.values_of.")
+            : details.Count != 1 ? ($"has {details.Count} details and links", $"Keep the one detail that reads {shown}; other details belong to the thing its table's rows are.")
+            : slot is null ? (null, null)
+            : document.IsLink(slot) ? ($"has the link {details[0]}", $"Give it one detail that reads {shown} instead; links belong to the thing its table's rows are.")
+            : !string.Equals(slot.Annotation(OntologyAnnotations.Column) ?? details[0], column, StringComparison.OrdinalIgnoreCase)
+                ? ($"its detail {details[0]} reads {SafetyRule.Short(slot.Annotation(OntologyAnnotations.Column) ?? details[0])}", $"Set {details[0]}'s neurail.column to {shown}.")
+            : slot.Identifier != true ? ($"its detail {details[0]} isn't the identifier", $"Set identifier: true on {details[0]}.")
+            : (null, null);
+        if (problem is not null)
+        {
+            issues.Add(ValidationIssue.Error(
+                IssueCodes.OntologyValuesOfShape,
+                column is null ? $"{name} is made from a column, but {problem}." : $"{name} is made from the column {shown}, but {problem}.",
+                advice!).AtPath($"classes.{name}.annotations.{OntologyAnnotations.ValuesOf}"));
+        }
+    }
+
+    // Within one thing a word means one detail or link: an alias isn't another's name, nor another's alias.
+    private static void SlotAliases(OntologyDocument document, string name, HashSet<string> reported, List<ValidationIssue> issues)
+    {
+        var slots = document.SlotNamesOf(name);
+        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var slot in slots)
+        {
+            owners.TryAdd(slot, slot);
+        }
+
+        foreach (var slotName in slots)
+        {
+            var aliases = document.SlotOf(name, slotName)?.Aliases ?? [];
+            var path = document.Classes[name].SlotUsage.Find(slotName)?.Aliases.Count > 0 ? $"classes.{name}.slot_usage.{slotName}" : $"slots.{slotName}";
+            for (var i = 0; i < aliases.Count; i++)
+            {
+                if (!owners.TryGetValue(aliases[i], out var owner))
+                {
+                    owners[aliases[i]] = slotName;
+                }
+                else if (owner != slotName && reported.Add($"{path}.aliases[{i}]"))
+                {
+                    issues.Add(ValidationIssue.Error(
+                        IssueCodes.OntologyAliasReused,
+                        string.Equals(owner, aliases[i], StringComparison.OrdinalIgnoreCase)
+                            ? $"{slotName}'s alias {SafetyRule.Short(aliases[i])} is the name of another detail or link of {name}."
+                            : $"The alias {SafetyRule.Short(aliases[i])} belongs to both {owner} and {slotName} of {name}.",
+                        "Give each word to one detail or link of a thing.").AtPath($"{path}.aliases[{i}]"));
+                }
+            }
         }
     }
 

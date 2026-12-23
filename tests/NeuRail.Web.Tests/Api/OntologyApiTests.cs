@@ -171,6 +171,64 @@ public sealed class OntologyApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PutLayout_Valid_Is204AndGetReturnsItAndTheVersionStays()
+    {
+        var created = await CreateAsync("Sales", Sales);
+        Assert.Null(created.Layout);
+        var layout = OntologyLayout.Empty.With("Customer", new ThingPlace(240, 96, 5));
+
+        var response = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}/layout", new OntologyLayoutDto(layout.Write()), Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var stored = (await _client.GetFromJsonAsync<OntologyDto>($"api/v1/ontologies/{created.Id}", Ct))!;
+        Assert.Equal(new ThingPlace(240, 96, 5), OntologyLayout.Read(stored.Layout).Things["Customer"]);
+        Assert.Equal((created.Version, created.UpdatedAt), (stored.Version, stored.UpdatedAt));
+        Assert.False(await AuditedAsync(AuditEventTypes.OntologyUpdated, "Sales"));
+
+        // Someone who opened it before the move can still save.
+        await SaveAsync(created, Sales + "\ndescription: After the move\n");
+        stored = (await _client.GetFromJsonAsync<OntologyDto>($"api/v1/ontologies/{created.Id}", Ct))!;
+        Assert.Equal(5, OntologyLayout.Read(stored.Layout).Things["Customer"].Colour);
+    }
+
+    [Fact]
+    public async Task PutLayout_AnotherWorkspace_Is404AndChangesNothing()
+    {
+        var created = await CreateAsync("Sales", Sales);
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+
+        var response = await other.PutAsJsonAsync($"api/v1/ontologies/{created.Id}/layout", new OntologyLayoutDto(OntologyLayout.Empty.With("Customer", new ThingPlace(0, 0, 0)).Write()), Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Null((await _client.GetFromJsonAsync<OntologyDto>($"api/v1/ontologies/{created.Id}", Ct))!.Layout);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("""{"version":1,"things":{"Customer":{"x":0,"y":0,"colour":"url(https://evil.example)"}}}""")]
+    [InlineData("""{"version":1,"things":{},"style":"position:fixed"}""")]
+    public async Task PutLayout_Invalid_Is400(string layout)
+    {
+        var created = await CreateAsync("Sales", Sales);
+
+        var response = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}/layout", new OntologyLayoutDto(layout), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "layout");
+        Assert.Null((await _client.GetFromJsonAsync<OntologyDto>($"api/v1/ontologies/{created.Id}", Ct))!.Layout);
+    }
+
+    [Fact]
+    public async Task PutLayout_TooLarge_Is400()
+    {
+        var created = await CreateAsync("Sales", Sales);
+
+        var response = await _client.PutAsJsonAsync($"api/v1/ontologies/{created.Id}/layout", new OntologyLayoutDto(new string(' ', OntologyLayout.MaxBytes) + "{}"), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "layout");
+    }
+
+    [Fact]
     public async Task Update_WithoutVersion_Is400()
     {
         var created = await CreateAsync("Sales", Sales);

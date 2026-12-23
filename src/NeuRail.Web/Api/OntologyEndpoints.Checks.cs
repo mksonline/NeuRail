@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
@@ -107,10 +108,8 @@ internal static partial class OntologyEndpoints
     // A store's CSV or Excel file is a table; anything else in a store is documents; a credential is a database.
     private static OntologySourceKind KindOf(OntologySourceDto source) =>
         !ReferenceSyntax.Store.HasReferences(source.Name) ? OntologySourceKind.Database
-        : source.Path is { } path && TableFiles.Contains(System.IO.Path.GetExtension(path.Trim()), StringComparer.OrdinalIgnoreCase) ? OntologySourceKind.File
+        : TableFiles.CanRead(source.Path) ? OntologySourceKind.File
         : OntologySourceKind.Documents;
-
-    private static readonly string[] TableFiles = [".csv", ".tsv", ".xlsx"];
 
     /// <summary>The workflows that refer to an ontology, as "Project · Workflow", in name order.</summary>
     /// <param name="db">The workspace-scoped database.</param>

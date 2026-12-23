@@ -1,12 +1,12 @@
 @* The Advanced view's text editor (M11.2b fallback for Monaco): a plain textarea over an underline layer that holds the
    same text, so problems show as wavy lines in place. Both grow to the text, so one scroll box moves them together and
    no script is needed. *@
-<div class="onto-editor @(Disabled ? "disabled" : null)">
+<div class="onto-editor @(Disabled ? "disabled" : null) @(LineClicked.HasDelegate ? "picks" : null)">
     <div class="gutter" aria-hidden="true">
         @for (var i = 0; i < _lines.Count; i++)
         {
             var number = i + 1;
-            <div class="@GutterClass(number)" @key="number">@number</div>
+            <div class="@GutterClass(number)" id="@(Focus?.Line == number ? $"{Id}-focus" : null)" @key="number" @onclick="() => LineClicked.InvokeAsync(number)">@number</div>
         }
     </div>
     <div class="layers">
@@ -18,6 +18,6 @@ else
 {@piece.Text}}@("\n")}</pre>
         <textarea id="@Id" class="input" rows="@Rows" cols="@Columns" wrap="off" spellcheck="false" autocomplete="off"
                   aria-label="@Label" aria-describedby="@DescribedBy" aria-invalid="@(Model.Errors > 0 ? "true" : "false")"
-                  disabled="@Disabled" value="@_value" @oninput="OnInputAsync"></textarea>
+                  disabled="@Disabled" value="@_value" @oninput="OnInputAsync" @onchange="OnLeftAsync"></textarea>
     </div>
 </div>

@@ -100,6 +100,7 @@ Rules:
 ]
 ```
 - Ontologies are referenced as `$onto:Name` (DEC-069, M11.2b) in a widget's ontology field, such as Data Table's `ontology` (Advanced group). The file stores the reference as written, never the ontology itself; the ontology lives in the workspace, in YAML or JSON, a LinkML subset with `neurail.*` annotations (`source`, `table`, `column`, `status`, `match`, `sensitivity`). With one, QueryGuard lets the query read only confirmed things, details and links (FCH7407, FCH7408), and a whole-table read selects the confirmed columns only. `formatVersion` stays 1.
+- Three keys say what one table really holds (M18.1, DEC-124). On a class, `neurail.values_of: <column>` makes the thing from a column: one per distinct, non-empty value of that column of `neurail.table`, with one detail that reads the column and is its identifier (FCH7114, FCH7209). On a slot, `title` is what a link's arrow says, 1 to 60 characters on one line (FCH7210), and `aliases` lists other words for a detail or a link. They are written after `description`; a document without them is written as before.
 - Files a widget makes have the data type `file` (DEC-099, M13.4): a link to the file kept in the project's workspace (its artifact, name and family), never its bytes. Presentation (`deckFile`, `handoutFile`), Doodle Video (`video`, `captionsFile`, `renderPlan`), Audio Narration (`audio`, `transcriptFile`), Document Writer (`wordFile`, `pdfFile`, `markdownFile`) and Spreadsheet Writer (`file`) output links and have a `fileName` property instead of Save as, If the file exists and an output-only Store. Save to Store's optional `files` input (many) saves linked files to a store by family, under one free name per family. A `file → text` converter gives the name and size. Version 1 of those widgets is upgraded on read (§6). `formatVersion` stays 1.
 - Presentation's `Deck` output has the data type `deck` (DEC-086, DEC-096): the deck file's link (DEC-099) and the deck manifest, with a `deck → text` converter (the title, the path, then each slide's title and spoken notes). The package itself (manifest, each chart's rows, pictures) is kept as artifacts, never in the workflow file. `formatVersion` stays 1.
 - The Data Map widget (`flowchemy.data-map`, M11.2c) stores only `ontologyName` (`$onto:Name`, required). Its optional inputs take Data Tables' `Source` output (data type `table-source`: what a table reads, without its rows) and Data Sources' Knowledge; Data Source has an Advanced `ontology` field too. A Data Table linked only through `Source` reads no rows. A CSV read under an ontology returns only confirmed columns. `formatVersion` stays 1.
@@ -191,6 +192,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6011 | error | A widget made a file but the workspace couldn't keep it: over the artifact size cap or the run's budget (runs only, DEC-099) | Ask the administrator to raise `Flowchemy:Artifacts:MaxArtifactMegabytes`, or make a smaller file. |
 | FCH6012 | error | A widget failed without a code of its own; its message says what happened (runs only, DEC-118). Also what a failure reads as in a run stored before failures carried codes | Follow the message's advice. |
 | FCH6013 | error | A widget didn't finish within the time limit of a step (runs only, DEC-118) | Try again, or allow more time per widget in the project's Configuration. |
+| FCH6014 | warning | Cells of an Excel sheet were read as empty: they hold an error, or a formula with no saved value; the message names the cells (runs only, DEC-129) | Open the workbook in Excel, fix the cells that show an error, and save it. |
 | FCH6009 | warning | Document Writer left something out of the document: raw HTML, images, links that aren't http, https or mailto, rows past the limit, or characters the PDF's standard fonts can't show (runs only, DEC-094) | Nothing to do if the rest is right; the Word and Markdown files keep accents and other scripts. |
 | FCH7001 | error | An ontology can't be read as YAML or JSON; the message gives the line and column (M11.2b, DEC-069) | Fix the syntax at that place. |
 | FCH7002 | warning | An ontology key NeuRail doesn't use; it is kept and written back unchanged | Check the spelling, or leave it for other LinkML tools. |
@@ -208,24 +210,29 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7105 | error | Two names clash: a class, type or enum with the same name, or two that differ only in case | Rename one. |
 | FCH7106 | warning | A link points to a thing with no identifier, so it can't be matched | Mark one of the target's details `identifier: true`. |
 | FCH7107 | warning | `neurail.source` names no database credential or `$store:` of this workspace | Pick a source that exists, or add it first. |
-| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested | Check the name, or refresh suggestions. |
+| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested | Check the name, or read the sources again. |
 | FCH7109 | error | A value looks like a connection string, credential or secret, which an ontology never holds | Remove it; connections live in Credentials. |
 | FCH7110 | error | An ontology name is empty, too long or holds control characters | Use a short name of letters, digits and `_`. |
 | FCH7111 | warning | A `slot_usage` narrows a slot its class doesn't have | Add the slot to the class, or remove the usage. |
 | FCH7112 | error | `neurail.status` or `neurail.sensitivity` has a value NeuRail doesn't know | Use `draft` or `confirmed`; `public`, `internal` or `confidential`. |
-| FCH7113 | warning | A list names the same item twice | Keep one. |
+| FCH7113 | warning | A list names the same item twice, a slot's `aliases` included | Keep one. |
+| FCH7114 | error | A thing made from a column (`neurail.values_of`) names no `neurail.source` or no `neurail.table` (M18.1, DEC-124) | Give it the source and table of the thing whose column it is. |
 | FCH7201 | error | A slot's cardinality disagrees with itself or with a class's `slot_usage` | Make `required`, `multivalued` and the cardinalities agree. |
 | FCH7202 | error | Classes form an `is_a` cycle | Break the cycle. |
 | FCH7203 | error | Imports form a cycle | Break the cycle. |
 | FCH7204 | error | A slot's `minimum_cardinality` is above its `maximum_cardinality` | Swap or fix them. |
 | FCH7205 | error | A link joins a number to text: its column and the target's identifier have different kinds of type | Give both the same kind of type. |
 | FCH7206 | error | A class has more than one identifier | Keep one `identifier: true`. |
-| FCH7207 | error | An alias is used by two things, or is another thing's name | Keep each alias on one thing. |
+| FCH7207 | error | An alias is used by two things, or is another thing's name; or, within one thing, by two of its details and links | Give each word to one thing, or to one detail or link of a thing. |
 | FCH7208 | error | An identifier holds many values, so it can't identify one thing | Remove `multivalued` from it. |
+| FCH7209 | error | A thing made from a column isn't exactly one detail that reads that column and is the identifier | Follow the advice: keep the one detail, set its `neurail.column`, or mark it `identifier: true`. |
+| FCH7210 | error | A slot's `title` is empty, longer than 60 characters or more than one line | Write a few words, such as `reports to`, or remove it. |
 | FCH7301 | warning | Check on data (M11.2c): a required detail is empty in some of the first 1,000 rows | Fill the values in the source, or make the detail optional. |
 | FCH7302 | warning | Check on data: fewer than half of a link's values find their target | Pick the detail that holds the match, or remove the link. |
-| FCH7303 | warning | Check on data: a thing's table couldn't be read | Check the source and the table name. |
+| FCH7303 | warning | Check on data: a thing's table couldn't be read, or the check stopped at 10,000 details | Check the source and the table name; split a very large ontology. |
 | FCH7304 | warning | Check on data (M11.2d): an unlabelled detail's sample values look personal (emails, phone or card numbers, government ids) | Mark it confidential; the message never shows the values. |
+| FCH7305 | warning | Check on data: a thing's identifier repeats or is empty in some of the rows read, so a link may find the wrong row; the message gives counts only | Pick another detail as the identifier, or fix those rows. |
+| FCH7306 | warning | Check on data: rows lead back to themselves through a link from a thing to itself, such as two people who report to each other; the message gives counts only | Check that column in the source. |
 | FCH7601 | warning | A detail's sensitivity was lowered (`neurail.sensitivity_override` with `from` and `reason`); can't be suppressed while the override stands | Raise it again, or keep the reason current. Also in the SARIF export and first in Chat's trace. |
 | FCH7602 | error | A lowered sensitivity has no `reason`, or a detail whose name looks personal (email, phone, card…) is labelled below `confidential` with no override | Add `reason` under `neurail.sensitivity_override`, or lower it on the Data Map's 🔒, which asks why. |
 | FCH7603 | info (run) | A Data Table read with no ontology tagged columns Confidential by their names or values, so they are masked (DEC-108); the message lists them and why | To show a column, attach an ontology to the widget and lower its sensitivity there with a reason |
@@ -235,12 +242,12 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7404 | error | A comment that holds code, an operator, a `;`, another comment mark or a hint (`/*!`, `/*+`) | Delete the comment, or keep only words in it. |
 | FCH7405 | error | A value written into a query that must take its values as parameters (a query a model wrote) | Use a parameter, such as `@p1`. |
 | FCH7406 | error | A query reads the system catalog (`sqlite_master`, `pragma_*()`, `sys.*`, `sysobjects`, `@@VERSION`); `INFORMATION_SCHEMA` is allowed | Read your own tables. |
-| FCH7407 | error | With an ontology (`$onto:`): the query reads a table or column that isn't a confirmed thing or detail, or reads every column (`*`, `t.*`); drafts don't count (M11.2b) | Confirm it on the Ontologies page, or name confirmed columns only. |
-| FCH7408 | error | With an ontology: the query joins two tables with no confirmed link between their things | Confirm the link on the Ontologies page. |
+| FCH7407 | error | With an ontology (`$onto:`): the query reads a table or column that isn't a confirmed thing or detail, or reads every column (`*`, `t.*`); drafts don't count (M11.2b). Also a query the check can't place every name of: a three-part column, two tables with one alias, `NATURAL JOIN`, or a table name that fits two schemas (DEC-130) | Confirm it on the Ontologies page, or name confirmed columns only. |
+| FCH7408 | error | With an ontology: the query joins two tables with no confirmed link between their things, or a table to itself with none between its rows (DEC-124) | Confirm the link on the Ontologies page. |
 | FCH7409 | — | Reserved for Confidential data to a cloud model (M11.2d) | — |
 | FCH7410 | error | `{{item}}`, `{{index}}` or `$var:` inside a quoted name, where it would name a table or column | Use the fill as a value, as in `WHERE client = {{item}}`. |
 | FCH7411 | error | A query reaches outside the database: `OPENROWSET` and other `OPEN*` or bulk sources, another database or server by name, `load_extension`, `readfile`, `xp_`/`sp_`/`fn_`, `WAITFOR` | Read only tables of this database. |
-| FCH7412 | error | The dialect can't read the query: an unclosed comment, text or name, or a T-SQL syntax error (with line and column) | Close it, or fix the syntax. |
+| FCH7412 | error | The dialect can't read the query: an unclosed comment, text or name, a `--` comment ended by a lone carriage return, or a T-SQL syntax error (with line and column) | Close it, or fix the syntax. |
 | FCH7413 | error | The query is empty, only comments, or longer than 20,000 characters | Write one `SELECT`, or shorten it. |
 | FCH7501 | warning | The query has no row limit and its reader doesn't cap rows | Add `LIMIT` (SQLite) or `TOP` (SQL Server). |
 | FCH7502 | warning | `SELECT *` | Name the columns you need. |

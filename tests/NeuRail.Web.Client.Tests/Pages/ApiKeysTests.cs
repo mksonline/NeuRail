@@ -87,7 +87,7 @@ public sealed class ApiKeysTests : ClientTestContext
         Api.AddApiKey("OpenAIKey");
         var cut = RenderKeys();
 
-        cut.Find("#view-list").Click();
+        cut.On("#view-list", each => each.Click());
 
         Assert.NotNull(cut.Find("#list"));
         Assert.Equal(ListView.List, Assert.Single(Api.SavedPreferences).ProjectView);
@@ -138,16 +138,16 @@ public sealed class ApiKeysTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
         var value = dialogs.Find("#api-key-value");
         Assert.Equal(("password", "new-password"), (value.GetAttribute("type"), value.GetAttribute("autocomplete")));
-        dialogs.Find("#api-key-name").Input(" OpenAIKey ");
-        dialogs.Find("#api-key-description").Input(" Production ");
+        dialogs.On("#api-key-name", each => each.Input(" OpenAIKey "));
+        dialogs.On("#api-key-description", each => each.Input(" Production "));
         Assert.True(dialogs.Find("#api-key-save").HasAttribute("disabled"));
         value.Input("sk-123");
         Assert.Contains("Used as $api:OpenAIKey.", dialogs.Markup, StringComparison.Ordinal);
-        dialogs.Find("#api-key-save").Click();
+        dialogs.On("#api-key-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateApiKey OpenAIKey|Production|sk-123", Api.Calls));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".api-key")));
@@ -185,8 +185,8 @@ public sealed class ApiKeysTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<ApiKeysPage>().Find("#add").Click();
 
-        dialogs.Find("#api-key-name").Input(name);
-        dialogs.Find("#api-key-value").Input("sk-123");
+        dialogs.On("#api-key-name", each => each.Input(name));
+        dialogs.On("#api-key-value", each => each.Input("sk-123"));
 
         Assert.Contains("Start with a letter or _", dialogs.Markup, StringComparison.Ordinal);
         Assert.True(dialogs.Find("#api-key-save").HasAttribute("disabled"));
@@ -198,8 +198,8 @@ public sealed class ApiKeysTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<ApiKeysPage>().Find("#add").Click();
 
-        dialogs.Find("#api-key-name").Input("Key");
-        dialogs.Find("#api-key-value").Input("   ");
+        dialogs.On("#api-key-name", each => each.Input("Key"));
+        dialogs.On("#api-key-value", each => each.Input("   "));
 
         Assert.Contains("not only spaces", dialogs.Markup, StringComparison.Ordinal);
         Assert.True(dialogs.Find("#api-key-save").HasAttribute("disabled"));
@@ -211,11 +211,11 @@ public sealed class ApiKeysTests : ClientTestContext
         Api.AddApiKey("OpenAIKey");
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
-        cut.Find("#add").Click();
+        cut.On("#add", each => each.Click());
 
-        dialogs.Find("#api-key-name").Input("openaikey");
-        dialogs.Find("#api-key-value").Input("sk-123");
-        dialogs.Find("#api-key-save").Click();
+        dialogs.On("#api-key-name", each => each.Input("openaikey"));
+        dialogs.On("#api-key-value", each => each.Input("sk-123"));
+        dialogs.On("#api-key-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("An API key named \"openaikey\" already exists.", dialogs.Markup, StringComparison.Ordinal));
         Assert.NotNull(dialogs.Find("#api-key-name"));
@@ -228,7 +228,7 @@ public sealed class ApiKeysTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<ApiKeysPage>().Find("#add").Click();
 
-        dialogs.Find("#api-key-cancel").Click();
+        dialogs.On("#api-key-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#api-key-name")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("CreateApiKey", StringComparison.Ordinal));
@@ -240,15 +240,15 @@ public sealed class ApiKeysTests : ClientTestContext
         var key = Api.AddApiKey("OpenAIKey", "Old");
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
-        cut.Find($"#edit-{key.Id}").Click();
+        cut.On($"#edit-{key.Id}", each => each.Click());
 
         var name = dialogs.Find("#api-key-name");
         Assert.Equal("OpenAIKey", name.GetAttribute("value"));
         Assert.True(name.HasAttribute("disabled"));
         Assert.Equal(string.Empty, dialogs.Find("#api-key-value").GetAttribute("value") ?? string.Empty);
         Assert.Contains("Leave it empty to keep the value", dialogs.Markup, StringComparison.Ordinal);
-        dialogs.Find("#api-key-description").Input("New");
-        dialogs.Find("#api-key-save").Click();
+        dialogs.On("#api-key-description", each => each.Input("New"));
+        dialogs.On("#api-key-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"UpdateApiKey {key.Id}|New|(keep)", Api.Calls));
         cut.WaitForAssertion(() => Assert.Contains("New", Assert.Single(cut.FindAll(".api-key")).TextContent, StringComparison.Ordinal));
@@ -260,10 +260,10 @@ public sealed class ApiKeysTests : ClientTestContext
         var key = Api.AddApiKey("OpenAIKey");
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
-        cut.Find(".tile-link").Click();
+        cut.On(".tile-link", each => each.Click());
 
-        dialogs.Find("#api-key-value").Input("sk-new");
-        dialogs.Find("#api-key-save").Click();
+        dialogs.On("#api-key-value", each => each.Input("sk-new"));
+        dialogs.On("#api-key-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"UpdateApiKey {key.Id}||sk-new", Api.Calls));
     }
@@ -275,7 +275,7 @@ public sealed class ApiKeysTests : ClientTestContext
         Api.ApiKeyUsage[key.Id] = ["Hello World"];
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
-        cut.Find($"#delete-{key.Id}").Click();
+        cut.On($"#delete-{key.Id}", each => each.Click());
 
         Assert.Contains("Delete API key", dialogs.Markup, StringComparison.Ordinal);
         Assert.Contains("These projects still use $api:OpenAIKey, which will stop working: Hello World.", dialogs.Markup, StringComparison.Ordinal);
@@ -291,7 +291,7 @@ public sealed class ApiKeysTests : ClientTestContext
         var key = Api.AddApiKey("OpenAIKey");
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
-        cut.Find($"#delete-{key.Id}").Click();
+        cut.On($"#delete-{key.Id}", each => each.Click());
 
         Assert.Contains("No saved project uses it.", dialogs.Markup, StringComparison.Ordinal);
         Button(dialogs, "Keep").Click();
@@ -308,7 +308,7 @@ public sealed class ApiKeysTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<ApiKeysPage>();
 
-        cut.Find($"#delete-{key.Id}").Click();
+        cut.On($"#delete-{key.Id}", each => each.Click());
 
         Assert.Equal("NeuRail can't reach the server.", cut.Find("#error").TextContent.Trim());
         Assert.DoesNotContain("Delete API key", dialogs.Markup, StringComparison.Ordinal);

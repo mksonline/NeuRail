@@ -15,6 +15,7 @@ public sealed class ResultLabelsTests
     [InlineData("SELECT DISTINCT upper(c.email), id FROM customers c", new[] { true, false })]
     [InlineData("SELECT ALL id, email INTO #copy FROM customers", new[] { false, true })]
     [InlineData("SELECT id, lower(email) OVER (PARTITION BY id) AS e;", new[] { false, true })]
+    [InlineData("SELECT \"email\" AS name, id, customers.\"email\" FROM customers", new[] { true, false, true })]
     [InlineData("SELECT id, name FROM customers", new[] { false, false })]
     [InlineData("SELECT id FROM customers UNION SELECT email FROM customers", new[] { true, true })]
     [InlineData("SELECT id, email FROM customers", new[] { true, true, true })]

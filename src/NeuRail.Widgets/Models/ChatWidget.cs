@@ -242,7 +242,7 @@ public sealed partial class ChatWidget : ModelWidgetBase
         {
             Trace(context, TraceKind.Query, $"Reading {read.Thing} from {read.Source}.", new Dictionary<string, string> { ["query"] = read.Statement });
             await CheckpointAsync(context, BeforeQuery, cancellationToken);
-            var table = await source.ReadAsync(read.Query, cancellationToken);
+            var table = await source.ReadAsync(read.Query with { Report = context.ReportIssue }, cancellationToken);
             var text = (string)BuiltInDataTypes.TableToText.Convert(table);
             Trace(context, TraceKind.Output, $"{read.Thing}: {table.Rows.Count} rows{(table.Truncated ? " (more in the source)" : string.Empty)}.", new Dictionary<string, string> { ["rows"] = text });
             data.Add((read.Thing, text));

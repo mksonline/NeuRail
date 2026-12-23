@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
@@ -23,6 +22,7 @@ internal static class WorkflowReferences
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog, to know which properties are credentials and files.</param>
     /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="databases">The database credential kind, which knows which store a database's file is in.</param>
     /// <param name="severity">Warning on import, error on a run.</param>
     /// <param name="pathPrefix">Put before each path, such as <c>workflows[0].</c> on import.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
@@ -32,6 +32,7 @@ internal static class WorkflowReferences
         WorkflowDocument workflow,
         IWidgetCatalog catalog,
         NeuRailDbContext db,
+        DatabaseCredentialKind databases,
         IssueSeverity severity,
         string pathPrefix,
         CancellationToken cancellationToken,
@@ -167,8 +168,8 @@ internal static class WorkflowReferences
             issues.AddRange(Named(texts, ReferenceSyntax.Store).Where(found => !ProjectConfiguration.Allows(configuration.Stores, found.Name))
                 .Select(found => NotAllowed(severity, "document store", found.Name, pathPrefix + found.Path)));
 
-            // A SQLite database credential reads a file in a store, so the store must be allowed too.
-            foreach (var (path, store) in await DatabaseStoresAsync(credentials, db, cancellationToken))
+            // A database that is a file reads it from a store, so the store must be allowed too.
+            foreach (var (path, store) in await DatabaseStoresAsync(credentials, db, databases, cancellationToken))
             {
                 if (!ProjectConfiguration.Allows(configuration.Stores, store))
                 {
@@ -180,23 +181,17 @@ internal static class WorkflowReferences
         return issues;
     }
 
-    // The store each SQLite database credential the workflow names reads its file from.
+    // The store each database credential the workflow names reads its file from, when its database is a file.
     private static async Task<List<(string Path, string Store)>> DatabaseStoresAsync(
-        List<(string Path, string? Name)> credentials, NeuRailDbContext db, CancellationToken cancellationToken)
+        List<(string Path, string? Name)> credentials, NeuRailDbContext db, DatabaseCredentialKind databases, CancellationToken cancellationToken)
     {
         if (credentials.Count == 0)
         {
             return [];
         }
 
-        var names = credentials.Select(found => found.Name!).Distinct().ToList();
-        var rows = await db.Credentials.AsNoTracking()
-            .Where(row => names.Contains(row.Name) && row.Kind == DatabaseCredentialKind.KindId)
-            .Select(row => new { row.Name, row.Settings })
-            .ToListAsync(cancellationToken);
-        var stores = rows
-            .Select(row => (row.Name, Store: DatabaseCredentialKind.StoreName(new CredentialValues(
-                JsonSerializer.Deserialize<Dictionary<string, string>>(row.Settings) ?? [], new Dictionary<string, string>()))))
+        var stores = (await DatabaseCredentials.FindAsync(db, credentials.Select(found => found.Name!), cancellationToken))
+            .Select(pair => (Name: pair.Key, Store: databases.StoreName(pair.Value)))
             .Where(item => item.Store is not null)
             .ToDictionary(item => item.Name, item => item.Store!, StringComparer.OrdinalIgnoreCase);
         return [.. credentials.Where(found => stores.ContainsKey(found.Name!)).Select(found => (found.Path, stores[found.Name!]))];

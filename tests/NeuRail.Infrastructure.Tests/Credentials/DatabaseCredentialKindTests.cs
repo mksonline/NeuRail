@@ -3,6 +3,8 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Network;
 using NeuRail.Infrastructure.Tables;
+using NeuRail.Infrastructure.Tables.Engines;
+using NeuRail.Infrastructure.Tests.Tables;
 using Microsoft.Extensions.Options;
 
 namespace NeuRail.Infrastructure.Tests.Credentials;
@@ -14,7 +16,7 @@ public sealed class DatabaseCredentialKindTests
         Options.Create(new NetworkOptions { AllowPrivateNetworks = true }),
         new FakeHostResolver(new() { ["metadata.example"] = [IPAddress.Parse("169.254.169.254")], ["db.example"] = [IPAddress.Parse("203.0.113.7")] }));
 
-    private static readonly DatabaseCredentialKind Kind = new(Guard);
+    private static readonly DatabaseCredentialKind Kind = new(Engines.With(Guard));
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -58,7 +60,7 @@ public sealed class DatabaseCredentialKindTests
     {
         var problem = Assert.Single(Kind.Validate(Server(connectionString)));
 
-        Assert.Equal(DatabaseCredentialKind.ConnectionStringField, problem.Field);
+        Assert.Equal(SqlServerEngine.ConnectionStringField, problem.Field);
         Assert.Contains(expected, problem.Message, StringComparison.Ordinal);
     }
 

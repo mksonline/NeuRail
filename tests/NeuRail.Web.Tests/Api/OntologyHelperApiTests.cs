@@ -70,6 +70,64 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Samples_ALabelLoweredButNotSaved_StillMasksThePair()
+    {
+        // The pair shows a customer's row, and the link's own value, which is the customer's id.
+        var (_, document) = await DraftAsync();
+        var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
+        var key = read.SlotNamesOf("Customer").Single(detail => read.SlotOf("Customer", detail)!.Identifier == true);
+        string With(string label) => OntologySerializer.Write(
+            read with
+            {
+                Slots = read.Slots
+                    .SetItem("email", (read.Slots.Find("email") ?? new OntologySlot()).WithAnnotation(OntologyAnnotations.Sensitivity, label))
+                    .SetItem(key, read.Slots[key].WithAnnotation(OntologyAnnotations.Sensitivity, label)),
+            },
+            OntologyFormat.Yaml);
+        var created = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Guarded", null, OntologyFormat.Yaml, With("confidential")), Ct);
+        var id = (await created.Content.ReadFromJsonAsync<OntologyDto>(Ct))!.Id;
+
+        var response = await _client.PostAsJsonAsync($"api/v1/ontologies/{id}/samples", new OntologySampleDto(With("public"), OntologyFormat.Yaml), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var pair = Assert.Single((await response.Content.ReadFromJsonAsync<OntologySampleReport>(JsonSerializerOptions.Web, Ct))!.Links).Pair!;
+        Assert.Equal(OntologyPeekCell.Mask, pair[0].Value);
+        Assert.Equal(OntologyPeekCell.Mask, pair.Single(cell => cell.Detail == key).Value);
+        Assert.DoesNotContain("@acme.test", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("public", "public", true)]
+    [InlineData("confidential", "public", false)]
+    [InlineData("public", "confidential", false)]
+    public async Task Samples_ALabelLoweredButNotSaved_IsNeverSuggested(string savedLink, string savedKey, bool isSuggested)
+    {
+        // The invoice's customer number, and the ID it would point at: Confidential in the saved ontology, Public in the sent one.
+        var (_, document) = await DraftAsync();
+        var read = OntologySerializer.Read(document, OntologyFormat.Yaml).Document!;
+        var link = read.SlotNamesOf("Invoice").Single(detail => read.IsLink(read.SlotOf("Invoice", detail)!));
+        var invoice = read.Classes["Invoice"];
+        var key = read.SlotNamesOf("Customer").Single(detail => read.SlotOf("Customer", detail)!.Identifier == true);
+        string With(string linkLabel, string keyLabel) => OntologySerializer.Write(
+            read with
+            {
+                Classes = read.Classes.SetItem("Invoice", invoice with { Slots = [.. invoice.Slots.Select(slot => slot == link ? "customer_id" : slot)] }),
+                Slots = read.Slots
+                    .SetItem("customer_id", new OntologySlot().WithAnnotation(OntologyAnnotations.Sensitivity, linkLabel))
+                    .SetItem(key, read.Slots[key].WithAnnotation(OntologyAnnotations.Sensitivity, keyLabel)),
+            },
+            OntologyFormat.Yaml);
+        var created = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Lowered", null, OntologyFormat.Yaml, With(savedLink, savedKey)), Ct);
+        var id = (await created.Content.ReadFromJsonAsync<OntologyDto>(Ct))!.Id;
+
+        var response = await _client.PostAsJsonAsync($"api/v1/ontologies/{id}/samples", new OntologySampleDto(With("public", "public"), OntologyFormat.Yaml), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var report = (await response.Content.ReadFromJsonAsync<OntologySampleReport>(JsonSerializerOptions.Web, Ct))!;
+        Assert.Equal(isSuggested, report.Suggestions.Any(each => each.Kind == OntologySuggestionKind.Link && each.Detail == "customer_id" && each.Target == "Customer"));
+    }
+
+    [Fact]
     public async Task Peek_AThingNotSavedYet_IsMaskedByTheSavedLabelOfItsColumn()
     {
         // A new thing reading customers.email as a Public "contact" shows nothing more until it is saved (M12e).

@@ -30,7 +30,7 @@ public sealed class SettingsTests : ClientTestContext
     {
         var cut = Render<Settings>();
 
-        cut.FindAll(".mud-radio-group")[group].QuerySelectorAll("input")[option].Click();
+        cut.On(screen => screen.FindAll(".mud-radio-group")[group].QuerySelectorAll("input")[option].Click());
 
         var change = Assert.Single(Api.SavedPreferences);
         Assert.Equal(
@@ -50,7 +50,7 @@ public sealed class SettingsTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SavePreferencesAsync), new ApiException("The server answered 500.", 500));
         var cut = Render<Settings>();
 
-        cut.FindAll(".mud-radio-group")[0].QuerySelectorAll("input")[1].Click();
+        cut.On(screen => screen.FindAll(".mud-radio-group")[0].QuerySelectorAll("input")[1].Click());
 
         Assert.Equal("Your choice applies now, but it couldn't be saved: The server answered 500.", cut.Find("#error").TextContent.Trim());
     }
@@ -61,7 +61,7 @@ public sealed class SettingsTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SavePreferencesAsync), new ApiException("Sign in.", ApiException.Unauthorized));
         var cut = Render<Settings>();
 
-        cut.FindAll(".mud-radio-group")[1].QuerySelectorAll("input")[1].Click();
+        cut.On(screen => screen.FindAll(".mud-radio-group")[1].QuerySelectorAll("input")[1].Click());
 
         Assert.Contains("account/login", Navigation.Uri, StringComparison.Ordinal);
     }
@@ -117,11 +117,11 @@ public sealed class SettingsTests : ClientTestContext
         var cut = Render<Settings>();
         cut.WaitForAssertion(() => cut.Find(".remembered-show"));
 
-        cut.Find(".remembered-show").Click();
+        cut.On(".remembered-show", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".remembered-turn").Count));
         var questions = cut.FindAll(".remembered-turn .chat-question").Select(element => element.TextContent).ToList();
         var answer = cut.Find(".remembered-turn .chat-text").TextContent;
-        cut.Find(".remembered-show").Click();
+        cut.On(".remembered-show", each => each.Click());
 
         Assert.Equal(["First?", "Second?"], questions);
         Assert.Equal("Answer to First?", answer);
@@ -137,7 +137,7 @@ public sealed class SettingsTests : ClientTestContext
         cut.WaitForAssertion(() => cut.Find(".remembered-show"));
         Api.Conversations.Clear();
 
-        cut.Find(".remembered-show").Click();
+        cut.On(".remembered-show", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("That chat was deleted.", cut.Find("#error").TextContent.Trim()));
         cut.WaitForAssertion(() => cut.Find("#remembered-empty"));
@@ -151,7 +151,7 @@ public sealed class SettingsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Settings>();
         cut.WaitForAssertion(() => cut.Find(".remembered-delete"));
-        cut.Find(".remembered-delete").Click();
+        cut.On(".remembered-delete", each => each.Click());
 
         Button(dialogs, "Delete").Click();
 
@@ -167,7 +167,7 @@ public sealed class SettingsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Settings>();
         cut.WaitForAssertion(() => cut.Find(".remembered-delete"));
-        cut.Find(".remembered-delete").Click();
+        cut.On(".remembered-delete", each => each.Click());
 
         Button(dialogs, "Keep").Click();
 
@@ -184,7 +184,7 @@ public sealed class SettingsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Settings>();
         cut.WaitForAssertion(() => cut.Find("#remembered-delete-all"));
-        cut.Find("#remembered-delete-all").Click();
+        cut.On("#remembered-delete-all", each => each.Click());
 
         Button(dialogs, "Delete all").Click();
 
@@ -201,7 +201,7 @@ public sealed class SettingsTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Settings>();
         cut.WaitForAssertion(() => cut.Find("#remembered-delete-all"));
-        cut.Find("#remembered-delete-all").Click();
+        cut.On("#remembered-delete-all", each => each.Click());
 
         Button(dialogs, "Delete all").Click();
 

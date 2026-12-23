@@ -5,7 +5,7 @@
     --onto-size: 13px;
     --onto-line: 20px;
     display: flex;
-    max-height: 68vh;
+    max-height: var(--onto-height, 68vh);
     overflow: auto;
     border: 1px solid var(--mud-palette-lines-default);
     border-radius: var(--mud-default-borderradius);
@@ -40,6 +40,20 @@
 .gutter .line {
     height: var(--onto-line);
     padding: 0 10px 0 14px;
+}
+
+/* The lines of what is selected on the graph. */
+.gutter .chosen {
+    background: color-mix(in srgb, var(--mud-palette-primary) 18%, var(--mud-palette-background-gray));
+    color: var(--mud-palette-text-primary);
+}
+
+.picks .gutter .line {
+    cursor: pointer;
+}
+
+.picks .gutter .line:hover {
+    text-decoration: underline;
 }
 
 /* A line with a problem carries a bar in the problem's colour, so it is found while scrolling. */

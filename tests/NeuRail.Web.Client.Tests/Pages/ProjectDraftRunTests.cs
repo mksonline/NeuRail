@@ -25,12 +25,12 @@ public sealed class ProjectDraftRunTests : ClientTestContext
     public void Run_NoWidgetWithADraftProfile_IsFinalWithoutAMenu()
     {
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
         Assert.Equal("Run", cut.Find("#run-start").TextContent.Trim());
         Assert.Empty(cut.FindAll("#run-mode"));
 
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(RunMode.Final, Assert.Single(Api.RunRequests).Mode));
     }
@@ -40,18 +40,18 @@ public sealed class ProjectDraftRunTests : ClientTestContext
     {
         DraftProfileOnLlmChat();
         var cut = RenderPage();
-        cut.Find("#run").Click();
+        cut.On("#run", each => each.Click());
 
         Assert.Equal("Run draft", cut.Find("#run-start").TextContent.Trim());
         Assert.Contains("LLM Chat: Markdown only", cut.Find("#run-mode").GetAttribute("title"), StringComparison.Ordinal);
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#run-final")));
         Assert.Equal(RunMode.Draft, Assert.Single(Api.RunRequests).Mode);
         Assert.Contains("Run started · DRAFT · 20 % Smart.", cut.Find("#console").TextContent, StringComparison.Ordinal);
 
         Api.RunEvents[0] = new RunStarted("run-2", "main");
-        cut.Find("#run-final").Click();
+        cut.On("#run-final", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(2, Api.RunRequests.Count));
         Assert.Equal(RunMode.Final, Api.RunRequests[1].Mode);
@@ -64,13 +64,13 @@ public sealed class ProjectDraftRunTests : ClientTestContext
         DraftProfileOnLlmChat();
         RenderHosts();
         var cut = RenderPage();
-        cut.Find("#run").Click();
-        cut.Find("#run-mode button").Click();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-mode button", each => each.Click());
 
         MenuItem("Final").Click();
 
         Assert.Equal("Run", cut.Find("#run-start").TextContent.Trim());
-        cut.Find("#run-start").Click();
+        cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal(RunMode.Final, Assert.Single(Api.RunRequests).Mode));
     }
 

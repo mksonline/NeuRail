@@ -1,0 +1,38 @@
+<MudDialog>
+    <DialogContent>
+        @if (Groups.Count == 0)
+        {
+            <p id="add-none">@(Suggested is null ? "NeuRail hasn't read a source yet. Add one, and its tables and files show up here." : "Every table and file NeuRail found is on the map already. Add a source to find more.")</p>
+        }
+        else
+        {
+            <MudTextField @bind-Value="_text" Label="Filter" Immediate="true" Clearable="true" Margin="Margin.Dense" id="add-filter" />
+            <div class="found">
+                @foreach (var group in Groups)
+                {
+                    var shown = group.Where(IsShown).ToList();
+                    @if (shown.Count > 0)
+                    {
+                        <fieldset @key="group.Key">
+                            <legend>@ThingLook.SourceName(group.Key)</legend>
+                            @foreach (var name in shown.Take(MaxShown))
+                            {
+                                <label @key="name"><input type="checkbox" checked="@_chosen.Contains(name)" @onchange="args => Choose(name, args.Value is true)" id="@($"add-{name}")" /> <span>@name</span> <span class="from">@TableOf(name)</span></label>
+                            }
+                            @if (shown.Count > MaxShown)
+                            {
+                                <p class="from">And @(shown.Count - MaxShown) more. Type in the filter to find them.</p>
+                            }
+                        </fieldset>
+                    }
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Close(DialogResult.Ok(new AddThingChoice([], true)))" id="add-dialog-source">Add a source</MudButton>
+        <span class="gap"></span>
+        <MudButton OnClick="Dialog.Cancel" id="add-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Add" Disabled="@(_chosen.Count == 0)" id="add-confirm">@(_chosen.Count > 1 ? $"Add {_chosen.Count} things" : "Add")</MudButton>
+    </DialogActions>
+</MudDialog>

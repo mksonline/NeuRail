@@ -16,6 +16,12 @@ public static class OntologyAnnotations
     /// <summary>The column a detail lives in, when it isn't the detail's own name.</summary>
     public const string Column = "neurail.column";
 
+    /// <summary>
+    /// On a class: the column of <see cref="Table"/> the thing is made from, such as <c>Designation</c>. There is one of
+    /// the thing per distinct, non-empty value of it. Such a thing has one detail, which reads that column and is its ID.
+    /// </summary>
+    public const string ValuesOf = "neurail.values_of";
+
     /// <summary>The node label of a thing in a graph source.</summary>
     public const string Label = "neurail.label";
 

@@ -66,11 +66,11 @@ public sealed class OntologiesTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<OntologiesPage>();
-        cut.Find("#add button").Click();
+        cut.On("#add button", each => each.Click());
         Popovers.WaitForElement("#add-blank").Click();
 
         dialogs.WaitForElement("#ontology-name").Input(" Sales ");
-        dialogs.Find("#ontology-create").Click();
+        dialogs.On("#ontology-create", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("CreateOntology Sales", Api.Calls));
         var created = Assert.Single(Api.OntologyList);
@@ -82,10 +82,10 @@ public sealed class OntologiesTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = Render<OntologiesPage>();
-        cut.Find("#add button").Click();
+        cut.On("#add button", each => each.Click());
         Popovers.WaitForElement("#add-blank").Click();
 
-        dialogs.Find("#ontology-name").Input("two words");
+        dialogs.WaitForElement("#ontology-name").Input("two words");
 
         Assert.True(dialogs.Find("#ontology-create").HasAttribute("disabled"));
     }
@@ -98,7 +98,7 @@ public sealed class OntologiesTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<OntologiesPage>();
 
-        cut.Find($"#delete-{ontology.Id}").Click();
+        cut.On($"#delete-{ontology.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("can't be deleted while these workflows use it: Reports · Monthly.", dialogs.Markup, StringComparison.Ordinal));
         Button(dialogs, "OK").Click();
@@ -111,7 +111,7 @@ public sealed class OntologiesTests : ClientTestContext
         var ontology = Api.AddOntology("Sales", Drafted);
         var dialogs = RenderHosts();
         var cut = Render<OntologiesPage>();
-        cut.Find($"#delete-{ontology.Id}").Click();
+        cut.On($"#delete-{ontology.Id}", each => each.Click());
 
         Button(dialogs, "Delete").Click();
 

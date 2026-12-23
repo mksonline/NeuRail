@@ -1,0 +1,5 @@
+Data the question may need (confirmed by people; anything else is unknown): ontology invoices.
+- Customer: One customer we bill. Details: id (identifier, integer), name, email (confidential: values masked). In invoices, customers.
+- Invoice: One bill sent to one customer. Details: invoice_id (identifier, integer), amount (decimal), issued (date). In invoices, invoices.
+Links (join only on these):
+- Each Invoice customer → one Customer (match Invoice.customer_id with Customer.id)

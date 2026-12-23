@@ -1,0 +1,30 @@
+id: https://neurail.local/onto/hr
+name: hr
+description: People data for the HR assistant.
+imports: [linkml:types]
+default_range: string
+classes:
+  Employee:
+    description: One person we employ.
+    aliases: [staff, worker]
+    slots: [emp_id, first_name, last_name, salary, designation, manager]
+    annotations: { neurail.source: hr-db, neurail.table: Employees, neurail.status: confirmed }
+  Designation:
+    description: A job title an employee can hold.
+    slots: [designation_name]
+    annotations: { neurail.source: hr-db, neurail.table: Employees, neurail.values_of: Designation, neurail.status: confirmed }
+slots:
+  emp_id:     { range: integer, identifier: true, aliases: [employee number], annotations: { neurail.column: EmpID } }
+  first_name: { annotations: { neurail.column: FirstName } }
+  last_name:  { annotations: { neurail.column: LastName } }
+  salary:     { range: decimal, annotations: { neurail.column: Salary } }
+  designation_name: { identifier: true, annotations: { neurail.column: Designation } }
+  designation:
+    range: Designation
+    title: has
+    annotations: { neurail.column: Designation, neurail.status: confirmed }
+  manager:
+    range: Employee
+    title: reports to
+    aliases: [boss, line manager]
+    annotations: { neurail.column: MgrID, neurail.status: confirmed, neurail.match: "1" }

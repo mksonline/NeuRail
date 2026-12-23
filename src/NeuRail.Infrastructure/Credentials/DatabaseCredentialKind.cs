@@ -1,116 +1,66 @@
-using NeuRail.Core.References;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Network;
-using NeuRail.Infrastructure.Tables;
+using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.Extensions.AI;
 
 namespace NeuRail.Infrastructure.Credentials;
 
 /// <summary>
-/// A database for the Data Table widget (R2.10): a SQLite file in a workspace document store, or a SQL Server whose
-/// connection string is a secret. It never reaches a model: <see cref="CreateChatClient"/> refuses. A SQLite file is
-/// never a server path, so NeuRail's own database can't be reached through it.
+/// A database for the Data Table widget (R2.10): one of this server's database engines (DEC-128), such as a SQLite file in
+/// a workspace document store or a SQL Server whose connection string is a secret. The engine named in
+/// <see cref="EngineField"/> gives the fields, the checks and the test. It never reaches a model:
+/// <see cref="CreateChatClient"/> refuses.
 /// </summary>
-/// <param name="guard">Checks SQL Server addresses.</param>
-public sealed class DatabaseCredentialKind(OutboundRequestGuard guard) : ICredentialKind
+public sealed class DatabaseCredentialKind : ICredentialKind
 {
     /// <summary>The kind id.</summary>
     public const string KindId = "database";
 
-    /// <summary>The engine field: <see cref="Sqlite"/> or <see cref="SqlServer"/>.</summary>
+    /// <summary>The engine field: the id of a database engine, such as <c>sqlite</c>.</summary>
     public const string EngineField = "engine";
 
-    /// <summary>The store field of a SQLite database, as <c>$store:Name</c>.</summary>
-    public const string StoreField = "store";
+    private readonly DatabaseEngines _engines;
 
-    /// <summary>The file field of a SQLite database: its path inside the store.</summary>
-    public const string PathField = "path";
-
-    /// <summary>The secret connection string of a SQL Server database.</summary>
-    public const string ConnectionStringField = "connectionString";
-
-    /// <summary>The SQLite engine.</summary>
-    public const string Sqlite = "sqlite";
-
-    /// <summary>The SQL Server engine.</summary>
-    public const string SqlServer = "sqlserver";
-
-    /// <summary>The file types a SQLite database may have.</summary>
-    public static readonly IReadOnlyList<string> SqliteExtensions = [".db", ".sqlite", ".sqlite3"];
+    /// <summary>Creates the kind.</summary>
+    /// <param name="engines">The database engines this server offers.</param>
+    internal DatabaseCredentialKind(DatabaseEngines engines)
+    {
+        ArgumentNullException.ThrowIfNull(engines);
+        _engines = engines;
+        Name = $"Database ({string.Join(", ", engines.All.Select(engine => engine.Name))})";
+        Fields =
+        [
+            new CredentialField(EngineField, "Engine")
+            {
+                Required = true,
+                DefaultValue = engines.All.FirstOrDefault()?.Id,
+                Placeholder = engines.Choices,
+                Description = string.Join("; ", engines.All.Select(engine => $"{engine.Id} for {engine.Purpose}")) + ".",
+            },
+            .. engines.All.SelectMany(engine => engine.Fields),
+        ];
+    }
 
     /// <inheritdoc />
     public string Id => KindId;
 
     /// <inheritdoc />
-    public string Name => "Database (SQLite, SQL Server)";
+    public string Name { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<CredentialField> Fields { get; } =
-    [
-        new(EngineField, "Engine") { Required = true, DefaultValue = Sqlite, Placeholder = "sqlite or sqlserver", Description = "sqlite for a database file in a document store; sqlserver for a SQL Server." },
-        new(StoreField, "Store (SQLite)") { Placeholder = "e.g. $store:Data", Description = "The document store that holds the SQLite file." },
-        new(PathField, "File (SQLite)") { Placeholder = "e.g. invoices.db", Description = "The .db, .sqlite or .sqlite3 file inside the store." },
-        new(ConnectionStringField, "Connection string (SQL Server)") { Secret = true, Placeholder = "Server=db.example.com;Database=Sales;User ID=reader;Password=…", Description = "Use a login that can only read. NeuRail also opens it read-only and rolls every query back." },
-    ];
+    public IReadOnlyList<CredentialField> Fields { get; }
+
+    /// <summary>Gets the engine ids to choose from, for a message: <c>sqlite or sqlserver</c>.</summary>
+    internal string Choices => _engines.Choices;
 
     /// <inheritdoc />
-    /// <remarks>A SQLite file stays on this server. A SQL Server is local when its address is this computer or a private network address.</remarks>
-    public bool IsLocal(CredentialValues values) =>
-        Engine(values) == Sqlite
-        || (Engine(values) == SqlServer && SqlServerAddress.TryParse(values.Get(ConnectionStringField), out var address, out _) && address.IsLocal(guard));
+    public bool IsLocal(CredentialValues values) => EngineOf(values)?.IsLocal(values) ?? false;
 
     /// <inheritdoc />
     public IEnumerable<CredentialProblem> Validate(CredentialValues values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        switch (Engine(values))
-        {
-            case Sqlite:
-                if (StoreName(values) is null)
-                {
-                    yield return new CredentialProblem(StoreField, "Pick the store that holds the SQLite file, written as $store:Name.");
-                }
-
-                var path = values.Get(PathField)?.Trim() ?? string.Empty;
-                if (path.Length == 0 || !SqliteExtensions.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
-                {
-                    yield return new CredentialProblem(PathField, $"Give the SQLite file inside the store, ending in {string.Join(", ", SqliteExtensions)}.");
-                }
-
-                break;
-            case SqlServer:
-                var text = values.Get(ConnectionStringField);
-                if (string.IsNullOrWhiteSpace(text))
-                {
-                    // An edit may keep the stored secret; the service only calls Validate with the values it will save.
-                    yield return new CredentialProblem(ConnectionStringField, "Enter the SQL Server connection string.");
-                }
-                else if (!SqlServerAddress.TryParse(text, out var address, out var problem))
-                {
-                    yield return new CredentialProblem(ConnectionStringField, problem);
-                }
-                else if (address.CheckLiteral(guard) is { } blocked)
-                {
-                    yield return new CredentialProblem(ConnectionStringField, blocked);
-                }
-                else if (!address.Encrypted && !address.IsLocal(guard))
-                {
-                    yield return new CredentialProblem(
-                        ConnectionStringField,
-                        $"Turn encryption on (Encrypt=True): the password would cross the network to {address.Host} unencrypted. Unencrypted connections are allowed only to this computer or a private network address.");
-                }
-                else if (address.Builder.TrustServerCertificate && !address.IsLocal(guard))
-                {
-                    yield return new CredentialProblem(
-                        ConnectionStringField,
-                        $"Remove TrustServerCertificate: without a certificate check, anyone between NeuRail and {address.Host} could read the password. It's allowed only for this computer or a private network address.");
-                }
-
-                break;
-            default:
-                yield return new CredentialProblem(EngineField, "Write sqlite or sqlserver.");
-                break;
-        }
+        return EngineOf(values)?.Validate(values) ?? [new CredentialProblem(EngineField, $"Write {_engines.Choices}.")];
     }
 
     /// <inheritdoc />
@@ -118,43 +68,25 @@ public sealed class DatabaseCredentialKind(OutboundRequestGuard guard) : ICreden
         throw new WidgetException("A database credential can't talk to a model.", "Pick an Ollama, OpenAI-compatible or Echo credential for this widget; use database credentials in Data Table.");
 
     /// <inheritdoc />
-    public async Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken)
+    public Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (Engine(values) != SqlServer)
-        {
-            return CredentialTestResult.Passed("The settings look right. Data Table opens the SQLite file, read-only, when it runs.");
-        }
-
-        try
-        {
-            await using var connection = await SqlServerAddress.OpenAsync(values.Get(ConnectionStringField), guard, HttpCredentialKind.TestTimeout, cancellationToken).ConfigureAwait(false);
-            return CredentialTestResult.Passed($"Connected to {connection.DataSource}, read-only.");
-        }
-        catch (WidgetException exception)
-        {
-            return CredentialTestResult.Failed(exception.Message, exception.Recommendation ?? "Check the connection string.");
-        }
+        return EngineOf(values)?.TestAsync(values, cancellationToken)
+            ?? Task.FromResult(CredentialTestResult.Failed("The credential has no engine NeuRail knows.", $"Set its engine to {_engines.Choices}."));
     }
 
-    /// <summary>The engine, in lower case; empty when not set.</summary>
-    public static string Engine(CredentialValues values) => (values?.Get(EngineField) ?? string.Empty).Trim().ToLowerInvariant();
+    /// <summary>The language QueryGuard reads a credential's queries in.</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns>The dialect; <see langword="null"/> when the engine is unknown or has none.</returns>
+    public IQueryDialect? DialectOf(CredentialValues values) => EngineOf(values)?.Dialect;
 
-    /// <summary>The store that holds a SQLite credential's file, from its store field; <see langword="null"/> for another engine or a bad field.</summary>
-    public static string? StoreName(CredentialValues values)
-    {
-        if (values is null || Engine(values) != Sqlite)
-        {
-            return null;
-        }
+    /// <summary>The document store a credential's data is read from, when its database is a file in one.</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns>The store's name; <see langword="null"/> for a server, or when the field is bad.</returns>
+    public string? StoreName(CredentialValues values) => EngineOf(values)?.StoreName(values);
 
-        var field = values.Get(StoreField)?.Trim();
-        if (string.IsNullOrEmpty(field))
-        {
-            return null;
-        }
-
-        var tokens = ReferenceSyntax.Store.Tokenize(field);
-        return tokens is [{ Kind: ReferenceTokenKind.Reference, Name: { } name, Start: 0 }] && tokens[0].Length == field.Length ? name : null;
-    }
+    /// <summary>The engine a credential names; <see langword="null"/> when this server doesn't offer it.</summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns>The engine.</returns>
+    internal DatabaseEngine? EngineOf(CredentialValues values) => _engines.Find(values?.Get(EngineField)?.Trim().ToLowerInvariant());
 }

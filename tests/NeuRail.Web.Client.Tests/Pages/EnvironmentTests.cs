@@ -44,7 +44,7 @@ public sealed class EnvironmentTests : ClientTestContext
         Api.Environment = Data(Api.ToolsStatus);
         var cut = Render<EnvironmentPage>();
 
-        cut.Find("#refresh").Click();
+        cut.On("#refresh", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("GetEnvironment True", Api.Calls));
     }

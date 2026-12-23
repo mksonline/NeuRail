@@ -1,0 +1,7 @@
+@* What can be added, at the place that was double-clicked or under the button. *@
+<div class="canvas-overlay add-menu" data-own style="@Style" role="group" aria-label="Add a thing" id="add-thing-menu" @onkeydown="KeyAsync">
+    <button type="button" @ref="_first" @onclick="() => Picked.InvokeAsync(AddThingKind.Table)" id="add-table"><strong>From a table or file</strong><span>What NeuRail found in your sources</span></button>
+    <button type="button" @onclick="() => Picked.InvokeAsync(AddThingKind.Column)" id="add-column"><strong>From a column</strong><span>One thing per different value, such as each designation</span></button>
+    <button type="button" @onclick="() => Picked.InvokeAsync(AddThingKind.Blank)" id="add-blank"><strong>Blank</strong><span>A draft without data yet</span></button>
+    <button type="button" @onclick="() => Picked.InvokeAsync(AddThingKind.Source)" id="add-source"><strong>Add a source</strong><span>Let NeuRail read another database or store</span></button>
+</div>

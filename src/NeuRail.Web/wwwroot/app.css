@@ -105,3 +105,39 @@ html, body {
     margin: 1rem 0 0;
     font-size: 0.875rem;
 }
+
+/* A plain field of the ontology editor: in its panel and in its dialogs. */
+.edit-field {
+    display: grid;
+    gap: 3px;
+    margin-top: 10px;
+}
+
+.edit-field label {
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.edit-field input,
+.edit-field select {
+    width: 100%;
+    min-height: 34px;
+    padding: 5px 8px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 6px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+}
+
+.edit-field input:focus-visible,
+.edit-field select:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 1px;
+}
+
+.edit-field input::placeholder {
+    color: var(--mud-palette-text-secondary);
+    opacity: 1;
+}

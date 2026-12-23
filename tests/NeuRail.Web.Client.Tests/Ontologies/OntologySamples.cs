@@ -1,3 +1,7 @@
+using NeuRail.Core.Ontology;
+using NeuRail.TestKit;
+using NeuRail.TestKit.Ontology;
+
 namespace NeuRail.Web.Client.Tests.Ontologies;
 
 /// <summary>Small ontologies for the editor tests: a confirmed one and the suggestion it was taken from.</summary>
@@ -108,4 +112,33 @@ internal static class OntologySamples
             range: decimal
 
         """;
+
+    /// <summary>The people table as NeuRail drafts it: one thing, no ID, no link, nothing confirmed.</summary>
+    public const string FreshHr = """
+        name: hr
+        classes:
+          Employee:
+            slots: [EmpID, FirstName, LastName, Designation, Salary, MgrID]
+            annotations: { neurail.source: hr-db, neurail.table: Employees, neurail.status: draft }
+        slots:
+          EmpID: { range: integer }
+          FirstName: {}
+          LastName: {}
+          Designation: {}
+          Salary: { range: decimal }
+          MgrID: { range: integer }
+
+        """;
+
+    /// <summary>The people example (<c>hr.ontology.yaml</c>): an employee who reports to an employee, and designations made from a column.</summary>
+    public static string HrYaml { get; } = Fixtures.ReadOntology("hr.ontology.yaml");
+
+    /// <summary>The people example, read.</summary>
+    public static OntologyDocument Hr { get; } = OntologySerializer.Read(HrYaml).Document!;
+
+    /// <summary>A large ontology over five sources.</summary>
+    /// <param name="things">How many things.</param>
+    /// <param name="links">How many links.</param>
+    /// <returns>The document.</returns>
+    public static OntologyDocument Big(int things, int links) => BigOntology.Document(things, links);
 }

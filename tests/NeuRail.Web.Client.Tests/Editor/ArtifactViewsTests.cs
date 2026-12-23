@@ -66,7 +66,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForElement("li.decision");
 
-        cut.Find("li.decision .confirm").Click();
+        cut.On("li.decision .confirm", each => each.Click());
 
         var correction = Assert.Single(NodeCorrections.Of(_extract));
         Assert.Equal(("acme-md.client", OverrideAction.Confirm, Anchor), (correction.Subject, correction.Action, correction.BasedOn));
@@ -80,9 +80,9 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForElement("li.decision");
 
-        cut.Find("li.decision .edit").Click();
-        cut.Find(".edit-value input").Input("Acme Incorporated");
-        cut.Find(".edit-save").Click();
+        cut.On("li.decision .edit", each => each.Click());
+        cut.On(".edit-value input", each => each.Input("Acme Incorporated"));
+        cut.On(".edit-save", each => each.Click());
 
         var correction = Assert.Single(NodeCorrections.Of(_extract));
         Assert.Equal((OverrideAction.Edit, "Acme Incorporated"), (correction.Action, correction.Value));
@@ -95,9 +95,9 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForElement("li.decision");
 
-        cut.Find("li.decision .regenerate").Click();
-        cut.Find(".regenerate-hint input").Input("the signature block");
-        cut.Find(".regenerate-save").Click();
+        cut.On("li.decision .regenerate", each => each.Click());
+        cut.On(".regenerate-hint input", each => each.Input("the signature block"));
+        cut.On(".regenerate-save", each => each.Click());
 
         Assert.Equal((OverrideAction.Regenerate, "the signature block"), (NodeCorrections.Of(_extract)[0].Action, NodeCorrections.Of(_extract)[0].Hint));
     }
@@ -109,7 +109,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForElement("li.decision");
 
-        cut.Find("li.decision .reject").Click();
+        cut.On("li.decision .reject", each => each.Click());
         Assert.Equal(OverrideAction.Reject, Assert.Single(NodeCorrections.Of(_extract)).Action);
         cut.WaitForElement("li.decision .drop").Click();
 
@@ -127,7 +127,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         cut.WaitForElement("li.decision");
 
         Assert.Contains("isn't applied", cut.Find(".pending").TextContent, StringComparison.Ordinal);
-        cut.Find("li.decision .reattach").Click();
+        cut.On("li.decision .reattach", each => each.Click());
 
         Assert.Equal(old with { BasedOn = Anchor }, Assert.Single(NodeCorrections.Of(_extract)));
     }
@@ -140,7 +140,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
 
         cut.WaitForAssertion(() => Assert.Contains("gone-md.client", cut.Find("#decisions-orphans").TextContent, StringComparison.Ordinal));
-        cut.Find("#decisions-orphans .drop").Click();
+        cut.On("#decisions-orphans .drop", each => each.Click());
 
         Assert.Empty(NodeCorrections.Of(_extract));
     }
@@ -165,7 +165,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".artifact-row").Count));
 
-        cut.Find(".artifact-row[data-id='reports/extract/facts/acme-md@f1']").Click();
+        cut.On(".artifact-row[data-id='reports/extract/facts/acme-md@f1']", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("\"client\": \"Acme\"", cut.Find("#artifact-preview-text").TextContent, StringComparison.Ordinal));
         Assert.Contains("● new", cut.Find(".artifact-row.selected").TextContent, StringComparison.Ordinal);
@@ -191,7 +191,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForElement("#artifact-detail");
 
-        cut.Find("#artifact-detail .pin").Click();
+        cut.On("#artifact-detail .pin", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains($"PinArtifact {_session.ProjectId}|f1|True", Api.Calls));
     }
@@ -223,10 +223,11 @@ public sealed class ArtifactViewsTests : ClientTestContext
         _session.SetArtifactCounts(new Dictionary<string, int> { [_extract.Id] = 3 });
 
         var cut = Render<NodeCard>(p => p.Add(card => card.Node, _extract).AddCascadingValue(_session));
-        cut.Find(".artifact-badge").Click();
+        cut.On(".artifact-badge", each => each.Click());
 
         Assert.Equal("▤ 3 ✎ 1", cut.Find(".artifact-badge").TextContent);
-        Assert.Equal((_extract.Id, null), shown);
+        // The badge's handler is async, so it can run after Click returns (the M17 flake pattern).
+        cut.WaitForAssertion(() => Assert.Equal((_extract.Id, null), shown));
         Assert.DoesNotContain("Corrections", cut.Markup, StringComparison.Ordinal);
     }
 
@@ -261,7 +262,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Assert.Contains("♻", items[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("… and 2 more", items[^1].TextContent, StringComparison.Ordinal);
         Assert.Empty(cut.FindAll(".trace-details"));
-        cut.FindAll(".artifact-link")[1].Click();
+        cut.On(screen => screen.FindAll(".artifact-link")[1].Click());
         Assert.Equal("reports/extract/facts/doc-1@abcdef01", opened);
     }
 
@@ -306,7 +307,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForElement("li.decision");
 
-        cut.Find("li.decision .choose button").Click();
+        cut.On("li.decision .choose button", each => each.Click());
         MenuItem("Acme (40%)").Click();
 
         var correction = Assert.Single(NodeCorrections.Of(_extract));
@@ -340,10 +341,10 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForElement("li.decision");
 
-        cut.Find("li.decision .edit").Click();
+        cut.On("li.decision .edit", each => each.Click());
         Assert.Equal(string.Empty, cut.Find(".edit-value input").GetAttribute("value") ?? string.Empty);
-        cut.Find(".edit-value input").Input("secret");
-        cut.Find(".edit-save").Click();
+        cut.On(".edit-value input", each => each.Input("secret"));
+        cut.On(".edit-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Next run: your value.", cut.Find(".pending").TextContent));
     }
@@ -397,7 +398,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         cut.WaitForElement("#artifact-versions");
 
         Assert.Contains("(item 2)", cut.Find("#artifact-uses").TextContent, StringComparison.Ordinal);
-        cut.FindAll("#artifact-versions .compare")[1].Click();
+        cut.On(screen => screen.FindAll("#artifact-versions .compare")[1].Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["same", "removed", "added", "same"], cut.FindAll("#artifact-diff .line").Select(line => line.ClassList[1])));
     }
@@ -414,7 +415,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         cut.WaitForElement(".artifact-row").Click();
 
         cut.WaitForElement("#artifact-versions .compare");
-        cut.FindAll("#artifact-versions .compare")[1].Click();
+        cut.On(screen => screen.FindAll("#artifact-versions .compare")[1].Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Not found.", cut.Find("#artifact-detail").TextContent, StringComparison.Ordinal));
     }
@@ -440,10 +441,10 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".artifact-row").Count));
 
-        cut.Find(".artifact-row[data-id$='@c1']").Click();
+        cut.On(".artifact-row[data-id$='@c1']", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Confidential data", cut.Find("#artifact-preview-problem").TextContent, StringComparison.Ordinal));
         Assert.Contains("Confidential", cut.Find(".meta").TextContent, StringComparison.Ordinal);
-        cut.Find(".artifact-row[data-id$='@z1']").Click();
+        cut.On(".artifact-row[data-id$='@z1']", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("No preview for this kind of file.", cut.Find("#artifact-detail").TextContent, StringComparison.Ordinal));
     }
@@ -458,9 +459,9 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".artifact-row").Count));
 
-        cut.Find(".artifact-row[data-id$='@d1']").Click();
+        cut.On(".artifact-row[data-id$='@d1']", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal($"api/v1/projects/{_session.ProjectId}/artifacts/d1/download", cut.Find("#artifact-detail a.download").GetAttribute("href")));
-        cut.Find(".artifact-row[data-id$='@r1']").Click();
+        cut.On(".artifact-row[data-id$='@r1']", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#artifact-detail .download")));
     }
@@ -474,9 +475,9 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".artifact-row").Count));
 
-        cut.Find(".artifact-row[data-id$='@t1']").Click();
+        cut.On(".artifact-row[data-id$='@t1']", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal("hello", cut.Find("#artifact-preview-text").TextContent));
-        cut.Find(".artifact-row[data-id$='@j1']").KeyDown("Enter");
+        cut.On(".artifact-row[data-id$='@j1']", each => each.KeyDown("Enter"));
 
         cut.WaitForAssertion(() => Assert.Equal("{not json", cut.Find("#artifact-preview-text").TextContent));
     }

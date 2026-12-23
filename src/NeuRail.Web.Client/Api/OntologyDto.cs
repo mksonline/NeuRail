@@ -14,6 +14,7 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="UpdatedAt">When it last changed (UTC).</param>
 /// <param name="UpdatedBy">Who last changed it.</param>
 /// <param name="Version">The version a save must name.</param>
+/// <param name="Layout">The graph's picture as JSON (<see cref="OntologyLayout"/>); <see langword="null"/> until someone moved a thing.</param>
 public sealed record OntologyDto(
     Guid Id,
     string Name,
@@ -25,4 +26,5 @@ public sealed record OntologyDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     string? UpdatedBy,
-    int Version);
+    int Version,
+    string? Layout = null);

@@ -33,6 +33,10 @@ public sealed partial class NeuRailApi
         SendAsync<OntologyDto>(HttpMethod.Put, $"ontologies/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
 
     /// <inheritdoc />
+    public Task SaveOntologyLayoutAsync(Guid id, OntologyLayoutDto input, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Put, $"ontologies/{id}/layout", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
     public Task DeleteOntologyAsync(Guid id, CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Delete, $"ontologies/{id}", cancellationToken);
 

@@ -30,7 +30,7 @@ public sealed class MainLayoutTests : ClientTestContext
     {
         var cut = RenderLayout();
 
-        cut.Find("button[aria-label=Settings]").Click();
+        cut.On("button[aria-label=Settings]", each => each.Click());
 
         Assert.Equal($"Signed in as {UserName}", cut.Find("#account").TextContent);
         Assert.Equal(["Security", "Profile", "Settings", "Storage", "Environment", "Sign out"], cut.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
@@ -44,9 +44,9 @@ public sealed class MainLayoutTests : ClientTestContext
     public void SignOut_Chosen_EndsTheSessionAndLoadsTheSignInPage()
     {
         var cut = RenderLayout();
-        cut.Find("button[aria-label=Settings]").Click();
+        cut.On("button[aria-label=Settings]", each => each.Click());
 
-        cut.Find("#sign-out").Click();
+        cut.On("#sign-out", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.EndsWith("account/login", Navigation.Uri, StringComparison.Ordinal));
         Assert.Contains("SignOut", Api.Calls);
@@ -58,9 +58,9 @@ public sealed class MainLayoutTests : ClientTestContext
     {
         Api.FailWith(nameof(INeuRailApi.SignOutAsync), new ApiException("Unauthorized", ApiException.Unauthorized));
         var cut = RenderLayout();
-        cut.Find("button[aria-label=Settings]").Click();
+        cut.On("button[aria-label=Settings]", each => each.Click());
 
-        cut.Find("#sign-out").Click();
+        cut.On("#sign-out", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.EndsWith("account/login", Navigation.Uri, StringComparison.Ordinal));
     }
@@ -70,9 +70,9 @@ public sealed class MainLayoutTests : ClientTestContext
     {
         Api.FailWith(nameof(INeuRailApi.SignOutAsync), new ApiException("NeuRail can't reach the server.", ApiException.Unreachable));
         var cut = RenderLayout();
-        cut.Find("button[aria-label=Settings]").Click();
+        cut.On("button[aria-label=Settings]", each => each.Click());
 
-        cut.Find("#sign-out").Click();
+        cut.On("#sign-out", each => each.Click());
 
         // MudMenuItem closes its menu before it calls OnClick, so the handler can finish after Click returns (Iteration 4 close).
         cut.WaitForAssertion(() => Assert.Equal("You're still signed in: NeuRail can't reach the server.", Assert.Single(Services.GetRequiredService<ISnackbar>().ShownSnackbars).Message));
@@ -116,7 +116,7 @@ public sealed class MainLayoutTests : ClientTestContext
     {
         var cut = RenderLayout();
 
-        cut.Find("#theme").Click();
+        cut.On("#theme", each => each.Click());
 
         Assert.True(cut.FindComponent<MudThemeProvider>().Instance.GetState(x => x.IsDarkMode));
         Assert.Equal(ThemeMode.Dark, Assert.Single(Api.SavedPreferences).Theme);
@@ -128,7 +128,7 @@ public sealed class MainLayoutTests : ClientTestContext
         Preferences.Initialize(PreferencesDto.Default with { Theme = ThemeMode.Dark });
         var cut = RenderLayout();
 
-        cut.Find("#theme").Click();
+        cut.On("#theme", each => each.Click());
 
         Assert.False(cut.FindComponent<MudThemeProvider>().Instance.GetState(x => x.IsDarkMode));
         Assert.Equal(ThemeMode.Light, Assert.Single(Api.SavedPreferences).Theme);
@@ -140,7 +140,7 @@ public sealed class MainLayoutTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SavePreferencesAsync), new ApiException("NeuRail can't reach the server.", ApiException.Unreachable));
         var cut = RenderLayout();
 
-        cut.Find("#theme").Click();
+        cut.On("#theme", each => each.Click());
 
         Assert.True(cut.FindComponent<MudThemeProvider>().Instance.GetState(x => x.IsDarkMode));
         var snackbar = Assert.Single(Services.GetRequiredService<ISnackbar>().ShownSnackbars);
@@ -153,7 +153,7 @@ public sealed class MainLayoutTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SavePreferencesAsync), new ApiException("Unauthorized", ApiException.Unauthorized));
         var cut = RenderLayout();
 
-        cut.Find("#theme").Click();
+        cut.On("#theme", each => each.Click());
 
         Assert.Contains("account/login?ReturnUrl=", Navigation.History.First().Uri, StringComparison.Ordinal);
     }
@@ -173,11 +173,11 @@ public sealed class MainLayoutTests : ClientTestContext
     {
         var cut = RenderLayout();
 
-        cut.Find("#menu").Click();
+        cut.On("#menu", each => each.Click());
         Assert.Equal(("false", "Show the navigation"), (cut.Find("#menu").GetAttribute("aria-expanded"), cut.Find("#menu").GetAttribute("aria-label")));
         Assert.False(cut.FindComponent<MudDrawer>().Instance.GetState(x => x.Open));
 
-        cut.Find("#menu").Click();
+        cut.On("#menu", each => each.Click());
         Assert.True(cut.FindComponent<MudDrawer>().Instance.GetState(x => x.Open));
     }
 

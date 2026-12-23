@@ -81,13 +81,13 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
 
         Assert.Single(cut.FindAll(".card"));
         Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
         Assert.False(cut.Find("button#save").HasAttribute("disabled"));
         Assert.Empty(cut.FindAll("#widget-panel"));
-        cut.Find("#add-widget").Click();
+        cut.On("#add-widget", each => each.Click());
         Assert.NotNull(cut.Find("#widget-panel"));
     }
 
@@ -96,11 +96,11 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        cut.Find("#pin-panel").Click();
+        cut.On("#pin-panel", each => each.Click());
 
         Assert.Contains(Api.SavedPreferences, change => change.WidgetPanel == WidgetPanelMode.Docked);
         Assert.Contains("docked", cut.Find("#widget-panel").ClassName, StringComparison.Ordinal);
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
         Assert.NotNull(cut.Find("#widget-panel"));
     }
 
@@ -109,9 +109,9 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
         var cut = RenderPage();
-        cut.Find("#add-widget").Click();
+        cut.On("#add-widget", each => each.Click());
 
-        cut.Find("#view-expert").Click();
+        cut.On("#view-expert", each => each.Click());
 
         Assert.Contains(Api.SavedPreferences, change => change.EditorView == EditorView.Expert);
         Assert.NotEmpty(cut.FindAll("button.additional"));
@@ -123,7 +123,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SavePreferencesAsync), new ApiException("No.", 500));
         var cut = RenderPage();
 
-        cut.Find("#pin-panel").Click();
+        cut.On("#pin-panel", each => each.Click());
 
         Assert.Equal(["Your choice applies here, but it couldn't be remembered."], SnackbarMessages);
     }
@@ -134,7 +134,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.SavePreferencesAsync), new ApiException("Sign in.", ApiException.Unauthorized));
         var cut = RenderPage();
 
-        cut.Find("#view-expert").Click();
+        cut.On("#view-expert", each => each.Click());
 
         Assert.Contains("account/login", Navigation.Uri, StringComparison.Ordinal);
     }
@@ -146,7 +146,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         var cut = RenderPage();
         cut.FindComponent<WorkflowCanvas>().Instance.NodeMoved("llm", 480, 240);
 
-        cut.Find("button#save").Click();
+        cut.On("button#save", each => each.Click());
 
         var save = Assert.Single(Api.SavedWorkflows);
         Assert.Equal(3, save.Version);
@@ -160,10 +160,10 @@ public sealed class ProjectEditorTests : ClientTestContext
     public async Task Save_Twice_SendsTheNewVersion()
     {
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
-        cut.Find("button#save").Click();
-        cut.Find("#add-widget").Click();
-        cut.Find("[data-widget='flowchemy.text-output']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.On("button#save", each => each.Click());
+        cut.On("#add-widget", each => each.Click());
+        cut.On("[data-widget='flowchemy.text-output']", each => each.Click());
 
         await cut.InvokeAsync(() => cut.FindComponent<CommandShortcut>().Instance.PressedAsync());
 
@@ -186,9 +186,9 @@ public sealed class ProjectEditorTests : ClientTestContext
         var hold = new TaskCompletionSource();
         Api.SaveWorkflowHold = hold.Task;
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
 
-        cut.Find("button#save").Click();
+        cut.On("button#save", each => each.Click());
 
         Assert.Equal("Saving…", cut.Find("#save-state").TextContent);
         Assert.True(cut.Find("button#save").HasAttribute("disabled"));
@@ -202,8 +202,8 @@ public sealed class ProjectEditorTests : ClientTestContext
         var hold = new TaskCompletionSource();
         Api.SaveWorkflowHold = hold.Task;
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
-        cut.Find("button#save").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.On("button#save", each => each.Click());
 
         cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.NodeMoved("text-input", 480, 480));
         hold.SetResult();
@@ -215,15 +215,15 @@ public sealed class ProjectEditorTests : ClientTestContext
     public void Save_Stale_ShowsTheConflictAndReloadGetsTheLatest()
     {
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
         Api.Workflows[_project.Id] = (5, EditorModelTests.HelloWorld());
 
-        cut.Find("button#save").Click();
+        cut.On("button#save", each => each.Click());
 
         Assert.NotNull(cut.Find("#conflict"));
         Assert.Equal("Not saved", cut.Find("#save-state").TextContent);
         Assert.True(cut.Find("button#save").HasAttribute("disabled"));
-        cut.Find("#reload").Click();
+        cut.On("#reload", each => each.Click());
         Assert.Empty(cut.FindAll("#conflict"));
         Assert.Equal(4, cut.FindAll(".card").Count);
         Assert.Equal("All changes saved", cut.Find("#save-state").TextContent);
@@ -234,9 +234,9 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         Api.FailWith(nameof(IEditorApi.SaveWorkflowAsync), new ApiException("The workflow has problems.", 400));
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
 
-        cut.Find("button#save").Click();
+        cut.On("button#save", each => each.Click());
 
         Assert.Equal("The workflow has problems.", cut.Find("#error").TextContent.Trim());
         Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
@@ -276,7 +276,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
         Assert.Empty(Api.SavedWorkflows);
 
-        cut.Find("button#save").Click();
+        cut.On("button#save", each => each.Click());
 
         Assert.Single(Api.SavedWorkflows);
         cut.WaitForAssertion(() => Assert.Equal("All changes saved", cut.Find("#save-state").TextContent));
@@ -295,9 +295,9 @@ public sealed class ProjectEditorTests : ClientTestContext
     public async Task Canvas_LinkDropped_AddsTheLink()
     {
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
-        cut.Find("#add-widget").Click();
-        cut.Find("[data-widget='flowchemy.text-output']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.On("#add-widget", each => each.Click());
+        cut.On("[data-widget='flowchemy.text-output']", each => each.Click());
 
         await cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.LinkDropped("text-input", "text", "text-output", "text", null));
 
@@ -312,12 +312,12 @@ public sealed class ProjectEditorTests : ClientTestContext
         var cut = RenderPage();
         var canvas = cut.FindComponent<WorkflowCanvas>();
 
-        cut.FindAll("g[data-link]")[2].Click();
+        cut.On(screen => screen.FindAll("g[data-link]")[2].Click());
         Assert.Contains("selected", cut.FindAll("g[data-link]")[2].ClassName, StringComparison.Ordinal);
         cut.InvokeAsync(canvas.Instance.DeletePressed);
         Assert.Equal(2, cut.FindAll("g[data-link]").Count);
 
-        cut.Find("[data-node=llm]").Click();
+        cut.On("[data-node=llm]", each => each.Click());
         Assert.Contains("selected", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
         cut.InvokeAsync(canvas.Instance.DeletePressed);
         Assert.Empty(cut.FindAll("[data-node=llm]"));
@@ -330,12 +330,12 @@ public sealed class ProjectEditorTests : ClientTestContext
         var cut = RenderPage();
         var canvas = cut.FindComponent<WorkflowCanvas>();
 
-        cut.FindAll("g[data-link]")[0].Click();
+        cut.On(screen => screen.FindAll("g[data-link]")[0].Click());
         cut.InvokeAsync(canvas.Instance.BackgroundClicked);
         Assert.Empty(cut.FindAll("#link-delete"));
 
-        cut.FindAll("g[data-link]")[0].Click();
-        cut.Find("#link-delete").Click();
+        cut.On(screen => screen.FindAll("g[data-link]")[0].Click());
+        cut.On("#link-delete", each => each.Click());
         Assert.Equal(2, cut.FindAll("g[data-link]").Count);
         cut.InvokeAsync(canvas.Instance.DeletePressed);
         Assert.Equal(4, cut.FindAll(".card").Count);
@@ -353,7 +353,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         Assert.Equal("Add a widget that takes text", cut.Find("#link-picker .picker-head span").TextContent);
         Assert.Contains("left: 40px; top: 50px;", cut.Find("#link-picker").GetAttribute("style"), StringComparison.Ordinal);
         Assert.DoesNotContain(cut.FindAll("#link-picker .picker-item"), item => item.GetAttribute("data-widget") == TestWidgets.TextInput.TypeId);
-        cut.Find($"#link-picker [data-widget='{TestWidgets.TextOutput.TypeId}']").Click();
+        cut.On($"#link-picker [data-widget='{TestWidgets.TextOutput.TypeId}']", each => each.Click());
 
         Assert.Empty(cut.FindAll("#link-picker"));
         Assert.Equal(5, cut.FindAll(".card").Count);
@@ -369,9 +369,9 @@ public sealed class ProjectEditorTests : ClientTestContext
         var cut = RenderPage();
 
         await cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.LinkReleased("llm", "response", 600, 300, 40, 50));
-        cut.Find("#link-picker-search").Input("OUTPUT");
+        cut.On("#link-picker-search", each => each.Input("OUTPUT"));
         Assert.Equal([TestWidgets.TextOutput.TypeId], cut.FindAll("#link-picker .picker-item").Select(item => item.GetAttribute("data-widget")));
-        cut.Find("#link-picker-search").KeyDown("Enter");
+        cut.On("#link-picker-search", each => each.KeyDown("Enter"));
 
         Assert.Empty(cut.FindAll("#link-picker"));
         Assert.Single(cut.FindAll("[data-node=text-output]"));
@@ -387,11 +387,11 @@ public sealed class ProjectEditorTests : ClientTestContext
 
         // The picker's key and close handlers are async, so the picker can go after KeyDown or Click returns (Iteration 4 close).
         await Open();
-        cut.Find("#link-picker").KeyDown("Escape");
+        cut.On("#link-picker", each => each.KeyDown("Escape"));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-picker")));
 
         await Open();
-        cut.Find("#link-picker .picker-close").Click();
+        cut.On("#link-picker .picker-close", each => each.Click());
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#link-picker")));
 
         await Open();
@@ -414,8 +414,8 @@ public sealed class ProjectEditorTests : ClientTestContext
         var output = cut.Find("[data-node=greeting] [data-port-out]");
         Assert.Equal(("0", "button"), (output.GetAttribute("tabindex"), output.GetAttribute("role")));
 
-        cut.FindAll("g[data-link]").Single(link => link.GetAttribute("data-to") == "llm.prompt").Click();
-        cut.Find("#link-delete").Click();
+        cut.On(screen => screen.FindAll("g[data-link]").Single(link => link.GetAttribute("data-to") == "llm.prompt").Click());
+        cut.On("#link-delete", each => each.Click());
 
         var input = cut.Find("[data-node=llm] [data-port-in]");
         Assert.Contains("open", input.ClassName, StringComparison.Ordinal);
@@ -438,7 +438,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        cut.Find("button#lock").Click();
+        cut.On("button#lock", each => each.Click());
 
         Assert.Equal(("Unlock positions", "true"), (cut.Find("#lock").GetAttribute("aria-label"), cut.Find("#lock").GetAttribute("aria-pressed")));
         Assert.Contains("locked", cut.Find("#canvas").ClassName, StringComparison.Ordinal);
@@ -452,10 +452,10 @@ public sealed class ProjectEditorTests : ClientTestContext
         var canvas = module.SetupModule(invocation => invocation.Identifier == "attach");
         var cut = RenderPage();
 
-        cut.Find("button#zoom-in").Click();
-        cut.Find("button#zoom-out").Click();
-        cut.Find("button#fit").Click();
-        cut.Find("button#lock").Click();
+        cut.On("button#zoom-in", each => each.Click());
+        cut.On("button#zoom-out", each => each.Click());
+        cut.On("button#fit", each => each.Click());
+        cut.On("button#lock", each => each.Click());
 
         var attach = module.VerifyInvoke("attach");
         Assert.Contains("zoom = 0.75", attach.Arguments[2]!.ToString(), StringComparison.Ordinal);
@@ -520,7 +520,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
 
         Navigation.NavigateTo("projects");
         dialogs.WaitForAssertion(() => Assert.Contains("Leave without saving?", dialogs.Markup, StringComparison.Ordinal));
@@ -548,7 +548,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         };
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
 
         Navigation.NavigateTo("projects");
         await ClickButtonAsync(dialogs, "Leave");

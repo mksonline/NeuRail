@@ -21,14 +21,14 @@ public sealed record OntologyTextPiece(string Text, IssueSeverity? Severity);
 public sealed record OntologyThingChanges(string? Thing, IReadOnlyList<OntologyChange> Changes, bool CanReset);
 
 /// <summary>
-/// The Ontologies page's editor (the Advanced view's fallback, M11.2b): the text in YAML or JSON, checked with the
+/// The Ontologies page's editor (M11.2b): the text in YAML or JSON, checked with the
 /// same Core validator the server runs (layers 1–3) on every change, the problems with their places, the switch
-/// between YAML and JSON, discard, the comparison with the suggested baseline and reset at any scope, which one Undo
-/// takes back. No UI here, so it is tested without a browser.
+/// between YAML and JSON, discard, the comparison with the suggested baseline and reset at any scope, the edits of the graph
+/// and its panel, and the steps Undo and Redo walk (<c>.History.cs</c>). No UI here, so it is tested without a browser.
 /// </summary>
-public sealed class OntologyEditorModel
+public sealed partial class OntologyEditorModel
 {
-    private string? _undo;
+    private OntologyDocument? _savedDocument;
 
     /// <summary>The text being edited.</summary>
     public string Text { get; private set; } = string.Empty;
@@ -54,17 +54,14 @@ public sealed class OntologyEditorModel
     /// <summary>The problems, errors first.</summary>
     public IReadOnlyList<OntologyProblem> Problems { get; private set; } = [];
 
+    /// <summary>Where each part of the document is written, from the last read.</summary>
+    public OntologyPositions Positions { get; private set; } = OntologyPositions.None;
+
     /// <summary>Whether the text differs from the text saved.</summary>
     public bool IsDirty => !string.Equals(Text, SavedText, StringComparison.Ordinal) || Format != SavedFormat;
 
-    /// <summary>Whether Undo can take back the last reset.</summary>
-    public bool CanUndo => _undo is not null;
-
-    /// <summary>What Undo takes back, such as "Undo reset" or "Undo: Rename CustMstr to Customer".</summary>
-    public string UndoLabel { get; private set; } = "Undo";
-
     /// <summary>The document as last saved, or <see langword="null"/> when that text doesn't read.</summary>
-    public OntologyDocument? SavedDocument => OntologySerializer.Read(SavedText, SavedFormat).Document;
+    public OntologyDocument? SavedDocument => _savedDocument ??= OntologySerializer.Read(SavedText, SavedFormat).Document;
 
     /// <summary>What the last reset changed, for the audit log; <see langword="null"/> when the edit isn't a reset.</summary>
     public string? LastReset { get; private set; }
@@ -77,26 +74,39 @@ public sealed class OntologyEditorModel
     public void Load(OntologyDto ontology)
     {
         ArgumentNullException.ThrowIfNull(ontology);
-        SavedText = ontology.Document;
-        SavedFormat = ontology.Format;
+        (SavedText, SavedFormat, _savedDocument) = (ontology.Document, ontology.Format, null);
         Suggested = ontology.Suggested is null ? null : OntologySerializer.Read(ontology.Suggested, OntologyFormat.Yaml).Document;
-        _undo = null;
+        Layout = OntologyLayout.Read(ontology.Layout);
+        Forget();
         LastReset = null;
         Set(ontology.Document, ontology.Format);
+
+        // The same text: reading a large ontology once more takes the browser most of a second.
+        _savedDocument = Document;
     }
 
-    /// <summary>Takes the text the user typed and checks it.</summary>
+    /// <summary>Takes the text the user typed and checks it. What is typed until <see cref="EndTyping"/> is one step.</summary>
     /// <param name="text">The text.</param>
     public void Edit(string? text)
     {
-        _undo = null;
-        Set(text ?? string.Empty, Format);
+        text ??= string.Empty;
+        if (!_typing && !string.Equals(text, Text, StringComparison.Ordinal))
+        {
+            Remember(": typing");
+            _typing = true;
+        }
+
+        Set(text, Format);
     }
 
-    /// <summary>Goes back to the text last saved.</summary>
+    /// <summary>Goes back to the text last saved; Undo brings the changes back.</summary>
     public void Discard()
     {
-        _undo = null;
+        if (!string.Equals(Text, SavedText, StringComparison.Ordinal))
+        {
+            Remember(": discard changes");
+        }
+
         LastReset = null;
         Set(SavedText, SavedFormat);
     }
@@ -116,6 +126,7 @@ public sealed class OntologyEditorModel
             return false;
         }
 
+        EndTyping();
         Set(OntologySerializer.Write(Document, format), format);
         return true;
     }
@@ -151,47 +162,48 @@ public sealed class OntologyEditorModel
             return false;
         }
 
-        var before = Text;
-        Set(OntologySerializer.Write(OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks), Format), Format);
-        _undo = before;
+        var reset = OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks);
+        Remember(" reset");
+        Set(OntologySerializer.Write(reset, Format), Format);
         LastReset = Describe(scope);
-        UndoLabel = "Undo reset";
         return true;
     }
 
     /// <summary>
-    /// Applies an edit the map made (Simple view) and writes the document back in the current format, so the text view
-    /// shows it at once; Undo takes it back.
+    /// Applies an edit the graph or its panel made and writes the document back in the current format, so the text shows it
+    /// at once; Undo takes it back. A thing that got another name keeps its place in the picture.
     /// </summary>
     /// <param name="edit">The edit.</param>
     /// <param name="what">What it does, for the Undo button.</param>
-    /// <returns><see langword="false"/> when the text doesn't read, so the map can't edit it.</returns>
-    public bool Apply(Func<OntologyDocument, OntologyDocument> edit, string what)
+    /// <param name="place">What the same step does to the picture, such as where a new thing goes; <see langword="null"/> for nothing.</param>
+    /// <returns><see langword="false"/> when the text doesn't read, so it can't be edited this way, or the edit changed nothing.</returns>
+    public bool Apply(Func<OntologyDocument, OntologyDocument> edit, string what, Func<OntologyLayout, OntologyLayout>? place = null)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        if (Document is null)
+        if (Document is not { } before)
         {
             return false;
         }
 
-        var before = Text;
-        Set(OntologySerializer.Write(edit(Document), Format), Format);
-        _undo = before;
+        var after = edit(before);
+        if (ReferenceEquals(after, before))
+        {
+            return false;
+        }
+
+        Remember($": {what}");
         LastReset = null;
-        UndoLabel = $"Undo: {what}";
+        Set(OntologySerializer.Write(after, Format), Format);
+        Layout = Renamed(before, after) is var (from, to) ? Layout.Renamed(from, to) : Layout;
+        Layout = place?.Invoke(Layout) ?? Layout;
         return true;
     }
 
-    /// <summary>Takes back the last reset.</summary>
-    public void Undo()
-    {
-        if (_undo is { } before)
-        {
-            _undo = null;
-            LastReset = null;
-            Set(before, Format);
-        }
-    }
+    /// <summary>Whether a reset of a part to NeuRail's guess would change anything.</summary>
+    /// <param name="scope">The part.</param>
+    /// <returns><see langword="false"/> for a part that is as guessed, or that was added by hand.</returns>
+    public bool Differs(OntologyScope scope) =>
+        Suggested is { } suggested && Document is { } document && OntologyDiff.CanReset(document, suggested, scope) && !OntologyDiff.Reset(document, suggested, scope, keepAddedLinks: false).Equals(document);
 
     /// <summary>Takes new suggestions from the server and keeps the text being edited.</summary>
     /// <param name="ontology">The ontology as the server has it now.</param>
@@ -202,9 +214,17 @@ public sealed class OntologyEditorModel
         Recheck();
     }
 
-    /// <summary>Marks the text as saved, after the server took it.</summary>
+    /// <summary>Marks the text as saved, after the server took it. What was done before can still be undone.</summary>
     /// <param name="ontology">The ontology as saved.</param>
-    public void Saved(OntologyDto ontology) => Load(ontology);
+    public void Saved(OntologyDto ontology)
+    {
+        ArgumentNullException.ThrowIfNull(ontology);
+        EndTyping();
+        (SavedText, SavedFormat, _savedDocument) = (ontology.Document, ontology.Format, null);
+        Suggested = ontology.Suggested is null ? null : OntologySerializer.Read(ontology.Suggested, OntologyFormat.Yaml).Document;
+        LastReset = null;
+        Set(ontology.Document, ontology.Format);
+    }
 
     /// <summary>The pieces of each line for the underline layer: the text with each problem's place marked.</summary>
     /// <returns>One list of pieces per line of <see cref="Text"/>.</returns>
@@ -272,6 +292,7 @@ public sealed class OntologyEditorModel
         var context = new OntologyValidationContext { Sources = Sources, Suggested = Suggested };
         var result = OntologyValidator.Default.Check(text, format, context);
         Document = result.Document;
+        Positions = result.Positions;
         Problems = [.. result.Issues.Select(issue => new OntologyProblem(issue, result.Positions.Find(issue.Path)))];
     }
 

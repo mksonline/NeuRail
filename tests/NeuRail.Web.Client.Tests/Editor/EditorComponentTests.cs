@@ -80,7 +80,7 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = RenderCard("llm");
 
         Assert.Equal(["Auto System prompt", "Auto Temperature", "Auto Max output tokens"], cut.FindAll(".auto .chip").Select(chip => chip.TextContent.Trim()));
-        cut.FindAll(".auto .chip")[1].Click();
+        cut.On(screen => screen.FindAll(".auto .chip")[1].Click());
 
         Assert.Equal("Temperature: 0.7. The widget's default. Switch to Expert view to change it.", cut.Find(".reveal").TextContent.Trim());
         Assert.Equal("true", cut.FindAll(".auto .chip")[1].GetAttribute("aria-expanded"));
@@ -92,7 +92,7 @@ public sealed class EditorComponentTests : ClientTestContext
         _model.SetProperty("llm", "temperature", JsonValue.Create(1.5));
         var cut = RenderCard("llm");
 
-        cut.FindAll(".auto .chip")[1].Click();
+        cut.On(screen => screen.FindAll(".auto .chip")[1].Click());
 
         Assert.Equal("Temperature: 1.5. Set in Expert view.", cut.Find(".reveal").TextContent.Trim());
     }
@@ -104,7 +104,7 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = RenderCard("llm");
         Assert.Empty(cut.FindAll(".auto"));
 
-        cut.Find("button.additional").Click();
+        cut.On("button.additional", each => each.Click());
 
         Assert.Equal("true", cut.Find("button.additional").GetAttribute("aria-expanded"));
         Assert.Equal(["Connection *", "Model *", "System prompt", "Temperature", "Max output tokens"], cut.FindAll(".field-label label").Select(label => label.TextContent));
@@ -115,9 +115,9 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("llm");
 
-        cut.Find("button.label").DoubleClick();
-        cut.Find("input.label-input").Input("Writer");
-        cut.Find("input.label-input").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        cut.On("button.label", each => each.DoubleClick());
+        cut.On("input.label-input", each => each.Input("Writer"));
+        cut.On("input.label-input", each => each.KeyDown(new KeyboardEventArgs { Key = "Enter" }));
 
         Assert.Equal("Writer", _model.Find("llm")!.Label);
         Assert.Equal("Writer", cut.Find("button.label").TextContent);
@@ -128,9 +128,9 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("template");
 
-        cut.Find("button.label").KeyDown(new KeyboardEventArgs { Key = "F2" });
-        cut.Find("input.label-input").Input("Prompt Template");
-        cut.Find("input.label-input").Blur();
+        cut.On("button.label", each => each.KeyDown(new KeyboardEventArgs { Key = "F2" }));
+        cut.On("input.label-input", each => each.Input("Prompt Template"));
+        cut.On("input.label-input", each => each.Blur());
 
         Assert.Null(_model.Find("template")!.Label);
     }
@@ -140,9 +140,9 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("template");
 
-        cut.Find("button.label").KeyDown(new KeyboardEventArgs { Key = "Enter" });
-        cut.Find("input.label-input").Input("Other");
-        cut.Find("input.label-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.On("button.label", each => each.KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        cut.On("input.label-input", each => each.Input("Other"));
+        cut.On("input.label-input", each => each.KeyDown(new KeyboardEventArgs { Key = "Escape" }));
 
         Assert.Equal("Greeting", _model.Find("template")!.Label);
         Assert.Empty(cut.FindAll("input.label-input"));
@@ -153,10 +153,10 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("llm");
 
-        cut.Find("[data-node=llm]").Click();
+        cut.On("[data-node=llm]", each => each.Click());
         Assert.Equal("llm", _session.Selected);
 
-        cut.Find("button[aria-label='Remove LLM Chat']").Click();
+        cut.On("button[aria-label='Remove LLM Chat']", each => each.Click());
         Assert.Null(_model.Find("llm"));
     }
 
@@ -168,7 +168,7 @@ public sealed class EditorComponentTests : ClientTestContext
         // card's renders.
         _session.View = EditorView.Expert;
         cut = RenderCard("template");
-        cut.Find("button.additional").Click();
+        cut.On("button.additional", each => each.Click());
         var field = cut.FindComponent<Client.Editor.Properties.KeyValuePropertyEditor>();
         var renders = field.RenderCount;
 
@@ -211,12 +211,12 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("template");
 
-        cut.Find("#template-input-add-input").Click();
-        cut.Find("#template-input-new-input").Input("Tone");
-        cut.Find("button[aria-label='Add the input']").Click();
+        cut.On("#template-input-add-input", each => each.Click());
+        cut.On("#template-input-new-input", each => each.Input("Tone"));
+        cut.On("button[aria-label='Add the input']", each => each.Click());
         Assert.Contains("lowercase letter", cut.Find(".add-error").TextContent, StringComparison.Ordinal);
 
-        cut.Find("#template-input-new-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.On("#template-input-new-input", each => each.KeyDown(new KeyboardEventArgs { Key = "Escape" }));
         Assert.Empty(cut.FindAll(".add-error"));
         Assert.Equal(2, _model.Find("template")!.NamesOf("input").Count);
     }
@@ -226,7 +226,7 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("template");
 
-        cut.Find("button[aria-label='Move tone up']").Click();
+        cut.On("button[aria-label='Move tone up']", each => each.Click());
         Assert.Equal(["tone", "greeting"], _model.Find("template")!.NamesOf("input"));
 
         var entries = cut.FindAll(".entry");
@@ -245,8 +245,8 @@ public sealed class EditorComponentTests : ClientTestContext
         _model.Connect(new PortAddress("text-input", "text"), new PortAddress("template", "input"));
         var cut = RenderCard("template");
 
-        cut.Find("button[aria-label='Remove the link from Text Input']").Click();
-        cut.Find("button[aria-label='Remove the input tone']").Click();
+        cut.On("button[aria-label='Remove the link from Text Input']", each => each.Click());
+        cut.On("button[aria-label='Remove the input tone']", each => each.Click());
 
         Assert.Equal(["greeting"], _model.Find("template")!.NamesOf("input"));
         Assert.Equal(2, _model.Links.Count);
@@ -257,7 +257,7 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderCard("template");
         Assert.Equal(["Auto Combine", "Auto If a source fails", "Auto Variables"], cut.FindAll(".auto .chip").Select(chip => chip.TextContent.Trim()));
-        cut.FindAll(".auto .chip")[0].Click();
+        cut.On(screen => screen.FindAll(".auto .chip")[0].Click());
         Assert.Contains("Linked values arrive as a list", cut.Find(".reveal").TextContent, StringComparison.Ordinal);
 
         _session.View = EditorView.Expert;
@@ -274,11 +274,11 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = RenderPanel();
 
         Assert.Equal(["Inputs", "Loaders", "Prompts", "Models", "Outputs", "Testing"], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
-        cut.Find("#widget-search").Input("chat");
+        cut.On("#widget-search", each => each.Input("chat"));
         Assert.Equal(["LLM Chat"], cut.FindAll(".widget-name").Select(name => name.TextContent));
-        cut.Find("#widget-search").Input("outputs");
+        cut.On("#widget-search", each => each.Input("outputs"));
         Assert.Equal(["Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent));
-        cut.Find("#widget-search").Input("nothing like this");
+        cut.On("#widget-search", each => each.Input("nothing like this"));
         Assert.Contains("No widget matches", cut.Find("#no-widgets").TextContent, StringComparison.Ordinal);
     }
 
@@ -289,7 +289,7 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
 
         var designer = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
-        cut.Find("#view-expert").Click();
+        cut.On("#view-expert", each => each.Click());
         var expert = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
 
         Assert.Contains("Data Source", designer);
@@ -305,11 +305,11 @@ public sealed class EditorComponentTests : ClientTestContext
         _session.View = EditorView.Expert;
         var cut = RenderPanel();
 
-        cut.Find("#widget-search").Input("text");
+        cut.On("#widget-search", each => each.Input("text"));
 
         Assert.Equal([WidgetPanel.ResultsHeading], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
         Assert.Equal(["Text Input", "Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent).Take(2));
-        cut.Find("#widget-search").Input(string.Empty);
+        cut.On("#widget-search", each => each.Input(string.Empty));
         Assert.Equal("Inputs", cut.FindAll(".category-header span:not(.count)")[0].TextContent);
     }
 
@@ -335,7 +335,7 @@ public sealed class EditorComponentTests : ClientTestContext
 
         var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
         var designer = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
-        cut.Find("#view-expert").Click();
+        cut.On("#view-expert", each => each.Click());
 
         Assert.Equal(["Text Input"], designer);
         Assert.Equal(["Raw Reader", "Text Input"], cut.FindAll(".widget-name").Select(name => name.TextContent));
@@ -411,7 +411,7 @@ public sealed class EditorComponentTests : ClientTestContext
         await cut.InvokeAsync(() => cut.Instance.LinkReleased("greeting", "text", 0, 0, 0, 0));
 
         // Each word must match somewhere: "template" in the name, "widget" in the description.
-        cut.Find("#link-picker-search").Input("template widget");
+        cut.On("#link-picker-search", each => each.Input("template widget"));
 
         Assert.Equal(["flowchemy.prompt-template"], cut.FindAll("#link-picker .picker-item").Select(item => item.GetAttribute("data-widget")));
     }
@@ -455,11 +455,11 @@ public sealed class EditorComponentTests : ClientTestContext
     {
         var cut = RenderPanel();
 
-        cut.FindAll(".category-header")[0].Click();
+        cut.On(screen => screen.FindAll(".category-header")[0].Click());
 
         Assert.Equal("false", cut.FindAll(".category-header")[0].GetAttribute("aria-expanded"));
         Assert.DoesNotContain("Text Input", cut.FindAll(".widget-name").Select(name => name.TextContent));
-        cut.FindAll(".category-header")[0].Click();
+        cut.On(screen => screen.FindAll(".category-header")[0].Click());
         Assert.Contains("Text Input", cut.FindAll(".widget-name").Select(name => name.TextContent));
     }
 
@@ -469,7 +469,7 @@ public sealed class EditorComponentTests : ClientTestContext
         string? added = null;
         var cut = RenderPanel(onAdd: type => added = type);
 
-        cut.Find("[data-widget='flowchemy.llm-chat']").Click();
+        cut.On("[data-widget='flowchemy.llm-chat']", each => each.Click());
         cut.Find("[data-widget='flowchemy.text-output']").DragStart();
 
         Assert.Equal("flowchemy.llm-chat", added);
@@ -485,9 +485,9 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = RenderPanel(onMode: chosen => mode = chosen, onView: chosen => view = chosen, onClose: () => closed = true);
         Assert.Contains("floating", cut.Find("#widget-panel").ClassName, StringComparison.Ordinal);
 
-        cut.Find("#pin-panel").Click();
-        cut.Find("#view-expert").Click();
-        cut.Find("#close-panel").Click();
+        cut.On("#pin-panel", each => each.Click());
+        cut.On("#view-expert", each => each.Click());
+        cut.On("#close-panel", each => each.Click());
 
         Assert.Equal((WidgetPanelMode.Docked, EditorView.Expert, true), (mode, view, closed));
         Assert.Equal(EditorView.Expert, _session.View);
@@ -501,7 +501,7 @@ public sealed class EditorComponentTests : ClientTestContext
         var cut = RenderPanel(WidgetPanelMode.Docked, onMode: chosen => mode = chosen);
 
         Assert.Equal("Unpin the panel so it floats", cut.Find("#pin-panel").GetAttribute("aria-label"));
-        cut.Find("#pin-panel").Click();
+        cut.On("#pin-panel", each => each.Click());
 
         Assert.Equal(WidgetPanelMode.Floating, mode);
     }

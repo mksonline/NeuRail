@@ -1,0 +1,107 @@
+@inherits OntologyEditPart
+@* What is selected on the graph (spec §6.3): Details, the whole text with the selection's lines marked, and its problems. *@
+<aside class="panel" aria-label="@Heading">
+    <header class="panel-head">
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" OnClick="BackAsync" Disabled="@(_back.Count == 0)" aria-label="Back to what was selected before" id="panel-back" />
+        @if (Node is { } node)
+        {
+            <span class="dot" style="@DotStyle(node.Thing)" aria-hidden="true"></span>
+        }
+        <h2 id="panel-title">@Heading</h2>
+        @if (Selection.Kind == OntologySelectionKind.Thing && Asked is null)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.CenterFocusStrong" Size="Size.Small" OnClick="() => FocusedChanged.InvokeAsync(Focused == Selection.Thing ? null : Selection.Thing)"
+                           Color="@(Focused == Selection.Thing ? Color.Primary : Color.Default)" aria-label="@($"Show only {Selection.Thing} and what it is linked to")" title="Show only this and what it is linked to (F)" aria-pressed="@(Focused == Selection.Thing ? "true" : "false")" id="panel-focus" />
+        }
+        @if (Selection.Kind != OntologySelectionKind.None)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.MyLocation" Size="Size.Small" OnClick="() => Located.InvokeAsync(Selection)" aria-label="Show it on the graph" id="panel-locate" />
+        }
+        <MudIconButton Icon="@(Wide ? Icons.Material.Filled.CloseFullscreen : Icons.Material.Filled.OpenInFull)" Size="Size.Small" OnClick="() => WideChanged.InvokeAsync(!Wide)"
+                       aria-label="@(Wide ? "Make the panel narrower" : "Make the panel wider")" aria-pressed="@(Wide ? "true" : "false")" id="panel-wide" />
+    </header>
+    <MudTabs Elevation="0" Rounded="true" KeepPanelsAlive="true" MinimumTabWidth="80px" TabPanelsClass="panel-body" @bind-ActivePanelIndex="Tab" id="panel-tabs">
+        <MudTabPanel Text="Details">
+            <div class="details-tab" @key="_fresh">
+                @if (Document is null)
+                {
+                    <p class="quiet" id="panel-unreadable">Fix the text to see the details.</p>
+                }
+                else if (Asked is { } asked)
+                {
+                    <QuestionDetails Model="Model" Graph="Graph!" Preview="asked" SelectionChanged="SelectionChanged" Changed="Changed" Ended="QuestionEnded" Disabled="CantEdit" />
+                }
+                else if (Selection.Kind == OntologySelectionKind.Thing)
+                {
+                    <ThingDetails Model="Model" Document="Document" Graph="Graph!" Thing="@(Selection.Thing!)" OntologyId="OntologyId" Dragged="Dragged" DotStyle="DotStyle" SelectionChanged="SelectionChanged"
+                                  Changed="FollowAsync" Disabled="CantEdit" />
+                }
+                else if (Selection.Kind == OntologySelectionKind.Link)
+                {
+                    <LinkDetails Model="Model" Document="Document" Graph="Graph!" Thing="@(Selection.Thing!)" Link="@(Selection.Link!)" IsNew="@(Selection == New)" Report="Report" DotStyle="DotStyle"
+                                 SelectionChanged="SelectionChanged" Changed="FollowAsync" Disabled="CantEdit" Check="CheckAsync" Checking="_checking" CheckProblem="@_checkProblem" />
+                }
+                else if (Selection.Kind == OntologySelectionKind.IsA)
+                {
+                    <p class="sentence" id="kind-sentence">Each @Selection.Thing is a kind of @Document.Classes[Selection.Thing!].IsA.</p>
+                    <p class="quiet">It has every detail of that thing. Change it in the text, at <code>is_a</code>.</p>
+                }
+                else
+                {
+                    <OntologyOverview Model="Model" Document="Document" Graph="Graph!" DotStyle="DotStyle" SelectionChanged="SelectionChanged" Checking="_checking" CheckProblem="@_checkProblem"
+                                      Report="Report" ReportHolds="ReportHolds" Answered="Answered" AcceptAll="AcceptAll" Check="CheckAsync" CanCheck="@(!CantEdit)" Changed="FollowAsync" Disabled="CantEdit"
+                                      Name="@Name" NameChanged="NameChanged" Description="@Description" DescriptionChanged="DescriptionChanged" AddSource="AddSource" />
+                }
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="YAML / JSON">
+            <div class="text-tab">
+                <div class="text-head">
+                    <div class="format" role="group" aria-label="Show as">
+                        <button type="button" aria-pressed="@Pressed(OntologyFormat.Yaml)" @onclick="() => SwitchAsync(OntologyFormat.Yaml)" disabled="@Disabled" id="format-yaml">YAML</button>
+                        <button type="button" aria-pressed="@Pressed(OntologyFormat.Json)" @onclick="() => SwitchAsync(OntologyFormat.Json)" disabled="@Disabled" id="format-json">JSON</button>
+                    </div>
+                    <CheckField Id="show-changes" Label="Show the changes since NeuRail's guess" Value="_changes" Commit="ShowChangesAsync" />
+                </div>
+                @if (_formatProblem is { } formatProblem)
+                {
+                    <p class="field-problem" role="alert" id="format-problem">@formatProblem</p>
+                }
+                @if (_changes)
+                {
+                    <OntologyChangesList Model="Model" Thing="@Selection.Thing" Reset="ResetAsync" Disabled="Disabled" />
+                }
+                else if (_textOpened)
+                {
+                    <OntologyTextEditor Model="Model" Checked="FollowTextAsync" Disabled="Disabled" Focus="_focus" OnScreen="@(Tab == TextTab)" LineClicked="LineClickedAsync" DescribedBy="@(Tab == ProblemsTab ? "panel-problems" : null)" />
+                }
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="@ProblemsTitle">
+            @if (Tab != ProblemsTab)
+            {
+                // Built when someone opens it: a large ontology can have hundreds.
+            }
+            else if (Shown.Count == 0)
+            {
+                <p class="quiet" id="panel-no-problems">@(Selection.Kind == OntologySelectionKind.None ? "No problems." : "No problems here.")</p>
+            }
+            else
+            {
+                var groups = Groups;
+                @foreach (var group in groups)
+                {
+                    @if (group.Key.Length > 0)
+                    {
+                        <h3 class="group">@group.Key</h3>
+                    }
+                    <OntologyProblemList Problems="group" Id="@(ReferenceEquals(group, groups[0]) ? "panel-problems" : null)" Chosen="ChooseAsync" />
+                }
+            }
+            @if (Tab == ProblemsTab && Elsewhere > 0)
+            {
+                <MudButton Size="Size.Small" OnClick="() => SelectionChanged.InvokeAsync(OntologySelection.Whole)" id="panel-elsewhere">@ElsewhereText</MudButton>
+            }
+        </MudTabPanel>
+    </MudTabs>
+</aside>

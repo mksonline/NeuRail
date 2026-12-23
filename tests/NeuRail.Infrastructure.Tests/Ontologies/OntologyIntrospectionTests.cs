@@ -8,6 +8,7 @@ using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Ontologies;
+using NeuRail.Infrastructure.Tests.Tables;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -284,7 +285,7 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
     [InlineData("sqlserver", "real", "float")]
     [InlineData("sqlserver", "nvarchar", null)]
     public void Range_DeclaredType_IsTheLinkMLType(string engine, string declared, string? expected) =>
-        Assert.Equal(expected, DatabaseOntologyIntrospector.Range(engine, declared));
+        Assert.Equal(expected, Engines.All.Find(engine)!.RangeOf(declared));
 
     [Fact]
     public void Add_SameColumnNameWithAnotherDefinition_IsNamedAfterItsThing()
@@ -317,7 +318,7 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
         ]);
         var keys = new Table("Schema", [new("table_name", ColumnType.Text), new("column_name", ColumnType.Text), new("target_table", ColumnType.Text)], [["dbo.lines", "order_id", "dbo.orders"]]);
 
-        var (tables, links) = DatabaseOntologyIntrospector.Read("sqlserver", columns, keys);
+        var (tables, links) = DatabaseOntologyIntrospector.Read(Engines.SqlServer, columns, keys);
 
         Assert.Equal(["dbo.orders", "dbo.lines"], tables.Select(table => table.Table));
         Assert.True(tables[0].Columns[0].Identifier);
@@ -410,5 +411,41 @@ public sealed class OntologyIntrospectionTests : IAsyncLifetime
                 : throw new WidgetException($"The store has no file \"{path}\".");
 
         public Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData("MgrID", "mgr")]
+    [InlineData("mgr_id", "mgr")]
+    [InlineData("MGR_ID", "mgr")]
+    [InlineData("ManagerId", "manager")]
+    [InlineData("reports_to", "reports_to")]
+    [InlineData("paid", "paid")]
+    [InlineData("ParentKey", "parent_key")]
+    [InlineData("_id", "employee")]
+    public void Draft_ForeignKeyToItsOwnTable_IsNamedAfterItsColumn(string column, string expected)
+    {
+        var builder = new OntologyDraftBuilder();
+        builder.Add("Db", [new DraftTable("Employees", [new DraftColumn("EmpNo", "integer", Identifier: true), new DraftColumn(column, "integer")])], [new DraftLink("Employees", column, "Employees")]);
+
+        var draft = builder.Build("Db");
+
+        Assert.Equal(["EmpNo", expected], draft.Classes["Employee"].Slots);
+        Assert.Equal("Employee", draft.Slots[expected].Range);
+        Assert.Equal(column, draft.Slots[expected].Annotation(OntologyAnnotations.Column));
+    }
+
+    [Fact]
+    public void Draft_OtherForeignKeys_KeepTheirNames()
+    {
+        var builder = new OntologyDraftBuilder();
+        builder.Add(
+            "Db",
+            [
+                new DraftTable("customers", [new DraftColumn("id", "integer", Identifier: true)]),
+                new DraftTable("orders", [new DraftColumn("customer_id"), new DraftColumn("CustNo")]),
+            ],
+            [new DraftLink("orders", "customer_id", "customers"), new DraftLink("orders", "CustNo", "customers")]);
+
+        Assert.Equal(["customer", "order_customer"], builder.Build("Db").Classes["Order"].Slots);
     }
 }

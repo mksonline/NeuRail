@@ -52,6 +52,20 @@ public sealed class SqlServerQueryDialect : IQueryDialect
             };
         }
 
+        // Whether a lone \r ends a -- comment is for the server to say, so the check never has to guess what it reads.
+        if (tokens.Exists(token => token.Kind == QueryTokenKind.Comment && token.Text.StartsWith("--", StringComparison.Ordinal)
+            && token.Start + token.Text.Length < query.Length && query[token.Start + token.Text.Length] == '\r'
+            && (token.Start + token.Text.Length + 1 == query.Length || query[token.Start + token.Text.Length + 1] != '\n')))
+        {
+            return new QueryAnalysis
+            {
+                Tokens = tokens,
+                Statements = [],
+                Issues = [ValidationIssue.Error(
+                    IssueCodes.QueryUnreadable, "A -- comment ends with a lone carriage return, which databases read differently.", "End the line with a line feed, then run again.")],
+            };
+        }
+
         var statements = script.Batches.SelectMany(batch => batch.Statements).Select(Classify).ToList();
         var inside = new Inside();
         foreach (var statement in script.Batches.SelectMany(batch => batch.Statements).Where(statement => statement is SelectStatement { Into: null }))
@@ -105,9 +119,11 @@ public sealed class SqlServerQueryDialect : IQueryDialect
                 TSqlTokenType.Integer or TSqlTokenType.Numeric or TSqlTokenType.Real or TSqlTokenType.Money or TSqlTokenType.HexLiteral =>
                     new QueryToken(QueryTokenKind.Number, text, token.Offset, text),
                 TSqlTokenType.Variable => new QueryToken(QueryTokenKind.Parameter, text, token.Offset, text),
-                TSqlTokenType.QuotedIdentifier => new QueryToken(QueryTokenKind.QuotedName, text, token.Offset, text.Length >= 2 ? text[1..^1] : text),
+                // [name] and "name": with QUOTED_IDENTIFIER on, as the client connects, double quotes hold a name.
+                TSqlTokenType.QuotedIdentifier or TSqlTokenType.AsciiStringOrQuotedIdentifier => new QueryToken(QueryTokenKind.QuotedName, text, token.Offset, UnquoteName(text)),
                 TSqlTokenType.LeftParenthesis or TSqlTokenType.RightParenthesis or TSqlTokenType.Comma or TSqlTokenType.Dot or TSqlTokenType.Semicolon =>
                     new QueryToken(QueryTokenKind.Punctuation, text, token.Offset, text),
+                TSqlTokenType.Identifier => new QueryToken(QueryTokenKind.Word, text, token.Offset, text),
                 _ when text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') => new QueryToken(QueryTokenKind.Word, text, token.Offset, text),
                 _ => new QueryToken(QueryTokenKind.Operator, text, token.Offset, text),
             };
@@ -119,6 +135,11 @@ public sealed class SqlServerQueryDialect : IQueryDialect
 
         return tokens;
     }
+
+    private static string UnquoteName(string text) =>
+        text.Length < 2 ? text
+            : text[0] == '[' ? text[1..^1].Replace("]]", "]", StringComparison.Ordinal)
+            : text[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
 
     private static string Unquote(string literal)
     {

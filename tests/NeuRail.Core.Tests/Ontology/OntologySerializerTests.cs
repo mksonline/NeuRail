@@ -35,6 +35,51 @@ public sealed class OntologySerializerTests
         Assert.DoesNotContain(fromJson.Issues, issue => issue.Severity == IssueSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("sales.ontology.yaml")]
+    [InlineData("invoices.ontology.yaml")]
+    [InlineData("kitchen-sink.ontology.yaml")]
+    [InlineData("minimal.ontology.json")]
+    public void Read_DocumentWithoutTheNewKeys_WritesTheSameText(string fixture)
+    {
+        // Pinned before M18.1: a document that uses none of its keys is written as it was before them.
+        var document = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology(fixture)).Document!;
+
+        Assert.Equal(
+            NeuRail.TestKit.Fixtures.ReadOntology($"Written.{fixture.Split('.')[0]}.written.yaml").ReplaceLineEndings("\n"),
+            OntologySerializer.Write(document, OntologyFormat.Yaml));
+    }
+
+    [Fact]
+    public void Read_SlotTitleAndAliases_AreTypedNotExtra()
+    {
+        var read = OntologySerializer.Read(NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml"));
+
+        Assert.Empty(read.Issues);
+        var manager = read.Document!.Slots["manager"];
+        Assert.Equal("reports to", manager.Title);
+        Assert.Equal(["boss", "line manager"], manager.Aliases);
+        Assert.Empty(manager.Extra);
+        Assert.Equal(["employee number"], read.Document.Slots["emp_id"].Aliases);
+    }
+
+    [Fact]
+    public void Write_SlotTitleAndAliases_RoundTripInYamlAndJson()
+    {
+        var document = OntologySerializer.Read("classes:\n  A:\n    slots: [b]\n    slot_usage:\n      b: { title: owns, aliases: [\"yes\", x] }\nslots:\n  b: { title: has, aliases: [c d], range: A }\n").Document!;
+
+        foreach (var format in new[] { OntologyFormat.Yaml, OntologyFormat.Json })
+        {
+            var again = OntologySerializer.Read(OntologySerializer.Write(document, format), format);
+            Assert.Empty(again.Issues);
+            Assert.Equal(document, again.Document);
+        }
+
+        Assert.Contains("title: has", OntologySerializer.Write(document, OntologyFormat.Yaml), StringComparison.Ordinal);
+        Assert.NotEqual(document, document with { Slots = document.Slots.SetItem("b", document.Slots["b"] with { Aliases = [] }) });
+        Assert.NotEqual(document, document with { Slots = document.Slots.SetItem("b", document.Slots["b"] with { Title = "is" }) });
+    }
+
     [Fact]
     public void Read_SpecExample_TypesEveryKnownKey()
     {
@@ -281,6 +326,43 @@ public sealed class OntologySerializerTests
         Assert.Equal(3, read.Positions.Find("classes.A.slots[9]")!.Value.Line);
         Assert.Null(read.Positions.Find("enums.x"));
         Assert.Null(OntologyPositions.None.Find("classes"));
+    }
+
+    [Theory]
+    [InlineData(OntologyFormat.Yaml, "  manager:", "slots.manager")]
+    [InlineData(OntologyFormat.Yaml, "    title: reports to", "slots.manager.title")]
+    [InlineData(OntologyFormat.Yaml, "  Employee:", "classes.Employee")]
+    [InlineData(OntologyFormat.Yaml, "    slots: [emp_id", "classes.Employee.slots")]
+    [InlineData(OntologyFormat.Yaml, "  first_name: {", "slots.first_name")]
+    [InlineData(OntologyFormat.Json, "    \"manager\": {", "slots.manager")]
+    public void PathAt_LineInsideAClassOrSlot_GivesItsPath(OntologyFormat format, string starts, string expected)
+    {
+        var text = NeuRail.TestKit.Fixtures.ReadOntology("hr.ontology.yaml");
+        if (format == OntologyFormat.Json)
+        {
+            text = OntologySerializer.Write(OntologySerializer.Read(text).Document!, OntologyFormat.Json);
+        }
+
+        var line = Array.FindIndex(text.Split('\n'), each => each.StartsWith(starts, StringComparison.Ordinal)) + 1;
+
+        Assert.Equal(expected, OntologySerializer.Read(text, format).Positions.PathAt(line));
+    }
+
+    [Fact]
+    public void PathAt_ALineWithNothingOfItsOwn_IsThePartAroundIt()
+    {
+        var read = OntologySerializer.Read("{\n \"classes\": {\n  \"A\": {\n   \"slots\": [\n    \"a\"\n   ]\n  }\n }\n}\n");
+
+        Assert.Equal("classes.A.slots", read.Positions.PathAt(6));
+        Assert.Equal("classes.A", read.Positions.PathAt(7));
+    }
+
+    [Fact]
+    public void PathAt_LineOutsideEverything_IsNull()
+    {
+        Assert.Null(OntologySerializer.Read("name: a\n").Positions.PathAt(0));
+        Assert.Null(OntologySerializer.Read("name: a\n\n\n").Positions.PathAt(9));
+        Assert.Null(OntologyPositions.None.PathAt(1));
     }
 
     [Theory]

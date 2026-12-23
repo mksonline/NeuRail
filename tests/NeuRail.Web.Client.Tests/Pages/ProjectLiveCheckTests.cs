@@ -48,8 +48,8 @@ public sealed class ProjectLiveCheckTests : ClientTestContext
         var cut = RenderPage();
         cut.WaitForAssertion(() => Assert.Single(Api.Checks));
 
-        cut.Find("#add-widget").Click();
-        cut.Find("[data-widget='flowchemy.text-input']").Click();
+        cut.On("#add-widget", each => each.Click());
+        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(2, Api.Checks.Count));
         Assert.Equal(Api.Checks[0].Document.Widgets.Count + 1, Api.Checks[^1].Document.Widgets.Count);

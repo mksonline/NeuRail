@@ -27,6 +27,9 @@ internal static partial class OntologyEndpoints
     // A document of MaxBytes escaped in JSON can take several times its size.
     private const long RequestLimit = 4L * OntologyLimits.MaxBytes;
 
+    // The picture travels as text in JSON, where each of its quotes takes six characters.
+    private const long LayoutRequestLimit = 4L * OntologyLayout.MaxBytes;
+
     private const string ProblemTitle = "The ontology has problems.";
 
     /// <summary>Maps the ontology endpoints.</summary>
@@ -37,9 +40,10 @@ internal static partial class OntologyEndpoints
         ontologies.MapGet(string.Empty, ListAsync);
         ontologies.MapPost(string.Empty, CreateAsync);
         ontologies.MapPost("/import", ImportAsync).RequireRateLimiting(RateLimits.Import);
-        ontologies.MapPost("/check", CheckAsync).RequireRateLimiting(RateLimits.Runs);
+        ontologies.MapPost("/check", CheckAsync).RequireRateLimiting(RateLimits.Check);
         ontologies.MapGet("/{id:guid}", GetAsync);
         ontologies.MapPut("/{id:guid}", UpdateAsync);
+        ontologies.MapPut("/{id:guid}/layout", SaveLayoutAsync).WithMetadata(new RequestSizeLimitAttribute(LayoutRequestLimit)).RequireRateLimiting(RateLimits.Check);
         ontologies.MapDelete("/{id:guid}", DeleteAsync);
         ontologies.MapGet("/{id:guid}/usage", UsageAsync);
         ontologies.MapGet("/{id:guid}/export", ExportAsync);
@@ -273,6 +277,21 @@ internal static partial class OntologyEndpoints
 
     private static string NameInUse(string name) => $"An ontology named \"{name}\" already exists.";
 
+    // Where the graph shows things (spec §5.8). It changes no meaning: no new version, no change time, no audit row, and the
+    // last save wins. One update on the row, so it can't get in the way of someone saving the ontology itself.
+    private static async Task<Results<NotFound, ValidationProblem, NoContent>> SaveLayoutAsync(
+        Guid id, OntologyLayoutDto input, NeuRailDbContext db, CancellationToken cancellationToken)
+    {
+        if (!OntologyLayout.TryValidate(input.Layout, out var problem))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["layout"] = [problem!] }, title: ProblemTitle);
+        }
+
+        var layout = OntologyLayout.Read(input.Layout).Write();
+        var saved = await db.Ontologies.Where(row => row.Id == id).ExecuteUpdateAsync(row => row.SetProperty(each => each.Layout, layout), cancellationToken);
+        return saved == 0 ? TypedResults.NotFound() : TypedResults.NoContent();
+    }
+
     private static string? UserName(HttpContext context) =>
         context.User.Identity?.Name is { Length: > 0 } name ? name[..Math.Min(name.Length, OntologyRecord.MaxUpdatedByLength)] : null;
 
@@ -287,5 +306,6 @@ internal static partial class OntologyEndpoints
         ApiEndpoints.Utc(row.CreatedAt),
         ApiEndpoints.Utc(row.UpdatedAt),
         row.UpdatedBy,
-        row.Version);
+        row.Version,
+        row.Layout);
 }

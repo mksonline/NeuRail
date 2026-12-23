@@ -1,4 +1,6 @@
 using System.Text;
+using NeuRail.Core.Artifacts;
+using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Options;
@@ -24,6 +26,57 @@ internal sealed class StoreFileReader(IDocumentStores stores, IOptions<DocumentS
         return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Reads the fields that name a store file: the store as <c>$store:Name</c> or its plain name, and the path in it.</summary>
+    /// <param name="store">The store.</param>
+    /// <param name="path">The path; <c>\\</c> is read as <c>/</c>.</param>
+    /// <param name="extensions">The file types allowed.</param>
+    /// <param name="what">What the file is, for the messages: <c>a SQLite file</c>.</param>
+    /// <returns>The store's name and the path.</returns>
+    /// <exception cref="WidgetException">A field is empty, or the file has another type.</exception>
+    public static (string Store, string Path) Locate(string? store, string? path, IReadOnlyList<string> extensions, string what)
+    {
+        var name = ReferenceSyntax.Store.HasReferences(store ?? string.Empty) ? ReferenceSyntax.Store.ReferencedNames(store!).FirstOrDefault() : store?.Trim();
+        var file = (path ?? string.Empty).Trim().Replace('\\', '/').Trim('/');
+        if (string.IsNullOrEmpty(name) || file.Length == 0)
+        {
+            throw new WidgetException($"Give the store and the path of {what}.", "Pick a store and a file inside it.");
+        }
+
+        if (!extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new WidgetException($"\"{file}\" isn't {what}.", $"Pick a file ending in {string.Join(", ", extensions)}.");
+        }
+
+        return (name, file);
+    }
+
+    /// <summary>Reads a file whole into memory.</summary>
+    /// <param name="store">The store's name.</param>
+    /// <param name="path">The file inside the store.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The content, at its start; the caller disposes it.</returns>
+    /// <exception cref="WidgetException">The store or file doesn't exist, or the file is over the limit.</exception>
+    public async Task<MemoryStream> ReadAsync(string store, string path, CancellationToken cancellationToken)
+    {
+        await using var content = await OpenAsync(store, path, cancellationToken).ConfigureAwait(false);
+        var limited = new MemoryStream();
+        await CopyLimitedAsync(content, limited, path, cancellationToken).ConfigureAwait(false);
+        limited.Position = 0;
+        return limited;
+    }
+
+    /// <summary>A file's SHA-256, which changes when its content does.</summary>
+    /// <param name="store">The store's name.</param>
+    /// <param name="path">The file inside the store.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The hash.</returns>
+    /// <exception cref="WidgetException">The store or file doesn't exist, or the file is over the limit.</exception>
+    public async Task<string> HashAsync(string store, string path, CancellationToken cancellationToken)
+    {
+        using var content = await ReadAsync(store, path, cancellationToken).ConfigureAwait(false);
+        return ArtifactHash.Of(content.GetBuffer().AsSpan(0, (int)content.Length));
+    }
+
     /// <summary>Reads a file as text.</summary>
     /// <param name="store">The store's name.</param>
     /// <param name="path">The file inside the store.</param>
@@ -32,11 +85,8 @@ internal sealed class StoreFileReader(IDocumentStores stores, IOptions<DocumentS
     /// <exception cref="WidgetException">The store or file doesn't exist, or the file is over the limit.</exception>
     public async Task<string> ReadTextAsync(string store, string path, CancellationToken cancellationToken)
     {
-        await using var content = await OpenAsync(store, path, cancellationToken).ConfigureAwait(false);
-        using var limited = new MemoryStream();
-        await CopyLimitedAsync(content, limited, path, cancellationToken).ConfigureAwait(false);
-        limited.Position = 0;
-        return await DecodeAsync(limited, cancellationToken).ConfigureAwait(false);
+        using var content = await ReadAsync(store, path, cancellationToken).ConfigureAwait(false);
+        return await DecodeAsync(content, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Copies a file to a new local file, which must not exist yet.</summary>

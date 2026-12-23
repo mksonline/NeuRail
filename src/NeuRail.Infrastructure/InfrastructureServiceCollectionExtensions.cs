@@ -10,6 +10,7 @@ using NeuRail.Infrastructure.Mail;
 using NeuRail.Infrastructure.Network;
 using NeuRail.Infrastructure.Search;
 using NeuRail.Infrastructure.Storage;
+using NeuRail.Infrastructure.Tables.Engines;
 using NeuRail.Infrastructure.Vaults;
 using NeuRail.Infrastructure.Workspaces;
 using Microsoft.EntityFrameworkCore;
@@ -62,7 +63,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OpenAICompatibleCredentialKind>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, DatabaseCredentialKind>());
+        // A database engine (DEC-128) is one class and one line here; the credential form, the readers and QueryGuard follow.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, SqliteEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, SqlServerEngine>());
+        services.TryAddSingleton<DatabaseEngines>();
+        services.TryAddSingleton(provider => new DatabaseCredentialKind(provider.GetRequiredService<DatabaseEngines>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, DatabaseCredentialKind>(provider => provider.GetRequiredService<DatabaseCredentialKind>()));
         services.TryAddSingleton<CredentialKindRegistry>();
         services.TryAddScoped<CredentialService>();
         services.TryAddScoped<CredentialChatClientProvider>();
@@ -83,6 +89,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Core.Ontology.SqliteQueryDialect>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Core.Ontology.IQueryDialect, Tables.SqlServerQueryDialect>());
         services.TryAddScoped<DocumentStores.StoreFileReader>();
+        services.TryAddScoped<Tables.TableFileReader>();
         services.TryAddScoped<Tables.DataTableSource>();
         services.TryAddScoped<IDataTableSource>(provider => provider.GetRequiredService<Tables.DataTableSource>());
         services.TryAddScoped<Ontologies.DatabaseOntologyIntrospector>();

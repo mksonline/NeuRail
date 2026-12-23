@@ -1,0 +1,922 @@
+/* The ontology's graph (spec §6.5). The circles carry the colour; arrows, chips and boxes stay slate, so the eye finds the
+   things first. State is the line: solid for confirmed, dashed grey for a draft, dashed accent for a suggestion. */
+.graph-view {
+    --slate: var(--mud-palette-text-secondary);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    overflow: hidden;
+}
+
+.graph-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.graph-bar ::deep .mud-button-root {
+    flex: none;
+    white-space: nowrap;
+}
+
+.find {
+    position: relative;
+    flex: 0 1 320px;
+    min-width: 120px;
+}
+
+.hits {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 320px;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    list-style: none;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-8);
+}
+
+.hits.none {
+    padding: 10px 12px;
+    font-size: 0.875rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.hit {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hit:hover,
+.hit:focus-visible {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.matched {
+    color: var(--mud-palette-text-secondary);
+}
+
+.spacer {
+    flex: 1;
+}
+
+.zoom {
+    min-width: 3.2em;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--mud-palette-text-secondary);
+}
+
+.graph-canvas {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    outline: none;
+    background-color: var(--mud-palette-background);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--mud-palette-text-secondary) 45%, transparent) 1px, transparent 1.5px);
+    background-size: 24px 24px;
+    cursor: grab;
+    touch-action: none;
+}
+
+.graph-canvas.panning {
+    cursor: grabbing;
+}
+
+.graph-canvas:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--mud-palette-primary);
+}
+
+.world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+}
+
+.box {
+    position: absolute;
+    border: 1px solid color-mix(in srgb, var(--slate) 45%, transparent);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--mud-palette-surface) 72%, transparent);
+    pointer-events: none;
+}
+
+.box-label {
+    display: inline-flex;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    min-height: 28px;
+    margin: 8px 12px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: move;
+    pointer-events: auto;
+}
+
+.box-label:hover {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.more,
+
+.fold {
+    min-height: 28px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--mud-palette-text-secondary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.more:hover:enabled,
+.fold:hover:enabled {
+    background: var(--mud-palette-action-default-hover);
+    text-decoration: underline;
+}
+
+.links {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.edge path {
+    fill: none;
+}
+
+.edge .line {
+    stroke: var(--slate);
+    stroke-width: 1.75;
+}
+
+.edge .hit-area {
+    stroke: transparent;
+    stroke-width: 24;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+.edge.draft .line {
+    stroke-dasharray: 7 6;
+}
+
+.edge.suggested .line {
+    stroke: var(--mud-palette-primary);
+    stroke-dasharray: 7 6;
+}
+
+.edge.kind .line {
+    stroke-width: 1.25;
+    stroke-dasharray: 1 5;
+    stroke-linecap: round;
+}
+
+.edge.selected .line {
+    stroke: var(--mud-palette-primary);
+    stroke-width: 3;
+}
+
+.head {
+    fill: var(--slate);
+}
+
+.head.selected,
+.head.suggested {
+    fill: var(--mud-palette-primary);
+}
+
+.node {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 8px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: var(--thing);
+    color: var(--on-thing);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    transition: box-shadow 150ms ease-out;
+}
+
+.node .name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.line-under {
+    display: -webkit-box;
+    max-width: 88%;
+    overflow: hidden;
+    font-size: 0.6875rem;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.node.draft {
+    border: 2px dashed var(--slate);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+.node.suggested {
+    border: 2px dashed var(--mud-palette-primary);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+/* A question is being tried and this isn't in it: an outline, with its words as readable as before. */
+.node.quiet {
+    border: 1px solid var(--slate);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+.node.quiet.draft {
+    border: 2px dashed var(--slate);
+}
+
+.edge.quiet .line {
+    stroke-width: 1;
+}
+
+/* What Chat would use for the question: dots run along it, the way the value points. */
+.edge .flow {
+    stroke: var(--mud-palette-primary);
+    stroke-width: 6;
+    stroke-dasharray: 0 24;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+
+.node.selected {
+    box-shadow: 0 0 0 4px var(--mud-palette-background), 0 0 0 7px var(--mud-palette-primary);
+}
+
+.node:focus-visible,
+.chip:focus-visible,
+.box-label:focus-visible,
+.more:focus-visible,
+.fold:focus-visible,
+.handle:focus-visible,
+.tick:focus-visible,
+.verdict button:focus-visible {
+    outline: 3px solid var(--mud-palette-text-primary);
+    outline-offset: 3px;
+}
+
+.lock {
+    position: absolute;
+    top: 6%;
+    left: 6%;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+.lock ::deep .mud-icon-root {
+    font-size: 14px;
+}
+
+.badge {
+    display: grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: #FFC46B;
+    color: #1B1300;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.badge.error {
+    background: #B3261E;
+    color: #FFFFFF;
+}
+
+.node .badge {
+    position: absolute;
+    top: 4%;
+    right: 4%;
+}
+
+.chip-place {
+    position: absolute;
+    transform: translate(-50%, -50%);
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 200px;
+    min-height: 24px;
+    padding: 2px 10px;
+    border: 1px solid var(--slate);
+    border-radius: 12px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.wording {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+}
+
+.role {
+    flex: none;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--mud-palette-text-secondary);
+}
+
+.chip.draft {
+    border-style: dashed;
+}
+
+.chip.suggested {
+    border: 1px dashed var(--mud-palette-primary);
+}
+
+.chip.kind {
+    border-style: dotted;
+}
+
+.chip.selected {
+    border: 1px solid var(--mud-palette-primary);
+    box-shadow: 0 0 0 2px var(--mud-palette-primary);
+}
+
+.canvas-overlay {
+    position: absolute;
+    z-index: 10;
+    cursor: default;
+}
+
+.canvas-overlay.empty {
+    top: 50%;
+    left: 50%;
+    width: min(420px, 90%);
+    text-align: center;
+    color: var(--mud-palette-text-primary);
+    transform: translate(-50%, -50%);
+}
+
+.canvas-overlay.empty p {
+    margin: 8px 0 16px;
+}
+
+.canvas-overlay.note {
+    top: 12px;
+    left: 50%;
+    width: max-content;
+    max-width: min(560px, calc(100% - 24px));
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-2);
+    font-size: 0.875rem;
+    transform: translateX(-50%);
+}
+
+.guess {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.guess p {
+    margin: 0;
+}
+
+.legend {
+    right: 12px;
+    bottom: 12px;
+    max-width: 340px;
+    padding: 12px 14px;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-4);
+    font-size: 0.8125rem;
+}
+
+.legend ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.legend p {
+    margin: 8px 0 0;
+    color: var(--mud-palette-text-secondary);
+}
+
+.sample {
+    flex: none;
+    width: 32px;
+    border-top: 2px solid var(--slate);
+}
+
+.sample.draft {
+    border-top-style: dashed;
+}
+
+.sample.suggested {
+    border-top: 2px dashed var(--mud-palette-primary);
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+}
+
+.mark {
+    font-weight: 700;
+    line-height: 1;
+}
+
+.node .mark {
+    position: absolute;
+    top: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+/* The dot a link is drawn from, and the quick answers to a draft: they show on the circle or arrow someone is at. */
+.handle,
+.tick {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid var(--mud-palette-surface);
+    border-radius: 50%;
+    background: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    cursor: crosshair;
+    transition: opacity 120ms ease-out;
+}
+
+.tick {
+    background: var(--mud-palette-success);
+    color: var(--mud-palette-success-text);
+    cursor: pointer;
+}
+
+.tick ::deep .mud-icon-root,
+.verdict ::deep .mud-icon-root {
+    font-size: 16px;
+}
+
+.node:hover + .handle,
+.node:focus-visible + .handle,
+.node:hover + .handle + .tick,
+.node:focus-visible + .handle + .tick,
+.handle:hover + .tick,
+.handle:hover,
+.handle:focus-visible,
+.handle.chosen,
+.tick:hover,
+.tick:focus-visible,
+.tick.chosen {
+    opacity: 1;
+}
+
+.handle:disabled,
+.tick:disabled {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.verdict {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    display: flex;
+    gap: 2px;
+    padding-left: 4px;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity 120ms ease-out;
+}
+
+.verdict.chosen,
+.chip-place:hover .verdict,
+.chip-place:focus-within .verdict {
+    opacity: 1;
+}
+
+.verdict button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 50%;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    cursor: pointer;
+}
+
+.verdict .yes:hover {
+    background: var(--mud-palette-success);
+    color: var(--mud-palette-success-text);
+}
+
+.verdict .no:hover {
+    background: var(--mud-palette-error);
+    color: var(--mud-palette-error-text);
+}
+
+.rename {
+    position: absolute;
+    width: 160px;
+    padding: 6px 8px;
+    border: 2px solid var(--mud-palette-primary);
+    border-radius: 6px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: center;
+    transform: translate(-50%, -50%);
+}
+
+/* Drawing a link: every circle can take it, its own too. */
+.links ::deep .drawing {
+    fill: none;
+    stroke: var(--mud-palette-primary);
+    stroke-width: 2.5;
+    stroke-dasharray: 7 6;
+}
+
+.graph-canvas.linking,
+.graph-canvas.linking .node {
+    cursor: crosshair;
+}
+
+.graph-canvas.linking .node {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mud-palette-primary) 30%, transparent);
+}
+
+.graph-canvas.linking .node.target {
+    box-shadow: 0 0 0 4px var(--mud-palette-background), 0 0 0 8px var(--mud-palette-primary);
+}
+
+/* What an edit did shows for a moment: a confirmed circle fills in with one ripple, a drawn link pops, a removed circle shrinks. */
+.node.just-confirmed {
+    animation: graph-fill 280ms ease-out;
+}
+
+.node.just-confirmed::after {
+    position: absolute;
+    inset: -2px;
+    border: 3px solid var(--thing);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+    animation: graph-ripple 600ms ease-out both;
+}
+
+.edge.just-confirmed .line {
+    stroke-dasharray: 1;
+    animation: graph-close 280ms ease-out;
+}
+
+.chip.just-added {
+    animation: graph-pop 220ms ease-out;
+}
+
+.node.leaving {
+    pointer-events: none;
+    animation: graph-leave 240ms ease-in both;
+}
+
+@keyframes graph-fill {
+    from { background: var(--mud-palette-surface); color: var(--mud-palette-text-primary); }
+}
+
+@keyframes graph-ripple {
+    from { opacity: 0.8; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes graph-close {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes graph-pop {
+    from { opacity: 0; transform: scale(0.6); }
+    70% { transform: scale(1.08); }
+}
+
+@keyframes graph-leave {
+    to { opacity: 0; transform: scale(0.3); }
+}
+
+/* What is proposed: a "?" on it, and its answers always in sight. */
+.node.suggested {
+    cursor: pointer;
+}
+
+.node.suggested .name {
+    font-size: 0.8125rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.proposal {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transform: translate(-50%, -50%);
+}
+
+.proposal .chip {
+    cursor: default;
+}
+
+.proposal .wording,
+.proposal .chip {
+    font-weight: 600;
+}
+
+.proposal .verdict {
+    position: static;
+    padding: 0;
+    transform: none;
+}
+
+/* A collapsed box: one tile that stays readable however far the view is. */
+.tile {
+    position: absolute;
+    display: grid;
+    gap: 2px;
+    justify-items: center;
+    align-content: center;
+    width: 140px;
+    min-height: 88px;
+    padding: 10px 8px;
+    border: 1px solid var(--slate);
+    border-radius: 24px;
+    background: var(--mud-palette-surface);
+    box-shadow: 5px 5px 0 -1px var(--mud-palette-surface), 5px 5px 0 0 var(--slate);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    transform: translate(-50%, -50%) scale(var(--steady, 1));
+}
+
+.tile .name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tile .line-under {
+    font-size: 0.75rem;
+}
+
+.tile .open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 0.75rem;
+    color: var(--mud-palette-primary);
+}
+
+.tile .open ::deep .mud-icon-root,
+.fold ::deep .mud-icon-root {
+    font-size: 16px;
+}
+
+.tile.quiet {
+    border-width: 1px;
+    box-shadow: none;
+}
+
+.tile:focus-visible,
+.fold:focus-visible {
+    outline: 3px solid var(--mud-palette-text-primary);
+    outline-offset: 3px;
+}
+
+.fold {
+    display: inline-grid;
+    place-items: center;
+    min-width: 28px;
+    vertical-align: top;
+    margin-top: 8px;
+}
+
+.chip-place.steady {
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(var(--steady, 1));
+}
+
+.edge.gathered .line {
+    stroke-width: calc(1.75px * var(--steady, 1));
+}
+
+/* Too far away to read: names stay, the small print goes. */
+.graph-canvas.far .node .line-under,
+.graph-canvas.far .role,
+.graph-canvas.far .unit {
+    display: none;
+}
+
+/* A detail is being dragged over the graph. */
+.graph-canvas.taking {
+    box-shadow: inset 0 0 0 3px var(--mud-palette-primary);
+}
+
+.canvas-overlay.note p {
+    margin: 0;
+}
+
+#graph-focused,
+.everything {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.full-ring {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    overflow: visible;
+}
+
+.full-ring circle {
+    fill: none;
+    stroke: var(--mud-palette-success);
+    stroke-width: 4;
+}
+
+/* What moves, and what it says (spec §6.6). Only drafts and a tried question move on their own; everything here is off for
+   someone who asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+    /* The first time the graph shows, the circles come in one after another and then the arrows: 0.6 s in all, once. */
+    .world.first-draw .node {
+        animation: graph-appear 200ms ease-out var(--wait, 0ms) both;
+    }
+
+    .world.first-draw .chip-place,
+    .world.first-draw .links,
+    .world.first-draw .proposal {
+        animation: graph-appear 200ms ease-out 400ms both;
+    }
+
+    /* New: it arrives where it is, or comes out of the thing whose column it is made from. */
+    .node.just-arrived {
+        animation: graph-arrive 250ms ease-out;
+    }
+
+    .edge.just-added .line {
+        animation: graph-appear 200ms ease-out 150ms both;
+    }
+
+    .node.suggested,
+    .edge.suggested .line,
+    .proposal .chip {
+        animation: graph-appear 250ms ease-out both;
+    }
+
+    /* A draft waits for an answer. */
+    .lively .node.draft:not(.selected, .just-arrived) {
+        animation: graph-pulse 2.4s ease-in-out infinite;
+    }
+
+    .lively .edge.draft:not(.kind) .line {
+        animation: graph-breathe 2.4s linear infinite;
+    }
+
+    /* The question's path. */
+    .edge .flow {
+        animation: graph-flow 1.2s linear infinite;
+    }
+
+    .full-ring circle {
+        transform-origin: center;
+        animation: graph-full 600ms ease-out;
+    }
+}
+
+@keyframes graph-appear {
+    from { opacity: 0; }
+}
+
+@keyframes graph-arrive {
+    from { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.4); }
+}
+
+@keyframes graph-pulse {
+    50% { border-color: color-mix(in srgb, var(--slate) 35%, transparent); }
+}
+
+@keyframes graph-breathe {
+    to { stroke-dashoffset: -26; }
+}
+
+@keyframes graph-flow {
+    to { stroke-dashoffset: -24; }
+}
+
+@keyframes graph-full {
+    from { stroke-width: 10; opacity: 0.4; transform: scale(1.5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .graph-view *,
+    .graph-view *::before,
+    .graph-view *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    .node.just-confirmed::after { display: none; }
+}

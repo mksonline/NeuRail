@@ -150,8 +150,8 @@ public sealed class SecurityTests : ClientTestContext
         Api.Account = Api.Account with { EmailConfirmed = true };
         var cut = Render<Security>();
 
-        cut.Find("#proof-code").Click();
-        cut.Find("#send-code").Click();
+        cut.On("#proof-code", each => each.Click());
+        cut.On("#send-code", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#code-sent")));
         Field(cut, "code").Input("123 456");
         Field(cut, "new-password").Input(NewPassword);
@@ -168,8 +168,8 @@ public sealed class SecurityTests : ClientTestContext
         Api.Account = Api.Account with { EmailConfirmed = true };
         Api.FailWith(nameof(INeuRailApi.ResetPasswordAsync), Problem("code", "That code is wrong or has expired."));
         var cut = Render<Security>();
-        cut.Find("#proof-code").Click();
-        cut.Find("#send-code").Click();
+        cut.On("#proof-code", each => each.Click());
+        cut.On("#send-code", each => each.Click());
         Field(cut, "code").Input("000000");
         Field(cut, "new-password").Input(NewPassword);
         Field(cut, "confirm-password").Input(NewPassword);
@@ -185,9 +185,9 @@ public sealed class SecurityTests : ClientTestContext
         Api.Account = Api.Account with { EmailConfirmed = true };
         Api.FailWith(nameof(INeuRailApi.SendPasswordCodeAsync), Problem("email", "Confirm your email first."));
         var cut = Render<Security>();
-        cut.Find("#proof-code").Click();
+        cut.On("#proof-code", each => each.Click());
 
-        cut.Find("#send-code").Click();
+        cut.On("#send-code", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Confirm your email first.", cut.Find("#password-error").TextContent, StringComparison.Ordinal));
     }
@@ -197,9 +197,9 @@ public sealed class SecurityTests : ClientTestContext
     {
         Api.Account = Api.Account with { EmailConfirmed = true };
         var cut = Render<Security>();
-        cut.Find("#proof-code").Click();
+        cut.On("#proof-code", each => each.Click());
 
-        cut.Find("#send-code").Click();
+        cut.On("#send-code", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("status", cut.Find("#code-sent").GetAttribute("role")));
         Assert.Equal("proof-label", cut.Find("[aria-labelledby=proof-label]").GetAttribute("aria-labelledby"));

@@ -81,7 +81,7 @@ public sealed class ProjectFilesDialogTests : ClientTestContext
         var file = Api.AddFile(_project.Id, "notes.md", 7);
         var (dialogs, _) = Open();
 
-        dialogs.Find($"#delete-{file.Id}").Click();
+        dialogs.On($"#delete-{file.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("No files yet.", dialogs.Find("#no-files").TextContent));
         Assert.Contains($"DeleteFile {file.Id}", Api.Calls);
@@ -94,7 +94,7 @@ public sealed class ProjectFilesDialogTests : ClientTestContext
         Api.FailWith(nameof(INeuRailApi.DeleteFileAsync), new ApiException("Not Found", 404));
         var (dialogs, _) = Open();
 
-        dialogs.Find($"#delete-{file.Id}").Click();
+        dialogs.On($"#delete-{file.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("This project or file no longer exists. Close this and reload the page.", dialogs.Find("#error").TextContent.Trim()));
     }
@@ -115,7 +115,7 @@ public sealed class ProjectFilesDialogTests : ClientTestContext
     {
         var (dialogs, shown) = Open();
 
-        dialogs.Find("#files-close").Click();
+        dialogs.On("#files-close", each => each.Click());
 
         // Await the dialog's task: it can complete after the last render, which a render-driven wait would miss.
         await shown.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);

@@ -32,6 +32,13 @@ public interface IOntologyApi
     /// <returns>The ontology saved.</returns>
     Task<OntologyDto> UpdateOntologyAsync(Guid id, OntologyInputDto input, CancellationToken cancellationToken);
 
+    /// <summary>Keeps where the graph shows an ontology's things. The ontology's version stays as it is.</summary>
+    /// <param name="id">The ontology id.</param>
+    /// <param name="input">The picture.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is saved.</returns>
+    Task SaveOntologyLayoutAsync(Guid id, OntologyLayoutDto input, CancellationToken cancellationToken);
+
     /// <summary>Deletes an ontology; refused (409) while workflows use it.</summary>
     /// <param name="id">The ontology id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

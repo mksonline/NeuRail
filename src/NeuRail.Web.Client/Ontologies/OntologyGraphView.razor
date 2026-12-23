@@ -1,0 +1,292 @@
+@* The ontology as a graph (spec §6.2): Blazor renders circles, chips, boxes and one <g> per arrow; canvas.js places the
+   arrows, chips and boxes and moves everything the pointer moves. *@
+@inherits OntologyEditPart
+@using NeuRail.Core.Validation
+
+<FocusShortcut TargetId="graph-find" />
+<section class="graph-view" aria-label="Ontology graph">
+    <div class="graph-bar">
+        <div class="find">
+            <MudTextField T="string" Value="_text" ValueChanged="Find" Label="Find a thing or a detail" Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" OnKeyDown="FindKeyAsync" Disabled="@(Graph is null)" id="graph-find" autocomplete="off" />
+            @if (_hits.Count > 0)
+            {
+                <ul class="hits" id="graph-hits" aria-label="Found">
+                    @foreach (var hit in _hits)
+                    {
+                        <li @key="hit">
+                            <button type="button" class="hit" @onclick="() => GoToAsync(hit)">
+                                <span>@hit.Title</span>
+                                @if (!hit.Title.EndsWith(hit.Matched, StringComparison.Ordinal))
+                                {
+                                    <span class="matched">@hit.Matched</span>
+                                }
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            else if (!string.IsNullOrWhiteSpace(_text))
+            {
+                <p class="hits none" role="status" id="graph-no-hits">Nothing starts with that. It looks in names, other names, columns and wordings.</p>
+            }
+        </div>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenMenu" Disabled="CantEdit" aria-expanded="@(_menu is null ? "false" : "true")" id="graph-add">Add thing</MudButton>
+        <span class="spacer"></span>
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.AutoAwesomeMotion" OnClick="TidyUpAsync" Disabled="@(CantEdit || IsEmpty)" id="graph-tidy">Tidy up</MudButton>
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.FitScreen" OnClick="@(() => CallAsync("fit"))" Disabled="IsEmpty" id="graph-fit">Fit</MudButton>
+        <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" OnClick="@(() => CallAsync("zoomBy", 0.8))" Disabled="IsEmpty" aria-label="Zoom out" id="graph-zoom-out" />
+        <span class="zoom" id="graph-zoom">@Zoom</span>
+        <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="@(() => CallAsync("zoomBy", 1.25))" Disabled="IsEmpty" aria-label="Zoom in" id="graph-zoom-in" />
+        <MudIconButton Icon="@Icons.Material.Filled.QuestionMark" Size="Size.Small" OnClick="() => _legend = !_legend" aria-label="What the lines mean"
+                       aria-expanded="@(_legend ? "true" : "false")" aria-controls="graph-legend" id="graph-help" />
+    </div>
+
+    <div class="@($"graph-canvas{(IsLively ? " lively" : string.Empty)}{(Dragged is null ? string.Empty : " taking")}")" @ref="_root" @ondragover:preventDefault="@(Dragged is not null)" @ondrop="DropDetailAsync" @ondrop:preventDefault="@(Dragged is not null)" tabindex="0" role="application"
+         aria-label="Ontology graph: drag the background to pan, the wheel zooms, arrow keys go from circle to circle, Enter selects, Shift with an arrow key moves, F shows one circle with its neighbours, F2 renames, Delete removes, Escape selects nothing">
+        <div class="world">
+            @if (Graph is { } graph)
+            {
+                @foreach (var box in graph.Boxes.Where(box => box.Things.Any(graph.Shows)))
+                {
+                    <div class="box" role="group" aria-label="@box.Label" data-box="@box.Source" data-members="@Members(box)" @key="@($"box-{box.Source}")">
+                        <button type="button" class="box-label" data-box-handle title="Drag to move everything in this box, or press Shift with an arrow key">
+                            @box.Label
+                        </button>
+                        <button type="button" class="fold" data-own title="Collapse into one tile" aria-label="@($"Collapse {ThingLook.SourceName(box.Source)}")" @onclick="() => CollapseAsync(box.Source, true)" disabled="@CantEdit"><MudIcon Icon="@Icons.Material.Filled.UnfoldLess" /></button>
+                        @if (box.More > 0)
+                        {
+                            <button type="button" class="more" data-own title="Tables NeuRail found that aren't on the map" @onclick="() => AddFromTablesAsync(box.Source)" disabled="@CantEdit">+@box.More more</button>
+                        }
+                    </div>
+                }
+            }
+            <svg class="links" width="1" height="1" aria-hidden="true">
+                    <defs>
+                        @foreach (var head in Heads)
+                        {
+                            <marker id="@($"graph-head-{head}")" class="@($"head {head}")" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto" @key="head">
+                                <path d="M 0 0.8 L 9.4 5 L 0 9.2 z" />
+                            </marker>
+                        }
+                    </defs>
+                    @foreach (var edge in Graph?.Edges.Where(edge => Graph.Shows(edge.Thing) && Graph.Shows(edge.Target)) ?? [])
+                    {
+                        <g class="@EdgeClass(edge)" data-link="@edge.Key" data-from="@edge.Thing" data-to="@edge.Target" data-lane="@edge.Lane" data-lanes="@edge.Lanes" @key="edge.Key">
+                            <path class="hit-area" />
+                            <path class="line" pathLength="@(edge is { State: GraphState.Confirmed, Kind: GraphEdgeKind.Link } ? (int?)1 : null)" marker-end="@($"url(#graph-head-{HeadOf(edge)})")" />
+                            @if (Flows(edge))
+                            {
+                                <path class="flow" />
+                            }
+                        </g>
+                    }
+                    @foreach (var bundle in Graph?.Bundles ?? [])
+                    {
+                        <g class="@BundleClass("edge", bundle)" data-link="@bundle.Key" data-from="@bundle.From" data-to="@bundle.To" data-lane="0" data-lanes="1" @key="bundle.Key">
+                            <path class="line" marker-end="@($"url(#graph-head-{StateClass(bundle.State)})")" />
+                        </g>
+                    }
+                    @foreach (var guess in Graph?.Guesses ?? [])
+                    {
+                        @if (guess.Edge is { } arrow)
+                        {
+                            <g class="edge suggested" data-link="@arrow.Key" data-from="@arrow.Thing" data-to="@arrow.Target" data-lane="@arrow.Lane" data-lanes="@arrow.Lanes" @key="arrow.Key">
+                                <path class="hit-area" />
+                                <path class="line" marker-end="url(#graph-head-suggested)" />
+                            </g>
+                        }
+                    }
+            </svg>
+            @if (Graph is { } drawn)
+            {
+                @for (var i = 0; i < drawn.Nodes.Count; i++)
+                {
+                    var node = drawn.Nodes[i];
+                    if (!drawn.Shows(node.Thing))
+                    {
+                        continue;
+                    }
+
+                    <button type="button" class="@NodeClass(node)" style="@NodeStyle(node, i, drawn.Nodes.Count)" data-node="@node.Thing" data-r="@node.Radius" @key="@($"node-{node.Thing}")"
+                            tabindex="@(node.Thing == Reachable ? 0 : -1)" aria-label="@node.Label" aria-pressed="@Pressed(OntologySelection.OfThing(node.Thing))" title="@node.Thing"
+                            @onclick="() => NodeClicked(node.Thing)" @onkeydown="args => NodeKeyAsync(node.Thing, args)">
+                        <span class="name">@node.Thing</span>
+                        <span class="line-under">@node.Line</span>
+                        @if (node.Locked)
+                        {
+                            <span class="lock" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Lock" /></span>
+                        }
+                        @if (node.Change is { } change)
+                        {
+                            <span class="mark" aria-hidden="true" title="@Capital(OntologyGraph.SinceSaved(change))">@MarkOf(change)</span>
+                        }
+                        @if (node.Problems > 0)
+                        {
+                            <span class="@($"badge {OntologyTextEditor.SeverityClass(node.Worst ?? IssueSeverity.Warning)}")" aria-hidden="true">@node.Problems</span>
+                        }
+                    </button>
+                    <button type="button" class="@($"handle{IsChosen(OntologySelection.OfThing(node.Thing))}")" style="@NearStyle(node, 1)" data-near="@node.Thing" data-link-handle="@node.Thing" @key="@($"handle-{node.Thing}")" tabindex="@(node.Thing == Reachable ? 0 : -1)"
+                            aria-label="@($"Draw a link from {node.Thing}: Enter, then the arrow keys and Enter")" title="Drag to a circle to link them, or back to this one" disabled="@CantEdit"></button>
+                    @if (node.State == GraphState.Draft)
+                    {
+                        <button type="button" class="@($"tick{IsChosen(OntologySelection.OfThing(node.Thing))}")" style="@NearStyle(node, -1)" data-near="@node.Thing" data-own @key="@($"tick-{node.Thing}")" tabindex="@(node.Thing == Reachable ? 0 : -1)"
+                                aria-label="@($"Confirm {node.Thing}")" title="@($"Confirm {node.Thing}")" @onclick="() => ConfirmThingAsync(node.Thing)" disabled="@CantEdit"><MudIcon Icon="@Icons.Material.Filled.Check" /></button>
+                    }
+                    @if (_renaming == node.Thing)
+                    {
+                        <input class="rename" style="@Css($"left:{node.X:0.##}px;top:{node.Y:0.##}px")" data-own @ref="_rename" @bind="_newName" @bind:event="oninput" @onkeydown="RenameKeyAsync" @onblur="SaveNameAsync"
+                               maxlength="128" aria-label="@($"New name for {node.Thing}")" id="graph-rename" @key="@($"rename-{node.Thing}")" />
+                    }
+                }
+                @foreach (var tile in drawn.Tiles)
+                {
+                    <button type="button" class="@($"tile{(IsQuiet(tile) ? " quiet" : string.Empty)}")" style="@Css($"left:{tile.X:0.##}px;top:{tile.Y:0.##}px")" data-node="@tile.Key" data-r="72" data-tile @key="@($"tile-{tile.Key}")"
+                            aria-label="@($"{tile.Label}, collapsed, {OntologyGraph.Count(tile.Count, "thing")}. Press Enter to open it.")" title="Double-click to open" @onclick="() => OpenBoxAsync(tile.Source)" disabled="@CantEdit">
+                        <span class="name">@tile.Label</span>
+                        <span class="line-under">@OntologyGraph.Count(tile.Count, "thing")</span>
+                        <span class="open"><MudIcon Icon="@Icons.Material.Filled.UnfoldMore" /> Open</span>
+                    </button>
+                }
+                @foreach (var bundle in drawn.Bundles.Where(bundle => bundle.Links > 1))
+                {
+                    <div class="chip-place steady" data-chip="@bundle.Key" @key="@($"chip-{bundle.Key}")">
+                        <span class="@BundleClass("chip", bundle)" title="@OntologyGraph.Count(bundle.Links, "link")">@bundle.Links<span class="unit"> links</span></span>
+                    </div>
+                }
+                @foreach (var guess in drawn.Guesses)
+                {
+                    @if (guess.Node is { } circle)
+                    {
+                        <div class="node suggested" style="@Css($"left:{guess.X - 52:0.##}px;top:{guess.Y - 52:0.##}px;width:104px;height:104px")" data-node="@circle" data-r="52" data-fixed title="@guess.Sentence" @key="@($"guess-{guess.Key}")">
+                            <span class="name">@guess.Name</span>
+                        </div>
+                        <div class="proposal under" style="@Css($"left:{guess.X:0.##}px;top:{guess.Y + 52:0.##}px")" data-near="@circle" @key="@($"answer-{guess.Key}")">
+                            @Verdict(guess)
+                        </div>
+                    }
+                    else if (guess.Edge is null)
+                    {
+                        <div class="proposal" style="@Css($"left:{guess.X:0.##}px;top:{guess.Y:0.##}px")" data-near="@guess.Thing" data-own @key="@($"answer-{guess.Key}")">
+                            <span class="chip suggested" title="@guess.Sentence">@guess.Name</span>
+                            @Verdict(guess)
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="chip-place proposal" data-chip="@guess.Edge.Key" @key="@($"answer-{guess.Key}")">
+                            <span class="chip suggested" title="@guess.Sentence">@guess.Name</span>
+                            @Verdict(guess)
+                        </div>
+                    }
+                }
+                @foreach (var edge in drawn.Edges.Where(edge => drawn.Shows(edge.Thing) && drawn.Shows(edge.Target)))
+                {
+                    <div class="chip-place" data-chip="@edge.Key" @key="@($"chip-{edge.Key}")">
+                    <button type="button" class="@ChipClass(edge)" tabindex="@(IsNear(edge) ? 0 : -1)"
+                            aria-label="@edge.Label" aria-pressed="@Pressed(edge.Selection)" title="@edge.Sentence" @onclick="() => LinkClicked(edge.Key)">
+                        <span class="wording">@edge.Wording</span>
+                        @if (edge.Role is { } role)
+                        {
+                            <span class="role">@role</span>
+                        }
+                        @if (edge.Problems > 0)
+                        {
+                            <span class="badge warning" aria-hidden="true">@edge.Problems</span>
+                        }
+                        @if (edge.Change is { } change)
+                        {
+                            <span class="mark" aria-hidden="true" title="@Capital(OntologyGraph.SinceSaved(change))">@MarkOf(change)</span>
+                        }
+                    </button>
+                    @if (edge.Kind == GraphEdgeKind.Link && !IsConfirmed(edge))
+                    {
+                        <span class="@($"verdict{IsChosen(edge.Selection)}")">
+                            <button type="button" class="yes" data-own tabindex="@(IsNear(edge) ? 0 : -1)" aria-label="@($"Confirm: {edge.Sentence}")" title="Confirm" @onclick="() => ConfirmLinkAsync(edge)" disabled="@CantEdit"><MudIcon Icon="@Icons.Material.Filled.Check" /></button>
+                            <button type="button" class="no" data-own tabindex="@(IsNear(edge) ? 0 : -1)" aria-label="@($"Not a link: {edge.Sentence}")" title="Not a link" @onclick="() => TurnBackAsync(edge)" disabled="@CantEdit"><MudIcon Icon="@Icons.Material.Filled.Close" /></button>
+                        </span>
+                    }
+                    </div>
+                }
+            }
+        </div>
+
+        @if (Graph is null)
+        {
+            <div class="canvas-overlay empty" id="graph-unreadable" role="status">
+                <MudIcon Icon="@Icons.Material.Outlined.EditNote" Size="Size.Large" />
+                <p>Fix the text to see the graph. The YAML / JSON tab marks what is wrong.</p>
+            </div>
+        }
+        else if (IsEmpty)
+        {
+            <div class="canvas-overlay empty" id="graph-empty" role="status">
+                <MudIcon Icon="@Icons.Material.Outlined.Hub" Size="Size.Large" />
+                <p>Nothing here yet. Add a source and NeuRail draws its guess, or double-click to add a thing yourself.</p>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSource" Disabled="CantEdit" id="graph-add-source">Add a source</MudButton>
+            </div>
+        }
+        else if (Picture.IsStale)
+        {
+            <p class="canvas-overlay note" id="graph-stale" role="status">Fix the text to see the graph as it is now. This is the last text that read.</p>
+        }
+        else if (IsGuess)
+        {
+            <div class="canvas-overlay note guess" id="graph-guess" role="status">
+                <p>
+                    This is NeuRail's guess from the columns. Press Check on data to let it look at the values. It reads up to 1,000 rows per table; only counts come back.
+                </p>
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="() => _guessSeen = true" aria-label="Close this note" id="graph-guess-close" />
+            </div>
+        }
+
+        @if (_everything)
+        {
+            <div class="canvas-overlay note everything" id="graph-everything" role="status">
+                <svg viewBox="0 0 36 36" class="full-ring" aria-hidden="true"><circle cx="18" cy="18" r="13" /></svg>
+                <p>Chat understands everything on this map.</p>
+            </div>
+        }
+        else if (Focused is { } alone && Preview is null)
+        {
+            <div class="canvas-overlay note" id="graph-focused" role="status">
+                <p>@alone and what it is linked to.</p>
+                <MudButton Size="Size.Small" OnClick="() => FocusedChanged.InvokeAsync(null)" id="graph-focus-end">Show all</MudButton>
+            </div>
+        }
+
+        @if (IsLarge)
+        {
+            <GraphMiniMap Graph="Graph!" Picked="@(at => CallAsync("flyToPoint", at.X, at.Y))" />
+        }
+
+        @if (_menu is { } menu)
+        {
+            <AddThingMenu Style="@Css($"left:{menu.Left:0}px;top:{menu.Top:0}px")" Picked="AddAsync" Closed="CloseMenu" />
+        }
+
+        @if (_legend)
+        {
+            <div class="canvas-overlay legend" id="graph-legend">
+                <ul>
+                    <li><span class="sample confirmed" aria-hidden="true"></span>Solid: confirmed. Chat uses it.</li>
+                    <li><span class="sample draft" aria-hidden="true"></span>Dashed: a draft. Chat ignores it.</li>
+                    <li><span class="sample suggested" aria-hidden="true">?</span>Dashed with a "?": a suggestion, not in the ontology yet.</li>
+                </ul>
+                <p>A thing's colour only tells it from the others. A "+" is new and a "~" changed since you last saved.</p>
+                <p>Dots run along the links Chat would use for the question you try.</p>
+                <p>To link two things, drag the dot on a circle's edge to the other circle, or back to the same one.</p>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private RenderFragment Verdict(GraphGuess guess) =>
+        @<span class="verdict chosen">
+            <button type="button" class="yes" data-own aria-label="@($"Accept: {guess.Sentence}")" title="Accept" @onclick="() => AnswerAsync(guess, true)" disabled="@CantEdit"><MudIcon Icon="@Icons.Material.Filled.Check" /></button>
+            <button type="button" class="no" data-own aria-label="@($"Dismiss: {guess.Sentence}")" title="Dismiss" @onclick="() => AnswerAsync(guess, false)" disabled="@CantEdit"><MudIcon Icon="@Icons.Material.Filled.Close" /></button>
+        </span>;
+
+    private string BundleClass(string part, GraphBundle bundle) => $"{part} gathered {StateClass(bundle.State)}{(IsQuiet(bundle) ? " quiet" : string.Empty)}";
+}

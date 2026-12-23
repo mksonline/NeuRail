@@ -8,7 +8,7 @@
                 <MudAlert Severity="Severity.Error" Dense="true" id="refresh-error">@Error</MudAlert>
             }
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                NeuRail reads the tables and columns (never the rows) and drafts a thing for each table. Your ontology doesn't change; compare it with the suggestions and take what you want.
+                NeuRail reads the tables and columns (never the rows) and drafts a thing for each table. What is on the map doesn't change; Add thing lists what NeuRail found, and each thing can be reset to the guess.
             </MudText>
             @if (Databases.Count == 0 && Stores.Count == 0 && !Busy)
             {
@@ -51,6 +51,6 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" id="refresh-cancel">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RefreshAsync" Disabled="@(!CanRefresh)" id="refresh-run">Refresh suggestions</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RefreshAsync" Disabled="@(!CanRefresh)" id="refresh-run">Read</MudButton>
     </DialogActions>
 </MudDialog>

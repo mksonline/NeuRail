@@ -41,7 +41,7 @@ public sealed partial class OpenXmlWorkbookReader : IWorkbookReader
             return new Workbook(fileName, [], [], []);
         }
 
-        var strings = XlsxCells.Strings(part);
+        var strings = XlsxCells.Strings(part, cancellationToken);
         var formats = XlsxCells.Formats(part.WorkbookStylesPart?.Stylesheet);
         var sheets = new List<WorkbookSheet>();
         var tables = new List<WorkbookArea>();

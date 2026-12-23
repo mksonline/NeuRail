@@ -58,7 +58,7 @@ public sealed class ProfileTests : ClientTestContext
         Field(cut, "full-name").Change("Ada Lovelace");
         Field(cut, "phone").Change("+44 20 7946 0958");
 
-        cut.Find("section[aria-labelledby=details-title] form").Submit();
+        cut.On("section[aria-labelledby=details-title] form", each => each.Submit());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#profile-saved")));
         Assert.Contains("SaveProfile Ada Lovelace|+44 20 7946 0958|1990-12-10", Api.Calls);
@@ -73,7 +73,7 @@ public sealed class ProfileTests : ClientTestContext
         var cut = Render<Profile>();
         Field(cut, "phone").Change("call me");
 
-        cut.Find("section[aria-labelledby=details-title] form").Submit();
+        cut.On("section[aria-labelledby=details-title] form", each => each.Submit());
 
         cut.WaitForAssertion(() => Assert.Contains("Use digits, spaces and + ( ) -", cut.Markup, StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("#profile-saved"));
@@ -85,13 +85,13 @@ public sealed class ProfileTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Profile>();
 
-        cut.Find("#confirm-email").Click();
+        cut.On("#confirm-email", each => each.Click());
 
         dialogs.WaitForElement("#email-cancel");
-        dialogs.Find("#email-send").Click();
+        dialogs.On("#email-send", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#email-code-sent")));
         Field(dialogs, "email-code").Input("123456");
-        dialogs.Find("#email-confirm").Click();
+        dialogs.On("#email-confirm", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal("Email confirmed.", cut.Find("#email-saved").TextContent.Trim()));
         Assert.Contains("Confirmed", cut.Find("#email-state").TextContent, StringComparison.Ordinal);
@@ -104,16 +104,16 @@ public sealed class ProfileTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Profile>();
 
-        cut.Find("#change-email").Click();
+        cut.On("#change-email", each => each.Click());
 
         // The dialog renders asynchronously; on a slow run it isn't there yet right after the click.
         dialogs.WaitForAssertion(() => Field(dialogs, "new-email"));
         Field(dialogs, "new-email").Input(" new@neurail.test ");
         Field(dialogs, "email-password").Input(Password);
-        dialogs.Find("#email-send").Click();
+        dialogs.On("#email-send", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("new@neurail.test", dialogs.Find("#email-code-sent").TextContent, StringComparison.Ordinal));
         Field(dialogs, "email-code").Input("654321");
-        dialogs.Find("#email-confirm").Click();
+        dialogs.On("#email-confirm", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Your email is now new@neurail.test. Use it to sign in.", cut.Find("#email-saved").TextContent, StringComparison.Ordinal));
         Assert.Contains($"SendEmailCode new@neurail.test|{Password}", Api.Calls);
@@ -127,13 +127,13 @@ public sealed class ProfileTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Profile>();
 
-        cut.Find("#change-email").Click();
+        cut.On("#change-email", each => each.Click());
 
         dialogs.WaitForElement("#email-cancel");
         Assert.NotNull(dialogs.Find("#email-no-mail"));
         Field(dialogs, "new-email").Input("new@neurail.test");
         Field(dialogs, "email-password").Input(Password);
-        dialogs.Find("#email-save").Click();
+        dialogs.On("#email-save", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("stays unconfirmed", cut.Find("#email-saved").TextContent, StringComparison.Ordinal));
         Assert.Contains($"SetEmail new@neurail.test|{Password}", Api.Calls);
@@ -145,10 +145,10 @@ public sealed class ProfileTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = Render<Profile>();
 
-        cut.Find("#change-email").Click();
+        cut.On("#change-email", each => each.Click());
 
         dialogs.WaitForElement("#email-cancel");
-        dialogs.Find("#email-cancel").Click();
+        dialogs.On("#email-cancel", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#email-cancel")));
         Assert.Empty(cut.FindAll("#email-saved"));
@@ -163,10 +163,10 @@ public sealed class ProfileTests : ClientTestContext
         dialogs.WaitForElement("#email-cancel");
         Field(dialogs, "new-email").Input("new@neurail.test");
         Field(dialogs, "email-password").Input(Password);
-        dialogs.Find("#email-send").Click();
+        dialogs.On("#email-send", each => each.Click());
         dialogs.WaitForElement("#email-code-sent");
 
-        dialogs.Find("#email-other").Click();
+        dialogs.On("#email-other", each => each.Click());
 
         // MudButton calls OnClick from its own async handler, so the dialog can change after Click returns (Iteration 4 close).
         dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#email-code")));
@@ -180,11 +180,11 @@ public sealed class ProfileTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<Profile>().Find("#confirm-email").Click();
         dialogs.WaitForElement("#email-cancel");
-        dialogs.Find("#email-send").Click();
+        dialogs.On("#email-send", each => each.Click());
         dialogs.WaitForElement("#email-code-sent");
         Field(dialogs, "email-code").Input("000000");
 
-        dialogs.Find("#email-confirm").Click();
+        dialogs.On("#email-confirm", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("That code is wrong or has expired.", dialogs.Markup, StringComparison.Ordinal));
     }
@@ -196,11 +196,11 @@ public sealed class ProfileTests : ClientTestContext
         var dialogs = RenderHosts();
         Render<Profile>().Find("#confirm-email").Click();
         dialogs.WaitForElement("#email-cancel");
-        dialogs.Find("#email-send").Click();
+        dialogs.On("#email-send", each => each.Click());
         dialogs.WaitForElement("#email-code-sent");
         Field(dialogs, "email-code").Input("123456");
 
-        dialogs.Find("#email-confirm").Click();
+        dialogs.On("#email-confirm", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("Another account uses this email.", dialogs.Find("#email-error").TextContent, StringComparison.Ordinal));
     }
@@ -213,7 +213,7 @@ public sealed class ProfileTests : ClientTestContext
         Render<Profile>().Find("#confirm-email").Click();
         dialogs.WaitForElement("#email-cancel");
 
-        dialogs.Find("#email-send").Click();
+        dialogs.On("#email-send", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("Wait a minute", dialogs.Find("#email-error").TextContent, StringComparison.Ordinal));
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 
@@ -40,9 +41,34 @@ internal static class XlsxCells
         [44] = "$#,##0.00",
     };
 
-    /// <summary>The workbook's shared strings in order.</summary>
-    public static List<string> Strings(WorkbookPart part) =>
-        part.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>().Select(item => item.InnerText).ToList() ?? [];
+    /// <summary>The workbook's shared strings in order, read one at a time: a hostile file may hold millions.</summary>
+    /// <param name="part">The workbook.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="maxLength">The longest text kept; a longer one is cut.</param>
+    /// <returns>The texts.</returns>
+    public static List<string> Strings(WorkbookPart part, CancellationToken cancellationToken, int maxLength = int.MaxValue)
+    {
+        var strings = new List<string>();
+        if (part.SharedStringTablePart is not { } shared)
+        {
+            return strings;
+        }
+
+        using var reader = OpenXmlReader.Create(shared);
+        while (reader.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reader.IsStartElement && reader.ElementType == typeof(SharedStringItem))
+            {
+                strings.Add(Cut(reader.LoadCurrentElement()!.InnerText, maxLength));
+            }
+        }
+
+        return strings;
+    }
+
+    /// <summary>A text, at most <paramref name="maxLength"/> characters of it.</summary>
+    public static string Cut(string text, int maxLength) => text.Length > maxLength ? text[..maxLength] : text;
 
     /// <summary>The number format code of each cell style (an index into cellXfs), null for General.</summary>
     public static List<string?> Formats(Stylesheet? stylesheet)

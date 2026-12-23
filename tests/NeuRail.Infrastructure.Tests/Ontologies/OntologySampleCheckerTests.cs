@@ -243,6 +243,93 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         Assert.Equal(3, plain.Columns.Count);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("SALES")]
+    public async Task ReadAsync_SheetUnderAnOntology_KeepsOnlyConfirmedColumnsWhetherOrNotItIsNamed(string? sheet)
+    {
+        AddBook();
+        await AddOntologyAsync("Book", OntologyAnnotations.Confirmed, "book.xlsx#Sales");
+        await using var scope = _host.CreateScope();
+
+        var table = await scope.ServiceProvider.GetRequiredService<IDataTableSource>().ReadAsync(new DataTableQuery { Store = "Data", Path = "book.xlsx", Sheet = sheet, Ontology = "Book" }, Token);
+
+        Assert.Equal(["region", "amount"], table.Columns.Select(column => column.Name));
+        Assert.Equal(["North", 1200.5m], table.Rows[0]);
+    }
+
+    [Theory]
+    [InlineData(OntologyAnnotations.Draft, "Sales", "book.xlsx#Sales isn't a confirmed thing")]
+    [InlineData(OntologyAnnotations.Confirmed, "Staff", "book.xlsx#Staff isn't a confirmed thing")]
+    public async Task ReadAsync_SheetTheOntologyHasNotConfirmed_IsRefused(string status, string sheet, string message)
+    {
+        AddBook();
+        await AddOntologyAsync("Book", status, "book.xlsx#Sales");
+        await using var scope = _host.CreateScope();
+
+        var refused = await Assert.ThrowsAsync<WidgetException>(() =>
+            scope.ServiceProvider.GetRequiredService<IDataTableSource>().ReadAsync(new DataTableQuery { Store = "Data", Path = "book.xlsx", Sheet = sheet, Ontology = "Book" }, Token));
+
+        Assert.Contains(message, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CheckAsync_SheetThing_IsReadAndItsOwnColumnsAreNamed()
+    {
+        AddBook();
+        var document = new OntologyDocument
+        {
+            Classes = OntologyMap.Of(("Person", new OntologyClass
+            {
+                Slots = ["name"],
+                Annotations = OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of("$store:Data")), (OntologyAnnotations.Table, OntologyValue.Of("book.xlsx#Staff"))),
+            })),
+            Slots = OntologyMap.Of(("name", new OntologySlot { Required = true })),
+        };
+
+        var report = await CheckAsync(document);
+        await using var scope = _host.CreateScope();
+        var peek = await scope.ServiceProvider.GetRequiredService<IOntologySampleChecker>().PeekAsync(document, "Person", Token);
+
+        Assert.Empty(report.Issues);
+        Assert.Equal("Ana", peek.Rows[0][0].Value);
+    }
+
+    [Fact]
+    public async Task CheckAsync_TwoSheetsOfOneWorkbook_AreReadApart()
+    {
+        // Both sheets have a notes column; only Staff's is confidential, and only Client's may be shown in the match.
+        _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
+            ("Staff", Tables.Workbooks.Row(1, "code", "notes") + Tables.Workbooks.Row(2, "A1", "on leave")),
+            ("Clients", Tables.Workbooks.Row(1, "code", "notes") + Tables.Workbooks.Row(2, "A1", "pays early")));
+        static OntologyMap<OntologyValue> Home(string table) =>
+            OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of("$store:Data")), (OntologyAnnotations.Table, OntologyValue.Of(table)));
+        var document = new OntologyDocument
+        {
+            Classes = OntologyMap.Of(
+                ("AStaff", new OntologyClass { Slots = ["staff_code", "staff_notes"], Annotations = Home("book.xlsx#Staff") }),
+                ("Client", new OntologyClass { Slots = ["code", "notes"], Annotations = Home("book.xlsx#Clients") }),
+                ("Order", new OntologyClass { Slots = ["order_id", "client"], Annotations = Home("orders.csv") })),
+            Slots = OntologyMap.Of(
+                ("staff_code", new OntologySlot { Identifier = true, Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of("code"))) }),
+                ("staff_notes", new OntologySlot { Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of("notes")), (OntologyAnnotations.Sensitivity, OntologyValue.Of("confidential"))) }),
+                ("code", new OntologySlot { Identifier = true }),
+                ("notes", new OntologySlot()),
+                ("order_id", new OntologySlot { Identifier = true }),
+                ("client", new OntologySlot { Range = "Client", Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of("cust"))) })),
+        };
+
+        var report = await CheckAsync(document);
+
+        var pair = Assert.Single(report.Links, link => link.Thing == "Order").Pair!;
+        Assert.Contains(pair, cell => cell.Value == "pays early");
+        Assert.DoesNotContain(pair, cell => cell.Value == "on leave");
+    }
+
+    private void AddBook() => _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
+        ("Sales", Tables.Workbooks.Row(1, "region", "amount", "email") + Tables.Workbooks.Row(2, "North", 1200.5, "a@b.test")),
+        ("Staff", Tables.Workbooks.Row(1, "name") + Tables.Workbooks.Row(2, "Ana")));
+
     [Fact]
     public async Task Refresh_StoreWithoutAHelper_DraftsOneCardToDescribeByHand()
     {
@@ -382,7 +469,7 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         return await scope.ServiceProvider.GetRequiredService<IOntologySampleChecker>().CheckAsync(document, Token);
     }
 
-    private async Task AddOntologyAsync(string name, string status)
+    private async Task AddOntologyAsync(string name, string status, string table = "sales.csv")
     {
         var document = new OntologyDocument
         {
@@ -393,7 +480,7 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
                 SlotUsage = OntologyMap.Of(("email", new OntologySlot { Annotations = OntologyMap.Of((OntologyAnnotations.Status, OntologyValue.Of(OntologyAnnotations.Draft))) })),
                 Annotations = OntologyMap.Of(
                     (OntologyAnnotations.Source, OntologyValue.Of("$store:Data")),
-                    (OntologyAnnotations.Table, OntologyValue.Of("sales.csv")),
+                    (OntologyAnnotations.Table, OntologyValue.Of(table)),
                     (OntologyAnnotations.Status, OntologyValue.Of(status))),
             })),
             Slots = OntologyMap.Of(("region", new OntologySlot()), ("amount", new OntologySlot()), ("email", new OntologySlot())),

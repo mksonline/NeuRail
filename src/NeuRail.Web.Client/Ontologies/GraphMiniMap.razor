@@ -1,0 +1,15 @@
+@* The whole graph in a corner (spec §6.7), for a large one: a dot per thing, a tile per collapsed box and where the view is.
+   canvas.js moves the frame with the view; a click glides there. *@
+<div class="canvas-overlay mini" id="graph-mini" aria-hidden="true">
+    <svg width="@MapWidth" height="@MapHeight" viewBox="@Box" preserveAspectRatio="xMidYMid meet" @onclick="PickAsync">
+        @foreach (var node in Graph.Nodes.Where(node => Graph.Shows(node.Thing)))
+        {
+            <circle cx="@Number(node.X)" cy="@Number(node.Y)" r="@Number(Math.Max(node.Radius, Unit * 2.5))" class="@(node.State == GraphState.Confirmed ? null : "draft")" @key="node.Thing" />
+        }
+        @foreach (var tile in Graph.Tiles)
+        {
+            <rect x="@Number(tile.X - (Unit * 9))" y="@Number(tile.Y - (Unit * 6))" width="@Number(Unit * 18)" height="@Number(Unit * 12)" rx="@Number(Unit * 3)" @key="tile.Key" />
+        }
+        <rect class="lens" data-lens />
+    </svg>
+</div>

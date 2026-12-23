@@ -1,0 +1,31 @@
+.found {
+    max-height: 50vh;
+    margin-top: 12px;
+    overflow: auto;
+}
+
+.found fieldset {
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+}
+
+.found legend {
+    font-weight: 600;
+}
+
+.found label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+}
+
+.from {
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.gap {
+    flex: 1;
+}

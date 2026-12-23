@@ -70,7 +70,7 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var cut = Render<Credentials>();
 
-        cut.Find("#add-ollama").Click();
+        cut.On("#add-ollama", each => each.Click());
 
         Assert.Contains("New Ollama credential", cut.Find("#form").TextContent, StringComparison.Ordinal);
         Assert.Equal("http://localhost:11434", Field(cut, "field-baseUrl").GetAttribute("value"));
@@ -82,7 +82,7 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var cut = Render<Credentials>();
 
-        cut.Find("#add-openai-compatible").Click();
+        cut.On("#add-openai-compatible", each => each.Click());
 
         var apiKey = Field(cut, "field-apiKey");
         Assert.Equal("password", apiKey.GetAttribute("type"));
@@ -94,12 +94,12 @@ public sealed class CredentialsTests : ClientTestContext
     public void Save_New_SendsSettingsAndTypedSecretsThenListsIt()
     {
         var cut = Render<Credentials>();
-        cut.Find("#add-openai-compatible").Click();
+        cut.On("#add-openai-compatible", each => each.Click());
         Field(cut, "name").Input("OpenAI");
         Field(cut, "field-baseUrl").Input("https://api.example.test/v1");
         Field(cut, "field-apiKey").Input("sk-test");
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         var saved = Assert.Single(Api.SavedCredentials);
         Assert.Equal(("OpenAI", "openai-compatible"), (saved.Name, saved.Kind));
@@ -113,11 +113,11 @@ public sealed class CredentialsTests : ClientTestContext
     public void Save_EmptySecret_IsNotSent()
     {
         var cut = Render<Credentials>();
-        cut.Find("#add-openai-compatible").Click();
+        cut.On("#add-openai-compatible", each => each.Click());
         Field(cut, "name").Input("Local server");
         Field(cut, "field-baseUrl").Input("http://localhost:8080/v1");
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         Assert.Empty(Assert.Single(Api.SavedCredentials).Secrets);
     }
@@ -131,9 +131,9 @@ public sealed class CredentialsTests : ClientTestContext
             ["baseUrl"] = ["Use an http or https address.", "Private addresses aren't allowed."],
         }));
         var cut = Render<Credentials>();
-        cut.Find("#add-ollama").Click();
+        cut.On("#add-ollama", each => each.Click());
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         Assert.Contains("Enter a name of 1 to 100 characters.", cut.Find("#form").TextContent, StringComparison.Ordinal);
         Assert.Contains("Use an http or https address. Private addresses aren't allowed.", cut.Find("#form").TextContent, StringComparison.Ordinal);
@@ -145,9 +145,9 @@ public sealed class CredentialsTests : ClientTestContext
     {
         Api.FailWith(nameof(INeuRailApi.CreateCredentialAsync), new ApiException("The server answered 500.", 500));
         var cut = Render<Credentials>();
-        cut.Find("#add-echo").Click();
+        cut.On("#add-echo", each => each.Click());
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         Assert.Equal("The server answered 500.", cut.Find("#error").TextContent.Trim());
         Assert.NotNull(cut.Find("#form"));
@@ -159,7 +159,7 @@ public sealed class CredentialsTests : ClientTestContext
         var hosted = AddCredential("OpenAI", "openai-compatible", "https://api.example.test/v1", hasSecret: true, isLocal: false);
         var cut = Render<Credentials>();
 
-        cut.Find($"#edit-{hosted.Id}").Click();
+        cut.On($"#edit-{hosted.Id}", each => each.Click());
 
         Assert.Contains("Edit OpenAI-compatible credential", cut.Find("#form").TextContent, StringComparison.Ordinal);
         Assert.Equal("OpenAI", Field(cut, "name").GetAttribute("value"));
@@ -174,10 +174,10 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var hosted = AddCredential("OpenAI", "openai-compatible", "https://api.example.test/v1", hasSecret: true, isLocal: false);
         var cut = Render<Credentials>();
-        cut.Find($"#edit-{hosted.Id}").Click();
+        cut.On($"#edit-{hosted.Id}", each => each.Click());
         Field(cut, "name").Input("OpenAI (work)");
 
-        cut.Find("#save").Click();
+        cut.On("#save", each => each.Click());
 
         var saved = Assert.Single(Api.SavedCredentials);
         Assert.Equal("OpenAI (work)", saved.Name);
@@ -191,7 +191,7 @@ public sealed class CredentialsTests : ClientTestContext
         var old = AddCredential("Old", "retired-kind", null, hasSecret: false, isLocal: true);
         var cut = Render<Credentials>();
 
-        cut.Find($"#edit-{old.Id}").Click();
+        cut.On($"#edit-{old.Id}", each => each.Click());
 
         Assert.Contains("no longer offers the kind \"retired-kind\"", cut.Find("#error").TextContent, StringComparison.Ordinal);
         Assert.Empty(cut.FindAll("#form"));
@@ -201,9 +201,9 @@ public sealed class CredentialsTests : ClientTestContext
     public void Cancel_HidesTheForm()
     {
         var cut = Render<Credentials>();
-        cut.Find("#add-echo").Click();
+        cut.On("#add-echo", each => each.Click());
 
-        cut.Find("#cancel").Click();
+        cut.On("#cancel", each => each.Click());
 
         Assert.Empty(cut.FindAll("#form"));
         Assert.Empty(Api.SavedCredentials);
@@ -216,7 +216,7 @@ public sealed class CredentialsTests : ClientTestContext
         Api.TestResults[echo.Id] = new CredentialTestDto(true, "Echo works offline.", null);
         var cut = Render<Credentials>();
 
-        cut.Find($"#test-{echo.Id}").Click();
+        cut.On($"#test-{echo.Id}", each => each.Click());
 
         var result = cut.Find($"#result-{echo.Id}");
         Assert.Contains("Echo works offline.", result.TextContent, StringComparison.Ordinal);
@@ -230,7 +230,7 @@ public sealed class CredentialsTests : ClientTestContext
         Api.TestResults[ollama.Id] = new CredentialTestDto(false, "Ollama isn't answering.", "Start Ollama, then try again.");
         var cut = Render<Credentials>();
 
-        cut.Find($"#test-{ollama.Id}").Click();
+        cut.On($"#test-{ollama.Id}", each => each.Click());
 
         var result = cut.Find($"#result-{ollama.Id}");
         Assert.Contains("Ollama isn't answering. Start Ollama, then try again.", result.TextContent, StringComparison.Ordinal);
@@ -242,10 +242,10 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var echo = AddCredential("Echo", "echo", null, hasSecret: false, isLocal: true);
         var cut = Render<Credentials>();
-        cut.Find($"#test-{echo.Id}").Click();
-        cut.Find($"#delete-{echo.Id}").Click();
+        cut.On($"#test-{echo.Id}", each => each.Click());
+        cut.On($"#delete-{echo.Id}", each => each.Click());
 
-        cut.Find("#confirm-delete").Click();
+        cut.On("#confirm-delete", each => each.Click());
 
         Assert.Contains($"DeleteCredential {echo.Id}", Api.Calls);
         Assert.Equal("No credentials yet.", cut.Find("#empty").TextContent);
@@ -256,9 +256,9 @@ public sealed class CredentialsTests : ClientTestContext
     {
         var echo = AddCredential("Echo", "echo", null, hasSecret: false, isLocal: true);
         var cut = Render<Credentials>();
-        cut.Find($"#delete-{echo.Id}").Click();
+        cut.On($"#delete-{echo.Id}", each => each.Click());
 
-        cut.Find("#keep").Click();
+        cut.On("#keep", each => each.Click());
 
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteCredential", StringComparison.Ordinal));
         Assert.NotNull(cut.Find($"#delete-{echo.Id}"));

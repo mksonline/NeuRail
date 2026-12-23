@@ -129,7 +129,7 @@ public sealed class AssistantPropertyEditorTests : ClientTestContext
 
         Assert.Contains("The text is version 2.", cut.Markup, StringComparison.Ordinal);
         Assert.Equal("current", cut.Find(".current").TextContent);
-        cut.Find("button[aria-label='Restore version 1']").Click();
+        cut.On("button[aria-label='Restore version 1']", each => each.Click());
 
         Assert.Equal("First", _model.Find("brief")!.Properties["brief"]?.GetValue<string>());
     }

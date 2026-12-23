@@ -1,0 +1,8 @@
+name: minimal
+classes:
+  Thing:
+    slots: [label]
+slots:
+  label:
+    range: string
+    required: true

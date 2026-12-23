@@ -1,9 +1,10 @@
 using System.Globalization;
+using System.Text;
 using NeuRail.Core.Ontology;
 
 namespace NeuRail.Web.Client.Ontologies;
 
-/// <summary>How many of a thing one other thing may have, as the sentence builder offers it.</summary>
+/// <summary>How many of a thing one other thing may have, as the panel offers it.</summary>
 public enum LinkCardinality
 {
     /// <summary>Each item belongs to one owner.</summary>
@@ -14,11 +15,12 @@ public enum LinkCardinality
 }
 
 /// <summary>
-/// The edits the Data Map's Simple view makes (spec §5.2, §6): each takes the document and returns a new one, so the
-/// map and the text editor share one model (the editor writes the result back as YAML or JSON). They never touch a
-/// <c>neurail.source</c> or <c>neurail.table</c>: where a thing lives is NeuRail's to discover.
+/// The edits the graph and its panel make (spec §6.3, §6.4): each takes the document and returns a new one, so the picture
+/// and the text share one model (the editor writes the result back as YAML or JSON). An edit that can't be done throws an
+/// <see cref="ArgumentException"/> whose message is a sentence for the user. A detail or link that several things list is
+/// changed for the one thing only. Things are in <c>.Things.cs</c>, details in <c>.Details.cs</c>, links in <c>.Links.cs</c>.
 /// </summary>
-public static class OntologyMapEdits
+public static partial class OntologyMapEdits
 {
     /// <summary>Finds a thing by its name, an alias, or the table it lives in (as in "call cust_mstr Customer").</summary>
     /// <param name="document">The document.</param>
@@ -33,7 +35,7 @@ public static class OntologyMapEdits
             var found = document.Classes.FirstOrDefault(pair =>
                 string.Equals(pair.Key, candidate, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Aliases.Contains(candidate, StringComparer.OrdinalIgnoreCase)
-                || (pair.Value.Annotation(OntologyAnnotations.Table) is { } table
+                || (document.ValuesOf(pair.Key) is null && pair.Value.Annotation(OntologyAnnotations.Table) is { } table
                     && (string.Equals(table, candidate, StringComparison.OrdinalIgnoreCase) || string.Equals(table.Split('.')[^1], candidate, StringComparison.OrdinalIgnoreCase))));
             if (found.Key is not null)
             {
@@ -50,249 +52,201 @@ public static class OntologyMapEdits
     public static bool IsName(string? name) =>
         name is { Length: > 0 and <= OntologyLimits.MaxNameLength } && char.IsAsciiLetter(name[0]) && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
-    /// <summary>Renames a thing; every link, <c>is_a</c> and <c>slot_usage</c> range that named it follows.</summary>
+    /// <summary>What a user typed as a name: words are joined with <c>_</c>, so "line manager" is <c>line_manager</c>.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The name; <see cref="IsName"/> says whether it is one.</returns>
+    public static string NameFrom(string? text) => string.Join('_', (text ?? string.Empty).Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    /// <summary>
+    /// Changes a detail or link for one thing (the one place for the shared-slot rule): the slot itself when only this thing
+    /// lists it, else this thing's <c>slot_usage</c>. What <c>slot_usage</c> can't say, since it only adds to a slot and
+    /// narrows it, gives the thing a copy of its own, at the same place in its list.
+    /// </summary>
     /// <param name="document">The document.</param>
-    /// <param name="from">The thing's name.</param>
-    /// <param name="to">The new name.</param>
-    /// <returns>The new document.</returns>
-    /// <exception cref="ArgumentException">The thing doesn't exist, or the new name is invalid or taken.</exception>
-    public static OntologyDocument Rename(OntologyDocument document, string from, string to)
+    /// <param name="thing">The thing.</param>
+    /// <param name="slot">The detail or link.</param>
+    /// <param name="change">The change, from the slot as this thing has it.</param>
+    /// <returns>The new document; <see cref="Follow"/> says what the detail is called in it.</returns>
+    /// <exception cref="ArgumentException">The thing has no such detail, or it comes from the thing it is a kind of and can't be changed here.</exception>
+    public static OntologyDocument SetSlot(OntologyDocument document, string thing, string slot, Func<OntologySlot, OntologySlot> change)
     {
         ArgumentNullException.ThrowIfNull(document);
-        if (!document.Classes.ContainsKey(from))
+        ArgumentNullException.ThrowIfNull(change);
+        var definition = Thing(document, thing);
+        var current = Slot(document, thing, slot);
+        var wanted = change(current);
+        if (wanted.Equals(current))
         {
-            throw new ArgumentException($"There's no thing named {from}.", nameof(from));
+            return document;
         }
 
-        if (!IsName(to) || (document.Classes.ContainsKey(to) && !string.Equals(from, to, StringComparison.Ordinal)))
+        var lists = definition.Slots.Contains(slot, StringComparer.Ordinal);
+        var shared = document.Slots.Find(slot);
+        if (lists && !IsListedElsewhere(document, thing, slot))
         {
-            throw new ArgumentException($"{to} can't be a thing's name here: use letters, digits and _, and a name no other thing has.", nameof(to));
-        }
-
-        string? Follow(string? range) => string.Equals(range, from, StringComparison.Ordinal) ? to : range;
-        var classes = document.Classes.Select(pair => new KeyValuePair<string, OntologyClass>(
-            pair.Key == from ? to : pair.Key,
-            pair.Value with
+            return document with
             {
-                IsA = Follow(pair.Value.IsA),
-                SlotUsage = new OntologyMap<OntologySlot>(pair.Value.SlotUsage.Select(usage => new KeyValuePair<string, OntologySlot>(usage.Key, usage.Value with { Range = Follow(usage.Value.Range) }))),
-            }));
-        var slots = document.Slots.Select(pair => new KeyValuePair<string, OntologySlot>(pair.Key, pair.Value with { Range = Follow(pair.Value.Range) }));
-        return document with { Classes = new OntologyMap<OntologyClass>(classes), Slots = new OntologyMap<OntologySlot>(slots) };
-    }
-
-    /// <summary>Confirms a thing: it reaches queries and Chat from now on.</summary>
-    /// <param name="document">The document.</param>
-    /// <param name="thing">The thing.</param>
-    /// <returns>The new document.</returns>
-    public static OntologyDocument Confirm(OntologyDocument document, string thing) =>
-        Change(document, thing, found => found.WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Confirmed));
-
-    /// <summary>Sets a thing's one-line meaning.</summary>
-    /// <param name="document">The document.</param>
-    /// <param name="thing">The thing.</param>
-    /// <param name="text">The meaning; empty clears it.</param>
-    /// <returns>The new document.</returns>
-    public static OntologyDocument Describe(OntologyDocument document, string thing, string? text) =>
-        Change(document, thing, found => found with { Description = string.IsNullOrWhiteSpace(text) ? null : text.Trim() });
-
-    /// <summary>Adds words people also use for a thing.</summary>
-    /// <param name="document">The document.</param>
-    /// <param name="thing">The thing.</param>
-    /// <param name="aliases">The words.</param>
-    /// <returns>The new document.</returns>
-    public static OntologyDocument AddAliases(OntologyDocument document, string thing, IEnumerable<string> aliases) =>
-        Change(document, thing, found => found with
-        {
-            Aliases = [.. found.Aliases.Concat(aliases.Select(alias => alias.Trim()).Where(alias => alias.Length > 0)).Distinct(StringComparer.OrdinalIgnoreCase)],
-        });
-
-    /// <summary>Marks a detail Confidential: Peek, previews and the trace mask its values.</summary>
-    /// <param name="document">The document.</param>
-    /// <param name="thing">The thing.</param>
-    /// <param name="detail">The detail.</param>
-    /// <returns>The new document.</returns>
-    public static OntologyDocument MarkConfidential(OntologyDocument document, string thing, string detail)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        var slot = document.SlotOf(thing, detail) ?? throw new ArgumentException($"{thing} has no detail named {detail}.", nameof(detail));
-        var raised = slot.WithAnnotation(OntologyAnnotations.Sensitivity, "confidential");
-        return document with { Slots = document.Slots.SetItem(detail, raised with { Annotations = raised.Annotations.Remove(OntologyAnnotations.SensitivityOverride) }) };
-    }
-
-    /// <summary>
-    /// Lowers a Confidential detail to Internal (spec §5.5b): the label and a <c>neurail.sensitivity_override</c> with
-    /// where it came from and why, so Check keeps warning (FCH7601) and saving audits it. A reason is required.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <param name="thing">The thing.</param>
-    /// <param name="detail">The detail.</param>
-    /// <param name="reason">Why it may be shown, such as "Only test data".</param>
-    /// <returns>The new document.</returns>
-    /// <exception cref="ArgumentException">The reason is empty or longer than 500 characters, or the detail doesn't exist.</exception>
-    public static OntologyDocument LowerSensitivity(OntologyDocument document, string thing, string detail, string reason)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
-        {
-            throw new ArgumentException("Say why it may be shown, in at most 500 characters.", nameof(reason));
+                Slots = document.Slots.SetItem(slot, wanted),
+                Classes = document.Classes.SetItem(thing, definition with { SlotUsage = definition.SlotUsage.Remove(slot) }),
+            };
         }
 
-        var slot = document.SlotOf(thing, detail) ?? throw new ArgumentException($"{thing} has no detail named {detail}.", nameof(detail));
-        var from = OntologySensitivity.Of(detail, slot).ToString().ToLowerInvariant();
-        var lowered = slot.WithAnnotation(OntologyAnnotations.Sensitivity, "internal");
-        lowered = lowered with
+        if ((shared is null ? wanted : Narrowing(shared, wanted)) is { } usage)
         {
-            Annotations = lowered.Annotations.SetItem(
-                OntologyAnnotations.SensitivityOverride,
-                OntologyValue.Map(OntologyMap.Of(("from", OntologyValue.Of(from)), ("reason", OntologyValue.Of(reason.Trim()))))),
+            usage = usage with { Extra = definition.SlotUsage.Find(slot)?.Extra ?? usage.Extra };
+            var written = usage.Equals(new OntologySlot()) ? definition.SlotUsage.Remove(slot) : definition.SlotUsage.SetItem(slot, usage);
+            return document with { Classes = document.Classes.SetItem(thing, definition with { SlotUsage = written }) };
+        }
+
+        return lists ? Copy(document, thing, slot, FreeSlotName(document, slot, thing, wanted), wanted) : throw Inherited(thing, slot);
+    }
+
+    /// <summary>What a thing's detail or link is called after an edit that may have renamed or copied it: the same name, or the name now at its place.</summary>
+    /// <param name="before">The document before the edit.</param>
+    /// <param name="after">The document after it.</param>
+    /// <param name="thing">The thing, by its name in both.</param>
+    /// <param name="slot">The detail's name before.</param>
+    /// <returns>Its name after, or <see langword="null"/> when it is gone.</returns>
+    public static string? Follow(OntologyDocument before, OntologyDocument after, string thing, string slot)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        if (after.SlotNamesOf(thing).Contains(slot, StringComparer.Ordinal))
+        {
+            return slot;
+        }
+
+        var (old, now) = (before.Classes.Find(thing)?.Slots ?? [], after.Classes.Find(thing)?.Slots ?? []);
+        var at = old.ToList().IndexOf(slot);
+        return at >= 0 && old.Count == now.Count ? now[at] : null;
+    }
+
+    private static OntologyClass Thing(OntologyDocument document, string thing) =>
+        document.Classes.Find(thing) ?? throw new ArgumentException($"There's no thing named {thing}.");
+
+    private static OntologySlot Slot(OntologyDocument document, string thing, string slot) =>
+        document.SlotNamesOf(thing).Contains(slot, StringComparer.Ordinal) && document.SlotOf(thing, slot) is { } found
+            ? found
+            : throw new ArgumentException($"{thing} has no detail or link named {slot}.");
+
+    private static ArgumentException Inherited(string thing, string slot) =>
+        new($"{slot} comes from the thing {thing} is a kind of. Change it there.");
+
+    private static OntologyDocument Change(OntologyDocument document, string thing, Func<OntologyClass, OntologyClass> change)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document with { Classes = document.Classes.SetItem(thing, change(Thing(document, thing))) };
+    }
+
+    private static bool IsListedElsewhere(OntologyDocument document, string thing, string slot) =>
+        document.Classes.Any(pair => pair.Key != thing && pair.Value.Slots.Contains(slot, StringComparer.Ordinal));
+
+    // The slot_usage that turns the shared slot into the wanted one, or null when slot_usage can't: it can't take anything
+    // away or loosen a rule. "No" is written where the shared slot says "yes" and nothing depends on the difference.
+    private static OntologySlot? Narrowing(OntologySlot shared, OntologySlot wanted)
+    {
+        var status = wanted.Annotation(OntologyAnnotations.Status) is null && shared.Annotation(OntologyAnnotations.Status) is not null
+            ? wanted.WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Confirmed)
+            : wanted;
+        wanted = status with { Identifier = wanted.Identifier ?? (shared.Identifier == true ? false : shared.Identifier) };
+        var usage = new OntologySlot
+        {
+            Description = Other(shared.Description, wanted.Description),
+            Title = Other(shared.Title, wanted.Title),
+            Aliases = shared.Aliases.SequenceEqual(wanted.Aliases, StringComparer.Ordinal) ? [] : wanted.Aliases,
+            Range = Other(shared.Range, wanted.Range),
+            Identifier = shared.Identifier == wanted.Identifier ? null : wanted.Identifier,
+            Required = shared.Required == wanted.Required ? null : wanted.Required,
+            Multivalued = shared.Multivalued == wanted.Multivalued ? null : wanted.Multivalued,
+            MinimumCardinality = shared.MinimumCardinality == wanted.MinimumCardinality ? null : wanted.MinimumCardinality,
+            MaximumCardinality = shared.MaximumCardinality == wanted.MaximumCardinality ? null : wanted.MaximumCardinality,
+            Pattern = Other(shared.Pattern, wanted.Pattern),
+            Annotations = OntologyMap.Of(wanted.Annotations.Where(pair => shared.Annotations.Find(pair.Key)?.Equals(pair.Value) != true).Select(pair => (pair.Key, pair.Value))),
         };
-        return document with { Slots = document.Slots.SetItem(detail, lowered) };
+        var loosens = (shared.Required == true && usage.Required == false) || (shared.Multivalued == false && usage.Multivalued == true)
+            || usage.MaximumCardinality > shared.MaximumCardinality || usage.MinimumCardinality < shared.MinimumCardinality;
+        return !loosens && Same(shared.Over(usage), wanted) ? usage : null;
+
+        static string? Other(string? had, string? wants) => string.Equals(had, wants, StringComparison.Ordinal) ? null : wants;
     }
 
-    /// <summary>
-    /// Draws a link: each <paramref name="item"/> belongs to one (or many) <paramref name="owner"/>, matched on one of
-    /// the item's details, which becomes the link. The link is a draft until it is confirmed.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <param name="item">The thing that holds the link, such as Invoice.</param>
-    /// <param name="owner">The thing it points to, such as Customer.</param>
-    /// <param name="cardinality">One or many.</param>
-    /// <param name="matchOn">The item's detail that holds the owner's identifier; <see langword="null"/> to guess.</param>
-    /// <returns>The new document and the link's name.</returns>
-    public static (OntologyDocument Document, string Link) AddLink(OntologyDocument document, string item, string owner, LinkCardinality cardinality, string? matchOn)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        var thing = document.Classes.Find(item) ?? throw new ArgumentException($"There's no thing named {item}.", nameof(item));
-        if (!document.Classes.ContainsKey(owner))
-        {
-            throw new ArgumentException($"There's no thing named {owner}.", nameof(owner));
-        }
+    // Whether two slots say the same, whatever the order of their annotations.
+    private static bool Same(OntologySlot a, OntologySlot b) =>
+        (a with { Annotations = b.Annotations }).Equals(b) && a.Annotations.Count == b.Annotations.Count
+        && a.Annotations.All(pair => b.Annotations.Find(pair.Key)?.Equals(pair.Value) == true);
 
-        matchOn ??= GuessMatch(document, item, owner);
-        var column = matchOn is null ? null : document.SlotOf(item, matchOn) is { } detail ? detail.Annotation(OntologyAnnotations.Column) ?? matchOn : null;
-        var name = Unique(owner.ToLower(CultureInfo.InvariantCulture), document, matchOn);
-        var link = new OntologySlot
+    // Gives a thing its own slot under a name, at the place of the one it had.
+    private static OntologyDocument Copy(OntologyDocument document, string thing, string from, string to, OntologySlot slot)
+    {
+        var definition = document.Classes[thing];
+        return document with
         {
-            Range = owner,
-            Multivalued = cardinality == LinkCardinality.Many,
-            Annotations = OntologyMap.Of<OntologyValue>((OntologyAnnotations.Status, OntologyValue.Of(OntologyAnnotations.Draft))),
+            Slots = document.Slots.ContainsKey(to) ? document.Slots : document.Slots.SetItem(to, slot),
+            Classes = document.Classes.SetItem(thing, definition with
+            {
+                Slots = [.. definition.Slots.Select(each => each == from ? to : each)],
+                SlotUsage = definition.SlotUsage.Remove(from),
+            }),
         };
-        if (column is not null)
-        {
-            link = link.WithAnnotation(OntologyAnnotations.Column, column);
-        }
-
-        var slots = thing.Slots.ToList();
-        var at = matchOn is null ? -1 : slots.FindIndex(slot => string.Equals(slot, matchOn, StringComparison.Ordinal));
-        if (at >= 0)
-        {
-            slots[at] = name;
-        }
-        else if (!slots.Contains(name, StringComparer.Ordinal))
-        {
-            slots.Add(name);
-        }
-
-        var result = document with
-        {
-            Classes = document.Classes.SetItem(item, thing with { Slots = slots }),
-            Slots = document.Slots.SetItem(name, link),
-        };
-
-        // The detail it replaced goes when no other thing uses it.
-        if (matchOn is not null && matchOn != name && !result.Classes.Values.Any(each => each.Slots.Contains(matchOn, StringComparer.Ordinal)))
-        {
-            result = result with { Slots = result.Slots.Remove(matchOn) };
-        }
-
-        return (result, name);
     }
 
-    /// <summary>Confirms a link and records the share of values that matched.</summary>
-    /// <param name="document">The document.</param>
-    /// <param name="link">The link (slot).</param>
-    /// <param name="match">The share matched, from 0 to 1, or <see langword="null"/> when unmeasured.</param>
-    /// <returns>The new document.</returns>
-    public static OntologyDocument ConfirmLink(OntologyDocument document, string link, double? match)
+    // The name a slot gets, as the draft builder names them: the wanted one when it is free or an equal slot has it, else
+    // the thing's name before it, else that with a number.
+    private static string FreeSlotName(OntologyDocument document, string wanted, string thing, OntologySlot? slot)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        var slot = document.Slots.Find(link) ?? throw new ArgumentException($"There's no link named {link}.", nameof(link));
-        slot = slot.WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Confirmed)
-            .WithAnnotation(OntologyAnnotations.Match, match is { } share ? Math.Round(share, 2).ToString("0.##", CultureInfo.InvariantCulture) : slot.Annotation(OntologyAnnotations.Match));
-        return document with { Slots = document.Slots.SetItem(link, slot) };
-    }
-
-    /// <summary>Turns a suggested link back into a plain detail (✕ on a dotted line).</summary>
-    /// <param name="document">The document.</param>
-    /// <param name="link">The link.</param>
-    /// <returns>The new document.</returns>
-    public static OntologyDocument RejectLink(OntologyDocument document, string link)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        var slot = document.Slots.Find(link) ?? throw new ArgumentException($"There's no link named {link}.", nameof(link));
-        var detail = slot with
+        var has = document.SlotNamesOf(thing);
+        bool Fits(string name) => !has.Contains(name, StringComparer.OrdinalIgnoreCase)
+            && (document.Slots.Find(name) is { } existing ? slot is not null && Same(existing, slot) : !document.Slots.Keys.Contains(name, StringComparer.OrdinalIgnoreCase));
+        if (Fits(wanted))
         {
-            Range = null,
-            Multivalued = null,
-            Annotations = slot.Annotations.Remove(OntologyAnnotations.Status).Remove(OntologyAnnotations.Match),
-        };
-        return document with { Slots = document.Slots.SetItem(link, detail) };
-    }
-
-    /// <summary>The links of a document: thing, link name, target, and whether confirmed.</summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The links in thing order.</returns>
-    public static IReadOnlyList<MapLink> Links(OntologyDocument document)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        return
-        [
-            .. document.Classes.Keys.SelectMany(thing => document.SlotNamesOf(thing)
-                .Select(name => (name, slot: document.SlotOf(thing, name)!))
-                .Where(each => document.IsLink(each.slot))
-                .Select(each => new MapLink(
-                    thing,
-                    each.name,
-                    each.slot.Range!,
-                    each.slot.Multivalued == true ? LinkCardinality.Many : LinkCardinality.One,
-                    each.slot.Annotation(OntologyAnnotations.Status) is not { } status || string.Equals(status, OntologyAnnotations.Confirmed, StringComparison.OrdinalIgnoreCase),
-                    double.TryParse(each.slot.Annotation(OntologyAnnotations.Match), NumberStyles.Float, CultureInfo.InvariantCulture, out var match) ? match : null))),
-        ];
-    }
-
-    // The item's detail most likely to hold the owner's key: one named after the owner or its identifier.
-    private static string? GuessMatch(OntologyDocument document, string item, string owner)
-    {
-        var key = document.SlotNamesOf(owner).FirstOrDefault(detail => document.SlotOf(owner, detail)?.Identifier == true);
-        var details = document.SlotNamesOf(item).Where(detail => !document.IsLink(document.SlotOf(item, detail)!)).ToList();
-        var stem = owner.ToLower(CultureInfo.InvariantCulture);
-        return details.FirstOrDefault(detail => key is not null && string.Equals(detail, key, StringComparison.OrdinalIgnoreCase) && document.SlotOf(item, detail)?.Identifier != true)
-            ?? details.FirstOrDefault(detail => (detail.StartsWith(stem, StringComparison.OrdinalIgnoreCase) || detail.StartsWith(stem[..Math.Min(4, stem.Length)], StringComparison.OrdinalIgnoreCase))
-                && document.SlotOf(item, detail)?.Identifier != true);
-    }
-
-    private static string Unique(string name, OntologyDocument document, string? replacing)
-    {
-        if (!IsName(name))
-        {
-            name = "link";
+            return wanted;
         }
 
-        var candidate = name;
-        for (var n = 2; document.Slots.ContainsKey(candidate) && candidate != replacing; n++)
+        var stem = $"{Snake(thing)}_{wanted}";
+        var candidate = stem;
+        for (var n = 2; !Fits(candidate); n++)
         {
-            candidate = $"{name}_{n}";
+            candidate = string.Create(CultureInfo.InvariantCulture, $"{stem}{n}");
         }
 
         return candidate;
     }
 
-    private static OntologyDocument Change(OntologyDocument document, string thing, Func<OntologyClass, OntologyClass> change)
+    // Drops slots that nothing lists any more, with the lists of allowed values only they used.
+    private static OntologyDocument WithoutUnused(OntologyDocument document, IEnumerable<string> slots)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        var found = document.Classes.Find(thing) ?? throw new ArgumentException($"There's no thing named {thing}.", nameof(thing));
-        return document with { Classes = document.Classes.SetItem(thing, change(found)) };
+        foreach (var name in slots.Distinct(StringComparer.Ordinal).ToList())
+        {
+            if (document.Slots.Find(name) is { } slot && !document.Classes.Values.Any(thing => thing.Slots.Contains(name, StringComparer.Ordinal)))
+            {
+                document = WithoutUnusedEnum(document with { Slots = document.Slots.Remove(name) }, slot.Range);
+            }
+        }
+
+        return document;
+    }
+
+    private static OntologyDocument WithoutUnusedEnum(OntologyDocument document, string? name) =>
+        name is not null && document.Enums.ContainsKey(name)
+        && !document.Slots.Values.Concat(document.Classes.Values.SelectMany(thing => thing.SlotUsage.Values)).Any(slot => slot.Range == name)
+            ? document with { Enums = document.Enums.Remove(name) }
+            : document;
+
+    // LineManager → line_manager.
+    private static string Snake(string name)
+    {
+        var text = new StringBuilder();
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1]) && name[i - 1] != '_')
+            {
+                text.Append('_');
+            }
+
+            text.Append(char.ToLowerInvariant(name[i]));
+        }
+
+        return text.ToString();
     }
 
     // "contracts" also tries "contract"; "addresses" also "address".
@@ -310,12 +264,3 @@ public static class OntologyMapEdits
         }
     }
 }
-
-/// <summary>A link on the map.</summary>
-/// <param name="Thing">The thing that holds it.</param>
-/// <param name="Name">The link (slot) name.</param>
-/// <param name="Target">The thing it points to.</param>
-/// <param name="Cardinality">One or many.</param>
-/// <param name="Confirmed">Whether a user confirmed it (its own status). Chat also needs both things confirmed.</param>
-/// <param name="Match">The last measured share of matching values, if any.</param>
-public sealed record MapLink(string Thing, string Name, string Target, LinkCardinality Cardinality, bool Confirmed, double? Match);

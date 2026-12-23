@@ -29,4 +29,7 @@ public sealed class ApiException : Exception
 
     /// <summary>The problems per field, keyed by the field's id (for example <c>name</c>); empty for other errors.</summary>
     public IReadOnlyDictionary<string, string[]> Errors { get; }
+
+    /// <summary>What went wrong in one text: the problems of every field, or the message.</summary>
+    public string Explanation => Errors.Count > 0 ? string.Join(" ", Errors.SelectMany(problem => problem.Value)) : Message;
 }

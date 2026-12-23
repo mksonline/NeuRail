@@ -47,7 +47,7 @@ public sealed partial class OntologyRefreshDialog : ApiPageBase
         ArgumentNullException.ThrowIfNull(dialogs);
         var parameters = new DialogParameters<OntologyRefreshDialog> { { dialog => dialog.OntologyId, id }, { dialog => dialog.Assistant, assistant } };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        var reference = await dialogs.ShowAsync<OntologyRefreshDialog>("Refresh suggestions", parameters, options);
+        var reference = await dialogs.ShowAsync<OntologyRefreshDialog>("Read sources", parameters, options);
         var result = await reference.Result;
         return result is { Canceled: false, Data: OntologyDto refreshed } ? refreshed : null;
     }

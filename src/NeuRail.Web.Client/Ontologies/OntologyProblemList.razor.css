@@ -1,0 +1,70 @@
+.problems {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.problems .problem {
+    padding: 8px 0 8px 12px;
+    border-left: 3px solid var(--onto-mark, var(--mud-palette-lines-default));
+}
+
+.problems .problem + .problem {
+    margin-top: 6px;
+}
+
+.problem.error {
+    --onto-mark: var(--mud-palette-error);
+}
+
+.problem.warning {
+    --onto-mark: var(--mud-palette-warning);
+}
+
+.problem.info {
+    --onto-mark: var(--mud-palette-info);
+}
+
+.where {
+    display: flex;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.where code {
+    color: var(--mud-palette-text-primary);
+    font-weight: 600;
+}
+
+.message {
+    font-size: 0.875rem;
+}
+
+.fix {
+    margin-top: 2px;
+    font-size: 0.8125rem;
+}
+
+.choose {
+    display: block;
+    width: 100%;
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.choose:hover {
+    text-decoration: underline;
+}
+
+.why {
+    margin-top: 2px;
+    font-size: 0.8125rem;
+}

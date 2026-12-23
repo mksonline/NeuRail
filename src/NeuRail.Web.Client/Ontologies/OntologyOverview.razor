@@ -1,0 +1,149 @@
+@inherits OntologyEditPart
+@* The whole ontology in the panel: what Chat understands, Check on data, and every thing and link, so the graph can be read without seeing it. *@
+<div class="overview" id="overview">
+    <EditField Id="ontology-name" Label="Name" Value="@Name" Commit="NameAsync" MaxLength="@NeuRail.Core.References.ReferenceNames.MaxLength" Disabled="Disabled" />
+    <EditField Id="ontology-description" Label="Description" Value="@Description" Commit="DescribeAsync" MaxLength="200" Placeholder="What it is about" Disabled="Disabled" />
+    <div class="coverage">
+        <svg viewBox="0 0 36 36" class="ring" aria-hidden="true">
+            <circle cx="18" cy="18" r="15.5" class="ring-track" />
+            <circle cx="18" cy="18" r="15.5" class="ring-fill" style="@RingStyle" />
+        </svg>
+        <span id="overview-coverage">@CoverageText</span>
+    </div>
+    <div class="actions">
+    @if (Drafts > 0)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ConfirmAllAsync" Disabled="Disabled" id="overview-confirm-all">Confirm all drafts</MudButton>
+    }
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="Check" Disabled="@(!CanCheck || Checking)" id="overview-check">@(Checking ? "Checking…" : "Check on data")</MudButton>
+    </div>
+    @if (CheckProblem is { } problem)
+    {
+        <p class="quiet" role="alert" id="overview-check-problem">@problem</p>
+    }
+    else if (Report is not null && !ReportHolds)
+    {
+        <p class="quiet" role="status" id="overview-checked">The ontology changed since it was checked on data.</p>
+    }
+    else if (Report is { } report)
+    {
+        <p class="quiet" role="status" id="overview-checked">@(report.Issues.Count == 0 ? "Checked on data: nothing to fix." : $"Checked on data: {OntologyGraph.Count(report.Issues.Count, "thing")} to look at.")</p>
+        @if (report.Issues.Count > 0)
+        {
+            <OntologyProblemList Id="overview-found" Problems="report.Issues.Select(issue => new OntologyProblem(issue, null))" />
+        }
+    }
+
+    @if (Suggestions.Count > 0)
+    {
+        <h3>NeuRail suggests</h3>
+        <ul class="plain suggestions" id="overview-suggestions">
+            @foreach (var suggestion in Suggestions)
+            {
+                var sentence = OntologySuggestions.Sentence(suggestion, Document);
+                <li @key="suggestion.Key">
+                    <p>@if (Graph.Nodes.Count > 1)
+                    {
+                        <span class="quiet">@suggestion.Thing: </span>
+                    }@sentence</p>
+                    <div class="actions">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => Answered.InvokeAsync(new GraphAnswer(suggestion.Key, true))" Disabled="Disabled" aria-label="@($"Accept: {sentence}")">Accept</MudButton>
+                        <MudButton Size="Size.Small" OnClick="() => Answered.InvokeAsync(new GraphAnswer(suggestion.Key, false))" Disabled="Disabled" aria-label="@($"Dismiss: {sentence}")">Dismiss</MudButton>
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (Suggestions.Count > 1)
+        {
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="AcceptAll" Disabled="Disabled" id="overview-accept-all">Accept all @Suggestions.Count</MudButton>
+        }
+    }
+    @if (TooFew is { } tooFew)
+    {
+        <p class="quiet" id="overview-too-few">@tooFew</p>
+    }
+
+    @if (Graph.Removed.Count > 0)
+    {
+        <h3>Removed since you saved</h3>
+        <ul class="plain" id="overview-removed">
+            @foreach (var thing in Graph.Removed)
+            {
+                <li @key="thing" class="with-action">
+                    <span class="grow gone">@thing</span>
+                    <MudButton Size="Size.Small" OnClick="() => BringBackAsync(thing)" Disabled="Disabled" aria-label="@($"Bring {thing} back")" id="@($"bring-back-{thing}")">Undo</MudButton>
+                </li>
+            }
+        </ul>
+    }
+
+    <h3>Reads from</h3>
+    @if (Sources.Count > 0)
+    {
+        <ul class="plain" id="overview-sources">
+            @foreach (var box in Sources)
+            {
+                <li @key="box.Source" class="with-action">
+                    <span class="grow">@box.Label</span>
+                    @if (Model.Differs(OntologyScope.Source(box.Source)))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" OnClick="() => ResetAsync(OntologyScope.Source(box.Source))" Disabled="Disabled"
+                                       aria-label="@($"Reset {ThingLook.SourceName(box.Source)} to NeuRail's guess")" title="Reset to NeuRail's guess" />
+                    }
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p class="quiet">No source yet.</p>
+    }
+    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSource" Disabled="Disabled" id="overview-add-source">Add a source</MudButton>
+
+    <h3>Things</h3>
+    <ul class="rows" id="overview-things">
+        @foreach (var node in _allThings ? Graph.Nodes : Graph.Nodes.Take(First))
+        {
+            <li @key="node.Thing">
+                <button type="button" class="row" @onclick="() => SelectionChanged.InvokeAsync(OntologySelection.OfThing(node.Thing))">
+                    <span class="@($"dot {(node.State == GraphState.Draft ? "draft" : null)}")" style="@DotStyle(node.Thing)" aria-hidden="true"></span>
+                    <span class="grow">@node.Thing</span>
+                    <span class="quiet">@(node.State == GraphState.Confirmed ? "Confirmed" : "Draft")</span>
+                </button>
+            </li>
+        }
+    </ul>
+    @if (!_allThings && Graph.Nodes.Count > First)
+    {
+        <MudButton Size="Size.Small" OnClick="() => _allThings = true" id="overview-all-things">Show all @Graph.Nodes.Count things</MudButton>
+    }
+
+    @if (Graph.Edges.Count > 0)
+    {
+        <h3>Links</h3>
+        <ul class="rows" id="overview-links">
+            @foreach (var edge in _allLinks ? Graph.Edges : Graph.Edges.Take(First))
+            {
+                <li @key="edge.Key">
+                    <button type="button" class="row" @onclick="() => SelectionChanged.InvokeAsync(edge.Selection)">
+                        <span class="grow">@edge.Sentence</span>
+                        @if (edge.State == GraphState.Draft)
+                        {
+                            <span class="quiet">Draft</span>
+                        }
+                    </button>
+                </li>
+            }
+        </ul>
+        @if (!_allLinks && Graph.Edges.Count > First)
+        {
+            <MudButton Size="Size.Small" OnClick="() => _allLinks = true" id="overview-all-links">Show all @Graph.Edges.Count links</MudButton>
+        }
+    }
+    @if (Model.Differs(OntologyScope.Whole))
+    {
+        <div class="actions">
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetEverythingAsync" Disabled="Disabled" id="overview-reset">Reset everything to NeuRail's guess</MudButton>
+        </div>
+    }
+</div>

@@ -24,6 +24,9 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
     /// <summary>What the helper model proposes for a sentence.</summary>
     public IReadOnlyList<string> InterpretedLines { get; set; } = [];
 
+    /// <summary>The pictures saved, in order.</summary>
+    public List<OntologyLayout> SavedLayouts { get; } = [];
+
     /// <summary>The last document a sample check or Peek sent.</summary>
     public OntologySampleDto? LastSample { get; private set; }
 
@@ -70,6 +73,17 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
         var ontology = AddOntology(input.Name, document) with { Description = input.Description };
         OntologyList[^1] = ontology;
         return Task.FromResult(ontology);
+    }
+
+    /// <inheritdoc />
+    public Task SaveOntologyLayoutAsync(Guid id, OntologyLayoutDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record("SaveOntologyLayout", cancellationToken);
+        SavedLayouts.Add(OntologyLayout.Read(input.Layout));
+        var index = OntologyList.FindIndex(ontology => ontology.Id == id);
+        OntologyList[index] = OntologyList[index] with { Layout = input.Layout };
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />

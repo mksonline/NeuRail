@@ -1,0 +1,42 @@
+@* Problems with their place, their message, what to do and why, for the page's list and the graph's panel. *@
+<ol class="problems" id="@Id" aria-label="Problems">
+    @foreach (var problem in Problems)
+    {
+        <li class="@($"problem {OntologyTextEditor.SeverityClass(problem.Issue.Severity)}")">
+            <div class="where"><code>@problem.Issue.Code</code><span>@Where(problem)</span></div>
+            @if (Chosen.HasDelegate)
+            {
+                <button type="button" class="message choose" title="Show what this is about" @onclick="() => Chosen.InvokeAsync(problem)">@problem.Issue.Message</button>
+            }
+            else
+            {
+                <div class="message">@problem.Issue.Message</div>
+            }
+            @if (problem.Issue.Recommendation is { } recommendation)
+            {
+                <div class="fix mud-text-secondary">@recommendation</div>
+            }
+            <details class="why"><summary>Why?</summary>@OntologyWhy.Explain(problem.Issue.Code)</details>
+        </li>
+    }
+</ol>
+
+@code {
+    /// <summary>The problems.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IEnumerable<OntologyProblem> Problems { get; set; } = [];
+
+    /// <summary>The list's id.</summary>
+    [Parameter]
+    public string Id { get; set; } = "problems";
+
+    /// <summary>Raised when someone picks a problem, to show what it is about; without it, messages are plain text.</summary>
+    [Parameter]
+    public EventCallback<OntologyProblem> Chosen { get; set; }
+
+    // Its line and column, or its path when it has no place in the text.
+    private static string Where(OntologyProblem problem) => problem.Span is { } span
+        ? FormattableString.Invariant($"Line {span.Line}, column {span.Column}")
+        : problem.Issue.Path ?? "The whole ontology";
+}

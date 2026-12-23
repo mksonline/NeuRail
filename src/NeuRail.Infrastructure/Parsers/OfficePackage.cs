@@ -50,7 +50,7 @@ internal static class OfficePackage
         catch (Exception exception) when (exception is not (OperationCanceledException or WidgetException or OutOfMemoryException))
         {
             throw new WidgetException(
-                $"\"{fileName}\" isn't a {kind} file NeuRail can read.",
+                $"\"{fileName}\" isn't {(kind == "Excel" ? "an" : "a")} {kind} file NeuRail can read.",
                 $"Open it in an Office program, save it again as {Path.GetExtension(fileName).ToLowerInvariant()}, and load it again.",
                 exception);
         }
