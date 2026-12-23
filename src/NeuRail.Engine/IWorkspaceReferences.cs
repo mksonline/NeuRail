@@ -5,7 +5,7 @@ namespace NeuRail.Engine;
 /// <summary>
 /// What the engine reads from the run's workspace to fill references in (DEC-031): static variable values for
 /// <c>$var:</c>, API key values for <c>$api:</c> with their host binding and usage limits (R1.51, DEC-047), and stamps of
-/// the assistants and credentials a step names, for its cache key. The host
+/// the assistants, credentials and ontologies a step names, for its cache key. The host
 /// registers one per request scope; without one, a run has no static variables and every key is refused.
 /// </summary>
 public interface IWorkspaceReferences
@@ -26,10 +26,10 @@ public interface IWorkspaceReferences
 
     /// <summary>
     /// Stamps the saved settings a property names, so the step cache key changes when they are edited: a widget reads an
-    /// assistant or a credential when it runs, so its own properties, which hold only the name, don't show the change.
+    /// assistant, a credential or an ontology when it runs, so its own properties, which hold only the name, don't show the change.
     /// </summary>
-    /// <param name="editor">The property's editor: <see cref="Editors.Assistant"/> or <see cref="Editors.Credential"/>.</param>
-    /// <param name="name">The name the property holds.</param>
+    /// <param name="editor">The property's editor: <see cref="Editors.Assistant"/>, <see cref="Editors.Credential"/> or <see cref="Editors.Ontology"/>.</param>
+    /// <param name="name">The name the property holds; for an ontology its reference, <c>$onto:Name</c>.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>Text that changes whenever the settings change, or <see langword="null"/> when nothing has that name.</returns>
     Task<string?> GetSettingsStampAsync(string editor, string name, CancellationToken cancellationToken);

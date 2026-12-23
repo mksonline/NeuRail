@@ -91,6 +91,7 @@ internal static class NeuRailHost
         services.AddSingleton<Artifacts.ArtifactSweeper>();
         services.AddSingleton<IArtifactWorkspace>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
         services.AddSingleton<ISourceFingerprints>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
+        services.AddSingleton<ISourceTags>(provider => provider.GetRequiredService<Artifacts.ArtifactWorkspaceAdapter>());
         services.AddSingleton<IDocumentParser, PlainTextDocumentParser>();
         services.AddSingleton<DocumentParserRegistry>();
         // The only services a widget can resolve (DEC-106); everything else in this container is out of its reach.

@@ -91,6 +91,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<DocumentStores.StoreFileReader>();
         services.TryAddScoped<Tables.TableFileReader>();
         services.TryAddScoped<Tables.DataTableSource>();
+        services.TryAddScoped(provider => new Descriptions.SourceDescriber(provider.GetRequiredService<Tables.DataTableSource>(), provider.GetRequiredService<Descriptions.SourceDescriptionStore>()));
         services.TryAddScoped<IDataTableSource>(provider => provider.GetRequiredService<Tables.DataTableSource>());
         services.TryAddScoped<Ontologies.DatabaseOntologyIntrospector>();
         services.TryAddScoped<Ontologies.FileOntologyIntrospector>();
@@ -114,6 +115,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton<Artifacts.ArtifactMaintenance>();
         services.TryAddSingleton<Artifacts.ArtifactCatalog>();
         services.TryAddSingleton<Artifacts.SourceFingerprints>();
+
+        // What NeuRail finds out about each table and file by itself (DEC-132).
+        services.TryAddSingleton<Descriptions.SourceDescriptionStore>();
+        services.TryAddSingleton<Descriptions.TableDescriber>();
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();
         services.TryAddScoped<Tools.ToolRunGate>();

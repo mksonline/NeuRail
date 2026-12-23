@@ -67,4 +67,8 @@ public sealed partial class NeuRailApi
     /// <inheritdoc />
     public Task<OntologyInterpretResultDto> InterpretOntologyAsync(Guid id, OntologyInterpretDto input, CancellationToken cancellationToken) =>
         SendAsync<OntologyInterpretResultDto>(HttpMethod.Post, $"ontologies/{id}/interpret", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<SourceDescriptionsDto> DescribeSourceAsync(SourceDescriptionRequestDto input, CancellationToken cancellationToken) =>
+        SendAsync<SourceDescriptionsDto>(HttpMethod.Post, "source-descriptions", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
 }

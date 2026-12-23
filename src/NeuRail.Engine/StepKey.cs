@@ -14,7 +14,7 @@ internal static class StepKey
     /// <param name="widget">The widget about to run.</param>
     /// <param name="properties">The widget's properties with variables and expressions filled in, never key values.</param>
     /// <param name="inputs">The values it receives, in link order, with the link each came through.</param>
-    /// <param name="settingsStamps">Stamps of the assistants and credentials its properties name, so editing one changes the key.</param>
+    /// <param name="settingsStamps">Stamps of the assistants, credentials and ontologies its properties name, so editing one changes the key.</param>
     /// <returns>The key, as lowercase hexadecimal, and the parts it was hashed from.</returns>
     public static StepKeyParts Compute(
         string workspaceId,
@@ -42,12 +42,15 @@ internal static class StepKey
         // cached without an output mustn't be reused once that output is linked.
         parts.Add(Part(StepKeyPart.LinkedOutputs, Joined(widget.Outgoing.Select(link => link.FromPort.Id).Distinct().Order(StringComparer.Ordinal))));
 
+        var complete = true;
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (link, value) in inputs)
         {
             var label = StepKeyPart.Input + link.ToPort.Id + (link.Name is { Length: > 0 } name ? "/" + name : string.Empty);
             var count = seen[label] = seen.GetValueOrDefault(label) + 1;
-            parts.Add(new StepKeyPart(count == 1 ? label : $"{label}#{count}", ValueCombiner.HashText(value)));
+            var content = ValueHash.Of(value);
+            complete &= content is not null;
+            parts.Add(new StepKeyPart(count == 1 ? label : $"{label}#{count}", content ?? "unseen"));
         }
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -58,7 +61,7 @@ internal static class StepKey
             Append(hash, part.Hash);
         }
 
-        return new StepKeyParts(Convert.ToHexStringLower(hash.GetHashAndReset()), parts);
+        return new StepKeyParts(Convert.ToHexStringLower(hash.GetHashAndReset()), parts, complete);
     }
 
     private static StepKeyPart Part(string label, string text) =>
@@ -79,7 +82,8 @@ internal static class StepKey
 /// <summary>A step's cache key and the labelled parts it was hashed from.</summary>
 /// <param name="Key">The key, as lowercase hexadecimal.</param>
 /// <param name="Parts">The parts, in the order they were hashed.</param>
-internal sealed record StepKeyParts(string Key, IReadOnlyList<StepKeyPart> Parts);
+/// <param name="Complete">Whether every input's content is in it; a step whose key misses one is never reused.</param>
+internal sealed record StepKeyParts(string Key, IReadOnlyList<StepKeyPart> Parts, bool Complete);
 
 /// <summary>One labelled part of a step key: what it covers and the hash of its value.</summary>
 /// <param name="Label">What the part covers: <see cref="Widget"/>, <see cref="Settings"/>, <see cref="InputSettings"/>,

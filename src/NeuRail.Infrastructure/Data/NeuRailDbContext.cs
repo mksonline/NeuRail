@@ -35,6 +35,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The current workspace's credentials.</summary>
     public DbSet<Credential> Credentials => Set<Credential>();
 
+    /// <summary>What NeuRail found out about the current workspace's tables and files (DEC-132).</summary>
+    public DbSet<SourceDescription> SourceDescriptions => Set<SourceDescription>();
+
     /// <summary>The workspace's variables (R1.38).</summary>
     public DbSet<Variable> Variables => Set<Variable>();
 
@@ -340,6 +343,23 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             fingerprint.Property(row => row.Sha256).HasMaxLength(64);
             fingerprint.HasIndex(row => new { row.WorkspaceId, row.Store, row.Path }).IsUnique();
             fingerprint.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SourceDescription>(description =>
+        {
+            description.ToTable("SourceDescriptions");
+            description.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            description.Property(row => row.Source).HasMaxLength(SourceDescription.MaxNameLength);
+            description.Property(row => row.Table).HasMaxLength(SourceDescription.MaxNameLength);
+            description.Property(row => row.Object).HasMaxLength(SourceDescription.MaxNameLength);
+            description.Property(row => row.SourceName).HasMaxLength(SourceDescription.MaxNameLength);
+            description.Property(row => row.Name).HasMaxLength(SourceDescription.MaxNameLength);
+            description.Property(row => row.Fingerprint).HasMaxLength(64);
+            description.Property(row => row.ReadHash).HasMaxLength(64);
+            description.Property(row => row.Version).IsConcurrencyToken();
+            description.HasIndex(row => new { row.WorkspaceId, row.Source, row.Table, row.Object }).IsUnique();
+            description.HasIndex(row => new { row.WorkspaceId, row.UsedAt });
+            description.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Template>(template =>

@@ -126,6 +126,14 @@
                               style="@PortColor(port.DataType)"></span>
                     </div>
                 }
+                @if (ReadsATable)
+                {
+                    <button type="button" class="additional ontology nodrag" @onclick="ShowOntologyAsync" @onclick:stopPropagation="true"
+                            aria-label="@($"Ontology of {Node.DisplayName}")" title="What NeuRail knows of this source: its columns, their kinds and which are Confidential">
+                        <MudIcon Icon="@Icons.Material.Outlined.Hub" Size="Size.Small" />
+                        Ontology
+                    </button>
+                }
             </section>
         }
     }

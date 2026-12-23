@@ -16,7 +16,7 @@ internal static class Workflows
         typeof(DocumentsSinkWidget), typeof(NumberWidget), typeof(QuietWidget), typeof(PickyWidget), typeof(WhoWidget),
         typeof(FailingWidget), typeof(RefusingWidget), typeof(WaitingWidget), typeof(CollectWidget), typeof(NamedWidget),
         typeof(FlakyWidget), typeof(SlowWidget), typeof(CallWidget), typeof(RememberWidget), typeof(AssistedWidget), typeof(LeakyWidget), typeof(TracingWidget),
-        typeof(NeedyWidget), typeof(CodedWidget), typeof(PlannerWidget), typeof(StoreReaderWidget), typeof(FileReaderWidget), typeof(FolderListerWidget), typeof(FileWriterWidget), typeof(ReporterWidget), typeof(DrawerWidget), typeof(FailingReporterWidget), typeof(KnowledgeWidget), typeof(AskWidget), typeof(TwoOutputsWidget), typeof(TableWidget), typeof(TableSourceWidget), typeof(DoubleWidget), typeof(ChartSinkWidget), typeof(FileMakerWidget), typeof(LabelKeeperWidget),
+        typeof(NeedyWidget), typeof(CodedWidget), typeof(PlannerWidget), typeof(StoreReaderWidget), typeof(FileReaderWidget), typeof(FolderListerWidget), typeof(FileWriterWidget), typeof(ReporterWidget), typeof(DrawerWidget), typeof(FailingReporterWidget), typeof(KnowledgeWidget), typeof(AskWidget), typeof(TwoOutputsWidget), typeof(TableWidget), typeof(TableSourceWidget), typeof(DoubleWidget), typeof(ChartSinkWidget), typeof(FileMakerWidget), typeof(LabelKeeperWidget), typeof(AmountWidget), typeof(AmountReaderWidget), typeof(FileTableWidget),
     ]);
 
     public static WidgetNode Node(string id, string type, JsonObject? properties = null) =>

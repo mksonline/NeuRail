@@ -134,6 +134,19 @@ public static class TestWidgets
             Property("ontology", "Ontology", Editors.Ontology),
         ]);
 
+    /// <summary>A widget that reads a table, with its own names for every field (R6.6). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor TableReader { get; } = Widget("test.table-reader", "Table Reader", "Testing", null,
+        inputs: [], outputs: [Port("what", "What", "table-source")],
+        properties:
+        [
+            Property("database", "Database", Editors.Credential, "credential"),
+            Property("object", "Object", Editors.Table),
+            Property("select", "SELECT", Editors.Query, QueryText.ValueType),
+            Property("store", "Store", Editors.Store),
+            Property("file", "File", Editors.Path),
+            Property("tab", "Tab", Editors.Sheet),
+        ]);
+
     /// <summary>A widget that guesses and takes corrections (DEC-093): an overrides property, never shown on the card.</summary>
     public static WidgetDescriptor Extract { get; } = Widget("flowchemy.extract", "Extract", "Data", "TableView",
         inputs: [], outputs: [Port("table", "Table", "table")],

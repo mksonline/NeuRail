@@ -2,6 +2,7 @@ using System.Security.Claims;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Web.Hosting;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,7 @@ internal static class ApiEndpoints
         api.MapAssistantEndpoints();
         api.MapDocumentStoreEndpoints();
         api.MapOntologyEndpoints();
+        api.MapSourceDescriptionEndpoints();
         api.MapToolEndpoints();
         api.MapEnvironmentEndpoints();
         api.MapLimitsEndpoints();
@@ -71,6 +73,14 @@ internal static class ApiEndpoints
     /// <param name="text">The text from the request.</param>
     /// <returns>The trimmed text, or <see langword="null"/> when it is missing or blank.</returns>
     public static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>A 400 with one problem on one field.</summary>
+    /// <param name="field">The field.</param>
+    /// <param name="message">What is wrong with it and what to do.</param>
+    /// <param name="title">What has the problem, as a sentence.</param>
+    /// <returns>The answer.</returns>
+    public static ValidationProblem FieldProblem(string field, string message, string title) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] }, title: title);
 
     /// <summary>
     /// Refuses a new row when the workspace already has <paramref name="max"/> of them: the lists are served from memory

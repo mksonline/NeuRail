@@ -13,16 +13,16 @@ namespace NeuRail.Engine;
 /// services (widgets can't do their own I/O, NR1001–NR1005), so tokens and reads are counted for every widget without
 /// widget code. A widget gets only the types the host registered as widget services (<see cref="WidgetServiceType"/>,
 /// DEC-106): everything else resolves to <see langword="null"/>, this provider and the host's included. The host's
-/// artifact workspace and fingerprints are never handed to a widget, even when listed: it gets its own scoped store
+/// artifact workspace, fingerprints and source tags are never handed to a widget, even when listed: it gets its own scoped store
 /// from <c>IWidgetContext.Artifacts</c>.
 /// </summary>
-internal sealed class StepServices(RunServices inner, UsageCounter usage, StepReads reads, ISourceFingerprints? fingerprints, string workspaceId) : IServiceProvider
+internal sealed class StepServices(RunServices inner, UsageCounter usage, StepReads reads, ISourceFingerprints? fingerprints, ISourceTags? tags, string workspaceId) : IServiceProvider
 {
     private SourceChecker? _checker;
 
     public object? GetService(Type serviceType)
     {
-        if (serviceType == typeof(IArtifactWorkspace) || serviceType == typeof(ISourceFingerprints))
+        if (serviceType == typeof(IArtifactWorkspace) || serviceType == typeof(ISourceFingerprints) || serviceType == typeof(ISourceTags))
         {
             return null;
         }
@@ -34,13 +34,13 @@ internal sealed class StepServices(RunServices inner, UsageCounter usage, StepRe
             IEmbeddingProvider embedding when serviceType == typeof(IEmbeddingProvider) => new CountingEmbeddingProvider(embedding, usage),
             IDocumentStores stores when serviceType == typeof(IDocumentStores) => new RecordingDocumentStores(stores, reads, Checker(stores)),
             IDataTableSource tables when serviceType == typeof(IDataTableSource) => inner.Host(typeof(IDocumentStores)) is IDocumentStores stores
-                ? new RecordingDataTableSource(tables, reads, Checker(stores))
+                ? new RecordingDataTableSource(tables, stores, reads, Checker(stores))
                 : Unverifiable(tables),
             _ => service,
         };
     }
 
-    private SourceChecker Checker(IDocumentStores stores) => _checker ??= new SourceChecker(stores, fingerprints, workspaceId);
+    private SourceChecker Checker(IDocumentStores stores) => _checker ??= new SourceChecker(stores, fingerprints, tags, workspaceId);
 
     // Without document stores a CSV read can't be fingerprinted either.
     private IDataTableSource Unverifiable(IDataTableSource tables)

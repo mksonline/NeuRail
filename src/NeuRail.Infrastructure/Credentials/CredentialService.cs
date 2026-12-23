@@ -2,6 +2,7 @@ using System.Text.Json;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Infrastructure.Credentials;
@@ -113,9 +114,11 @@ public sealed class CredentialService(
             return CredentialResult.Invalid(problems);
         }
 
+        var before = row.Name;
         row.Name = input.Name.Trim();
         Store(row, values, timeProvider.GetUtcNow().UtcDateTime);
         await audit.WriteAsync(Entry(AuditEventTypes.CredentialUpdated, row, actor), cancellationToken).ConfigureAwait(false);
+        await SourceDescriptionStore.RenameAsync(db, before, row.Name, cancellationToken).ConfigureAwait(false);
         return CredentialResult.Saved(Summarize(row));
     }
 
@@ -135,6 +138,7 @@ public sealed class CredentialService(
 
         db.Credentials.Remove(row);
         await audit.WriteAsync(Entry(AuditEventTypes.CredentialDeleted, row, actor), cancellationToken).ConfigureAwait(false);
+        await SourceDescriptionStore.RemoveAsync(db, row.Name, cancellationToken).ConfigureAwait(false);
         return true;
     }
 

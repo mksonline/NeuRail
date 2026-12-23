@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.ApiKeys;
@@ -48,6 +49,15 @@ internal sealed class WorkspaceReferences(NeuRailDbContext db, ApiKeyUsage keys)
     {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(name);
+        if (editor == Editors.Ontology)
+        {
+            // What it confirms and how it labels columns decide what a read gives.
+            return OntologyReference.TryParse(name, out var ontology)
+                && await db.Ontologies.AsNoTracking().Where(row => row.Name == ontology!.Name).Select(row => row.Document).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) is { } document
+                ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(document)))
+                : null;
+        }
+
         var parts = new List<string?>();
         var credentialName = name;
         if (editor == Editors.Assistant)

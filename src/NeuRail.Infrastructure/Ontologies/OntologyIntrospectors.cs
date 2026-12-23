@@ -1,8 +1,8 @@
-using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Widgets;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.Tables;
 using NeuRail.Infrastructure.Tables.Engines;
 
@@ -60,27 +60,15 @@ internal sealed class DatabaseOntologyIntrospector(DataTableSource tables) : Sch
     /// <summary>Turns the two schema results into tables and links.</summary>
     internal static (IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links) Read(DatabaseEngine engine, Table columns, Table keys)
     {
-        var found = new List<DraftTable>();
-        foreach (var group in Rows(columns).GroupBy(row => row["table_name"], StringComparer.Ordinal))
-        {
-            var rows = group.ToList();
-            var primary = rows.Count(row => row["pk"] is not ("0" or ""));
-            found.Add(new DraftTable(group.Key, [.. rows.Select(row => new DraftColumn(
-                row["column_name"],
-                engine.RangeOf(row["column_type"]),
-                Identifier: primary == 1 && row["pk"] is not ("0" or ""),
-                Required: row["not_null"] is "1" or "True" or "true"))]));
-        }
+        var found = SourceStructure.OfDatabase(string.Empty, engine, columns, keys)
+            .Select(table => table.ToDraft())
+            .ToList();
 
-        var links = Rows(keys)
+        var links = SourceStructure.Rows(keys)
             .Select(row => new DraftLink(row["table_name"], row["column_name"], row["target_table"]))
             .ToList();
         return (found, links);
     }
-
-    private static IEnumerable<Dictionary<string, string>> Rows(Table table) =>
-        table.Rows.Select(row => table.Columns.Select((column, i) => (column.Name, Value: Convert.ToString(row[i], CultureInfo.InvariantCulture) ?? string.Empty))
-            .ToDictionary(cell => cell.Name, cell => cell.Value, StringComparer.OrdinalIgnoreCase));
 }
 
 /// <summary>
@@ -126,12 +114,15 @@ internal sealed class FileOntologyIntrospector(TableFileReader files) : SchemaIn
         }
 
         var read = await files.ReadAllAsync(store, path, SampleRows, cancellationToken).ConfigureAwait(false);
-        return ([.. read.Select(Draft)], []);
+        return ([.. read.Select(file => Draft(file.Key, file.ToTable()))], []);
     }
 
-    // Types the columns the way a Data Table read will, so the draft's ranges match what Calculate sees.
-    private static DraftTable Draft(TableFile file) =>
-        new(file.Key, [.. file.ToTable().Columns.Select(column => new DraftColumn(column.Name, column.Type switch
+    /// <summary>Types the columns the way a Data Table read will, so the draft's ranges match what Calculate sees.</summary>
+    /// <param name="name">The file, with its sheet.</param>
+    /// <param name="table">The rows read.</param>
+    /// <returns>The drafted table.</returns>
+    internal static DraftTable Draft(string name, Table table) =>
+        new(name, [.. table.Columns.Select(column => new DraftColumn(column.Name, column.Type switch
         {
             ColumnType.Number => "decimal",
             ColumnType.Date => "date",

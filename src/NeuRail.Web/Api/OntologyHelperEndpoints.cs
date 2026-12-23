@@ -187,6 +187,5 @@ internal static class OntologyHelperEndpoints
         return read.Issues.Any(issue => issue.Severity == Core.Validation.IssueSeverity.Error) ? null : read.Document;
     }
 
-    private static ValidationProblem Problem(string field, string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] }, title: ProblemTitle);
+    private static ValidationProblem Problem(string field, string message) => ApiEndpoints.FieldProblem(field, message, ProblemTitle);
 }

@@ -1,0 +1,185 @@
+using NeuRail.Core.Data;
+using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
+using NeuRail.Core.Services;
+using NeuRail.Infrastructure.Descriptions;
+using NeuRail.Infrastructure.Ontologies;
+
+namespace NeuRail.Infrastructure.Tables;
+
+/// <summary>
+/// Redaction at the source (spec §5.5b): gives each column of a table just read its effective label, the stricter of the
+/// ontology's label for its detail (or a name that looks personal) and the source's floor, so every text made from the
+/// table masks it. With no ontology the columns are tagged by their names and the values read (DEC-108).
+/// </summary>
+internal static class TableLabels
+{
+    private static readonly HashSet<string> NothingStated = [];
+
+    /// <summary>Labels a table's columns.</summary>
+    /// <param name="query">What was read.</param>
+    /// <param name="read">The table, how <c>neurail.table</c> names it, and the ontology it was read under.</param>
+    /// <param name="shared">The Confidential columns known from every read of the tables it touches.</param>
+    /// <returns>The labelled table; the same one when nothing changes.</returns>
+    public static Table Apply(DataTableQuery query, TableRead read, SharedTags shared)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(read);
+        var table = read.Table;
+        if (read.Ontology is not { } document)
+        {
+            return query.TagByHints ? Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared) : Floored(table, query.Floor);
+        }
+
+        var (labels, stated) = Labels(document, read);
+        if (query.TagByHints)
+        {
+            table = Known(ValueHinted(table, stated), read, shared, stated);
+        }
+
+        if (read.Tokens is { } tokens)
+        {
+            var confidential = shared.Names(stated);
+            confidential.UnionWith(labels.Where(pair => pair.Value == Sensitivity.Confidential).SelectMany(pair => new[] { pair.Key, TableBuilder.NameOf(pair.Key) }));
+            table = ResultLabels.MarkConfidential(table, tokens, confidential);
+        }
+
+        return OntologySensitivity.Apply(table, labels, query.Floor);
+    }
+
+    /// <summary>
+    /// Under an ontology the value hint still holds for a column whose detail states no sensitivity (DEC-108): attaching
+    /// an ontology that says nothing about a column of card numbers doesn't unmask it. A stated label wins, so a column is
+    /// shown by lowering it there, with a reason.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <param name="stated">The columns whose detail states a sensitivity.</param>
+    /// <returns>The table; the same one when no value hint holds.</returns>
+    public static Table ValueHinted(Table table, IReadOnlySet<string> stated)
+    {
+        var hinted = SensitivityHints.Suggest(table)
+            .Where(hint => hint.Reason == SensitivityHintReason.Values && !stated.Contains(hint.Column))
+            .Select(hint => hint.Column)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Relabelled(table, (column, _) => hinted.Contains(column.Name) ? Sensitivity.Confidential : column.Sensitivity);
+    }
+
+    // With no ontology a query's result is labelled as under one (ResultLabels), but a plain COUNT shows.
+    private static Table Shared(Table table, TableRead read, SharedTags shared)
+    {
+        if (read.Tokens is not { } tokens)
+        {
+            return Known(table, read, shared, NothingStated);
+        }
+
+        var names = shared.Names(NothingStated);
+        names.UnionWith(SensitiveNames(tokens));
+        return ResultLabels.MarkConfidential(table, tokens, names, showCounts: true);
+    }
+
+    // The query's own names that look personal, for a table nobody has described yet: SELECT salary AS pay. What stands
+    // where a table's name does, after a SELECT's own FROM or a JOIN, is no column.
+    private static IEnumerable<string> SensitiveNames(IReadOnlyList<QueryToken> tokens)
+    {
+        var read = tokens.Where(token => token.Kind != QueryTokenKind.Comment).ToList();
+        var selects = new Stack<bool>([false]);
+        var isTable = false;
+        for (var i = 0; i < read.Count; i++)
+        {
+            var token = read[i];
+            if (!isTable && token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName && SensitivityHints.IsSensitiveName(token.Value))
+            {
+                yield return token.Value;
+            }
+
+            // Not the FROM of TRIM('.' FROM email) or of IS DISTINCT FROM.
+            isTable = token.Is("JOIN") || (token.Is("FROM") && selects.Peek() && !read[i - 1].Is("DISTINCT"));
+            if (token.Text == "(")
+            {
+                selects.Push(false);
+            }
+            else if (token.Text == ")" && selects.Count > 1)
+            {
+                selects.Pop();
+            }
+            else if (token.Is("SELECT"))
+            {
+                selects.Pop();
+                selects.Push(true);
+            }
+        }
+    }
+
+    // A whole read's columns that an earlier read found Confidential count as if this one had found them by their values.
+    private static Table Known(Table table, TableRead read, SharedTags shared, HashSet<string> stated) =>
+        read.Tokens is not null || shared.IsEmpty ? table
+            : Relabelled(table, (column, _) => shared.Holds(column.Name, stated, isPart: read.Ontology is not null) ? Sensitivity.Confidential : column.Sensitivity);
+
+    /// <summary>The table with other labels on its columns.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="label">A column's label, by the column and its place.</param>
+    /// <returns>The table; the same one when no label changes.</returns>
+    public static Table Relabelled(Table table, Func<TableColumn, int, Sensitivity?> label)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(label);
+        var labels = table.Columns.Select(label).ToList();
+        return labels.SequenceEqual(table.Columns.Select(column => column.Sensitivity)) ? table
+            : new Table(table.Name, [.. table.Columns.Select((column, i) => column with { Sensitivity = labels[i] })], table.Rows, table.Sources) { Truncated = table.Truncated };
+    }
+
+    // The ontology's labels by column, over every thing that is or may be the table read (OntologyTableKey), and the columns
+    // whose sensitivity it states.
+    private static (Dictionary<string, Sensitivity> Labels, HashSet<string> Stated) Labels(OntologyDocument document, TableRead source)
+    {
+        OntologyTableKey? read = source.Named is null ? null : OntologyTableKey.Of(source.Source, source.Named);
+        var labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
+        var details = new List<(string Table, string Column, bool IsStated)>();
+        foreach (var (thing, definition) in document.Classes)
+        {
+            var home = OntologyTableKey.Of(document, thing);
+            if (read is { } wanted
+                ? home?.MayBe(wanted) != true
+                : definition.Annotation(OntologyAnnotations.Source) is not { } from || OntologyTableKey.SourceOf(from) != OntologyTableKey.SourceOf(source.Source))
+            {
+                continue;
+            }
+
+            foreach (var (column, label) in OntologySensitivity.Columns(document, thing))
+            {
+                labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
+            }
+
+            // A label only switches the value hint off where it is surely about this table: a workbook thing that names
+            // no sheet may be about another one, and hr.pay isn't sales.pay.
+            var table = definition.Annotation(OntologyAnnotations.Table) ?? string.Empty;
+            if (read is not null && (home != read || (!ReferenceSyntax.Store.HasReferences(source.Source) && SourceStructure.Named(source.Named!, [table], each => each).Count == 0)))
+            {
+                continue;
+            }
+
+            details.AddRange(document.SlotNamesOf(thing).Select(detail => (detail, slot: document.SlotOf(thing, detail))).Where(each => each.slot is not null)
+                .Select(each => (read is null ? OntologyTableKey.Fold(table) : string.Empty, each.slot!.Annotation(OntologyAnnotations.Column) ?? each.detail, OntologySensitivity.Label(each.slot) is not null)));
+        }
+
+        // A query's result doesn't say which table a column is of: a label on one table's email says nothing of another's,
+        // so every table that has the column must state it.
+        var stated = details.GroupBy(each => each.Column, StringComparer.OrdinalIgnoreCase)
+            .Where(column => column.GroupBy(each => each.Table, StringComparer.Ordinal).All(table => table.Any(each => each.IsStated)))
+            .Select(column => column.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (labels, stated);
+    }
+
+    // A read whose caller labels the columns itself (DataTableQuery.TagByHints off) gets the floor and nothing else.
+    private static Table Floored(Table table, Sensitivity? floor) =>
+        Relabelled(table, (column, _) => floor is { } least ? column.Sensitivity is { } own ? SensitivityHints.Stricter(own, least) : least : column.Sensitivity);
+}
+
+/// <summary>A table just read, with what its labels are found by.</summary>
+/// <param name="Table">The table, not labelled yet.</param>
+/// <param name="Source">The source: the credential's name, or the store's reference.</param>
+/// <param name="Named">How <c>neurail.table</c> names it; <see langword="null"/> for a query's result.</param>
+/// <param name="Tokens">For a query the user wrote, its tokens, so its result is labelled by where its values come from (<see cref="ResultLabels"/>).</param>
+/// <param name="Ontology">The ontology it was read under, if any.</param>
+internal sealed record TableRead(Table Table, string Source, string? Named, IReadOnlyList<QueryToken>? Tokens, OntologyDocument? Ontology);

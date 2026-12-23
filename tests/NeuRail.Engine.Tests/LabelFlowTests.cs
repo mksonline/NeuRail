@@ -17,6 +17,7 @@ public sealed class LabelFlowTests
 {
     private static readonly RunOptions Cached = new() { UseCache = true, Project = new RunProject("p1", "Reports", "main") };
 
+    private readonly FakeTags _tags = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero));
     private readonly MemoryStores _stores;
     private readonly MemoryArtifacts _artifacts = new();
@@ -29,8 +30,10 @@ public sealed class LabelFlowTests
         var services = new ServiceCollection()
             .AddSingleton<TimeProvider>(_time).AddWidgetService<TimeProvider>()
             .AddSingleton<IDocumentStores>(_stores).AddWidgetService<IDocumentStores>()
+            .AddSingleton<IDataTableSource>(new OneRow()).AddWidgetService<IDataTableSource>()
             .AddSingleton<IArtifactWorkspace>(_artifacts)
             .AddSingleton<ISourceFingerprints>(_artifacts)
+            .AddSingleton<ISourceTags>(_tags)
             .BuildServiceProvider();
         _harness = new EngineHarness(services: services, time: _time);
     }
@@ -49,6 +52,45 @@ public sealed class LabelFlowTests
 
         Assert.Equal("Confidential", Output(events, "k", "label"));
         Assert.Equal(Sensitivity.Confidential, Assert.Single(_artifacts.Kept).Sensitivity);
+    }
+
+    [Fact]
+    public async Task RunAsync_ATableReadFromAStore_TakesItsLabelAndIsReused()
+    {
+        _stores.Label = Sensitivity.Confidential;
+        var workflow = Workflow([Node("r", "test.file-table"), Node("k", "test.label-keeper")], ("r.text", "k.text"));
+        await _harness.RunAsync(workflow, Cached, Token);
+
+        var second = await _harness.RunAsync(workflow, Cached, Token);
+
+        Assert.Equal("Confidential", Output(second, "k", "label"));
+        Assert.Equal(Sensitivity.Confidential, Assert.Single(_artifacts.Kept).Sensitivity);
+        Assert.All(second.OfType<WidgetSucceeded>(), step => Assert.True(step.FromCache));
+    }
+
+    [Fact]
+    public async Task RunAsync_ATagOfTheFileWasAdded_ReadsItAgain()
+    {
+        var workflow = Workflow([Node("r", "test.file-table")]);
+        await _harness.RunAsync(workflow, Cached, Token);
+        _tags.Stamp = "contact";
+
+        var after = Assert.Single((await _harness.RunAsync(workflow, Cached, Token)).OfType<WidgetSucceeded>());
+        var again = Assert.Single((await _harness.RunAsync(workflow, Cached, Token)).OfType<WidgetSucceeded>());
+
+        Assert.False(after.FromCache);
+        Assert.Equal(["source-tags"], after.Why!.Changed);
+        Assert.True(again.FromCache);
+    }
+
+    [Fact]
+    public async Task RunAsync_TheReadFoundATagItself_IsReusedTheNextTime()
+    {
+        var workflow = Workflow([Node("r", "test.file-table")]);
+        _tags.AfterFirst = "contact";
+        await _harness.RunAsync(workflow, Cached, Token);
+
+        Assert.True(Assert.Single((await _harness.RunAsync(workflow, Cached, Token)).OfType<WidgetSucceeded>()).FromCache);
     }
 
     [Fact]
@@ -135,4 +177,25 @@ public sealed class LabelFlowTests
 
     private static string Output(IReadOnlyList<RunEvent> events, string widgetId, string portId) =>
         events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == widgetId).Outputs.Single(output => output.PortId == portId).Text;
+
+    private sealed class FakeTags : ISourceTags
+    {
+        public string Stamp { get; set; } = string.Empty;
+
+        // What the stamp becomes once it was asked for: the read that follows found something.
+        public string? AfterFirst { get; set; }
+
+        public Task<string> StampAsync(string workspaceId, string store, string path, CancellationToken cancellationToken)
+        {
+            var stamp = Stamp;
+            Stamp = AfterFirst ?? Stamp;
+            return Task.FromResult(stamp);
+        }
+    }
+
+    private sealed class OneRow : IDataTableSource
+    {
+        public Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(new Table("a", [new("line", ColumnType.Text)], [["alpha"]]));
+    }
 }

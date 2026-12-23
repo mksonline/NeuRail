@@ -116,6 +116,21 @@ public interface ISourceFingerprints
     Task SaveAsync(string workspaceId, SourceFile file, string sha256, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What the host knows by itself of a source file's sensitive columns (DEC-132): a tag that another run found masks more
+/// of the file than a kept result shows, so a step that read the file is reused only while the tags are the same.
+/// </summary>
+public interface ISourceTags
+{
+    /// <summary>A text that changes when a tag of a file is added.</summary>
+    /// <param name="workspaceId">The workspace.</param>
+    /// <param name="store">The store's name.</param>
+    /// <param name="path">The file's path in it.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The stamp; empty when the file has no tag.</returns>
+    Task<string> StampAsync(string workspaceId, string store, string path, CancellationToken cancellationToken);
+}
+
 /// <summary>A file in a document store as its listing describes it.</summary>
 /// <param name="Store">The store's name.</param>
 /// <param name="Path">The path inside the store.</param>

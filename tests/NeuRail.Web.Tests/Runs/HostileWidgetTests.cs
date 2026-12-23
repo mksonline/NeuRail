@@ -46,6 +46,7 @@ public sealed class HostileWidgetTests(NeuRailAppFactory factory) : IClassFixtur
     [Theory]
     [InlineData(typeof(IArtifactWorkspace))]
     [InlineData(typeof(ISourceFingerprints))]
+    [InlineData(typeof(ISourceTags))]
     public async Task Services_ArtifactsOfAnotherWorkspace_GetsNothing(Type contract) => Assert.Equal(HostileWidget.Nothing, await AskAsync(contract));
 
     [Theory]

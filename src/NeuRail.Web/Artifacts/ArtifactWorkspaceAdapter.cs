@@ -1,17 +1,20 @@
 using NeuRail.Core.Artifacts;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Artifacts;
+using NeuRail.Infrastructure.Descriptions;
 
 namespace NeuRail.Web.Artifacts;
 
 /// <summary>
-/// Plugs Infrastructure's artifact store and fingerprints into the Engine's <see cref="IArtifactWorkspace"/> and
-/// <see cref="ISourceFingerprints"/> (DEC-092): Infrastructure doesn't reference the Engine, so the host maps the types.
+/// Plugs Infrastructure's artifact store, fingerprints and source descriptions into the Engine's
+/// <see cref="IArtifactWorkspace"/>, <see cref="ISourceFingerprints"/> and <see cref="ISourceTags"/> (DEC-092, DEC-132): Infrastructure doesn't reference the Engine, so the host maps the types.
 /// Ids that aren't GUIDs find nothing.
 /// </summary>
 /// <param name="store">The file artifact store.</param>
 /// <param name="fingerprints">The source fingerprints.</param>
-internal sealed class ArtifactWorkspaceAdapter(FileArtifactStore store, SourceFingerprints fingerprints) : IArtifactWorkspace, ISourceFingerprints
+/// <param name="descriptions">The source descriptions, which hold the tags.</param>
+internal sealed class ArtifactWorkspaceAdapter(FileArtifactStore store, SourceFingerprints fingerprints, SourceDescriptionStore descriptions)
+    : IArtifactWorkspace, ISourceFingerprints, ISourceTags
 {
     /// <inheritdoc />
     public Task<ArtifactRef?> FindAsync(ArtifactScope scope, string operationKey, CancellationToken cancellationToken) =>
@@ -50,6 +53,10 @@ internal sealed class ArtifactWorkspaceAdapter(FileArtifactStore store, SourceFi
         Guid.TryParse(workspaceId, out var workspace)
             ? fingerprints.SaveAsync(workspace, file.Store, file.Path, file.Size, file.Modified, file.ETag, sha256, cancellationToken)
             : Task.CompletedTask;
+
+    /// <inheritdoc />
+    public Task<string> StampAsync(string workspaceId, string store, string path, CancellationToken cancellationToken) =>
+        Guid.TryParse(workspaceId, out var workspace) ? descriptions.StampAsync(workspace, store, path, cancellationToken) : Task.FromResult(string.Empty);
 
     private static ArtifactLocation? Location(ArtifactScope scope) =>
         Guid.TryParse(scope.WorkspaceId, out var workspace) && Guid.TryParse(scope.Project.Id, out var project)

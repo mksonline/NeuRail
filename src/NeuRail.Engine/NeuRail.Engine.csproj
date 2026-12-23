@@ -13,4 +13,8 @@
     <ProjectReference Include="..\NeuRail.Core\NeuRail.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="NeuRail.Engine.Tests" />
+  </ItemGroup>
+
 </Project>

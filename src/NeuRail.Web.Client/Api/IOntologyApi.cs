@@ -90,4 +90,10 @@ public interface IOntologyApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The proposed lines.</returns>
     Task<OntologyInterpretResultDto> InterpretOntologyAsync(Guid id, OntologyInterpretDto input, CancellationToken cancellationToken);
+
+    /// <summary>Asks what NeuRail knows by itself of the table or file a widget reads (R6.7).</summary>
+    /// <param name="input">What the widget reads.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The description: names, types and tags, never a value.</returns>
+    Task<SourceDescriptionsDto> DescribeSourceAsync(SourceDescriptionRequestDto input, CancellationToken cancellationToken);
 }

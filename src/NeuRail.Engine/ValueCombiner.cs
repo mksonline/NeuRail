@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Globalization;
 
 namespace NeuRail.Engine;
 
@@ -51,18 +50,6 @@ internal static class ValueCombiner
         return [ToArray(element, items)];
     }
 
-    /// <summary>The value as text for the step cache's hash; unambiguous because every part carries its length.</summary>
-    /// <param name="value">An input value.</param>
-    /// <returns>A text form that differs whenever the value differs.</returns>
-    public static string HashText(object? value) => value switch
-    {
-        null => "null",
-        string text => Part("s", text),
-        IEnumerable items => Part("l", string.Concat(items.Cast<object?>().Select(HashText))),
-        IFormattable formattable => Part("f", formattable.ToString(null, CultureInfo.InvariantCulture)),
-        _ => Part("o", value.ToString() ?? string.Empty),
-    };
-
     /// <summary>The item type of a list type whose array is assignable to it, or <see langword="null"/>.</summary>
     private static Type? ElementType(Type type)
     {
@@ -89,6 +76,4 @@ internal static class ValueCombiner
 
         return array;
     }
-
-    private static string Part(string kind, string text) => string.Create(CultureInfo.InvariantCulture, $"{kind}{text.Length}:{text}");
 }

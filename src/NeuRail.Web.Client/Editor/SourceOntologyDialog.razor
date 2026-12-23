@@ -1,0 +1,67 @@
+@using NeuRail.Web.Client.Ontologies
+
+@* What NeuRail knows by itself of what a widget reads (R6.6): the graph's own component and a list, to look at. *@
+<MudDialog Class="source-ontology">
+    <DialogContent>
+        <div class="source" id="source-ontology">
+            @if (_problem is { } problem)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" id="source-problem">@problem</MudAlert>
+            }
+            else if (Shown is not { } shown)
+            {
+                <p class="quiet" role="status" id="source-loading">Reading what the source says about itself…</p>
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            else
+            {
+                <div class="bench">
+                    <OntologyGraphView Model="_model" Picture="_picture" ReadOnly="true" Selection="OntologySelection.OfThing(shown.Thing)" SelectionChanged="Select" Changed="Moved" />
+                    <section class="facts" aria-label="@shown.Name">
+                        <h2 id="source-title">@shown.Name</h2>
+                        <p class="quiet" id="source-described">From @ThingLook.SourceName(shown.Source). Described @When(shown.DescribedAt).</p>
+                        @if (shown.Change is { } change)
+                        {
+                            <div class="change" role="status" id="source-change">
+                                <p>It changed since it was described before, so it was described again. Tags were kept.</p>
+                                <ul>
+                                    @foreach (var line in Lines(change))
+                                    {
+                                        <li>@line</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        <div class="table-scroll" tabindex="0" role="group" aria-label="Details">
+                            <table id="source-details">
+                                <thead><tr><th scope="col">Detail</th><th scope="col">Column</th><th scope="col">Kind</th><th scope="col">Tag</th></tr></thead>
+                                <tbody>
+                                    @foreach (var detail in Details(shown))
+                                    {
+                                        <tr @key="detail.Name">
+                                            <th scope="row">@detail.Name</th><td>@detail.Column</td><td>@detail.Kind</td>
+                                            <td>
+                                                @if (detail.Why is { } why)
+                                                {
+                                                    <span class="tag">Confidential</span> <span class="why">from @why</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (!shown.ValuesSeen)
+                        {
+                            <p class="quiet" id="source-unseen">Tags come from the columns' names so far. NeuRail looks at the values when a run reads the whole table.</p>
+                        }
+                        <p class="quiet">A Confidential column is masked wherever a run shows it. To show one, attach an ontology to the widget and lower its sensitivity there with a reason.</p>
+                    </section>
+                </div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Close()" id="source-close">Close</MudButton>
+    </DialogActions>
+</MudDialog>
