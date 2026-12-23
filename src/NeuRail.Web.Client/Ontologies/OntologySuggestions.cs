@@ -48,7 +48,7 @@ public static class OntologySuggestions
         bool Same(string thing, string detail) =>
             document.Classes.ContainsKey(thing) && checkedOn.Classes.ContainsKey(thing) && Nullable.Equals(document.HomeOf(thing), checkedOn.HomeOf(thing))
             && document.SlotNamesOf(thing).Contains(detail, StringComparer.Ordinal) && document.SlotOf(thing, detail) is { } slot && !document.IsLink(slot)
-            && checkedOn.SlotOf(thing, detail) is { } was && OntologyMapEdits.ColumnOf(detail, slot) == OntologyMapEdits.ColumnOf(detail, was);
+            && checkedOn.SlotOf(thing, detail) is { } was && OntologyNames.ColumnOf(detail, slot) == OntologyNames.ColumnOf(detail, was);
     }
 
     /// <summary>A suggestion as a question with its counts, such as "Designation has 6 values across 60 rows: make it a thing?".</summary>

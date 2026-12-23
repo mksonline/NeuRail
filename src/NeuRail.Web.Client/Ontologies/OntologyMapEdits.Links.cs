@@ -40,7 +40,7 @@ public static partial class OntologyMapEdits
             link = link.WithAnnotation(OntologyAnnotations.Column, column);
         }
 
-        var name = Unique(item == owner ? SelfLinkName(matchOn, owner) : owner.ToLower(CultureInfo.InvariantCulture), document, item, matchOn);
+        var name = Unique(item == owner ? OntologyNames.SelfLinkName(matchOn ?? string.Empty, owner) : owner.ToLower(CultureInfo.InvariantCulture), document, item, matchOn);
         return (Taking(document, item, name, link, matchOn), name);
     }
 
@@ -253,7 +253,7 @@ public static partial class OntologyMapEdits
         var slot = Slot(document, item, detail);
         return document.IsLink(slot) ? throw new ArgumentException($"{detail} is a link already.")
             : item == owner && slot.Identifier == true ? throw new ArgumentException($"{detail} is the ID of {item}: a link on it would lead every {item} to itself.")
-            : ColumnOf(detail, slot);
+            : OntologyNames.ColumnOf(detail, slot);
     }
 
     // Puts a link where the detail it is matched on was; that detail goes, since the link reads its column. The ID stays: it
@@ -313,14 +313,6 @@ public static partial class OntologyMapEdits
         Multivalued = null,
         Annotations = link.Annotations.Remove(OntologyAnnotations.Status).Remove(OntologyAnnotations.Match),
     };
-
-    // MgrID, mgr_id → mgr: a link to the same thing is named after its column, since the thing's name says nothing.
-    private static string SelfLinkName(string? matchOn, string owner)
-    {
-        var name = Snake(matchOn ?? string.Empty);
-        name = (name.EndsWith("_id", StringComparison.Ordinal) ? name[..^3] : name).TrimEnd('_');
-        return name.Length == 0 || name == "id" ? Snake(owner) : name;
-    }
 
     // A free name for a link; the detail it replaces may give its own, unless another thing uses that too.
     private static string Unique(string name, OntologyDocument document, string item, string? replacing)

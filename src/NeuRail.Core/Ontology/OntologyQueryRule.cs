@@ -346,7 +346,7 @@ public sealed class OntologyQueryRule : IQueryGuardRule
             .Select(name => (Name: name, Slot: _document.SlotOf(thing, name)!))
             .Where(each => each.Slot is not null && _document.IsConfirmed(each.Slot))
             .Where(each => !_document.IsLink(each.Slot) || each.Slot.Annotation(OntologyAnnotations.Column) is not null)
-            .Select(each => each.Slot.Annotation(OntologyAnnotations.Column) ?? each.Name)
+            .Select(each => OntologyNames.ColumnOf(each.Name, each.Slot))
             .Where(column => _document.ValuesOf(thing) is not { } only || string.Equals(column, only, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase);
 

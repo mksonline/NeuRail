@@ -1,7 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Infrastructure.Tables;
 
 namespace NeuRail.Infrastructure.Descriptions;

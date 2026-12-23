@@ -118,7 +118,7 @@ public sealed partial class OntologyPage
             return;
         }
 
-        _checked = made.Aggregate(found, (so, each) => so.Counted(each.Thing, OntologyMapEdits.ColumnOf(each.From.Detail, before.SlotOf(each.From.Thing, each.From.Detail)!), each.From.Distinct));
+        _checked = made.Aggregate(found, (so, each) => so.Counted(each.Thing, OntologyNames.ColumnOf(each.From.Detail, before.SlotOf(each.From.Thing, each.From.Detail)!), each.From.Distinct));
 
         // One answer shows what it made; all at once stay on the overview, with what is left to do.
         OnChecked(suggestions.Count == 1 ? select : null);

@@ -100,7 +100,7 @@ internal sealed class OntologyDraftBuilder
                             (OntologyAnnotations.Column, OntologyValue.Of(column.Name)),
                             (OntologyAnnotations.Status, OntologyValue.Of(OntologyAnnotations.Draft))),
                     };
-                    slots.Add(Slot(target == thing ? SelfLinkName(column.Name, target) : LinkName(column.Name, target), thing, link, slots));
+                    slots.Add(Slot(target == thing ? OntologyNames.SelfLinkName(SlotName(column.Name), target) : LinkName(column.Name, target), thing, link, slots));
                 }
                 else
                 {
@@ -161,7 +161,7 @@ internal sealed class OntologyDraftBuilder
             slot = slot.Annotation(OntologyAnnotations.Column) is null
                 ? slot with { Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of(wanted))) }
                 : slot;
-            name = Unique($"{Snake(thing)}_{wanted}", candidate => !Fits(candidate));
+            name = Unique($"{OntologyNames.Snake(thing)}_{wanted}", candidate => !Fits(candidate));
         }
 
         if (!_slots.ContainsKey(name))
@@ -188,15 +188,7 @@ internal sealed class OntologyDraftBuilder
     private static string LinkName(string column, string target)
     {
         var name = SlotName(column);
-        return name.EndsWith("_id", StringComparison.OrdinalIgnoreCase) && name.Length > 3 ? name[..^3] : Snake(target);
-    }
-
-    // A key to its own table is named after its column, since the table's name says nothing: MgrID, mgr_id → mgr.
-    private static string SelfLinkName(string column, string target)
-    {
-        var name = Snake(SlotName(column));
-        name = (name.EndsWith("_id", StringComparison.Ordinal) ? name[..^3] : name).TrimEnd('_');
-        return name.Length == 0 || name == "id" ? Snake(target) : name;
+        return name.EndsWith("_id", StringComparison.OrdinalIgnoreCase) && name.Length > 3 ? name[..^3] : OntologyNames.Snake(target);
     }
 
     /// <summary>A slot name from a column: letters, digits and underscores.</summary>
@@ -247,20 +239,4 @@ internal sealed class OntologyDraftBuilder
             && !word.EndsWith("us", StringComparison.OrdinalIgnoreCase) && !word.EndsWith("is", StringComparison.OrdinalIgnoreCase) => word[..^1],
         _ => word,
     };
-
-    private static string Snake(string thing)
-    {
-        var name = new StringBuilder();
-        for (var i = 0; i < thing.Length; i++)
-        {
-            if (i > 0 && char.IsUpper(thing[i]) && !char.IsUpper(thing[i - 1]))
-            {
-                name.Append('_');
-            }
-
-            name.Append(char.ToLowerInvariant(thing[i]));
-        }
-
-        return name.ToString();
-    }
 }

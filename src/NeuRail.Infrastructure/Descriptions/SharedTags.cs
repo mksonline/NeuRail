@@ -1,7 +1,7 @@
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Infrastructure.Data;
-using NeuRail.Infrastructure.Ontologies;
+using NeuRail.Core.Ontology;
 using NeuRail.Infrastructure.Tables;
 
 namespace NeuRail.Infrastructure.Descriptions;

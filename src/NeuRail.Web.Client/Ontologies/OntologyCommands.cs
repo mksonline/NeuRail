@@ -212,7 +212,7 @@ public static partial class OntologyCommands
 
         var found = document.Classes.Keys.Where(thing => on is null ? document.ValuesOf(thing) is null : thing == on)
             .Select(thing => (thing, detail: document.SlotNamesOf(thing).FirstOrDefault(name => OntologyNames.Same(name, word))
-                ?? document.SlotNamesOf(thing).FirstOrDefault(name => document.SlotOf(thing, name) is { } slot && OntologyNames.Same(OntologyMapEdits.ColumnOf(name, slot), word))))
+                ?? document.SlotNamesOf(thing).FirstOrDefault(name => document.SlotOf(thing, name) is { } slot && OntologyNames.Same(OntologyNames.ColumnOf(name, slot), word))))
             .Where(each => each.detail is not null).ToList();
         return found switch
         {

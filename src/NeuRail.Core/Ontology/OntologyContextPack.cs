@@ -262,7 +262,7 @@ public static class OntologyContextPackBuilder
     [
         .. document.SlotNamesOf(thing)
             .Where(detail => document.IsConfirmed(thing, detail) && document.SlotOf(thing, detail) is not null)
-            .Select(detail => document.SlotOf(thing, detail)!.Annotation(OntologyAnnotations.Column) ?? detail)
+            .Select(detail => OntologyNames.ColumnOf(detail, document.SlotOf(thing, detail)!))
             .Where(column => document.ValuesOf(thing) is not { } only || string.Equals(column, only, StringComparison.OrdinalIgnoreCase)),
     ];
 
@@ -322,7 +322,7 @@ public static class OntologyContextPackBuilder
         // Its column is named only where a confirmed detail reads it: a draft's column stays out.
         if (document.HomeOf(thing) is { Column: { } column } home
             && document.SlotNamesOf(thing).Any(detail => document.IsConfirmed(thing, detail)
-                && string.Equals(document.SlotOf(thing, detail)!.Annotation(OntologyAnnotations.Column) ?? detail, column, StringComparison.OrdinalIgnoreCase)))
+                && string.Equals(OntologyNames.ColumnOf(detail, document.SlotOf(thing, detail)!), column, StringComparison.OrdinalIgnoreCase)))
         {
             line.Append(". One per distinct value of ").Append(home.Table).Append('.').Append(column).Append(", in ").Append(home.Source);
         }
@@ -382,7 +382,7 @@ public static class OntologyContextPackBuilder
         }
 
         // Employee.MgrID with Employee.EmpID reads as one row, so a worded link to the same thing says whose each is.
-        var key = document.SlotOf(link.To, identifier)!.Annotation(OntologyAnnotations.Column) ?? identifier;
+        var key = OntologyNames.ColumnOf(identifier, document.SlotOf(link.To, identifier)!);
         return link.Title is not null && link.From == link.To
             ? $" (match {(link.From is [var first, ..] && "AEIOU".Contains(char.ToUpperInvariant(first), StringComparison.Ordinal) ? "an" : "a")} {link.From}'s {column} with the {link.Role ?? link.To}'s {key})"
             : $" (match {link.From}.{column} with {link.To}.{key})";

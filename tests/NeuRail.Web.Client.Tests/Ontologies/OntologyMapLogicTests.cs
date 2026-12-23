@@ -232,6 +232,23 @@ public sealed class OntologyMapLogicTests
     }
 
     [Fact]
+    public void QuestionPreview_FileWrittenAnotherWay_IsMasked()
+    {
+        var document = new OntologyDocument
+        {
+            Classes = OntologyMap.Of(("Pay", Thing("hr/pay.csv", "remark")), ("Slip", Thing("/HR\\pay.csv", "memo"))),
+            Slots = OntologyMap.Of(
+                ("remark", new OntologySlot().WithAnnotation(OntologyAnnotations.Column, "note")),
+                ("memo", new OntologySlot().WithAnnotation(OntologyAnnotations.Column, "note").WithAnnotation(OntologyAnnotations.Sensitivity, "confidential"))),
+        };
+
+        Assert.Equal(["Pay.remark"], QuestionPreview.Of(document, "show the pay").Masked);
+
+        static OntologyClass Thing(string table, string detail) =>
+            new OntologyClass { Slots = [detail] }.WithAnnotation(OntologyAnnotations.Source, "$store:Data").WithAnnotation(OntologyAnnotations.Table, table);
+    }
+
+    [Fact]
     public void Parse_ALongRunOfSpaces_AnswersAtOnce()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();

@@ -83,7 +83,7 @@ public static partial class OntologyMapEdits
         // Without a column a detail reads the one it is named after, so the column is written before the name goes.
         if (document.HomeOf(thing) is not null && !(document.IsLink(slot) && IsDraft(slot)))
         {
-            slot = slot.WithAnnotation(OntologyAnnotations.Column, ColumnOf(from, slot));
+            slot = slot.WithAnnotation(OntologyAnnotations.Column, OntologyNames.ColumnOf(from, slot));
         }
 
         if (OntologySensitivity.Of(to, slot) != Sensitivity.Confidential)
@@ -240,15 +240,9 @@ public static partial class OntologyMapEdits
         return SetSlot(document, thing, detail, _ => lowered);
     }
 
-    /// <summary>The column a detail or link reads: the one it names, else the one it is named after.</summary>
-    /// <param name="name">The detail's name.</param>
-    /// <param name="slot">The detail.</param>
-    /// <returns>The column.</returns>
-    internal static string ColumnOf(string name, OntologySlot slot) => slot.Annotation(OntologyAnnotations.Column) ?? name;
-
     // The detail of a thing, no link, that reads a column.
     private static string? DetailReading(OntologyDocument document, string thing, string column) =>
-        document.SlotNamesOf(thing).FirstOrDefault(name => document.SlotOf(thing, name) is { } slot && !document.IsLink(slot) && string.Equals(ColumnOf(name, slot), column, StringComparison.OrdinalIgnoreCase));
+        document.SlotNamesOf(thing).FirstOrDefault(name => document.SlotOf(thing, name) is { } slot && !document.IsLink(slot) && string.Equals(OntologyNames.ColumnOf(name, slot), column, StringComparison.OrdinalIgnoreCase));
 
     // Adds a slot at the end of a thing's list.
     private static (OntologyDocument Document, string Slot) Append(OntologyDocument document, string thing, string wanted, OntologySlot slot)

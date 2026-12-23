@@ -54,7 +54,7 @@ public sealed partial class ThingDetails
     private List<Row> Details =>
     [
         .. Document.SlotNamesOf(Thing).Select(name => (name, slot: Document.SlotOf(Thing, name))).Where(each => each.slot is not null && !Document.IsLink(each.slot))
-            .Select(each => new Row(each.name, OntologyMapEdits.ColumnOf(each.name, each.slot!), OntologyKinds.Words(OntologyKinds.Of(Document, each.slot!)), Marks(each.name, each.slot!))),
+            .Select(each => new Row(each.name, OntologyNames.ColumnOf(each.name, each.slot!), OntologyKinds.Words(OntologyKinds.Of(Document, each.slot!)), Marks(each.name, each.slot!))),
     ];
 
     private List<GraphEdge> Links => [.. Graph.Edges.Where(edge => edge.Thing == Thing || edge.Target == Thing)];

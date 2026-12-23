@@ -120,12 +120,12 @@ public static partial class OntologyMapEdits
             foreach (var slotName in suggested.SlotNamesOf(name))
             {
                 if (suggested.SlotOf(name, slotName) is { Range: { } range } link && added.Contains(range)
-                    && DetailReading(document, own, ColumnOf(slotName, link)) is { } detail && document.SlotOf(own, detail)!.Identifier != true)
+                    && DetailReading(document, own, OntologyNames.ColumnOf(slotName, link)) is { } detail && document.SlotOf(own, detail)!.Identifier != true)
                 {
                     document = SetSlot(document, own, detail, plain => plain with
                     {
                         Range = onMap[range],
-                        Annotations = plain.WithAnnotation(OntologyAnnotations.Column, ColumnOf(slotName, link)).WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Draft).Annotations,
+                        Annotations = plain.WithAnnotation(OntologyAnnotations.Column, OntologyNames.ColumnOf(slotName, link)).WithAnnotation(OntologyAnnotations.Status, OntologyAnnotations.Draft).Annotations,
                     });
                 }
             }
@@ -154,7 +154,7 @@ public static partial class OntologyMapEdits
             throw new ArgumentException(reason);
         }
 
-        var column = ColumnOf(detail, slot);
+        var column = OntologyNames.ColumnOf(detail, slot);
         name = string.IsNullOrWhiteSpace(name) ? FreeThingName(document, Pascal(detail)) : NameFrom(name);
         CheckThingName(document, name, null);
         var status = parent.IsConfirmed ? OntologyAnnotations.Confirmed : OntologyAnnotations.Draft;
@@ -189,7 +189,7 @@ public static partial class OntologyMapEdits
             : slot.Identifier == true ? $"{detail} is the ID of {thing}: every value is one {thing} already."
             : document.ValuesOf(thing) is not null ? $"{thing} is made from a column itself."
             : document.HomeOf(thing) is not { } home ? $"{thing} has no data yet, so {detail} has no values to make a thing of."
-            : document.Classes.Keys.FirstOrDefault(name => document.HomeOf(name)?.Equals(home with { Column = ColumnOf(detail, slot) }) == true) is { } made ? $"{made} is made from that column already."
+            : document.Classes.Keys.FirstOrDefault(name => document.HomeOf(name)?.Equals(home with { Column = OntologyNames.ColumnOf(detail, slot) }) == true) is { } made ? $"{made} is made from that column already."
             : null;
     }
 

@@ -23,7 +23,7 @@ public static class ThingColumns
         return suggested is null || document.HomeOf(thing) is not { Column: null } home || suggested.Classes.Keys.FirstOrDefault(name => suggested.HomeOf(name) is { } other && other.Equals(home)) is not { } found
             ? []
             : [.. suggested.SlotNamesOf(found).Select(name => (name, slot: suggested.SlotOf(found, name))).Where(each => each.slot is not null).Select(each => new ThingColumn(
-                each.name, OntologyMapEdits.ColumnOf(each.name, each.slot!), suggested.IsLink(each.slot!) ? null : each.slot!.Range, ThingLook.IsConfidential(each.name, each.slot!)))];
+                each.name, OntologyNames.ColumnOf(each.name, each.slot!), suggested.IsLink(each.slot!) ? null : each.slot!.Range, ThingLook.IsConfidential(each.name, each.slot!)))];
     }
 
     /// <summary>The columns none of the thing's details or links reads.</summary>
@@ -33,7 +33,7 @@ public static class ThingColumns
     /// <returns>The columns.</returns>
     public static IReadOnlyList<ThingColumn> Unread(OntologyDocument document, OntologyDocument? suggested, string thing)
     {
-        var read = document.SlotNamesOf(thing).Select(name => document.SlotOf(thing, name) is { } slot ? OntologyMapEdits.ColumnOf(name, slot) : name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var read = document.SlotNamesOf(thing).Select(name => document.SlotOf(thing, name) is { } slot ? OntologyNames.ColumnOf(name, slot) : name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return [.. Of(document, suggested, thing).Where(column => !read.Contains(column.Column))];
     }
 

@@ -33,7 +33,7 @@ public sealed partial class DetailSettings
 
     private bool IsFromColumn => Document.ValuesOf(Thing) is not null;
 
-    private string Column => OntologyMapEdits.ColumnOf(Detail, Slot);
+    private string Column => OntologyNames.ColumnOf(Detail, Slot);
 
     private IReadOnlyList<ThingColumn> Columns => ThingColumns.Unread(Document, Model.Suggested, Thing);
 

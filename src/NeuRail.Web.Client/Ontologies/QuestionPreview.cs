@@ -1,6 +1,5 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
-using NeuRail.Core.References;
 
 namespace NeuRail.Web.Client.Ontologies;
 
@@ -57,20 +56,20 @@ public sealed record QuestionPreview(
             pack.Truncated);
     }
 
-    // A column is masked by the strictest label any detail gives it, a link's column too, as the read labels it. A table is
-    // known by its own name without its schema; a store's file by its whole name.
+    // A column is masked by the strictest label any detail gives it, a link's column too, as the read labels it.
     private static List<string> Hidden(OntologyDocument document, IReadOnlyList<string> things)
     {
-        IEnumerable<(string Detail, OntologySlot Slot, (string, string, string) Column)> Details(string thing)
-        {
-            var (source, table) = document.HomeOf(thing) is not { } home ? (string.Empty, thing)
-                : (home.Source, ReferenceSyntax.Store.HasReferences(home.Source) ? home.Table : home.Table.Split('.')[^1]);
-            return document.SlotNamesOf(thing).Select(detail => (detail, slot: document.SlotOf(thing, detail))).Where(each => each.slot is not null)
-                .Select(each => (each.detail, each.slot!, (source.ToUpperInvariant(), table.ToUpperInvariant(), OntologyMapEdits.ColumnOf(each.detail, each.slot!).ToUpperInvariant())));
-        }
-
-        var hidden = document.Classes.Keys.SelectMany(Details).Where(each => ThingLook.IsConfidential(each.Detail, each.Slot)).Select(each => each.Column).ToHashSet();
-        return [.. things.SelectMany(thing => Details(thing).Where(each => hidden.Contains(each.Column) && document.IsConfirmed(thing, each.Detail)).Select(each => $"{thing}.{each.Detail}"))];
+        var labels = new OntologyColumnLabels(document);
+        return
+        [
+            .. things.SelectMany(thing =>
+            {
+                var table = OntologyTableKey.Of(document, thing) ?? OntologyTableKey.Nowhere(thing);
+                return document.SlotNamesOf(thing)
+                    .Where(detail => document.SlotOf(thing, detail) is { } slot && labels.On(table, OntologyNames.ColumnOf(detail, slot)) == Sensitivity.Confidential && document.IsConfirmed(thing, detail))
+                    .Select(detail => $"{thing}.{detail}");
+            }),
+        ];
     }
 
     /// <summary>Whether Chat would use an arrow of the graph.</summary>

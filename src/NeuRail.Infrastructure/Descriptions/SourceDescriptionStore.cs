@@ -6,7 +6,6 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Infrastructure.Artifacts;
 using NeuRail.Infrastructure.Data;
-using NeuRail.Infrastructure.Ontologies;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Infrastructure.Descriptions;

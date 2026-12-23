@@ -118,7 +118,7 @@ public sealed partial class SourceOntologyDialog : IDisposable
             return null;
         }
 
-        var column = slot.Annotation(OntologyAnnotations.Column) ?? name;
+        var column = OntologyNames.ColumnOf(name, slot);
         var range = OntologyKinds.Of(document, slot);
         var kind = document.Classes.ContainsKey(range) ? $"Link to {range}" : OntologyKinds.Words(range);
         return new DetailRow(

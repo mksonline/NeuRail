@@ -3,7 +3,6 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Infrastructure.Data;
-using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Infrastructure.Tables;
 using Microsoft.Extensions.Logging;
 

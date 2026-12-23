@@ -49,7 +49,7 @@ internal static class OntologySuggestionFinder
         ArgumentNullException.ThrowIfNull(rowsByThing);
         ArgumentNullException.ThrowIfNull(personal);
         var facts = new Dictionary<(Table Table, int Column), Facts>();
-        var labels = new ColumnLabels(document);
+        var labels = new OntologyColumnLabels(document);
         var candidates = new List<Candidate>();
         var tooFew = new List<string>();
         foreach (var (thing, table) in rowsByThing.Where(pair => document.ValuesOf(pair.Key) is null))
@@ -64,8 +64,8 @@ internal static class OntologySuggestionFinder
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var slot = document.SlotOf(thing, detail)!;
-                var column = table.IndexOf(slot.Annotation(OntologyAnnotations.Column) ?? detail);
-                if (column < 0 || document.IsLink(slot) || !MayShow(labels, personal, thing, detail, slot, table, column))
+                var column = table.IndexOf(OntologyNames.ColumnOf(detail, slot));
+                if (column < 0 || document.IsLink(slot) || !MayShow(labels, personal, HomeOf(document, thing), detail, slot, table, column))
                 {
                     continue;
                 }
@@ -121,7 +121,7 @@ internal static class OntologySuggestionFinder
         List<Candidate> candidates,
         Dictionary<string, (Candidate Detail, OntologySuggestion Suggestion)> identifiers,
         Dictionary<(Table Table, int Column), Facts> facts,
-        ColumnLabels labels,
+        OntologyColumnLabels labels,
         PersonalValues personal,
         int maxComparisons,
         CancellationToken cancellationToken)
@@ -136,7 +136,7 @@ internal static class OntologySuggestionFinder
             else if (document.IdentifierOf(thing) is { } identifier
                 && document.SlotOf(thing, identifier) is { } slot
                 && table.IndexOf(document.ValuesOf(thing) ?? slot.Annotation(OntologyAnnotations.Column) ?? identifier) is >= 0 and var column
-                && MayShow(labels, personal, thing, identifier, slot, table, column))
+                && MayShow(labels, personal, HomeOf(document, thing), identifier, slot, table, column))
             {
                 if (!facts.TryGetValue((table, column), out var known))
                 {
@@ -198,8 +198,8 @@ internal static class OntologySuggestionFinder
         identifiers.TryGetValue(each.Thing, out var identifier) && identifier.Detail.Detail == each.Detail;
 
     // A Confidential column, by any detail that reads it, and one whose values look personal, is never talked about.
-    private static bool MayShow(ColumnLabels labels, PersonalValues personal, string thing, string detail, OntologySlot slot, Table table, int column) =>
-        labels.On(thing, table.Columns[column], SensitivityOf(detail, slot, table.Columns[column])) != Sensitivity.Confidential
+    private static bool MayShow(OntologyColumnLabels labels, PersonalValues personal, OntologyTableKey home, string detail, OntologySlot slot, Table table, int column) =>
+        LabelOf(labels, home, detail, slot, table.Columns[column]) != Sensitivity.Confidential
         && !SensitivitySuggested(detail, slot, table, column, personal);
 
     // EmpID, emp_no, OrderNumber, "country code".
