@@ -4,7 +4,7 @@ Visual AI workflows on a pure .NET stack: drag widgets onto a canvas, link them,
 
 NeuRail is an open-source (Apache-2.0), Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It is designed to run on Windows, macOS, Linux or Docker, on your own machine or (in a later iteration) in the cloud, and to work with local models (Ollama) as well as hosted ones.
 
-**Status:** pre-alpha. Iterations 1 (foundation and "Hello World"), 2 (data: chat over your documents, tables, charts and ontologies) and 3 (creative: a live terminal with pause and step, kept and reusable artifacts, documents, presentations, doodle videos and narration) are done; see [docs/iteration](docs/iteration/README.md) for what comes next.
+**Status:** pre-alpha. Iterations 1 (foundation and "Hello World"), 2 (data: chat over your documents, tables, charts and ontologies), 3 (creative: a live terminal with pause and step, kept and reusable artifacts, documents, presentations, doodle videos and narration), 4 (hardening: safer widgets, sensitive columns, problems shown while you edit) and 5 (one contract per database engine, Excel sheets as tables, and ontologies drawn and edited as a graph) are done; see [docs/iteration](docs/iteration/README.md) for what comes next.
 
 ## Principles
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).
@@ -53,6 +53,7 @@ Codes go only to a confirmed email: confirm yours once under the gear → **Prof
 |---|---|
 | [Architecture](docs/ARCHITECTURE.md) | the map: layers, contracts, extension points; detail in [docs/architecture](docs/architecture) and a note per project (`src/NeuRail.*/README.md`) |
 | [Widget guide](docs/WIDGET_GUIDE.md) | how to build your own widget |
+| [The ontology map](docs/help/ontology-map.md) | how to draw what your data means, for the people who use NeuRail |
 | [Workflow file format](docs/WORKFLOW_FORMAT.md) | import/export JSON and issue codes |
 | [Security](docs/SECURITY.md) | security baseline, reporting vulnerabilities, licence policy |
 | [Conventions](docs/CONVENTIONS.md) | code, tests, coverage, git |
