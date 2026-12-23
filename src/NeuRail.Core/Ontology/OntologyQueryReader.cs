@@ -506,14 +506,12 @@ internal static class OntologyQueryReader
     {
         for (var i = 0; i + 1 < tokens.Count; i++)
         {
-            var (token, next) = (tokens[i], tokens[i + 1]);
-            if ((token.Is("INDEXED") && next.Is("BY")) || (token.Is("FORCESEEK") && next.Text == "(") || (token.Is("INDEX") && next.Text is "(" or "=" && !IsNoIndex(tokens, i + 1)))
+            if (PicksIndex(tokens, i))
             {
                 return "The query picks an index, whose order can tell of a column the ontology hasn't confirmed; leave the hint out.";
             }
 
-            if ((IsName(token) && token.Value.Equals("MATCH", StringComparison.OrdinalIgnoreCase) && next.Text == "(")
-                || (token.Is("MATCH") && i > 0 && EndsValue(tokens[i - 1]) && (next.Kind is QueryTokenKind.Text or QueryTokenKind.Parameter or QueryTokenKind.Number || (IsName(next) && !Reserved.Contains(next.Text)))))
+            if (CallsMatch(tokens, i) || ComparesWithMatch(tokens, i))
             {
                 return "The query uses MATCH, whose text can search a column the ontology hasn't confirmed; compare with = or LIKE.";
             }
@@ -522,9 +520,36 @@ internal static class OntologyQueryReader
         return null;
     }
 
+    // INDEXED BY for SQLite; FORCESEEK(…), INDEX(…) and INDEX = … for SQL Server.
+    private static bool PicksIndex(List<QueryToken> tokens, int at)
+    {
+        var (token, next) = (tokens[at], tokens[at + 1]);
+        if (token.Is("INDEXED"))
+        {
+            return next.Is("BY");
+        }
+
+        if (token.Is("FORCESEEK"))
+        {
+            return next.Text == "(";
+        }
+
+        return token.Is("INDEX") && next.Text is "(" or "=" && !IsNoIndex(tokens, at + 1);
+    }
+
+    // match('…', name), also with the function's name quoted.
+    private static bool CallsMatch(List<QueryToken> tokens, int at) =>
+        IsName(tokens[at]) && tokens[at].Value.Equals("MATCH", StringComparison.OrdinalIgnoreCase) && tokens[at + 1].Text == "(";
+
+    // name MATCH '…', and not a column or an alias named match.
+    private static bool ComparesWithMatch(List<QueryToken> tokens, int at) =>
+        tokens[at].Is("MATCH") && at > 0 && EndsValue(tokens[at - 1]) && IsValue(tokens[at + 1]);
+
     // Whether an operator can follow: a name, a value or a closing parenthesis, or the NOT of NOT MATCH.
-    private static bool EndsValue(QueryToken token) =>
-        token.Text == ")" || token.Is("NOT") || token.Kind is QueryTokenKind.Text or QueryTokenKind.Parameter or QueryTokenKind.Number || (IsName(token) && !Reserved.Contains(token.Text));
+    private static bool EndsValue(QueryToken token) => token.Text == ")" || token.Is("NOT") || IsValue(token);
+
+    private static bool IsValue(QueryToken token) =>
+        token.Kind is QueryTokenKind.Text or QueryTokenKind.Parameter or QueryTokenKind.Number || (IsName(token) && !Reserved.Contains(token.Text));
 
     // INDEX(0) and INDEX = 0 ask for the table itself.
     private static bool IsNoIndex(List<QueryToken> tokens, int at) =>

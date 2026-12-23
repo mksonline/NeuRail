@@ -13,6 +13,7 @@ namespace NeuRail.Infrastructure.Tables.Engines;
 internal static class SqliteReads
 {
     private static readonly SqliteQueryDialect Dialect = new();
+    private static readonly string[] JoinWords = ["JOIN", "LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER"];
 
     /// <summary>Compiles a command, without running it, and stops at the first read that isn't confirmed.</summary>
     /// <param name="command">The command, on an open connection.</param>
@@ -112,9 +113,7 @@ internal static class SqliteReads
                 return "INDEXED BY";
             }
 
-            if ((token.Is("USING") && next.Text == "(")
-                || (token.Is("NATURAL") && !(i > 0 && tokens[i - 1].Is("AS")) && (next.Is("JOIN") || next.Is("LEFT") || next.Is("RIGHT") || next.Is("FULL") || next.Is("INNER") || next.Is("CROSS") || next.Is("OUTER")))
-                || (next.Text == "(" && confirmed.IsVirtual(token.Value)))
+            if (JoinsNaturally(tokens, i) || (next.Text == "(" && (token.Is("USING") || confirmed.IsVirtual(token.Value))))
             {
                 return token.Value;
             }
@@ -122,6 +121,10 @@ internal static class SqliteReads
 
         return null;
     }
+
+    // NATURAL before a join, and not as an alias after AS.
+    private static bool JoinsNaturally(List<QueryToken> tokens, int at) =>
+        tokens[at].Is("NATURAL") && (at == 0 || !tokens[at - 1].Is("AS")) && Array.Exists(JoinWords, tokens[at + 1].Is);
 
     private static bool HasEmptyName(SqliteConnection connection, string table)
     {
@@ -163,15 +166,31 @@ internal static class SqliteReads
                 break;
             }
 
-            var next = tokens[i + 1].Text == "(" ? tokens.FindIndex(i + 1, token => token.Text == ")") + 1 : i + 1;
-            if ((depth == 0 || !onlyLeading) && (tokens[i - 1].Is("WITH") || tokens[i - 1].Is("RECURSIVE") || tokens[i - 1].Text == ",") && next > 0 && next + 1 < tokens.Count && tokens[next].Is("AS")
-                && (tokens[next + 1].Text == "(" || tokens[next + 1].Is("NOT") || tokens[next + 1].Is("MATERIALIZED")))
+            if ((depth == 0 || !onlyLeading) && NamesCte(tokens, i))
             {
                 names.Add(tokens[i].Value);
             }
         }
 
         return names;
+    }
+
+    private static bool NamesCte(List<QueryToken> tokens, int at)
+    {
+        var before = tokens[at - 1];
+        if (!before.Is("WITH") && !before.Is("RECURSIVE") && before.Text != ",")
+        {
+            return false;
+        }
+
+        var next = tokens[at + 1].Text == "(" ? tokens.FindIndex(at + 1, token => token.Text == ")") + 1 : at + 1;
+        if (next == 0 || next + 1 >= tokens.Count || !tokens[next].Is("AS"))
+        {
+            return false;
+        }
+
+        var body = tokens[next + 1];
+        return body.Text == "(" || body.Is("NOT") || body.Is("MATERIALIZED");
     }
 
     // The database's tables and views, and which of them are views or virtual tables.
