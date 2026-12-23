@@ -129,7 +129,7 @@ public sealed partial class OntologyPanelTests : ClientTestContext
 
         var tab = cut.FindAll(".mud-tab").Single(each => each.TextContent.Contains("Problems", StringComparison.Ordinal));
         Assert.Contains("Problems 0 •", tab.TextContent, StringComparison.Ordinal);
-        tab.Click();
+        cut.On(screen => screen.FindAll(".mud-tab").Single(each => each.TextContent.Contains("Problems", StringComparison.Ordinal)).Click());
         Assert.Contains("elsewhere", cut.Find("#panel-elsewhere").TextContent, StringComparison.Ordinal);
 
         Select(cut, OntologySelection.OfThing("Employee"));

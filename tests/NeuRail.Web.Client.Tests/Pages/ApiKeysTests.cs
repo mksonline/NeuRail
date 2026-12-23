@@ -112,7 +112,7 @@ public sealed class ApiKeysTests : ClientTestContext
         Api.AddApiKey("OpenAIKey");
         var cut = RenderKeys();
 
-        cut.InvokeAsync(() => cut.FindComponents<MudTextField<string>>()[0].Instance.ValueChanged.InvokeAsync("zzz"));
+        cut.On(_ => cut.FindComponents<MudTextField<string>>()[0].Instance.ValueChanged.InvokeAsync("zzz"));
 
         cut.WaitForAssertion(() => Assert.Equal("No API key matches the search.", cut.Find("#empty").TextContent));
     }
@@ -145,7 +145,7 @@ public sealed class ApiKeysTests : ClientTestContext
         dialogs.On("#api-key-name", each => each.Input(" OpenAIKey "));
         dialogs.On("#api-key-description", each => each.Input(" Production "));
         Assert.True(dialogs.Find("#api-key-save").HasAttribute("disabled"));
-        value.Input("sk-123");
+        dialogs.On("#api-key-value", each => each.Input("sk-123"));
         Assert.Contains("Used as $api:OpenAIKey.", dialogs.Markup, StringComparison.Ordinal);
         dialogs.On("#api-key-save", each => each.Click());
 
@@ -158,7 +158,7 @@ public sealed class ApiKeysTests : ClientTestContext
     public async Task Add_RevealToggle_ShowsWhatIsTyped()
     {
         var dialogs = RenderHosts();
-        Render<ApiKeysPage>().Find("#add").Click();
+        Render<ApiKeysPage>().On("#add", each => each.Click());
 
         await dialogs.InvokeAsync(() => dialogs.FindComponents<MudTextField<string>>().Single(field => field.Instance.InputType == InputType.Password).Instance.OnAdornmentClick.InvokeAsync());
 
@@ -169,7 +169,7 @@ public sealed class ApiKeysTests : ClientTestContext
     public async Task Add_MultiLine_UsesATextAreaWithoutAutocomplete()
     {
         var dialogs = RenderHosts();
-        Render<ApiKeysPage>().Find("#add").Click();
+        Render<ApiKeysPage>().On("#add", each => each.Click());
 
         await dialogs.InvokeAsync(() => dialogs.FindComponent<MudSwitch<bool>>().Instance.ValueChanged.InvokeAsync(true));
 
@@ -183,7 +183,7 @@ public sealed class ApiKeysTests : ClientTestContext
     public void Add_InvalidName_ShowsTheRuleAndCantSave(string name)
     {
         var dialogs = RenderHosts();
-        Render<ApiKeysPage>().Find("#add").Click();
+        Render<ApiKeysPage>().On("#add", each => each.Click());
 
         dialogs.On("#api-key-name", each => each.Input(name));
         dialogs.On("#api-key-value", each => each.Input("sk-123"));
@@ -196,7 +196,7 @@ public sealed class ApiKeysTests : ClientTestContext
     public void Add_OnlySpaces_SaysWhyAndCantSave()
     {
         var dialogs = RenderHosts();
-        Render<ApiKeysPage>().Find("#add").Click();
+        Render<ApiKeysPage>().On("#add", each => each.Click());
 
         dialogs.On("#api-key-name", each => each.Input("Key"));
         dialogs.On("#api-key-value", each => each.Input("   "));
@@ -226,7 +226,7 @@ public sealed class ApiKeysTests : ClientTestContext
     public void Add_Cancelled_CreatesNothing()
     {
         var dialogs = RenderHosts();
-        Render<ApiKeysPage>().Find("#add").Click();
+        Render<ApiKeysPage>().On("#add", each => each.Click());
 
         dialogs.On("#api-key-cancel", each => each.Click());
 
@@ -279,7 +279,7 @@ public sealed class ApiKeysTests : ClientTestContext
 
         Assert.Contains("Delete API key", dialogs.Markup, StringComparison.Ordinal);
         Assert.Contains("These projects still use $api:OpenAIKey, which will stop working: Hello World.", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("No API keys yet. Press Add New to store one.", cut.Find("#empty").TextContent));
         Assert.Contains($"DeleteApiKey {key.Id}", Api.Calls);
@@ -294,7 +294,7 @@ public sealed class ApiKeysTests : ClientTestContext
         cut.On($"#delete-{key.Id}", each => each.Click());
 
         Assert.Contains("No saved project uses it.", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Keep").Click();
+        ClickButton(dialogs, "Keep");
 
         dialogs.WaitForAssertion(() => Assert.DoesNotContain("No saved project uses it.", dialogs.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteApiKey", StringComparison.Ordinal));

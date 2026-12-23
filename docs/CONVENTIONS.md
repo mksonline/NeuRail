@@ -33,6 +33,7 @@
 | Web, Web.Client | 80% | 70% |
 | Whole solution | 90% | 85% |
 
+- bUnit tests act through `cut.On(…)`, `ClickMenuItem` or `ClickButton`, never `cut.Find(…).Click()` or an unawaited `cut.InvokeAsync(…)`: while the renderer is busy those return before the event has run, or lose it (`RenderedComponentExtensions`). Wait with `WaitForAssertion` for what a handler awaits.
 - Exclusions only with `[ExcludeFromCodeCoverage(Justification = "…")]`, for generated or bootstrap code.
 - Test projects get their runner and coverage packages from `tests/Directory.Build.props`, so a test `.csproj` lists only its project references and any extra packages (DEC-022).
 - **Test passes (DEC-039, P13).** Code changes don't each ship with new tests. A test pass writes or updates the missing tests, then runs `dotnet run scripts/check.cs`. Run one:

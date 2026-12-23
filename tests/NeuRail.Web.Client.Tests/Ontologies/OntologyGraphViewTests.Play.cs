@@ -35,10 +35,9 @@ public sealed partial class OntologyGraphViewTests
     public async Task Focus_ShowsNeighboursAndEscapeEndsIt()
     {
         var cut = Show(BigOntology.Yaml(12, 14));
-        var node = cut.FindAll("[data-node]")[0];
-        var thing = node.GetAttribute("data-node")!;
+        var thing = cut.FindAll("[data-node]")[0].GetAttribute("data-node")!;
 
-        node.KeyDown("f");
+        cut.On(screen => screen.FindAll("[data-node]")[0].KeyDown("f"));
 
         cut.WaitForAssertion(() => Assert.Contains(thing, cut.Find("#graph-focused").TextContent, StringComparison.Ordinal));
         var graph = _picture.Graph!;

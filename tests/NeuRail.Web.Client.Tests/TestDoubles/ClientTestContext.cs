@@ -78,27 +78,38 @@ public abstract class ClientTestContext : BunitContext
         return Render<MudDialogProvider>();
     }
 
-    /// <summary>The open menu item with the given text, in the popover host, once the menu has rendered it.</summary>
+    /// <summary>
+    /// Clicks the open menu item with the given text, in the popover host, once the menu has rendered it. It is found and
+    /// clicked on the renderer's thread, as <see cref="RenderedComponentExtensions"/> explains.
+    /// </summary>
     /// <param name="text">The item's text.</param>
-    /// <returns>The item.</returns>
-    protected IElement MenuItem(string text)
+    protected void ClickMenuItem(string text)
     {
         Popovers.WaitForAssertion(() => Assert.Single(Popovers.FindAll(".mud-menu-item"), item => item.TextContent.Trim() == text));
-        return Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == text);
+        Popovers.On(screen => screen.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == text).Click());
     }
 
-    /// <summary>The button with the given text, for dialogs whose buttons have no id.</summary>
-    /// <typeparam name="T">The component that rendered the buttons.</typeparam>
-    /// <param name="cut">The rendered component.</param>
-    /// <param name="text">The button text.</param>
-    /// <returns>The button.</returns>
-    protected static IElement Button<T>(IRenderedComponent<T> cut, string text)
+    // Dialog buttons have no id, so they are found by their text.
+    private static void WaitForButton<T>(IRenderedComponent<T> cut, string text)
         where T : IComponent
     {
         ArgumentNullException.ThrowIfNull(cut);
         // A dialog renders after the click that opens it, so wait for the button instead of looking once.
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("button"), button => button.TextContent.Trim() == text));
-        return cut.FindAll("button").Single(button => button.TextContent.Trim() == text);
+    }
+
+    /// <summary>
+    /// Clicks the button with the given text once it has rendered, on the renderer's thread. What its handler awaits can
+    /// still come later; <see cref="ClickButtonAsync"/> waits for that too.
+    /// </summary>
+    /// <typeparam name="T">The component that rendered the buttons.</typeparam>
+    /// <param name="cut">The rendered component.</param>
+    /// <param name="text">The button text.</param>
+    protected static void ClickButton<T>(IRenderedComponent<T> cut, string text)
+        where T : IComponent
+    {
+        WaitForButton(cut, text);
+        cut.On(screen => screen.FindAll("button").Single(button => button.TextContent.Trim() == text).Click());
     }
 
     /// <summary>
@@ -116,7 +127,7 @@ public abstract class ClientTestContext : BunitContext
     protected static Task ClickButtonAsync<T>(IRenderedComponent<T> cut, string text)
         where T : IComponent
     {
-        Button(cut, text);
+        WaitForButton(cut, text);
         return cut.InvokeAsync(() => cut.FindAll("button")
             .Single(button => button.TextContent.Trim() == text)
             .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()));

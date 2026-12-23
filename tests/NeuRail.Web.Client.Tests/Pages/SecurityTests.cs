@@ -43,10 +43,10 @@ public sealed class SecurityTests : ClientTestContext
         var cut = Render<Security>();
         Assert.True(cut.Find("#save-username").HasAttribute("disabled"));
 
-        Field(cut, "username").Input("ada.l");
+        cut.On(screen => Field(screen, "username").Input("ada.l"));
         Assert.True(cut.Find("#save-username").HasAttribute("disabled"));
 
-        Field(cut, "username-password").Input(Password);
+        cut.On(screen => Field(screen, "username-password").Input(Password));
         Assert.False(cut.Find("#save-username").HasAttribute("disabled"));
     }
 
@@ -54,10 +54,10 @@ public sealed class SecurityTests : ClientTestContext
     public void Username_Saved_ChangesItAndLoadsThePageAgain()
     {
         var cut = Render<Security>();
-        Field(cut, "username").Input(" ada.l ");
-        Field(cut, "username-password").Input(Password);
+        cut.On(screen => Field(screen, "username").Input(" ada.l "));
+        cut.On(screen => Field(screen, "username-password").Input(Password));
 
-        Form(cut, "username-title").Submit();
+        cut.On(screen => Form(screen, "username-title").Submit());
 
         cut.WaitForAssertion(() => Assert.EndsWith("settings/security?changed=username", Navigation.Uri, StringComparison.Ordinal));
         Assert.True(Navigation.History.First().Options.ForceLoad);
@@ -80,10 +80,10 @@ public sealed class SecurityTests : ClientTestContext
     {
         Api.FailWith(nameof(INeuRailApi.ChangeUserNameAsync), Problem("currentPassword", "That isn't your current password."));
         var cut = Render<Security>();
-        Field(cut, "username").Input("ada.l");
-        Field(cut, "username-password").Input("wrong password");
+        cut.On(screen => Field(screen, "username").Input("ada.l"));
+        cut.On(screen => Field(screen, "username-password").Input("wrong password"));
 
-        Form(cut, "username-title").Submit();
+        cut.On(screen => Form(screen, "username-title").Submit());
 
         cut.WaitForAssertion(() => Assert.Contains("That isn't your current password.", cut.Markup, StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("#username-error"));
@@ -94,10 +94,10 @@ public sealed class SecurityTests : ClientTestContext
     {
         Api.FailWith(nameof(INeuRailApi.ChangeUserNameAsync), new ApiException("For your safety, wait 15 minutes and try again.", 423));
         var cut = Render<Security>();
-        Field(cut, "username").Input("ada.l");
-        Field(cut, "username-password").Input(Password);
+        cut.On(screen => Field(screen, "username").Input("ada.l"));
+        cut.On(screen => Field(screen, "username-password").Input(Password));
 
-        Form(cut, "username-title").Submit();
+        cut.On(screen => Form(screen, "username-title").Submit());
 
         cut.WaitForAssertion(() => Assert.Equal("For your safety, wait 15 minutes and try again.", cut.Find("#username-error").TextContent.Trim()));
     }
@@ -106,11 +106,11 @@ public sealed class SecurityTests : ClientTestContext
     public void Password_WithTheCurrentOne_ChangesItAndClearsTheFields()
     {
         var cut = Render<Security>();
-        Field(cut, "current-password").Input(Password);
-        Field(cut, "new-password").Input(NewPassword);
-        Field(cut, "confirm-password").Input(NewPassword);
+        cut.On(screen => Field(screen, "current-password").Input(Password));
+        cut.On(screen => Field(screen, "new-password").Input(NewPassword));
+        cut.On(screen => Field(screen, "confirm-password").Input(NewPassword));
 
-        Form(cut, "password-title").Submit();
+        cut.On(screen => Form(screen, "password-title").Submit());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#password-saved")));
         Assert.Contains($"ChangePassword {Password}|{NewPassword}", Api.Calls);
@@ -121,11 +121,11 @@ public sealed class SecurityTests : ClientTestContext
     public void Password_ConfirmationDiffers_SaysSoWithoutAsking()
     {
         var cut = Render<Security>();
-        Field(cut, "current-password").Input(Password);
-        Field(cut, "new-password").Input(NewPassword);
-        Field(cut, "confirm-password").Input("another passphrase");
+        cut.On(screen => Field(screen, "current-password").Input(Password));
+        cut.On(screen => Field(screen, "new-password").Input(NewPassword));
+        cut.On(screen => Field(screen, "confirm-password").Input("another passphrase"));
 
-        Form(cut, "password-title").Submit();
+        cut.On(screen => Form(screen, "password-title").Submit());
 
         Assert.Contains("The new passwords don't match.", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("ChangePassword", StringComparison.Ordinal));
@@ -153,10 +153,10 @@ public sealed class SecurityTests : ClientTestContext
         cut.On("#proof-code", each => each.Click());
         cut.On("#send-code", each => each.Click());
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#code-sent")));
-        Field(cut, "code").Input("123 456");
-        Field(cut, "new-password").Input(NewPassword);
-        Field(cut, "confirm-password").Input(NewPassword);
-        Form(cut, "password-title").Submit();
+        cut.On(screen => Field(screen, "code").Input("123 456"));
+        cut.On(screen => Field(screen, "new-password").Input(NewPassword));
+        cut.On(screen => Field(screen, "confirm-password").Input(NewPassword));
+        cut.On(screen => Form(screen, "password-title").Submit());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#password-saved")));
         Assert.Equal(["GetAccount", "SendPasswordCode", $"ResetPassword 123 456|{NewPassword}"], Api.Calls);
@@ -170,11 +170,11 @@ public sealed class SecurityTests : ClientTestContext
         var cut = Render<Security>();
         cut.On("#proof-code", each => each.Click());
         cut.On("#send-code", each => each.Click());
-        Field(cut, "code").Input("000000");
-        Field(cut, "new-password").Input(NewPassword);
-        Field(cut, "confirm-password").Input(NewPassword);
+        cut.On(screen => Field(screen, "code").Input("000000"));
+        cut.On(screen => Field(screen, "new-password").Input(NewPassword));
+        cut.On(screen => Field(screen, "confirm-password").Input(NewPassword));
 
-        Form(cut, "password-title").Submit();
+        cut.On(screen => Form(screen, "password-title").Submit());
 
         cut.WaitForAssertion(() => Assert.Contains("That code is wrong or has expired.", cut.Markup, StringComparison.Ordinal));
     }

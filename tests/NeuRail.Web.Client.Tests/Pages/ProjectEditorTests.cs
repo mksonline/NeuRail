@@ -205,7 +205,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
         cut.On("button#save", each => each.Click());
 
-        cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.NodeMoved("text-input", 480, 480));
+        cut.On(_ => cut.FindComponent<WorkflowCanvas>().Instance.NodeMoved("text-input", 480, 480));
         hold.SetResult();
 
         cut.WaitForAssertion(() => Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent));
@@ -314,12 +314,12 @@ public sealed class ProjectEditorTests : ClientTestContext
 
         cut.On(screen => screen.FindAll("g[data-link]")[2].Click());
         Assert.Contains("selected", cut.FindAll("g[data-link]")[2].ClassName, StringComparison.Ordinal);
-        cut.InvokeAsync(canvas.Instance.DeletePressed);
+        cut.On(_ => canvas.Instance.DeletePressed());
         Assert.Equal(2, cut.FindAll("g[data-link]").Count);
 
         cut.On("[data-node=llm]", each => each.Click());
         Assert.Contains("selected", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
-        cut.InvokeAsync(canvas.Instance.DeletePressed);
+        cut.On(_ => canvas.Instance.DeletePressed());
         Assert.Empty(cut.FindAll("[data-node=llm]"));
     }
 
@@ -331,13 +331,13 @@ public sealed class ProjectEditorTests : ClientTestContext
         var canvas = cut.FindComponent<WorkflowCanvas>();
 
         cut.On(screen => screen.FindAll("g[data-link]")[0].Click());
-        cut.InvokeAsync(canvas.Instance.BackgroundClicked);
+        cut.On(_ => canvas.Instance.BackgroundClicked());
         Assert.Empty(cut.FindAll("#link-delete"));
 
         cut.On(screen => screen.FindAll("g[data-link]")[0].Click());
         cut.On("#link-delete", each => each.Click());
         Assert.Equal(2, cut.FindAll("g[data-link]").Count);
-        cut.InvokeAsync(canvas.Instance.DeletePressed);
+        cut.On(_ => canvas.Instance.DeletePressed());
         Assert.Equal(4, cut.FindAll(".card").Count);
     }
 
@@ -506,10 +506,10 @@ public sealed class ProjectEditorTests : ClientTestContext
     public void Canvas_DropFromThePanel_AddsWhereDropped()
     {
         var cut = RenderPage();
-        cut.Find("[data-widget='flowchemy.llm-chat']").DragStart();
+        cut.On("[data-widget='flowchemy.llm-chat']", each => each.DragStart());
 
-        cut.Find("#canvas").Drop(new Microsoft.AspNetCore.Components.Web.DragEventArgs { OffsetX = 400, OffsetY = 300 });
-        cut.Find("#canvas").Drop(new Microsoft.AspNetCore.Components.Web.DragEventArgs { OffsetX = 400, OffsetY = 300 });
+        cut.On("#canvas", each => each.Drop(new Microsoft.AspNetCore.Components.Web.DragEventArgs { OffsetX = 400, OffsetY = 300 }));
+        cut.On("#canvas", each => each.Drop(new Microsoft.AspNetCore.Components.Web.DragEventArgs { OffsetX = 400, OffsetY = 300 }));
 
         var card = Assert.Single(cut.FindAll(".card"));
         Assert.StartsWith("left: 240px; top: 288px;", card.GetAttribute("style"), StringComparison.Ordinal);
@@ -562,9 +562,9 @@ public sealed class ProjectEditorTests : ClientTestContext
     public void Leave_Saved_DoesntAsk()
     {
         var dialogs = RenderHosts();
-        RenderPage();
+        var cut = RenderPage();
 
-        Navigation.NavigateTo("projects");
+        cut.On(_ => Navigation.NavigateTo("projects"));
 
         Assert.DoesNotContain("Leave without saving?", dialogs.Markup, StringComparison.Ordinal);
         Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal);

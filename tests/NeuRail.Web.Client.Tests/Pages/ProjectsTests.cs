@@ -393,7 +393,7 @@ public sealed class ProjectsTests : ClientTestContext
         cut.On($"#delete-{project.Id}", each => each.Click());
 
         Assert.Contains("Delete \"Doomed\" with its workflows and files?", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("No projects yet. Press Add New to create one.", cut.Find("#empty").TextContent));
         Assert.Contains($"DeleteProject {project.Id}", Api.Calls);
@@ -407,7 +407,7 @@ public sealed class ProjectsTests : ClientTestContext
         var cut = Render<Projects>();
         cut.On($"#delete-{project.Id}", each => each.Click());
 
-        Button(dialogs, "Keep").Click();
+        ClickButton(dialogs, "Keep");
 
         dialogs.WaitForAssertion(() => Assert.DoesNotContain("Precious", dialogs.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteProject", StringComparison.Ordinal));
@@ -425,7 +425,7 @@ public sealed class ProjectsTests : ClientTestContext
         var last = Assert.Single(cut.FindAll(".project"));
 
         cut.On($"#{last.QuerySelector("[id^=delete-]")!.Id}", each => each.Click());
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("Items 1 to 6 of 6", cut.Find("#range").TextContent));
         Assert.Equal("GetProjects |2|6", Api.Calls[^1]);

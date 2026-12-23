@@ -94,7 +94,7 @@ public sealed class ProjectPageTests : ClientTestContext
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
 
-        MenuItem("Files").Click();
+        ClickMenuItem("Files");
 
         dialogs.WaitForAssertion(() => Assert.Contains("Files of Hello World", dialogs.Markup, StringComparison.Ordinal));
         Assert.Contains($"GetFiles {_project.Id}", Api.Calls);
@@ -108,7 +108,7 @@ public sealed class ProjectPageTests : ClientTestContext
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
 
-        MenuItem("Configuration").Click();
+        ClickMenuItem("Configuration");
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#configuration-timeout")));
         dialogs.On("#configuration-timeout", each => each.Change("45"));
         dialogs.On("#configuration-save", each => each.Click());
@@ -125,7 +125,7 @@ public sealed class ProjectPageTests : ClientTestContext
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
 
-        MenuItem(item).Click();
+        ClickMenuItem(item);
 
         dialogs.WaitForAssertion(() => Assert.Contains(dialogText, dialogs.Markup, StringComparison.Ordinal));
         Assert.False(cut.FindComponent<MudBlazor.MudMenu>().Instance.GetState(menu => menu.Open));
@@ -137,9 +137,9 @@ public sealed class ProjectPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
-        MenuItem("Delete project").Click();
+        ClickMenuItem("Delete project");
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal));
         Assert.Contains($"DeleteProject {_project.Id}", Api.Calls);
@@ -154,9 +154,9 @@ public sealed class ProjectPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
-        MenuItem("Delete project").Click();
+        ClickMenuItem("Delete project");
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.True(cut.Find("button[aria-label='Project settings']").HasAttribute("disabled")));
         Assert.True(cut.Find("#rename").HasAttribute("disabled"));
@@ -171,9 +171,9 @@ public sealed class ProjectPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
-        MenuItem("Delete project").Click();
+        ClickMenuItem("Delete project");
 
-        Button(dialogs, "Keep").Click();
+        ClickButton(dialogs, "Keep");
 
         dialogs.WaitForAssertion(() => Assert.DoesNotContain("Delete project", dialogs.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteProject", StringComparison.Ordinal));
@@ -187,9 +187,9 @@ public sealed class ProjectPageTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         cut.On("button[aria-label='Project settings']", each => each.Click());
-        MenuItem("Delete project").Click();
+        ClickMenuItem("Delete project");
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("This project no longer exists. Go back to Projects.", cut.Find("#error").TextContent.Trim()));
     }

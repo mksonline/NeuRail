@@ -111,7 +111,8 @@ public sealed class ArtifactViewsTests : ClientTestContext
 
         cut.On("li.decision .reject", each => each.Click());
         Assert.Equal(OverrideAction.Reject, Assert.Single(NodeCorrections.Of(_extract)).Action);
-        cut.WaitForElement("li.decision .drop").Click();
+        cut.WaitForElement("li.decision .drop");
+        cut.On("li.decision .drop", each => each.Click());
 
         Assert.Empty(NodeCorrections.Of(_extract));
         Assert.Null(_extract.Properties["overrides"]);
@@ -178,7 +179,8 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Api.Artifacts.Add(Artifact("t1", "contracts", "inferences", "table"));
         Api.ArtifactContents["t1"] = new ArtifactContentDto("application/json", Text: """{"columns":[{"name":"client"}],"rows":[["Acme"],["Globex"]]}""");
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(["Acme", "Globex"], cut.FindAll("#artifact-preview-table td").Select(cell => cell.TextContent)));
     }
@@ -204,7 +206,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".artifact-row").Count));
 
-        cut.InvokeAsync(() => cut.FindComponent<MudBlazor.MudToggleGroup<ArtifactsView.Lens>>().Instance.ValueChanged.InvokeAsync(ArtifactsView.Lens.Run));
+        cut.On(_ => cut.FindComponent<MudBlazor.MudToggleGroup<ArtifactsView.Lens>>().Instance.ValueChanged.InvokeAsync(ArtifactsView.Lens.Run));
 
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".artifact-row")));
         Assert.Contains($"GetArtifacts {_session.ProjectId}|main||run-2", Api.Calls);
@@ -290,12 +292,12 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = RenderDecisions();
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("li.decision").Count));
 
-        cut.InvokeAsync(() => cut.FindComponents<MudBlazor.MudSelect<string>>()[1].Instance.ValueChanged.InvokeAsync("total"));
+        cut.On(_ => cut.FindComponents<MudBlazor.MudSelect<string>>()[1].Instance.ValueChanged.InvokeAsync("total"));
         cut.WaitForAssertion(() => Assert.Equal(["acme-md.total"], cut.FindAll("li.decision").Select(item => item.GetAttribute("data-subject"))));
-        cut.InvokeAsync(() => cut.FindComponents<MudBlazor.MudSelect<string>>()[1].Instance.ValueChanged.InvokeAsync(null));
-        cut.InvokeAsync(() => cut.FindComponent<MudBlazor.MudSelect<InferenceStatus?>>().Instance.ValueChanged.InvokeAsync(InferenceStatus.Inferred));
+        cut.On(_ => cut.FindComponents<MudBlazor.MudSelect<string>>()[1].Instance.ValueChanged.InvokeAsync(null));
+        cut.On(_ => cut.FindComponent<MudBlazor.MudSelect<InferenceStatus?>>().Instance.ValueChanged.InvokeAsync(InferenceStatus.Inferred));
         cut.WaitForAssertion(() => Assert.Equal(["acme-md.client"], cut.FindAll("li.decision").Select(item => item.GetAttribute("data-subject"))));
-        cut.InvokeAsync(() => cut.FindComponents<MudBlazor.MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync("other"));
+        cut.On(_ => cut.FindComponents<MudBlazor.MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync("other"));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("li.decision")));
     }
 
@@ -308,7 +310,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         cut.WaitForElement("li.decision");
 
         cut.On("li.decision .choose button", each => each.Click());
-        MenuItem("Acme (40%)").Click();
+        ClickMenuItem("Acme (40%)");
 
         var correction = Assert.Single(NodeCorrections.Of(_extract));
         Assert.Equal((OverrideAction.Choose, "Acme"), (correction.Action, correction.Value));
@@ -366,7 +368,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         cut.WaitForElement("#decisions-empty");
         Decide(Guess());
 
-        cut.InvokeAsync(() => _session.SetArtifactCounts(new Dictionary<string, int>(), ranAgain: true));
+        cut.On(_ => _session.SetArtifactCounts(new Dictionary<string, int>(), ranAgain: true));
 
         cut.WaitForElement("li.decision");
     }
@@ -378,7 +380,7 @@ public sealed class ArtifactViewsTests : ClientTestContext
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
         cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll(".artifact-row").Count));
 
-        cut.InvokeAsync(() => cut.FindComponent<MudBlazor.MudToggleGroup<ArtifactsView.Lens>>().Instance.ValueChanged.InvokeAsync(ArtifactsView.Lens.Source));
+        cut.On(_ => cut.FindComponent<MudBlazor.MudToggleGroup<ArtifactsView.Lens>>().Instance.ValueChanged.InvokeAsync(ArtifactsView.Lens.Source));
 
         cut.WaitForAssertion(() => Assert.Equal(["s1", "f1"], cut.FindAll(".artifact-row").Select(row => row.GetAttribute("data-id")!.Split('@')[1])));
         Assert.Single(cut.FindAll(".nested"));
@@ -394,7 +396,8 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Api.ArtifactContents["v2"] = new ArtifactContentDto("application/json", Text: """{"a":2}""");
         Api.ArtifactContents["v1"] = new ArtifactContentDto("application/json", Text: """{"a":1}""");
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
         cut.WaitForElement("#artifact-versions");
 
         Assert.Contains("(item 2)", cut.Find("#artifact-uses").TextContent, StringComparison.Ordinal);
@@ -412,7 +415,8 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Api.ArtifactDetails["v2"] = new ArtifactDetailDto(newer, "flowchemy.extract@1", [newer, older], []);
         Api.ArtifactContents["v2"] = new ArtifactContentDto("application/json", Text: "{}");
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
 
         cut.WaitForElement("#artifact-versions .compare");
         cut.On(screen => screen.FindAll("#artifact-versions .compare")[1].Click());
@@ -427,7 +431,8 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Api.ArtifactContents["p1"] = new ArtifactContentDto("application/octet-stream", Bytes: "<svg/>"u8.ToArray());
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
 
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.StartsWith("data:image/svg+xml;base64,", cut.Find("#artifact-preview-image").GetAttribute("src"), StringComparison.Ordinal));
     }
@@ -487,9 +492,11 @@ public sealed class ArtifactViewsTests : ClientTestContext
     {
         Api.Artifacts.Add(Artifact("f1", "acme-md", "inferences", "facts"));
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
 
-        cut.WaitForElement(".copy-id").Click();
+        cut.WaitForElement(".copy-id");
+        cut.On(".copy-id", each => each.Click());
 
         JSInterop.VerifyInvoke("navigator.clipboard.writeText");
     }
@@ -500,11 +507,13 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Api.Artifacts.Add(Artifact("f1", "acme-md", "inferences", "facts"));
         var dialogs = RenderHosts();
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
 
-        cut.WaitForElement("#artifact-detail .delete").Click();
+        cut.WaitForElement("#artifact-detail .delete");
+        cut.On("#artifact-detail .delete", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("Move reports/extract/facts/acme-md@f1 to the trash?", dialogs.Markup, StringComparison.Ordinal));
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForElement("#artifacts-empty");
         Assert.Contains($"DeleteArtifact {_session.ProjectId}|f1", Api.Calls);
@@ -526,9 +535,11 @@ public sealed class ArtifactViewsTests : ClientTestContext
         Api.Artifacts.Add(Artifact("f1", "acme-md", "inferences", "facts"));
         Api.FailWith(nameof(IEditorApi.PinArtifactAsync), new ApiException("Not found.", 404));
         var cut = Render<ArtifactsView>(p => p.AddCascadingValue(_session));
-        cut.WaitForElement(".artifact-row").Click();
+        cut.WaitForElement(".artifact-row");
+        cut.On(".artifact-row", each => each.Click());
 
-        cut.WaitForElement("#artifact-detail .pin").Click();
+        cut.WaitForElement("#artifact-detail .pin");
+        cut.On("#artifact-detail .pin", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Not found.", SnackbarMessages));
     }

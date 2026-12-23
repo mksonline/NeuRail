@@ -95,7 +95,7 @@ public sealed class ProjectRunTests : ClientTestContext
         cut.On("#run", each => each.Click());
         cut.On(".inspector-options input", each => each.Change(false));
         cut.On("[data-node=llm]", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
         Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent);
         Assert.NotNull(cut.Find("#step-not-run"));
 
@@ -122,7 +122,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
         cut.On("[data-node=llm]", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
         cut.On("#run-step", each => each.Click());
 
@@ -142,7 +142,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
         cut.On("[data-node=llm]", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
         cut.On("#run-step", each => each.Click());
 
@@ -170,7 +170,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
         cut.On("[data-node=llm]", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
         cut.On("#run-step", each => each.Click());
 
@@ -185,7 +185,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
         cut.On("[data-node=llm]", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
         cut.On("#run-step", each => each.Click());
 
@@ -198,7 +198,7 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
         cut.On("[data-node=llm]", each => each.Click());
 
@@ -210,9 +210,9 @@ public sealed class ProjectRunTests : ClientTestContext
     {
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
-        cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.NodeClicked("llm"));
+        cut.On(_ => cut.FindComponent<WorkflowCanvas>().Instance.NodeClicked("llm"));
 
         cut.WaitForAssertion(() => Assert.Equal("LLM Chat", cut.Find("#step-title").TextContent));
         Assert.Contains("selected", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
@@ -226,13 +226,15 @@ public sealed class ProjectRunTests : ClientTestContext
         cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.Contains("Finished", cut.Find("#run-status").TextContent, StringComparison.Ordinal));
 
-        var line = cut.FindAll("#console button").Single(button => button.TextContent.EndsWith(" finished in 4 ms.", StringComparison.Ordinal));
-        var label = line.TextContent[..^" finished in 4 ms.".Length];
+        var label = Line(cut).TextContent[..^" finished in 4 ms.".Length];
 
-        line.Click();
+        cut.On(screen => Line(screen).Click());
 
         cut.WaitForAssertion(() => Assert.Equal(label, cut.Find("#step-title").TextContent));
         Assert.Equal("4 ms", cut.FindAll("#step-facts dd")[1].TextContent);
+
+        static AngleSharp.Dom.IElement Line(IRenderedComponent<ProjectPage> screen) =>
+            screen.FindAll("#console button").Single(button => button.TextContent.EndsWith(" finished in 4 ms.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -355,7 +357,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         OpenMenu(cut);
-        MenuItem("Import").Click();
+        ClickMenuItem("Import");
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
 
         dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
@@ -379,7 +381,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         OpenMenu(cut);
-        MenuItem("Import").Click();
+        ClickMenuItem("Import");
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
         dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-name")));
@@ -400,7 +402,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var dialogs = RenderHosts();
         var cut = RenderPage();
         OpenMenu(cut);
-        MenuItem("Import").Click();
+        ClickMenuItem("Import");
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
 
         dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(new byte[ImportDialog.MaxFileBytes + 1], "big.flowchemy.json"));
@@ -476,7 +478,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         OpenMenu(cut);
 
-        MenuItem("Duplicate").Click();
+        ClickMenuItem("Duplicate");
 
         cut.WaitForAssertion(() => Assert.EndsWith($"/projects/{Api.Projects[^1].Id}", Navigation.Uri, StringComparison.Ordinal));
         Assert.Equal("Hello World (copy)", Api.Projects[^1].Name);
@@ -604,7 +606,7 @@ public sealed class ProjectRunTests : ClientTestContext
         cut.WaitForAssertion(() => Assert.Equal("Paused before LLM Chat.", cut.Find("#pause-state").TextContent));
         var session = cut.FindComponent<StepInspector>().Instance.Session;
 
-        cut.InvokeAsync(() => session.Model.SetProperty("llm", "model", "llama3.2"));
+        cut.On(_ => session.Model.SetProperty("llm", "model", "llama3.2"));
         cut.WaitForAssertion(() => Assert.Equal("Continue with my edits", cut.Find("#pause-continue").TextContent.Trim()));
         cut.On("#pause-continue", each => each.Click());
 
@@ -630,7 +632,7 @@ public sealed class ProjectRunTests : ClientTestContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pause-continue:not([disabled])")));
         var session = cut.FindComponent<StepInspector>().Instance.Session;
 
-        cut.InvokeAsync(() => session.Model.SetProperty("llm", "model", "llama3.2"));
+        cut.On(_ => session.Model.SetProperty("llm", "model", "llama3.2"));
         cut.On("#pause-continue", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Single(Api.ContinuedEdits));
@@ -652,8 +654,7 @@ public sealed class ProjectRunTests : ClientTestContext
         cut.On("#run-start", each => each.Click());
         cut.WaitForAssertion(() => Assert.True(Assert.Single(Api.RunRequests).UsePins));
         // MudSwitch may put the id on its input or on a wrapper around it.
-        var usePins = cut.Find("#use-pins");
-        (usePins.TagName == "INPUT" ? usePins : usePins.QuerySelector("input")!).Change(false);
+        cut.On("#use-pins", usePins => (usePins.TagName == "INPUT" ? usePins : usePins.QuerySelector("input")!).Change(false));
         cut.On("#run-start", each => each.Click());
 
         cut.WaitForAssertion(() => Assert.Equal(2, Api.RunRequests.Count));
@@ -678,7 +679,7 @@ public sealed class ProjectRunTests : ClientTestContext
         var cut = RenderPage();
         cut.On("#run", each => each.Click());
         cut.On("[data-node=llm]", each => each.Click());
-        StepTab(cut).Click();
+        cut.On(screen => StepTab(screen).Click());
 
         cut.On("[data-port=response] .pin-edit", each => each.Click());
         cut.On(".pin-draft textarea", each => each.Change("A sample reply"));

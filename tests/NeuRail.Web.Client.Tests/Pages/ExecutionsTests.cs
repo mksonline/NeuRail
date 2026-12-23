@@ -45,9 +45,9 @@ public sealed class ExecutionsTests : ClientTestContext
         var cut = RenderPage();
         Assert.True(cut.Find("#compare").HasAttribute("disabled"));
 
-        foreach (var box in cut.FindAll("#runs tbody input[type=checkbox]"))
+        for (var index = 0; index < cut.FindAll("#runs tbody input[type=checkbox]").Count; index++)
         {
-            box.Change(true);
+            cut.On(screen => screen.FindAll("#runs tbody input[type=checkbox]")[index].Change(true));
         }
 
         cut.WaitForAssertion(() => Assert.Equal($"projects/{_project.Id}?run={newer.Run.Id}&compare={older.Run.Id}", cut.Find("#compare").GetAttribute("href")));
@@ -61,7 +61,7 @@ public sealed class ExecutionsTests : ClientTestContext
         var cut = Render<Executions>();
         cut.On("button[aria-label='Delete this run']", each => each.Click());
 
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Contains($"DeleteRun {run.Run.Id}", Api.Calls));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#empty")));
@@ -102,7 +102,7 @@ public sealed class ExecutionsTests : ClientTestContext
         await cut.InvokeAsync(() => cut.FindComponent<MudDatePicker>().Instance.DateChanged.InvokeAsync(new DateTime(2026, 6, 1)));
         cut.On("#delete-older", each => each.Click());
         Assert.Contains("Delete every run that started before", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal(["Deleted 1 run."], SnackbarMessages));
         Assert.Empty(Api.StoredRuns);
@@ -117,7 +117,7 @@ public sealed class ExecutionsTests : ClientTestContext
         await cut.InvokeAsync(() => cut.FindComponent<MudDatePicker>().Instance.DateChanged.InvokeAsync(new DateTime(2027, 1, 1)));
 
         cut.On("#delete-older", each => each.Click());
-        Button(dialogs, "Keep").Click();
+        ClickButton(dialogs, "Keep");
 
         dialogs.WaitForAssertion(() => Assert.DoesNotContain("Delete older runs", dialogs.Markup, StringComparison.Ordinal));
         Assert.Single(Api.StoredRuns);

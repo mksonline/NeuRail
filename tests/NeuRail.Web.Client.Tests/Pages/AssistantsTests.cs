@@ -62,7 +62,7 @@ public sealed class AssistantsTests : ClientTestContext
     public void Add_WithoutAModel_CantSave()
     {
         var dialogs = RenderHosts();
-        Render<AssistantsPage>().Find("#add").Click();
+        Render<AssistantsPage>().On("#add", each => each.Click());
 
         dialogs.On("#assistant-name", each => each.Input("Reviewer"));
 
@@ -75,7 +75,7 @@ public sealed class AssistantsTests : ClientTestContext
     {
         Api.AddAssistant("Reviewer");
         var dialogs = RenderHosts();
-        Render<AssistantsPage>().Find("#add").Click();
+        Render<AssistantsPage>().On("#add", each => each.Click());
 
         dialogs.On("#assistant-name", each => each.Input("reviewer"));
         dialogs.On("#assistant-model", each => each.Input("m"));
@@ -111,7 +111,7 @@ public sealed class AssistantsTests : ClientTestContext
         cut.On($"#delete-{assistant.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("Essay", dialogs.Markup, StringComparison.Ordinal));
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Contains($"DeleteAssistant {assistant.Id}", Api.Calls));
     }

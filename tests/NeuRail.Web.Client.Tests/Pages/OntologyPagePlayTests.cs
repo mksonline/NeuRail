@@ -102,10 +102,10 @@ public sealed class OntologyPagePlayTests : ClientTestContext
         var cut = Checked(Id, Link, Thing);
         Assert.Equal(3, cut.FindAll("#overview-suggestions li").Count);
 
-        cut.InvokeAsync(() =>
+        cut.On(_ =>
         {
             Model(cut).Apply(document => Client.Ontologies.OntologyMapEdits.MarkConfidential(document, "Employee", "Designation"), "Mark");
-            return cut.FindComponent<Client.Ontologies.OntologyPanel>().Instance.Changed.InvokeAsync(null);
+            cut.FindComponent<Client.Ontologies.OntologyPanel>().Instance.Changed.InvokeAsync(null);
         });
 
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("#overview-suggestions li").Count));

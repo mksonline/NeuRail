@@ -157,7 +157,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     public async Task Add_SwitchesAndOneDrive_SendNoRoot()
     {
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find("#add").Click();
+        Render<StoresPage>().On("#add", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
         dialogs.On("#store-name", each => each.Input("Cloud"));
@@ -178,7 +178,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     public async Task Add_Network_ChoosesANetworkRoot()
     {
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find("#add").Click();
+        Render<StoresPage>().On("#add", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
         dialogs.On("#store-name", each => each.Input("Share"));
@@ -193,7 +193,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     {
         Api.DocumentStoreSetup = new([new StoreRootDto("Documents", false)], false, 1, [".md"]);
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find("#add").Click();
+        Render<StoresPage>().On("#add", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
         Assert.False(Radio(dialogs, "store-local").HasAttribute("disabled"));
@@ -206,7 +206,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     {
         Api.AddDocumentStore("Docs");
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find("#add").Click();
+        Render<StoresPage>().On("#add", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
         dialogs.On("#store-name", each => each.Input("1st"));
@@ -222,7 +222,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     public void Add_Cancelled_CreatesNothing()
     {
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find("#add").Click();
+        Render<StoresPage>().On("#add", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
         dialogs.On("#store-cancel", each => each.Click());
@@ -255,7 +255,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         var store = Api.AddDocumentStore("Cloud", DocumentStoreKind.OneDrive);
         Api.DocumentStores[0] = store with { Connected = true };
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find($"#edit-{store.Id}").Click();
+        Render<StoresPage>().On($"#edit-{store.Id}", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#store-name")));
 
         await dialogs.InvokeAsync(() => dialogs.FindComponents<MudSwitch<bool>>()[1].Instance.ValueChanged.InvokeAsync(true));
@@ -271,7 +271,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         Api.StoreFolders[(store.Id, "Contracts")] = [new("offer.md", "Contracts/offer.md", false, 12, null)];
         Api.StoreTest = new StoreTestDto(false, "The folder doesn't exist.");
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find($"#browse-{store.Id}").Click();
+        Render<StoresPage>().On($"#browse-{store.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal(2, dialogs.FindAll(".entry").Count));
         Assert.Contains("1.5 KB", dialogs.Markup, StringComparison.Ordinal);
@@ -293,7 +293,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     {
         var store = Api.AddDocumentStore("Docs");
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find($"#browse-{store.Id}").Click();
+        Render<StoresPage>().On($"#browse-{store.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("No .md, .txt files here.", dialogs.Find("#browse-empty").TextContent));
     }
@@ -304,7 +304,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         var store = Api.AddDocumentStore("Cloud", DocumentStoreKind.OneDrive);
         Api.FailWith(nameof(INeuRailApi.BrowseDocumentStoreAsync), new ApiException("Connect this store to OneDrive first.", 409));
         var dialogs = RenderHosts();
-        Render<StoresPage>().Find($"#browse-{store.Id}").Click();
+        Render<StoresPage>().On($"#browse-{store.Id}", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Equal("Connect this store to OneDrive first.", dialogs.Find("#browse-error").TextContent.Trim()));
     }
@@ -320,7 +320,7 @@ public sealed class DocumentStoresTests : ClientTestContext
 
         Assert.Contains("Delete document store", dialogs.Markup, StringComparison.Ordinal);
         Assert.Contains("These projects still use $store:Docs, which will stop working: Hello World.", dialogs.Markup, StringComparison.Ordinal);
-        Button(dialogs, "Delete").Click();
+        ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("No document stores yet. Press Add New to add one.", cut.Find("#empty").TextContent));
     }
