@@ -91,7 +91,7 @@ public sealed class OntologyPagePlayTests : ClientTestContext
         Assert.False(Model(cut).IsDirty);
         // Saving the picture draws nothing, and bUnit looks again only when something is drawn.
         Assert.True(SpinWait.SpinUntil(() => Api.SavedLayouts.Count > 0, TimeSpan.FromSeconds(10)));
-        Assert.Contains("thing:Employee.Designation", Api.SavedLayouts[^1].Dismissed);
+        Assert.EndsWith(".DESIGNATION:", Assert.Single(Api.SavedLayouts[^1].Dismissed), StringComparison.Ordinal);
         cut.On("#overview-check", each => each.Click());
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("#overview-suggestions li").Count));
     }

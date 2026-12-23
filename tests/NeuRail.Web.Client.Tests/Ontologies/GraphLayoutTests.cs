@@ -67,7 +67,7 @@ public sealed class GraphLayoutTests
 
         var places = GraphLayout.Arrange(OntologySamples.Hr, saved).Things;
 
-        Assert.Equal(new ThingPlace(1_000, 7, 5), places["Employee"]);
+        Assert.Equal(new ThingPlace(1_000, 7, 5, GraphLayout.Of(OntologySamples.Hr, "Employee")), places["Employee"]);
         Assert.Equal(2, places.Count);
     }
 

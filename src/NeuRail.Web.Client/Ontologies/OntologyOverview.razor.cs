@@ -85,7 +85,7 @@ public sealed partial class OntologyOverview
 
     private int Drafts => Document.Classes.Values.Count(thing => !thing.IsConfirmed) + OntologyMapEdits.Links(Document).Count(link => !link.Confirmed && OntologyMapEdits.WhyNotConfirm(Document, link.Thing, link.Name) is null);
 
-    private IReadOnlyList<OntologySuggestion> Suggestions => OntologySuggestions.Open(Report, Model.Layout);
+    private IReadOnlyList<OntologySuggestion> Suggestions => OntologySuggestions.Open(Report, Model.Layout, Document);
 
     // Silence would look as if there were nothing to suggest.
     private string? TooFew => Report?.TooFewRows.Where(Document.Classes.ContainsKey).ToList() is { Count: > 0 } things

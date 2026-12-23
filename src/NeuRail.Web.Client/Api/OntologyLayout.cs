@@ -9,7 +9,8 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="X">The centre, from the left.</param>
 /// <param name="Y">The centre, from the top.</param>
 /// <param name="Colour">The colour's number, from 0 to 7; never a CSS value.</param>
-public sealed record ThingPlace(double X, double Y, int Colour);
+/// <param name="Of">Where the thing lives, as a short hash, so it is found again under another name; <see langword="null"/> when it lives nowhere, and in pictures saved before.</param>
+public sealed record ThingPlace(double X, double Y, int Colour, string? Of = null);
 
 /// <summary>
 /// An ontology's saved picture (DEC-125, spec §5.8): places, colours, collapsed boxes and dismissed suggestions, one small
@@ -38,6 +39,8 @@ public sealed class OntologyLayout
     public const int MaxBytes = 64 * 1024;
 
     private const int CurrentVersion = 1;
+
+    private const int MaxOfLength = 32;
 
     // Reading forgives what it doesn't know (a later version's keys); checking doesn't, so nothing else is ever stored.
     private static readonly JsonSerializerOptions Reading = new(JsonSerializerDefaults.Web) { MaxDepth = 8 };
@@ -77,7 +80,7 @@ public sealed class OntologyLayout
                 ? new OntologyLayout
                 {
                     Things = (stored.Things ?? []).Where(pair => ThingProblem(pair.Key, pair.Value) is null).Take(MaxEntries)
-                        .ToImmutableDictionary(pair => pair.Key, pair => new ThingPlace(pair.Value!.X, pair.Value.Y, pair.Value.Colour), StringComparer.Ordinal),
+                        .ToImmutableDictionary(pair => pair.Key, pair => new ThingPlace(pair.Value!.X, pair.Value.Y, pair.Value.Colour, pair.Value.Of), StringComparer.Ordinal),
                     Collapsed = Usable(stored.Collapsed, MaxNameLength).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase),
                     Dismissed = Usable(stored.Dismissed, MaxKeyLength).ToImmutableHashSet(StringComparer.Ordinal),
                 }
@@ -103,7 +106,7 @@ public sealed class OntologyLayout
     /// <returns>The JSON.</returns>
     public string Write() => JsonSerializer.Serialize(
         new Stored(
-            Things.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, StoredPlace? (pair) => new StoredPlace(pair.Value.X, pair.Value.Y, pair.Value.Colour), StringComparer.Ordinal),
+            Things.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, StoredPlace? (pair) => new StoredPlace(pair.Value.X, pair.Value.Y, pair.Value.Colour, pair.Value.Of), StringComparer.Ordinal),
             [.. Collapsed.Order(StringComparer.Ordinal)],
             [.. Dismissed.Order(StringComparer.Ordinal)],
             CurrentVersion),
@@ -202,9 +205,10 @@ public sealed class OntologyLayout
         : place is null ? "A thing in the picture has no place."
         : !(Math.Abs(place.X) <= MaxCoordinate && Math.Abs(place.Y) <= MaxCoordinate) ? $"A place in the picture is outside ±{MaxCoordinate:0}."
         : place.Colour is < 0 or >= Colours ? $"A colour in the picture isn't a number from 0 to {Colours - 1}."
+        : place.Of is { } of && (of.Length is 0 or > MaxOfLength || !of.All(char.IsAsciiHexDigitLower)) ? "A thing in the picture says where it lives in a way NeuRail doesn't write."
         : null;
 
-    private sealed record StoredPlace(double X, double Y, int Colour);
+    private sealed record StoredPlace(double X, double Y, int Colour, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Of = null);
 
     private sealed record Stored(Dictionary<string, StoredPlace?>? Things, List<string?>? Collapsed, List<string?>? Dismissed, int Version);
 }
