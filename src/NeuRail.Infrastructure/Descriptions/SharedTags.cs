@@ -1,7 +1,7 @@
 using System.Globalization;
 using NeuRail.Core.Data;
-using NeuRail.Infrastructure.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Tables;
 
 namespace NeuRail.Infrastructure.Descriptions;
@@ -23,10 +23,16 @@ internal sealed class SharedTags
     private readonly HashSet<string> _keys = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<string>> _byReadName = new(StringComparer.OrdinalIgnoreCase);
 
+    // What people marked Confidential, which nothing an ontology states lowers.
+    private readonly HashSet<string> _raised = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The tags of some descriptions.</summary>
     /// <param name="rows">The descriptions.</param>
-    public SharedTags(IEnumerable<SourceDescription> rows)
+    /// <param name="raised">The columns a person marked Confidential, as the source writes them.</param>
+    public SharedTags(IEnumerable<SourceDescription> rows, IEnumerable<string>? raised = null)
     {
+        _raised.UnionWith(raised ?? []);
+        AddNames([.. _raised]);
         foreach (var row in rows)
         {
             var described = DescribedColumn.Read(row.Columns);
@@ -57,7 +63,7 @@ internal sealed class SharedTags
     public static SharedTags Of(SourceStructure structure) => new([.. structure.Columns.Select(column => column.Name)]);
 
     /// <summary>Whether no column is known to be Confidential.</summary>
-    public bool IsEmpty => _tags.Count == 0;
+    public bool IsEmpty => _tags.Count == 0 && _raised.Count == 0;
 
     /// <summary>Why a column of the source is tagged.</summary>
     /// <param name="column">The column, as the source writes it.</param>
@@ -69,9 +75,10 @@ internal sealed class SharedTags
     /// <param name="stated">Columns whose sensitivity an ontology states, which wins.</param>
     /// <param name="isPart">Whether the read may leave out columns, as under an ontology, so a name that is a place says nothing.</param>
     /// <returns><see langword="true"/> when it is.</returns>
-    public bool Holds(string column, IReadOnlySet<string> stated, bool isPart) => !stated.Contains(column)
-        && (isPart && TableBuilder.IsPlace(column) ? _tags.Keys.Where(name => TableBuilder.IsPlace(TableBuilder.NameOf(name))) : Sources(column).Where(_tags.ContainsKey))
-            .Any(name => !stated.Contains(name));
+    public bool Holds(string column, IReadOnlySet<string> stated, bool isPart) => IsRaised(column)
+        || (!stated.Contains(column)
+            && (isPart && TableBuilder.IsPlace(column) ? _tags.Keys.Where(name => TableBuilder.IsPlace(TableBuilder.NameOf(name))) : Sources(column).Where(_tags.ContainsKey))
+                .Any(name => !stated.Contains(name)));
 
     /// <summary>
     /// Every name a query can write for a Confidential column, and the names a read gives it (<c>Unit Price</c> is read as
@@ -81,7 +88,7 @@ internal sealed class SharedTags
     /// <returns>The names.</returns>
     public HashSet<string> Names(IReadOnlySet<string> stated)
     {
-        var tagged = _tags.Keys.Where(name => !stated.Contains(name)).ToList();
+        var tagged = _tags.Keys.Where(name => !stated.Contains(name)).Concat(_raised).ToList();
         var names = tagged.SelectMany(name => new[] { name, TableBuilder.NameOf(name) }).ToHashSet(LooseNames.Instance);
         names.UnionWith(tagged.Count > 0 ? Unnamed : []);
         names.UnionWith(tagged.Exists(_keys.Contains) ? RowIds : []);
@@ -97,6 +104,11 @@ internal sealed class SharedTags
     /// <param name="table">The read.</param>
     /// <returns><see langword="true"/> when none is new.</returns>
     public bool Knows(Table table) => table.Columns.All(column => _byReadName.ContainsKey(column.Name));
+
+    // Also a column the read numbered (Unit_Price_2), or named by its place, when no description says which it is.
+    private bool IsRaised(string column) => _raised.Count > 0 && (Sources(column).Any(_raised.Contains)
+        || (TableBuilder.IsPlace(column) && _raised.Any(name => TableBuilder.IsPlace(TableBuilder.NameOf(name))))
+        || (column.LastIndexOf('_') is > 0 and var at && column[(at + 1)..].All(char.IsAsciiDigit) && _raised.Any(name => string.Equals(TableBuilder.NameOf(name), column[..at], StringComparison.OrdinalIgnoreCase))));
 
     private void AddNames(IReadOnlyList<string> columns)
     {

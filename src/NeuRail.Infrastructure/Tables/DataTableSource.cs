@@ -58,10 +58,11 @@ internal sealed partial class DataTableSource(
         using var limit = new CancellationTokenSource(timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         TableRead read;
+        OpenDatabase? database = null;
         try
         {
-            read = query.Connection.IsEmpty
-                ? await ReadFileAsync(query, maxRows, linked.Token).ConfigureAwait(false)
+            (read, database) = query.Connection.IsEmpty
+                ? (await ReadFileAsync(query, maxRows, linked.Token).ConfigureAwait(false), null)
                 : await ReadDatabaseAsync(query, maxRows, timeout, linked.Token).ConfigureAwait(false);
             Log.Read(logger, read.Table.Rows.Count, read.Table.Columns.Count, read.Table.Truncated);
         }
@@ -70,18 +71,65 @@ internal sealed partial class DataTableSource(
             throw new WidgetException($"Reading the table took longer than {timeout.TotalSeconds:0} seconds.", "Read fewer rows, add a WHERE, or allow more time in the widget.");
         }
 
-        // A read whose caller labels the columns itself (Check on data, Peek) takes no shared tags and describes nothing.
-        var shared = query.TagByHints && db.CurrentWorkspaceId is { } workspace
-            ? await describer.ShareAsync(workspace, query, read, token => LookAsync(read, token), cancellationToken).ConfigureAwait(false)
-            : SharedTags.None;
-        return TableLabels.Apply(query, read, shared);
+        var (shared, lowered) = db.CurrentWorkspaceId is { } workspace
+            ? await describer.ShareAsync(workspace, query, read, token => LookAsync(read, database, token), cancellationToken).ConfigureAwait(false)
+            : (SharedTags.None, LoweredResult.None);
+        if (Reminder(lowered) is { } reminder)
+        {
+            query.Report?.Invoke(reminder);
+        }
+
+        return TableLabels.Apply(query, read, shared, lowered.Shown);
     }
 
-    // The structure of what a whole read's name can mean: from the catalog, or from the file's first rows.
-    private async Task<IReadOnlyList<SourceLook>> LookAsync(TableRead read, CancellationToken cancellationToken) =>
-        ReferenceSyntax.Store.HasReferences(read.Source)
-            ? [await LookAsync(read.Source, read.Named!, cancellationToken).ConfigureAwait(false)]
-            : [.. SourceStructure.Named(read.Named!, (await StructuresAsync(read.Source, cancellationToken).ConfigureAwait(false)).Structures, each => each.Name).Select(each => new SourceLook(each, null))];
+    // The source's structure: its catalog, or the first rows of the file read.
+    private async Task<SourceLooks> LookAsync(TableRead read, OpenDatabase? database, CancellationToken cancellationToken)
+    {
+        if (database is null)
+        {
+            var look = await LookAsync(read.Source, read.Named!, cancellationToken).ConfigureAwait(false);
+            return new SourceLooks([look], IsCut: false, await PlaceOfStoreAsync(ReferenceSyntax.Store.ReferencedNames(read.Source)[0], cancellationToken).ConfigureAwait(false));
+        }
+
+        var (structures, isCut) = await StructuresAsync(database, cancellationToken).ConfigureAwait(false);
+        return new SourceLooks([.. structures.Select(each => new SourceLook(each, null))], isCut, await PlaceOfAsync(database, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Where a source is: its server and database, or its folder, as a hash (<see cref="SourcePlace"/>).</summary>
+    /// <param name="source">The database credential's name, or the store's reference.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The place.</returns>
+    internal async Task<string> PlaceOfAsync(string source, CancellationToken cancellationToken) =>
+        ReferenceSyntax.Store.HasReferences(source)
+            ? await PlaceOfStoreAsync(ReferenceSyntax.Store.ReferencedNames(source)[0], cancellationToken).ConfigureAwait(false)
+            : await PlaceOfAsync(await OpenAsync(source, "Pick another database credential.", cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+
+    private async Task<string> PlaceOfAsync(OpenDatabase database, CancellationToken cancellationToken)
+    {
+        var (_, engine, values) = database;
+        var store = engine.StoreName(values) is { } name ? await PlaceOfStoreAsync(name, cancellationToken).ConfigureAwait(false) : null;
+        return SourcePlace.Hash([engine.Id, store, .. engine.PlaceOf(values)]);
+    }
+
+    private async Task<string> PlaceOfStoreAsync(string name, CancellationToken cancellationToken) =>
+        await db.DocumentStores.AsNoTracking().FirstOrDefaultAsync(store => store.Name == name, cancellationToken).ConfigureAwait(false) is { } store ? SourcePlace.Of(store) : string.Empty;
+
+    // The edits hold whatever changed; the run only says that someone should look at them again, until someone did.
+    private static ValidationIssue? Reminder(LoweredResult lowered)
+    {
+        const string Advice = "Press Ontology on this Data Table to look through it. Save or accept it there and this reminder stops.";
+        if (lowered.Due is [var (table, review), ..])
+        {
+            var marks = review.Marks.Take(5).Select(mark => mark.IsGone ? $"{mark.Column} is gone" : $"{mark.Column} was {SourceStructure.KindName(mark.Was)} and is {SourceStructure.KindName(mark.Now)}");
+            var what = string.Join(", ", (review.Moved ? ["it is read from another place"] : Array.Empty<string>()).Concat(marks));
+            return ValidationIssue.Warning(IssueCodes.SourceChangedSinceReview, $"{table} changed since you last looked at its ontology: {what}. Your changes to it still count.", Advice);
+        }
+
+        return lowered.Unknown.Count == 0 ? null : ValidationIssue.Info(
+            IssueCodes.SourceChangedSinceReview,
+            $"NeuRail couldn't tell whether {string.Join(", ", lowered.Unknown)} {(lowered.Unknown.Count == 1 ? "is the column" : "are the columns")} you allowed to show, so {(lowered.Unknown.Count == 1 ? "it stays" : "they stay")} masked.",
+            "Write the table's or file's name just as its source does, with its schema.");
+    }
 
     /// <summary>Looks at a file or a sheet: its columns, typed by its first rows.</summary>
     /// <param name="source">The store's reference.</param>
@@ -123,8 +171,13 @@ internal sealed partial class DataTableSource(
     /// <exception cref="WidgetException">The credential doesn't exist, isn't a database, or a statement failed.</exception>
     internal async Task<(IReadOnlyList<SourceStructure> Structures, bool IsCut)> StructuresAsync(string credential, CancellationToken cancellationToken)
     {
-        var (engine, columns, links) = await ReadSchemaAsync(credential, MaxCatalogRows, cancellationToken).ConfigureAwait(false);
-        var structures = SourceStructure.OfDatabase(credential, engine, columns, links);
+        return await StructuresAsync(await OpenAsync(credential, "Create a database credential under Credentials, or pick another one.", cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<(IReadOnlyList<SourceStructure> Structures, bool IsCut)> StructuresAsync(OpenDatabase database, CancellationToken cancellationToken)
+    {
+        var (engine, columns, links) = await ReadSchemaAsync(database, MaxCatalogRows, cancellationToken).ConfigureAwait(false);
+        var structures = SourceStructure.OfDatabase(database.Name, engine, columns, links);
 
         // The last table of a cut catalog may miss columns: better not known than described wrongly.
         return (columns.Truncated ? [.. structures.SkipLast(1)] : structures, columns.Truncated);
@@ -190,10 +243,11 @@ internal sealed partial class DataTableSource(
         return new Table(table.Name, table.Columns, rows.Count > maxRows ? [.. rows.Take(maxRows)] : rows, table.Sources) { Truncated = table.Truncated || rows.Count > maxRows };
     }
 
-    private async Task<TableRead> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<(TableRead Read, OpenDatabase Database)> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var (name, engine, values) = await OpenAsync(
+        var database = await OpenAsync(
             query.Connection.Name ?? string.Empty, "Create a database credential under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
+        var (name, engine, values) = database;
         var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
         var rule = ontology is null ? null : new OntologyQueryRule(ontology, name);
         var sql = Statement(query, engine, rule);
@@ -218,7 +272,7 @@ internal sealed partial class DataTableSource(
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table;
-        return new TableRead(table, name, query.Table, tokens, ontology);
+        return (new TableRead(table, name, query.Table, tokens, ontology), database);
     }
 
     // The second wall (DEC-131) refused what QueryGuard let through: a gap in the check, so the log says so, without the
@@ -293,9 +347,12 @@ internal sealed partial class DataTableSource(
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The engine, its columns and its foreign keys, as <see cref="DatabaseSchemaQueries"/> names them.</returns>
     /// <exception cref="WidgetException">The credential doesn't exist, isn't a database, or a statement failed.</exception>
-    internal async Task<(DatabaseEngine Engine, Table Columns, Table Links)> ReadSchemaAsync(string credential, int maxRows, CancellationToken cancellationToken)
+    internal async Task<(DatabaseEngine Engine, Table Columns, Table Links)> ReadSchemaAsync(string credential, int maxRows, CancellationToken cancellationToken) =>
+        await ReadSchemaAsync(await OpenAsync(credential, "Create a database credential under Credentials, or pick another one.", cancellationToken).ConfigureAwait(false), maxRows, cancellationToken).ConfigureAwait(false);
+
+    private async Task<(DatabaseEngine Engine, Table Columns, Table Links)> ReadSchemaAsync(OpenDatabase database, int maxRows, CancellationToken cancellationToken)
     {
-        var (name, engine, values) = await OpenAsync(credential, "Create a database credential under Credentials, or pick another one.", cancellationToken).ConfigureAwait(false);
+        var (name, engine, values) = database;
         _ = DialectOf(engine, name);
         var timeout = TimeSpan.FromSeconds(30);
         using var limit = new CancellationTokenSource(timeout);
@@ -311,7 +368,7 @@ internal sealed partial class DataTableSource(
     }
 
     // A database credential of the workspace, with its engine. An engine this server doesn't know reads nothing.
-    private async Task<(string Name, DatabaseEngine Engine, CredentialValues Values)> OpenAsync(string name, string advice, CancellationToken cancellationToken)
+    private async Task<OpenDatabase> OpenAsync(string name, string advice, CancellationToken cancellationToken)
     {
         var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(credential => credential.Name == name, cancellationToken).ConfigureAwait(false)
             ?? throw new WidgetException($"This workspace has no credential named \"{name}\".", advice);
@@ -321,8 +378,10 @@ internal sealed partial class DataTableSource(
             throw new WidgetException($"\"{name}\" isn't a database credential.", "Pick a credential of the kind Database, or create one under Credentials.");
         }
 
-        return (row.Name, databases.EngineOf(values) ?? throw NoEngine(name, databases), values);
+        return new OpenDatabase(row.Name, databases.EngineOf(values) ?? throw NoEngine(name, databases), values);
     }
+
+    private sealed record OpenDatabase(string Name, DatabaseEngine Engine, CredentialValues Values);
 
     private static IQueryDialect DialectOf(DatabaseEngine engine, string credential) => engine.Dialect
         ?? throw new WidgetException($"This server can't check queries for {engine.Name}, so it reads nothing from \"{credential}\".", "Ask whoever runs this NeuRail server to add the engine's query dialect.");

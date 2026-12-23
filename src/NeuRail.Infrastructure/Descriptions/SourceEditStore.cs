@@ -1,0 +1,96 @@
+using NeuRail.Core.Ontology;
+using NeuRail.Infrastructure.Artifacts;
+using NeuRail.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace NeuRail.Infrastructure.Descriptions;
+
+/// <summary>What people said about a workspace's tables and files (the edit layer), in the <c>SourceEdits</c> table. Nothing trims it.</summary>
+/// <param name="contexts">The artifact store, for its workspace-fixed database contexts.</param>
+internal sealed class SourceEditStore(FileArtifactStore contexts)
+{
+    /// <summary>The edits of a source's tables or files, by the names labels are found by.</summary>
+    /// <param name="workspaceId">The workspace.</param>
+    /// <param name="source">The source, as <see cref="OntologyTableKey.Source"/> writes it.</param>
+    /// <param name="tables">The tables, as <see cref="OntologyTableKey.Table"/> writes them.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The edits.</returns>
+    public async Task<IReadOnlyList<EditedObject>> FindAsync(Guid workspaceId, string source, IReadOnlyCollection<string> tables, CancellationToken cancellationToken)
+    {
+        await using var db = contexts.Db(workspaceId);
+        return await FindAsync(db, source, tables, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary><see cref="FindAsync(Guid, string, IReadOnlyCollection{string}, CancellationToken)"/> with a database at hand.</summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="source">The source.</param>
+    /// <param name="tables">The tables.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The edits.</returns>
+    public static async Task<IReadOnlyList<EditedObject>> FindAsync(NeuRailDbContext db, string source, IReadOnlyCollection<string> tables, CancellationToken cancellationToken)
+    {
+        var rows = await db.SourceEdits.AsNoTracking().Where(row => row.Source == source && tables.Contains(row.Table)).OrderBy(row => row.Object)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(row => new EditedObject(OntologyTableKey.Of(row.SourceName, row.Name), row.Object, row.Name, SourceEdits.Read(row.Edits), row.Version))];
+    }
+
+    /// <summary>
+    /// Sets the edits of one object in a database that is saved afterwards, together with the audit's entries. A row with no
+    /// edits left stays, so its version never starts again.
+    /// </summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="structure">The object as it is now.</param>
+    /// <param name="edits">Its edits.</param>
+    /// <param name="version">The version they were made on; 0 when it had none.</param>
+    /// <param name="user">Who edited it.</param>
+    /// <param name="now">When (UTC).</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns><see langword="false"/> when someone else saved in between.</returns>
+    public static async Task<bool> PutAsync(
+        NeuRailDbContext db, SourceStructure structure, SourceEdits edits, int version, string? user, DateTime now, CancellationToken cancellationToken)
+    {
+        var (key, name) = (structure.Key, structure.Object);
+        var row = await db.SourceEdits.FirstOrDefaultAsync(row => row.Source == key.Source && row.Table == key.Table && row.Object == name, cancellationToken).ConfigureAwait(false);
+        if ((row?.Version ?? 0) != version)
+        {
+            return false;
+        }
+
+        if (row is null)
+        {
+            row = new SourceEdit { Id = Guid.NewGuid(), Source = key.Source, Table = key.Table, Object = name, SourceName = structure.Source, Name = structure.Name, Edits = string.Empty };
+            db.SourceEdits.Add(row);
+        }
+
+        (row.SourceName, row.Name, row.Edits, row.UpdatedAt, row.UpdatedBy) = (structure.Source, structure.Name, edits.Write(), now, user);
+        row.Version++;
+        return true;
+    }
+
+    /// <summary>Deletes the edits of a source, after the credential or store it is of.</summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="key">The source, as <see cref="OntologyTableKey.SourceOf"/> writes it.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>A task that completes when they are gone.</returns>
+    public static Task RemoveAsync(NeuRailDbContext db, string key, CancellationToken cancellationToken) =>
+        db.SourceEdits.Where(row => row.Source == key).ExecuteDeleteAsync(cancellationToken);
+
+    /// <summary>Moves the edits of a source to its new name.</summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="from">The old name's key.</param>
+    /// <param name="to">The new name's key.</param>
+    /// <param name="name">The new name.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>A task that completes when they moved.</returns>
+    public static Task RenameAsync(NeuRailDbContext db, string from, string to, string name, CancellationToken cancellationToken) =>
+        db.SourceEdits.Where(row => row.Source == from)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Source, to).SetProperty(row => row.SourceName, name), cancellationToken);
+}
+
+/// <summary>The edits of one table or file.</summary>
+/// <param name="Key">What its labels are found by.</param>
+/// <param name="Object">Which object of the source it is (<see cref="SourceStructure.Object"/>).</param>
+/// <param name="Name">Its name exactly as its source wrote it when it was saved.</param>
+/// <param name="Edits">The edits.</param>
+/// <param name="Version">The version to save on.</param>
+internal sealed record EditedObject(OntologyTableKey Key, string Object, string Name, SourceEdits Edits, int Version);

@@ -19,22 +19,27 @@ internal static class TableLabels
     /// <param name="query">What was read.</param>
     /// <param name="read">The table, how <c>neurail.table</c> names it, and the ontology it was read under.</param>
     /// <param name="shared">The Confidential columns known from every read of the tables it touches.</param>
+    /// <param name="shown">The columns a person lowered the tag of, by place: they show, whatever else was found, but never below the floor.</param>
     /// <returns>The labelled table; the same one when nothing changes.</returns>
-    public static Table Apply(DataTableQuery query, TableRead read, SharedTags shared)
+    public static Table Apply(DataTableQuery query, TableRead read, SharedTags shared, IReadOnlyDictionary<int, Sensitivity>? shown = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(read);
         var table = read.Table;
         if (read.Ontology is not { } document)
         {
-            return query.TagByHints ? Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared) : Floored(table, query.Floor);
+            if (!query.TagByHints)
+            {
+                return Known(Floored(table, query.Floor), read, shared, NothingStated);
+            }
+
+            table = Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared);
+            return shown is not { Count: > 0 } ? table
+                : Relabelled(table, (column, i) => shown.TryGetValue(i, out var label) ? SensitivityHints.Stricter(label, query.Floor ?? Sensitivity.Public) : column.Sensitivity);
         }
 
         var (labels, stated) = Labels(document, read);
-        if (query.TagByHints)
-        {
-            table = Known(ValueHinted(table, stated), read, shared, stated);
-        }
+        table = Known(query.TagByHints ? ValueHinted(table, stated) : table, read, shared, stated);
 
         if (read.Tokens is { } tokens)
         {

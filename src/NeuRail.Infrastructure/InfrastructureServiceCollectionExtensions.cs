@@ -118,6 +118,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         // What NeuRail finds out about each table and file by itself (DEC-132).
         services.TryAddSingleton<Descriptions.SourceDescriptionStore>();
+        services.TryAddSingleton<Descriptions.SourceEditStore>();
         services.TryAddSingleton<Descriptions.TableDescriber>();
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();

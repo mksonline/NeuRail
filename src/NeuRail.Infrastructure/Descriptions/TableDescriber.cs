@@ -14,31 +14,67 @@ namespace NeuRail.Infrastructure.Descriptions;
 /// never handed on with tags missing; a description that can't be made never does.
 /// </summary>
 /// <param name="store">The descriptions.</param>
+/// <param name="edits">What people said about the sources.</param>
 /// <param name="logger">The logger: ids only.</param>
-internal sealed partial class TableDescriber(SourceDescriptionStore store, ILogger<TableDescriber> logger)
+internal sealed partial class TableDescriber(SourceDescriptionStore store, SourceEditStore edits, ILogger<TableDescriber> logger)
 {
     /// <summary>How long describing one object may take, on top of the read.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
-    /// <summary>The tags known of what was read, this read's own included.</summary>
+    /// <summary>The tags known of what was read, this read's own included, and what people changed about them.</summary>
     /// <param name="workspaceId">The workspace.</param>
-    /// <param name="query">What was read.</param>
+    /// <param name="query">What was read. One that labels the columns itself takes only what people marked Confidential.</param>
     /// <param name="read">The table read.</param>
-    /// <param name="look">Reads the structure of the objects the table's name can mean; asked only when it isn't known.</param>
+    /// <param name="look">Reads the structure of the source; asked at most once, and only when it isn't known or a tag was lowered.</param>
     /// <param name="cancellationToken">Cancels it.</param>
-    /// <returns>The tags.</returns>
-    public async Task<SharedTags> ShareAsync(
-        Guid workspaceId, DataTableQuery query, TableRead read, Func<CancellationToken, Task<IReadOnlyList<SourceLook>>> look, CancellationToken cancellationToken)
+    /// <returns>The tags, and the columns that show whatever the tags say.</returns>
+    public async Task<(SharedTags Tags, LoweredResult Lowered)> ShareAsync(
+        Guid workspaceId, DataTableQuery query, TableRead read, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
     {
-        if (read.Tokens is { } tokens)
+        // A query takes the tags of every table it may name.
+        var key = read.Tokens is null ? OntologyTableKey.Of(read.Source, read.Named!) : (OntologyTableKey?)null;
+        IReadOnlyList<string> names = key is { } one ? [one.Table]
+            : [.. read.Tokens!.Where(token => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName or QueryTokenKind.Text)
+                .Select(token => OntologyTableKey.Of(read.Source, token.Value).Table).Distinct()];
+        var edited = (await edits.FindAsync(workspaceId, OntologyTableKey.SourceOf(read.Source), names, cancellationToken).ConfigureAwait(false))
+            .Where(each => key is not { } table || each.Key.MayBe(table)).ToList();
+        var raised = edited.SelectMany(each => each.Edits.Raised).ToList();
+        if (!query.TagByHints)
         {
-            // A query makes no description and reads nothing more: it takes the tags of every table it may name.
-            var names = tokens.Where(token => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName or QueryTokenKind.Text)
-                .Select(token => OntologyTableKey.Of(read.Source, token.Value).Table).Distinct().ToList();
-            return new SharedTags(await store.FindAsync(workspaceId, OntologyTableKey.SourceOf(read.Source), names, cancellationToken).ConfigureAwait(false));
+            return (new SharedTags([], raised), LoweredResult.None);
         }
 
-        var key = OntologyTableKey.Of(read.Source, read.Named!);
+        Task<SourceLooks>? looked = null;
+        Task<SourceLooks> LookOnceAsync(CancellationToken token) => looked ??= look(token);
+        var rows = key is { } whole ? await RowsAsync(workspaceId, read, whole, LookOnceAsync, cancellationToken).ConfigureAwait(false)
+            : await store.FindAsync(workspaceId, OntologyTableKey.SourceOf(read.Source), names, cancellationToken).ConfigureAwait(false);
+
+        // Under a named ontology its own labels say what shows (until M21).
+        var lowered = read.Ontology is not null || !edited.Exists(each => each.Edits.Lowered.Any()) || LoweredColumns.ShapeOf(read) is not { } shape ? LoweredResult.None
+            : await LoweredAsync(workspaceId, read, shape, edited, LookOnceAsync, cancellationToken).ConfigureAwait(false);
+        return (new SharedTags(rows, raised), lowered);
+    }
+
+    // A source that can't be looked at says nothing of its columns, so none shows; the read itself never fails for it.
+    private async Task<LoweredResult> LoweredAsync(
+        Guid workspaceId, TableRead read, ReadShape shape, List<EditedObject> edited, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(Limit);
+        try
+        {
+            return LoweredColumns.Of(read, shape, edited, await look(limit.Token).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Log.NotDescribed(logger, workspaceId, exception.GetType().Name);
+            return LoweredResult.NotKnown(read, shape, edited);
+        }
+    }
+
+    private async Task<List<SourceDescription>> RowsAsync(
+        Guid workspaceId, TableRead read, OntologyTableKey key, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
+    {
         var rows = (await store.FindAsync(workspaceId, key.Source, [key.Table], cancellationToken).ConfigureAwait(false))
             .Where(row => OntologyTableKey.Of(row.SourceName, row.Name).MayBe(key)).ToList();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -53,11 +89,11 @@ internal sealed partial class TableDescriber(SourceDescriptionStore store, ILogg
             Log.NotDescribed(logger, workspaceId, exception.GetType().Name);
         }
 
-        return new SharedTags(rows);
+        return rows;
     }
 
     private async Task<List<SourceDescription>> DescribeAsync(
-        Guid workspaceId, TableRead read, OntologyTableKey key, List<SourceDescription> rows, Func<CancellationToken, Task<IReadOnlyList<SourceLook>>> look, CancellationToken cancellationToken)
+        Guid workspaceId, TableRead read, OntologyTableKey key, List<SourceDescription> rows, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
     {
         var isFile = ReferenceSyntax.Store.HasReferences(read.Source);
         var known = isFile ? rows.Where(row => OntologyTableKey.Of(row.SourceName, row.Name) == key) : SourceStructure.Named(read.Named!, rows, row => row.Name);
@@ -82,7 +118,7 @@ internal sealed partial class TableDescriber(SourceDescriptionStore store, ILogg
             return saved;
         }
 
-        var looks = await look(cancellationToken).ConfigureAwait(false);
+        var looks = (await look(cancellationToken).ConfigureAwait(false)).Named(read.Named!);
         if (looks.Count == 0 && hash is not null)
         {
             // A name the catalog doesn't list, such as a synonym: what was read is all there is to say.
@@ -126,7 +162,11 @@ internal sealed partial class TableDescriber(SourceDescriptionStore store, ILogg
             : row.ReadHash == hash || (row.ReadHash is null && NamesFit(columns, table));
     }
 
-    private static bool NamesFit(IReadOnlyList<DescribedColumn> columns, Table table) =>
+    /// <summary>Whether a whole read gives just these columns, as far as names say.</summary>
+    /// <param name="columns">The columns.</param>
+    /// <param name="table">The read.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    public static bool NamesFit(IReadOnlyList<DescribedColumn> columns, Table table) =>
         TableBuilder.NamesOf([.. columns.Select(column => column.Name)]).Take(TableLimits.MaxColumns)
             .SequenceEqual(table.Columns.Select(column => column.Name), StringComparer.OrdinalIgnoreCase);
 
@@ -141,3 +181,15 @@ internal sealed partial class TableDescriber(SourceDescriptionStore store, ILogg
 /// <param name="Structure">The structure.</param>
 /// <param name="Sample">The first rows of a file; <see langword="null"/> for a database, whose catalog holds no values.</param>
 internal sealed record SourceLook(SourceStructure Structure, Table? Sample);
+
+/// <summary>What a look at a source gave: all its tables and views, or the one file read.</summary>
+/// <param name="All">The objects.</param>
+/// <param name="IsCut">Whether the source has more than were looked at.</param>
+/// <param name="Place">Where the source is (<see cref="SourcePlace"/>).</param>
+internal sealed record SourceLooks(IReadOnlyList<SourceLook> All, bool IsCut, string Place)
+{
+    /// <summary>The objects a table's name can mean.</summary>
+    /// <param name="table">The name, as a person writes it.</param>
+    /// <returns>The objects.</returns>
+    public IReadOnlyList<SourceLook> Named(string table) => All is [{ Structure.IsFile: true }] ? All : SourceStructure.Named(table, All, each => each.Structure.Name);
+}

@@ -212,7 +212,7 @@ public sealed class DataTableWidget : WidgetBase
         context.ReportIssue(ValidationIssue.Info(
             IssueCodes.ColumnsTaggedByHints,
             $"{tagged.Count} {(tagged.Count == 1 ? "column was" : "columns were")} tagged Confidential and masked: {list}.",
-            "To show a column, attach an ontology to this widget (Advanced) and lower the column's sensitivity there with a reason."));
+            "To show a column, press Ontology on this widget and untick Confidential for it, with a reason."));
     }
 
     private static ValidationIssue Error(string message, string recommendation, string path) =>

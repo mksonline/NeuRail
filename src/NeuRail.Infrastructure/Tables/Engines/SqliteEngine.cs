@@ -95,6 +95,9 @@ internal sealed partial class SqliteEngine(IEnumerable<IQueryDialect> dialects, 
         Task.FromResult(CredentialTestResult.Passed("The settings look right. Data Table opens the SQLite file, read-only, when it runs."));
 
     /// <inheritdoc />
+    public override IEnumerable<string?> PlaceOf(CredentialValues values) => [values.Get(PathField)?.Trim()];
+
+    /// <inheritdoc />
     public override string? StoreName(CredentialValues values)
     {
         var field = values.Get(StoreField)?.Trim();
