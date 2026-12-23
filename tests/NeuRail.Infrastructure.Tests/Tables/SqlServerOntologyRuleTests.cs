@@ -63,6 +63,13 @@ public sealed class SqlServerOntologyRuleTests
     [InlineData("SELECT payment_id AS name FROM \"payments\"")]
     [InlineData("SELECT (SELECT TOP 1 [tablesample].amount FROM invoices tablesample (100 PERCENT)) AS name FROM customers AS [tablesample]")]
     [InlineData("SELECT name FROM #customers")]
+    [InlineData("SELECT name FROM customers WITH (INDEX(ix_phone))")]
+    [InlineData("SELECT name FROM customers WITH (NOLOCK, INDEX = 2)")]
+    [InlineData("SELECT name FROM customers WITH (2)")]
+    [InlineData("SELECT name FROM customers (2)")]
+    [InlineData("SELECT name FROM customers AS c (2)")]
+    [InlineData("SELECT name FROM customers ()")]
+    [InlineData("SELECT name FROM customers AS c WITH (FORCESEEK(ix(customer_id)))")]
     public void Check_UnconfirmedColumnOrTable_IsRefused(string query) =>
         Assert.Contains(Check(query), issue => issue.Severity == IssueSeverity.Error);
 
@@ -74,7 +81,8 @@ public sealed class SqlServerOntologyRuleTests
     [InlineData("SELECT DATEADD(day, 1, issued) AS d, CAST(amount AS decimal(10, 2)) AS a FROM invoices")]
     [InlineData("SELECT c.name, x.n FROM customers c CROSS APPLY (SELECT COUNT(*) AS n FROM invoices i WHERE i.customer_id = c.id) x")]
     [InlineData("SELECT TRIM('x' FROM name) AS n FROM customers WITH (NOLOCK)")]
-    [InlineData("SELECT c.name FROM customers AS c WITH (INDEX(0), NOLOCK) JOIN invoices AS i WITH (FORCESEEK(ix(customer_id))) ON i.customer_id = c.id")]
+    [InlineData("SELECT name FROM customers WITH (INDEX = 0, NOLOCK)")]
+    [InlineData("SELECT c.name FROM customers AS c WITH (INDEX(0), NOLOCK) JOIN invoices AS i WITH (FORCESEEK) ON i.customer_id = c.id")]
     [InlineData("SELECT \"customers\".\"name\" FROM \"dbo\".\"customers\" ORDER BY \"name\"")]
     [InlineData("SELECT LEFT(name, 3) AS n FROM customers WHERE name NOT LIKE 'a%'")]
     [InlineData("SELECT SUM(amount) OVER (PARTITION BY customer_id ORDER BY issued ROWS UNBOUNDED PRECEDING) AS s FROM invoices")]

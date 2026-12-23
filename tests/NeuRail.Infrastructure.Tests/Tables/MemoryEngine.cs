@@ -46,6 +46,9 @@ internal class MemoryEngine : DatabaseEngine
 
     public override string? RangeOf(string declared) => declared == "COUNT" ? "integer" : null;
 
+    public override string? FirstUnconfirmed(DbCommand command, OntologyQueryRule rule, CancellationToken cancellationToken) =>
+        SqliteReads.FirstUnconfirmed((SqliteCommand)command, rule, cancellationToken);
+
     // Like SqliteEngine: this provider's GetChars asks for column metadata, which crashes on a value no table holds.
     public override string ReadText(DbDataReader reader, int ordinal, int max)
     {

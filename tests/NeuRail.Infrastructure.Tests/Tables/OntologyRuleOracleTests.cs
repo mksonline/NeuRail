@@ -1,5 +1,6 @@
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Validation;
+using NeuRail.Infrastructure.Tables.Engines;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -117,6 +118,77 @@ public sealed class OntologyRuleOracleTests
 
         Assert.True(leaks.Count == 0, string.Join(Environment.NewLine, leaks.OrderBy(leak => leak.Length).Take(15)));
         Assert.True(passed > 1_000, $"Only {passed} queries passed, too few to say anything.");
+    }
+
+    /// <summary>
+    /// The second wall alone (DEC-131), on every mixed query SQLite compiles, whatever the check says of it: no cell of a
+    /// result holds a value of an unconfirmed column, each of which is marked. It must also let through all the check does.
+    /// </summary>
+    [Fact]
+    public void SecondWall_WhateverPasses_ReturnsNoHiddenValueAndRefusesNothingTheCheckAllows()
+    {
+        const string hidden = "h1dden";
+        using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        connection.Open();
+        using (var create = connection.CreateCommand())
+        {
+            create.CommandText = $"""
+                CREATE TABLE customers (id, name, email, phone, date, "left", "top", "current", "like", "offset", amount);
+                CREATE TABLE invoices (id, customer_id, amount, issued, phone, date, name);
+                CREATE INDEX ix ON customers (id);
+                CREATE INDEX amount ON invoices (id);
+                CREATE TABLE payments (payment_id, name, id);
+                INSERT INTO customers VALUES (1, 'Ana', 'a', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}'), (2, 'Bo', 'b', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}', '{hidden}');
+                INSERT INTO invoices VALUES (1, 1, 5, '2026-01-01', '{hidden}', '{hidden}', '{hidden}'), (2, 2, 6, '2026-01-02', '{hidden}', '{hidden}', '{hidden}');
+                INSERT INTO payments VALUES ('{hidden}', '{hidden}', '{hidden}');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var rule = new OntologyQueryRule(Invoices, "invoices");
+        var options = new QueryGuardOptions { RowsCapped = true, Rules = [rule] };
+        var random = new Random(20261224);
+        var (passed, caught) = (0, 0);
+        var wrong = new List<string>();
+        for (var i = 0; i < Queries; i++)
+        {
+            var query = Mix(random, Starts, Pieces);
+            if (raw.sqlite3_prepare_v2(connection.Handle!, query, out var statement) != raw.SQLITE_OK)
+            {
+                continue;
+            }
+
+            statement.Dispose();
+            using var command = connection.CreateCommand();
+            command.CommandText = query;
+            if (SqliteReads.FirstUnconfirmed(command, rule, TestContext.Current.CancellationToken) is { } refused)
+            {
+                caught++;
+                if (!QueryGuard.Check(query, Sqlite, options).Any(issue => issue.Severity == IssueSeverity.Error))
+                {
+                    wrong.Add($"refuses {refused} ← {query.ReplaceLineEndings("\\n")}");
+                }
+
+                continue;
+            }
+
+            passed++;
+            _ = raw.sqlite3_prepare_v2(connection.Handle!, query, out var run);
+            using (run)
+            {
+                for (var row = 0; row < 20 && raw.sqlite3_step(run) == raw.SQLITE_ROW; row++)
+                {
+                    if (Enumerable.Range(0, raw.sqlite3_column_count(run)).Any(column => raw.sqlite3_column_text(run, column).utf8_to_string()?.Contains(hidden, StringComparison.OrdinalIgnoreCase) == true))
+                    {
+                        wrong.Add($"returns a hidden value ← {query.ReplaceLineEndings("\\n")}");
+                        break;
+                    }
+                }
+            }
+        }
+
+        Assert.True(wrong.Count == 0, $"{wrong.Count}:{Environment.NewLine}{string.Join(Environment.NewLine, wrong.OrderBy(each => each.Length).Take(15))}");
+        Assert.True(passed > 1_000 && caught > 200, $"{passed} queries passed and {caught} were refused, too few to say anything.");
     }
 
     /// <summary>A real query with one to four pieces added, swapped or dropped.</summary>

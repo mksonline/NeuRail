@@ -107,7 +107,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 | A property editor (UI) | a component derived from `PropertyEditorBase`, registered with `PropertyEditorRegistry.Register<T>(key)` | No |
 | A custom node look (UI) | node renderer for a widget type | No |
 | An output viewer (UI) | output renderer for a data type | No |
-| A database engine to read tables from | a `DatabaseEngine` (Infrastructure `Tables/Engines`, internal) with its `IQueryDialect`; `services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, MyEngine>())` (DEC-128) | No |
+| A database engine to read tables from | a `DatabaseEngine` (Infrastructure `Tables/Engines`, internal) with its `IQueryDialect` and its `FirstUnconfirmed` (DEC-131); `services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, MyEngine>())` (DEC-128) | No |
 | A database provider for NeuRail's own data | EF Core provider + migrations project, chosen by configuration | No |
 | A widget upgrade (its stored properties change) | `IWidgetMigration`, with a fixture of the old version (`docs/WIDGET_GUIDE.md`) | No |
 | A file-format version | not built: `formatVersion` 1 is the only one; a version 2 brings the reader's migration and its fixture test | Yes |

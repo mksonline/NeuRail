@@ -194,6 +194,11 @@ internal sealed partial class SqliteEngine(IEnumerable<IQueryDialect> dialects, 
     }
 
     /// <inheritdoc />
+    /// <remarks>SQLite's authorizer, while it compiles the command.</remarks>
+    public override string? FirstUnconfirmed(DbCommand command, OntologyQueryRule rule, CancellationToken cancellationToken) =>
+        SqliteReads.FirstUnconfirmed((SqliteCommand)command, rule, cancellationToken);
+
+    /// <inheritdoc />
     /// <remarks>SQLite builds no value over its length limit, and its GetChars streams blobs, so text is read whole.</remarks>
     public override string ReadText(DbDataReader reader, int ordinal, int max)
     {

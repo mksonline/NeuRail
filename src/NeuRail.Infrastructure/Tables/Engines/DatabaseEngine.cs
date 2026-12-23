@@ -91,6 +91,18 @@ internal abstract class DatabaseEngine
         CredentialValues values, string? statement, TimeSpan timeout, StoreFileReader files, Func<DbCommand, Task<T>> action, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The second wall of the ontology check (DEC-131): what the engine itself would read for the command, before it runs.
+    /// QueryGuard reads a query's text; here the engine, or its own parser, says which tables and columns the text means,
+    /// and each must be confirmed. Called on the open connection of a read under an ontology, with the command's text set.
+    /// What the engine can't tell counts as unconfirmed.
+    /// </summary>
+    /// <param name="command">The command about to run. It isn't run here.</param>
+    /// <param name="rule">The ontology's rule for the source being read.</param>
+    /// <param name="cancellationToken">Ends the check at the read's time limit.</param>
+    /// <returns>The first table, column or form that isn't confirmed; <see langword="null"/> when the command may run.</returns>
+    public abstract string? FirstUnconfirmed(DbCommand command, OntologyQueryRule rule, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Reads a text cell, at most <paramref name="max"/> characters of it. By default it is read in part, so a huge
     /// value never sits in memory whole.
     /// </summary>

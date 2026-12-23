@@ -155,9 +155,25 @@ internal sealed partial class DataTableSource(
         {
             command.CommandText = sql;
             Bind(command, query.Parameters);
+            if (rule is not null && engine.FirstUnconfirmed(command, rule, cancellationToken) is { } unconfirmed)
+            {
+                throw Unconfirmed(engine, unconfirmed, sql, query.Ontology!);
+            }
+
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         return (query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table, tokens);
+    }
+
+    // The second wall (DEC-131) refused what QueryGuard let through: a gap in the check, so the log says so, without the
+    // query. The run names the table or column only when the query wrote it.
+    private WidgetException Unconfirmed(DatabaseEngine engine, string name, string sql, string ontology)
+    {
+        Log.SecondWall(logger, engine.Id);
+        var what = name.Split('.').All(part => sql.Contains(part, StringComparison.OrdinalIgnoreCase)) ? name : "a table or column";
+        return new WidgetException(
+            $"{IssueCodes.QueryOutsideOntology}: {engine.Name} would read {what} for this query, which isn't confirmed in the ontology {ontology}.",
+            "Write a plain SELECT on confirmed things and their confirmed details, or confirm this one first.");
     }
 
     // Redaction at the source (spec §5.5b): each column gets its effective label, the stricter of the ontology's label
@@ -398,5 +414,8 @@ internal sealed partial class DataTableSource(
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "Data Table read {Rows} rows of {Columns} columns (truncated: {Truncated})")]
         public static partial void Read(ILogger logger, int rows, int columns, bool truncated);
+
+        [LoggerMessage(EventId = 3102, Level = LogLevel.Warning, Message = "The {Engine} engine refused a query under an ontology that QueryGuard had let through")]
+        public static partial void SecondWall(ILogger logger, string engine);
     }
 }
