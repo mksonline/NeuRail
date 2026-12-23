@@ -187,7 +187,8 @@ internal static partial class OntologyEndpoints
 
         var before = OntologySerializer.Read(row.Document, row.Format).Document;
         var after = OntologySerializer.Read(input.Document, input.Format).Document!;
-        var lowered = before is null ? [] : OntologyLabels.Lowered(before, after);
+        var removed = RemovedLabel.Read(row.RemovedLabels);
+        var lowered = OntologyLabels.Lowered(before ?? OntologyDocument.Empty, after, removed);
         if (lowered.Any(change => change.Why is null) && ApiEndpoints.Optional(input.Reason) is null)
         {
             // Lowering a label needs a reason (spec §5.5b): the request's, or the override's in the document.
@@ -201,6 +202,7 @@ internal static partial class OntologyEndpoints
         row.Description = ApiEndpoints.Optional(input.Description);
         row.Format = input.Format;
         row.Document = input.Document;
+        row.RemovedLabels = RemovedLabel.Write(OntologyLabels.Removed(removed, before, after));
         row.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         row.UpdatedBy = UserName(context);
         row.Version++;

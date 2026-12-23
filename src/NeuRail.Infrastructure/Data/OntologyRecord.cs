@@ -48,6 +48,12 @@ public sealed class OntologyRecord : IWorkspaceOwned
     /// <summary>Where the graph shows its things, as JSON with numbers and names only; <see langword="null"/> until someone moves one.</summary>
     public string? Layout { get; set; }
 
+    /// <summary>
+    /// The columns whose Confidential label went with a detail that was removed, as JSON, so a later save can't bring one
+    /// back lower without a reason; <see langword="null"/> when there are none.
+    /// </summary>
+    public string? RemovedLabels { get; set; }
+
     /// <summary>When the ontology was created (UTC).</summary>
     public DateTime CreatedAt { get; set; }
 

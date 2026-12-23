@@ -14,13 +14,14 @@ internal static class OntologyLabels
     /// <summary>The changes that lower a label, as "Thing.detail confidential → internal", with the override's reason.</summary>
     /// <param name="before">The saved document.</param>
     /// <param name="after">The document being saved.</param>
+    /// <param name="removed">The Confidential columns earlier saves removed, which count as if they were still there.</param>
     /// <returns>The lowerings, possibly none.</returns>
-    public static List<(string Change, string? Why)> Lowered(OntologyDocument before, OntologyDocument after)
+    public static List<(string Change, string? Why)> Lowered(OntologyDocument before, OntologyDocument after, IReadOnlyList<RemovedLabel>? removed = null)
     {
         // A detail is compared with what read the same column before, and with the detail of the same name, whichever was
         // stricter: changing the table, the column or the name in the same save can't hide a lowering.
         // Both sides are looked up alike, so a workbook whose sheet isn't named, which may be any, lowers nothing by itself.
-        var (old, now) = (new Labels(before), new Labels(after));
+        var (old, now) = (new Labels(before, removed), new Labels(after));
         var lowered = new List<(string Change, string? Why)>();
         foreach (var column in now.Columns)
         {
@@ -39,6 +40,50 @@ internal static class OntologyLabels
         }
 
         return lowered;
+    }
+
+    /// <summary>The Confidential columns to remember after a save: those it removes, and those removed before that didn't come back.</summary>
+    /// <param name="known">Those remembered so far.</param>
+    /// <param name="before">The saved document; <see langword="null"/> when there is none that reads.</param>
+    /// <param name="after">The document being saved.</param>
+    /// <returns>The columns, newest first.</returns>
+    public static IEnumerable<RemovedLabel> Removed(IReadOnlyList<RemovedLabel> known, OntologyDocument? before, OntologyDocument after)
+    {
+        var now = new Labels(after);
+        var gone = before is null ? []
+            : new OntologyColumnLabels(before).Columns.Where(column => column.Label == Sensitivity.Confidential)
+                .SelectMany(column => column.Details.Where(detail => detail.Label == Sensitivity.Confidential).Select(detail => RemovedLabel.Of(before, column, detail)));
+        return gone.Concat(known)
+            .Where(each => now.On(each.Home, each.Column) is null)
+            .Select(each => each.Name is { } name && now.Stricter(null, name) is not null ? each with { Name = null } : each)
+            .Distinct();
+    }
+
+    /// <summary>A document with the labels of removed details back on the columns it reads.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="removed">The Confidential columns earlier saves removed.</param>
+    /// <returns>The document; the same one when it reads none of them.</returns>
+    public static OntologyDocument PutBack(OntologyDocument document, IReadOnlyList<RemovedLabel> removed)
+    {
+        if (removed.Count == 0)
+        {
+            return document;
+        }
+
+        var old = new Labels(OntologyDocument.Empty, removed);
+        return document with
+        {
+            Classes = new(document.Classes.Select(pair =>
+            {
+                var usage = pair.Value.SlotUsage;
+                foreach (var detail in SavedLabels(old, document, pair.Key).Keys)
+                {
+                    usage = usage.SetItem(detail, (usage.Find(detail) ?? new OntologySlot()).WithAnnotation(OntologyAnnotations.Sensitivity, "confidential"));
+                }
+
+                return KeyValuePair.Create(pair.Key, pair.Value with { SlotUsage = usage });
+            })),
+        };
     }
 
     /// <summary>
@@ -67,17 +112,19 @@ internal static class OntologyLabels
     /// <param name="saved">The saved document.</param>
     /// <param name="sent">The editor's document, maybe not saved.</param>
     /// <param name="thing">The thing in the sent document, maybe not saved.</param>
+    /// <param name="removed">The Confidential columns earlier saves removed.</param>
     /// <returns>The saved labels by detail name.</returns>
-    public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing) =>
-        SavedLabels(new Labels(saved), sent, thing);
+    public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing, IReadOnlyList<RemovedLabel>? removed = null) =>
+        SavedLabels(new Labels(saved, removed), sent, thing);
 
-    /// <summary><see cref="SavedLabels(OntologyDocument, OntologyDocument, string)"/> for many things of one document: each is worked out once.</summary>
+    /// <summary><see cref="SavedLabels(OntologyDocument, OntologyDocument, string, IReadOnlyList{RemovedLabel})"/> for many things of one document: each is worked out once.</summary>
     /// <param name="saved">The saved document.</param>
     /// <param name="sent">The editor's document, maybe not saved.</param>
+    /// <param name="removed">The Confidential columns earlier saves removed.</param>
     /// <returns>A thing's saved labels by detail name.</returns>
-    public static Func<string, Dictionary<string, Sensitivity>> SavedLabels(OntologyDocument saved, OntologyDocument sent)
+    public static Func<string, Dictionary<string, Sensitivity>> SavedLabels(OntologyDocument saved, OntologyDocument sent, IReadOnlyList<RemovedLabel>? removed)
     {
-        var old = new Labels(saved);
+        var old = new Labels(saved, removed);
         var known = new Dictionary<string, Dictionary<string, Sensitivity>>(StringComparer.Ordinal);
         return thing => known.TryGetValue(thing, out var labels) ? labels : known[thing] = SavedLabels(old, sent, thing);
     }
@@ -113,10 +160,19 @@ internal static class OntologyLabels
     {
         private readonly OntologyColumnLabels _byColumn;
         private readonly Dictionary<string, Sensitivity> _byName = new(StringComparer.Ordinal);
+        private readonly HashSet<(OntologyTableKey Table, string Column)> _removed;
+        private readonly Func<OntologyTableKey, IEnumerable<OntologyTableKey>> _removedFrom;
 
-        public Labels(OntologyDocument document)
+        public Labels(OntologyDocument document, IReadOnlyList<RemovedLabel>? removed = null)
         {
             _byColumn = new OntologyColumnLabels(document);
+            _removed = [.. (removed ?? []).Select(each => (each.Home, each.Column.ToUpperInvariant()))];
+            _removedFrom = OntologyTableKey.Finder(_removed.Select(each => each.Table));
+            foreach (var each in (removed ?? []).Where(each => each.Name is not null))
+            {
+                _byName[each.Name!] = Sensitivity.Confidential;
+            }
+
             foreach (var detail in _byColumn.Columns.SelectMany(column => column.Details))
             {
                 var name = NameOf(detail);
@@ -126,7 +182,8 @@ internal static class OntologyLabels
 
         public IReadOnlyCollection<OntologyColumn> Columns => _byColumn.Columns;
 
-        public Sensitivity? On(OntologyTableKey table, string column) => _byColumn.On(table, column);
+        public Sensitivity? On(OntologyTableKey table, string column) =>
+            _removed.Count > 0 && _removedFrom(table).Any(same => _removed.Contains((same, column.ToUpperInvariant()))) ? Sensitivity.Confidential : _byColumn.On(table, column);
 
         // The stricter of a column's label and the one the detail of this name had, wherever it read.
         public Sensitivity? Stricter(Sensitivity? label, string name) =>
