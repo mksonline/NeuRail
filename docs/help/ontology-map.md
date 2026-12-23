@@ -17,7 +17,8 @@ together. Chat reads it before it answers. You draw it; you never have to write 
 | Dashed grey | A draft. Chat ignores it until you confirm it. |
 | Dashed purple | NeuRail suggests it. |
 
-Nothing reaches Chat until it is confirmed **and** saved.
+Nothing reaches Chat until it is confirmed **and** saved. To give Chat the ontology, name it in a Data Table's **Ontology**
+field, or link a **Data Map** into Chat's **Ontology** input.
 
 ## Start
 1. Open **Ontologies**, press **Add New**, then **Blank ontology**.
