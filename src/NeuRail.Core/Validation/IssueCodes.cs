@@ -539,8 +539,8 @@ public static class IssueCodes
     public const string ColumnsTaggedByHints = "FCH7603";
 
     /// <summary>
-    /// FCH7604: a reminder on a run (a warning): a table or file whose columns a person allowed to show changed since its
-    /// ontology was last saved, or NeuRail couldn't tell its columns apart. What the person set still counts.
+    /// FCH7604: a reminder on a run: a table or file whose columns a person allowed to show changed since its ontology was last
+    /// saved (a warning), or NeuRail couldn't tell its columns apart (an information). What the person set still counts.
     /// </summary>
     public const string SourceChangedSinceReview = "FCH7604";
 

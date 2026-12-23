@@ -106,7 +106,7 @@ public sealed class SourceDescriber
         ArgumentNullException.ThrowIfNull(sent);
         ArgumentNullException.ThrowIfNull(opened);
         var looks = await LookAsync(source, [.. opened.Select(each => each.Name)], cancellationToken).ConfigureAwait(false);
-        if (looks.Count != opened.Count || looks.Zip(opened).Any(each => each.First.Structure.Fingerprint != each.Second.Described))
+        if (looks.Count != opened.Count)
         {
             return SourceSave.Conflict;
         }
@@ -119,7 +119,7 @@ public sealed class SourceDescriber
             known.Add((new MergeObject(look.Structure, edited?.Edits ?? SourceEdits.None, tags.Keys.ToHashSet(StringComparer.Ordinal)), edited?.Version ?? 0));
         }
 
-        if (known.Zip(opened).Any(each => each.First.Version != each.Second.Version))
+        if (known.Zip(opened).Any(each => each.First.Version != each.Second.Version || DescribedHash(each.First.Object.Structure, each.First.Object.Tagged) != each.Second.Described))
         {
             return SourceSave.Conflict;
         }
@@ -191,6 +191,10 @@ public sealed class SourceDescriber
         }
     }
 
+    // The structure with NeuRail's own tags: one that a run finds meanwhile makes the document an old one.
+    private static string DescribedHash(SourceStructure structure, IEnumerable<string> tagged) =>
+        SourcePlace.Hash([structure.Fingerprint, .. tagged.Order(StringComparer.Ordinal)]);
+
     // What a run would mask by itself, so also the tags of a table that can't be told from this one; and its own edits.
     private async Task<(Dictionary<string, SensitivityHintReason> Tags, EditedObject? Edited)> KnownAsync(Guid workspaceId, SourceLook look, CancellationToken cancellationToken)
     {
@@ -201,7 +205,7 @@ public sealed class SourceDescriber
         return (
             structure.Columns.Select(column => (column.Name, Reason: tags.ReasonOf(column.Name))).Where(column => column.Reason is not null)
                 .DistinctBy(column => column.Name).ToDictionary(column => column.Name, column => column.Reason!.Value),
-            edited.FirstOrDefault(each => each.Object == structure.Object));
+            edited.FirstOrDefault(each => each.Object == structure.Object) is { } found ? found.For(structure.Name) : null);
     }
 
     private async Task<SourceDescriptions> SaveAsync(Guid workspaceId, IReadOnlyList<SourceLook> looks, CancellationToken cancellationToken, int more = 0)
@@ -227,7 +231,7 @@ public sealed class SourceDescriber
             each.Tags,
             each.Saved.Change,
             each.Edited?.Version ?? 0,
-            each.Look.Structure.Fingerprint,
+            DescribedHash(each.Look.Structure, each.Tags.Keys),
             place is null || each.Edited is null ? null : SourceReview.Of(each.Look.Structure, each.Edited.Edits, place)))], more);
     }
 }
@@ -248,7 +252,7 @@ public sealed record SourceSave(
 /// <summary>An object as it was when its document was opened.</summary>
 /// <param name="Name">Its name as the source writes it.</param>
 /// <param name="Version">The version of its edits.</param>
-/// <param name="Described">The hash of its structure.</param>
+/// <param name="Described">The hash of its structure and of NeuRail's own tags.</param>
 public sealed record OpenedObject(string Name, int Version, string Described);
 
 /// <summary>What is known of some tables or files.</summary>

@@ -52,7 +52,7 @@ public sealed class SourceMergeTests
 
         Assert.Empty(taken.Problems);
         Assert.Empty(taken.Unreasoned);
-        Assert.Equal([("Person.phone confidential → internal", "only test data")], taken.Lowered);
+        Assert.Equal([("Staff.contact confidential → internal", "only test data")], taken.Lowered);
         Assert.Equal(["name"], taken.Edits[0].Raised);
         Assert.Equal(["contact"], taken.Edits[0].Lowered);
         Assert.Equal((SourceEdits.Hidden, SourceEdits.Confirmed), (taken.Edits[0].Columns["contact"].Status, taken.Edits[0].Columns["team"].Status));
@@ -160,6 +160,16 @@ public sealed class SourceMergeTests
         };
 
         Assert.Equal(["name"], Merge().Take(sent).Edits[0].Raised);
+    }
+
+    [Fact]
+    public void Take_AConfirmedLinkWhereItsTableIsntShown_StaysConfirmed()
+    {
+        var edits = new SourceEdits { Columns = Columns(("team", new() { Status = SourceEdits.Confirmed })) };
+        var alone = new SourceMerge([new MergeObject(Staff, edits, new HashSet<string>())]);
+
+        Assert.Equal(SourceEdits.Confirmed, alone.Take(alone.Document).Edits[0].Columns["team"].Status);
+        Assert.Equal(SourceEdits.Confirmed, Merge(edits).Take(Merge(edits).Document).Edits[0].Columns["team"].Status);
     }
 
     [Fact]

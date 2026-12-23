@@ -27,19 +27,30 @@ public sealed class LoweredColumnsTests
     }
 
     [Fact]
-    public void Of_BareNameOfOneTable_Shows()
+    public void Of_BareNameWhereTablesHaveSchemas_IsMasked()
     {
         var read = new TableRead(new Table("t", [new("id", ColumnType.Number), new("note", ColumnType.Text)], []), "db", "pay", null, null);
 
-        Assert.Equal(Sensitivity.Internal, Of(read, [HrPay], isCut: false).Shown[1]);
-        Assert.Equal(["note"], Of(read, [HrPay], isCut: true).Unknown);
+        // The login's own pay may be a synonym of another table, which the catalog doesn't list.
+        Assert.Equal(["note"], Of(read, [HrPay], isCut: false).Unknown);
+        Assert.Empty(Of(read, [HrPay], isCut: false).Shown);
+        Assert.Equal(Sensitivity.Internal, Of(read with { Named = "hr.pay" }, [HrPay], isCut: false).Shown[1]);
+
         // A synonym's rows have other columns than the table of its name.
-        Assert.Empty(Of(read with { Table = new Table("t", [new("note", ColumnType.Text)], []) }, [HrPay], isCut: false).Shown);
+        Assert.Empty(Of(read with { Named = "hr.pay", Table = new Table("t", [new("note", ColumnType.Text)], []) }, [HrPay], isCut: false).Shown);
     }
 
     [Theory]
     [InlineData("SELECT note FROM hr.pay", true)]
     [InlineData("SELECT TOP (5) p.[note] AS n FROM [hr].[pay] AS p INNER JOIN hr.staff s ON LEFT(s.code, 1) = p.id WHERE 1 = 1 OPTION (RECOMPILE)", true)]
+    [InlineData("SELECT hr.pay.note FROM hr.pay JOIN hr.staff s ON pay.id = s.limit ORDER BY pay.id", true)]
+    [InlineData("SELECT pay.note FROM hr.pay p JOIN hr.staff s ON s.limit = p.id JOIN sales.pay pay ON pay.id = p.id", false)]
+    [InlineData("SELECT pay.note FROM hr.pay p JOIN hr.staff s ON p.id = limit JOIN sales.pay pay ON pay.id = p.id", false)]
+    [InlineData("SELECT pay.note FROM hr.pay limit JOIN sales.pay pay ON 1 = 1", false)]
+    [InlineData("SELECT pay.note FROM hr.pay window JOIN sales.pay pay ON 1 = 1", false)]
+    [InlineData("SELECT pay.note FROM hr.pay offset, sales.pay pay", false)]
+    [InlineData("SELECT pay.note FROM hr.pay p, sales.pay q", false)]
+    [InlineData("SELECT s.note FROM hr.pay p JOIN hr.staff s ON 1 = 1", false)]
     [InlineData("SELECT note FROM pay", false)]
     [InlineData("SELECT note FROM other.hr.pay", false)]
     [InlineData("SELECT note FROM other..pay", false)]
@@ -88,6 +99,7 @@ public sealed class LoweredColumnsTests
         Assert.Equal([new("note", false, null, "integer"), new("old", true, null, null)], review.Marks);
         Assert.False(SourceReview.Of(Structure("hr.pay", new("old"), new("note"), new("id", "integer")), edits, "here").IsDue);
         Assert.False(SourceReview.Of(now, SourceEdits.None, "there").IsDue);
+        Assert.False(SourceReview.Of(now, SourceEdits.None with { Place = "here" }, "there").IsDue);
         Assert.False(SourceReview.Of(now, edits.Reviewed(now, "there"), "there").IsDue);
     }
 

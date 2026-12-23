@@ -127,6 +127,7 @@ public sealed class SourceEditReadTests : IAsyncLifetime
     [InlineData("SELECT * FROM Employees", "Salary,contact")]
     [InlineData("SELECT e.* FROM Employees e", "Salary,contact")]
     [InlineData("SELECT Email AS salary FROM Employees", "")]
+    [InlineData("SELECT e.Email FROM Employees e JOIN Customers c ON c.id = e.id", "")]
     [InlineData("SELECT o.id, e.Email FROM Orders o LEFT JOIN Employees e ON e.id = o.id, Orders p", "")]
     public async Task Select_AColumnAsItIs_Shows(string sql, string masked) => Assert.Equal(masked, await SelectAsync(sql));
 
@@ -136,7 +137,11 @@ public sealed class SourceEditReadTests : IAsyncLifetime
     [InlineData("SELECT Salary AS Email FROM Employees", "Email")]
     [InlineData("SELECT Salary Email FROM Employees", "Email")]
     [InlineData("SELECT c.email FROM Employees e JOIN Customers c ON c.id = e.id", "email")]
-    [InlineData("SELECT e.Email FROM Employees e JOIN Customers c ON c.id = e.id", "Email")]
+    [InlineData("SELECT Employees.Email FROM Employees option JOIN Customers Employees ON 1 = 1", "email")]
+    [InlineData("SELECT Employees.Email FROM Employees window JOIN Customers Employees ON 1 = 1", "email")]
+    [InlineData("SELECT v.email FROM Employees e JOIN Vendors v ON v.id = e.id", "email")]
+    [InlineData("SELECT Email FROM Vendors JOIN Employees USING (id, email)", "email")]
+    [InlineData("SELECT Email FROM Vendors NATURAL JOIN Employees", "email")]
     [InlineData("SELECT Email FROM (SELECT Salary AS Email FROM Employees)", "Email")]
     [InlineData("WITH Employees AS (SELECT Salary AS Email FROM main.Employees) SELECT Email FROM Employees", "Email")]
     [InlineData("SELECT Email FROM Employees UNION SELECT Salary FROM Employees", "Email")]
@@ -246,6 +251,14 @@ public sealed class SourceEditReadTests : IAsyncLifetime
         var lowered = await store.StampAsync(_host.WorkspaceId, "Data", "pay.csv", Token);
         await SayAsync("$store:Data", "pay.csv", ("salary", new ColumnEdit { Label = Sensitivity.Confidential }));
 
+        // Accepting what the source is now is another text too, so a kept reminder isn't given again.
+        await SayAsync("$store:Data", "pay.csv", Lower("salary"));
+        Assert.Equal(lowered, await store.StampAsync(_host.WorkspaceId, "Data", "pay.csv", Token));
+        _stores.Files["pay.csv"] = Encoding.UTF8.GetBytes("salary,city\nten,Lima\ntwenty,Oslo\n");
+        await SayAsync("$store:Data", "pay.csv", Lower("salary"));
+        Assert.NotEqual(lowered, await store.StampAsync(_host.WorkspaceId, "Data", "pay.csv", Token));
+        await SayAsync("$store:Data", "pay.csv", ("salary", new ColumnEdit { Label = Sensitivity.Confidential }));
+
         Assert.Equal(3, new[] { before, lowered, await store.StampAsync(_host.WorkspaceId, "Data", "pay.csv", Token) }.Distinct(StringComparer.Ordinal).Count());
     }
 
@@ -273,6 +286,48 @@ public sealed class SourceEditReadTests : IAsyncLifetime
         Assert.Equal("Email,Salary,contact", await MaskedAsync(Employees with { Connection = new("staff") }));
     }
 
+    [Fact]
+    public async Task CredentialMadeByAnOldName_StartsMasked()
+    {
+        await SayAsync("hr-db", "Employees", Lower("Email"));
+        await using var scope = _host.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var credentials = scope.ServiceProvider.GetRequiredService<CredentialService>();
+
+        // One that is gone without its edits, as after a save that came just behind its deletion.
+        await db.Credentials.ExecuteDeleteAsync(Token);
+        Assert.Empty((await credentials.CreateAsync(Credential("hr-db", "hr.db"), new AuditActor("user-1"), Token)).Problems);
+
+        Assert.Equal("Email,Salary,contact", await MaskedAsync(Employees));
+    }
+
+    [Fact]
+    public async Task CredentialNamedAsAnotherReads_IsRefused()
+    {
+        await using var scope = _host.CreateScope();
+        var credentials = scope.ServiceProvider.GetRequiredService<CredentialService>();
+
+        // What is known of a source is found by a key that takes these for one name.
+        Assert.Empty((await credentials.CreateAsync(Credential("HR2", "hr.db"), new AuditActor("user-1"), Token)).Problems);
+        Assert.Equal("name", Assert.Single((await credentials.CreateAsync(Credential("HR²", "hr.db"), new AuditActor("user-1"), Token)).Problems).Field);
+    }
+
+    [Fact]
+    public async Task TwoFilesOfOneNameInAnotherCase_ALoweredTagHoldsForItsOwn()
+    {
+        await SayAsync("$store:Data", "pay.csv", Lower("salary"), ("city", new ColumnEdit { Label = Sensitivity.Confidential }));
+        var describer = _host.Services.CreateScope().ServiceProvider.GetRequiredService<SourceDescriber>();
+
+        var own = await describer.OpenFileAsync(_host.WorkspaceId, "$store:Data", "pay.csv", Token);
+        var other = await describer.OpenFileAsync(_host.WorkspaceId, "$store:Data", "Pay.csv", Token);
+
+        Assert.Equal([Sensitivity.Internal, Sensitivity.Confidential], Labels(own));
+        Assert.Equal([Sensitivity.Confidential, Sensitivity.Confidential], Labels(other));
+
+        static IEnumerable<Sensitivity> Labels(SourceDescriptions described) =>
+            described.Document.Classes.Single() is var (thing, its) ? its.Slots.Select(slot => OntologySensitivity.Of(slot, described.Document.SlotOf(thing, slot)!)) : [];
+    }
+
     private static (string Column, ColumnEdit Edit) Lower(string column) => (column, new ColumnEdit { Label = Sensitivity.Internal, From = Sensitivity.Confidential, Reason = "only test data" });
 
     private static DataTableQuery File(string path) => new() { Store = "Data", Path = path };
@@ -287,6 +342,8 @@ public sealed class SourceEditReadTests : IAsyncLifetime
         INSERT INTO Orders VALUES (1);
         CREATE TABLE Customers (id INTEGER PRIMARY KEY, email TEXT);
         INSERT INTO Customers VALUES (1, 'di@example.com');
+        CREATE TABLE Vendors (id INTEGER PRIMARY KEY, raw TEXT, email TEXT GENERATED ALWAYS AS (raw));
+        INSERT INTO Vendors (id, raw) VALUES (1, 'ed@example.com');
         CREATE VIEW People AS SELECT Salary AS Email FROM Employees;
         """);
 

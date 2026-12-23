@@ -110,7 +110,7 @@ internal static class SourceDescriptionEndpoints
 
                 if (save.Unreasoned.Count > 0)
                 {
-                    errors["reason"] = [$"Say why {string.Join(", ", save.Unreasoned.Take(MaxMessages))} may be shown: untick Confidential in its settings, or add neurail.sensitivity_override with a reason of at most 500 characters."];
+                    errors["reason"] = [$"Say why {string.Join(", ", save.Unreasoned.Take(MaxMessages))} may be shown: tick Confidential in its settings and untick it again, which asks for the reason, or add neurail.sensitivity_override with a reason of at most 500 characters."];
                 }
 
                 return TypedResults.ValidationProblem(errors, title: SaveTitle);
@@ -118,15 +118,18 @@ internal static class SourceDescriptionEndpoints
 
             if (save.Changed.Count > 0)
             {
+                // The edits and all that the audit says of them are kept together, or not at all.
                 var actor = ApiEndpoints.Actor(context);
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
                 await audit.WriteAsync(new AuditEntry(AuditEventTypes.SourceEdited, actor.UserId, workspace, $"{source}: {string.Join(", ", save.Changed)}"), cancellationToken);
                 foreach (var (change, why) in save.Lowered)
                 {
-                    await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, workspace, $"{source}: {change} ({why})"), CancellationToken.None);
+                    await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, workspace, $"{source}: {change} ({why})"), cancellationToken);
                 }
+
+                await transaction.CommitAsync(cancellationToken);
             }
 
-            return TypedResults.Ok(ToDto(await describer.OpenAsync(workspace, source, [.. input.Objects.Select(each => each.Name)], cancellationToken)));
         }
         catch (WidgetException exception)
         {
@@ -136,6 +139,15 @@ internal static class SourceDescriptionEndpoints
         {
             // Another save came between the read and this write.
             return Conflict();
+        }
+
+        try
+        {
+            return TypedResults.Ok(ToDto(await describer.OpenAsync(workspace, source, [.. input.Objects.Select(each => each.Name)], cancellationToken)));
+        }
+        catch (WidgetException exception)
+        {
+            return Problem("source", $"It is saved, but the source couldn't be read again. {exception.Message} Close this and press Ontology again.");
         }
     }
 

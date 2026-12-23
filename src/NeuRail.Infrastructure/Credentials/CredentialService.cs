@@ -1,3 +1,4 @@
+using NeuRail.Core.Ontology;
 using System.Text.Json;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
@@ -76,7 +77,12 @@ public sealed class CredentialService(
         var row = new Credential { Id = Guid.NewGuid(), Name = input.Name.Trim(), Kind = kind.Id, CreatedAt = now };
         Store(row, values, now);
         db.Credentials.Add(row);
+
+        // What was known of an earlier one by this name isn't known of this one, least of all what may be shown.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await SourceDescriptionStore.RemoveAsync(db, row.Name, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(Entry(AuditEventTypes.CredentialCreated, row, actor), cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return CredentialResult.Saved(Summarize(row));
     }
 
@@ -117,8 +123,10 @@ public sealed class CredentialService(
         var before = row.Name;
         row.Name = input.Name.Trim();
         Store(row, values, timeProvider.GetUtcNow().UtcDateTime);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(Entry(AuditEventTypes.CredentialUpdated, row, actor), cancellationToken).ConfigureAwait(false);
         await SourceDescriptionStore.RenameAsync(db, before, row.Name, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return CredentialResult.Saved(Summarize(row));
     }
 
@@ -137,8 +145,10 @@ public sealed class CredentialService(
         }
 
         db.Credentials.Remove(row);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(Entry(AuditEventTypes.CredentialDeleted, row, actor), cancellationToken).ConfigureAwait(false);
         await SourceDescriptionStore.RemoveAsync(db, row.Name, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -177,8 +187,11 @@ public sealed class CredentialService(
         }
         else
         {
-            var others = await db.Credentials.Where(row => row.Id != id).Select(row => row.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
-            if (others.Contains(name, StringComparer.OrdinalIgnoreCase))
+            // Also a name that only looks another one (HR² and HR2): what is known of a source is found by a looser key.
+            var all = await db.Credentials.Select(row => new { row.Id, row.Name }).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var isNew = !all.Exists(row => row.Id == id && row.Name == name);
+            if (all.Exists(row => row.Id != id
+                && (string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase) || (isNew && OntologyTableKey.SourceOf(row.Name) == OntologyTableKey.SourceOf(name)))))
             {
                 problems.Add(new CredentialProblem("name", $"A credential named \"{name}\" already exists."));
             }

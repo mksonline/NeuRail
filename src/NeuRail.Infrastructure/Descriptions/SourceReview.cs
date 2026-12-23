@@ -11,7 +11,7 @@ public sealed record SourceReview(bool Moved, IReadOnlyList<ColumnMark> Marks)
     /// <summary>Whether there is something to look at.</summary>
     public bool IsDue => Moved || Marks.Count > 0;
 
-    /// <summary>Compares a table or file with what it was when its edits were saved.</summary>
+    /// <summary>Compares a table or file with what it was when its edits were saved; with no edits left there is nothing to look at.</summary>
     /// <param name="now">Its structure now.</param>
     /// <param name="edits">Its edits.</param>
     /// <param name="place">Where the source is now (<see cref="SourcePlace"/>).</param>
@@ -20,7 +20,7 @@ public sealed record SourceReview(bool Moved, IReadOnlyList<ColumnMark> Marks)
     {
         var kinds = KindsOf(now);
         return new SourceReview(
-            edits.Place is { } was && was != place,
+            !edits.IsEmpty && edits.Place is { } was && was != place,
             [.. edits.Columns.Where(column => kinds.TryGetValue(column.Key, out var kind) ? kind != column.Value.Kind : column.Value.IsGone is not true)
                 .OrderBy(column => column.Key, StringComparer.Ordinal)
                 .Select(column => new ColumnMark(column.Key, !kinds.ContainsKey(column.Key), column.Value.Kind, kinds.GetValueOrDefault(column.Key)))]);

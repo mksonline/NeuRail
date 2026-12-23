@@ -168,11 +168,32 @@ public sealed partial class OntologyEditorModel
             return false;
         }
 
-        var reset = OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks);
+        var reset = OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks && !IsSource);
+        reset = IsSource ? OneDetailAColumn(reset, Document) : reset;
         Remember(" reset");
         Set(OntologySerializer.Write(reset, Format), Format);
         LastReset = Describe(scope);
         return true;
+    }
+
+    // On a source each column has one detail: the one a reset brings back takes the place of the one that was renamed.
+    private static OntologyDocument OneDetailAColumn(OntologyDocument reset, OntologyDocument before)
+    {
+        string? ColumnOf(string thing, string slot) => reset.SlotOf(thing, slot) is { } found ? OntologyNames.ColumnOf(slot, found) : null;
+        var result = reset;
+        foreach (var (name, thing) in reset.Classes)
+        {
+            var had = before.Classes.Find(name)?.Slots ?? [];
+            var back = thing.Slots.Where(slot => !had.Contains(slot, StringComparer.Ordinal)).Select(slot => ColumnOf(name, slot)).ToHashSet(StringComparer.Ordinal);
+            var old = thing.Slots.Where(slot => had.Contains(slot, StringComparer.Ordinal) && back.Contains(ColumnOf(name, slot))).ToList();
+            result = old.Count == 0 ? result : result with
+            {
+                Classes = result.Classes.SetItem(name, thing with { Slots = [.. thing.Slots.Except(old, StringComparer.Ordinal)], SlotUsage = old.Aggregate(thing.SlotUsage, (usage, slot) => usage.Remove(slot)) }),
+            };
+        }
+
+        var used = result.Classes.Values.SelectMany(thing => thing.Slots).ToHashSet(StringComparer.Ordinal);
+        return result with { Slots = result.Slots.Keys.Where(slot => !used.Contains(slot)).ToList().Aggregate(result.Slots, (slots, slot) => slots.Remove(slot)) };
     }
 
     /// <summary>

@@ -86,6 +86,11 @@ public sealed partial class LinkDetails
     {
         get
         {
+            if (Model.IsSource)
+            {
+                return IsDraft ? "NeuRail's draft, not confirmed yet." : "Confirmed.";
+            }
+
             if (Edge.State == GraphState.Confirmed)
             {
                 return "Confirmed: Chat joins on it.";

@@ -5,22 +5,24 @@ namespace NeuRail.Infrastructure.Descriptions;
 
 /// <summary>
 /// A <c>SELECT</c> simple enough to say which result column is which column of which table: one <c>SELECT</c>, tables
-/// named with at most their schema, joined plainly. Everything else isn't one, whatever it does.
+/// named with at most their schema, joined plainly. Everything else isn't one, whatever it does: what isn't understood
+/// to its end is refused, since a table nobody saw may be where a column comes from.
 /// </summary>
 /// <param name="Tables">The tables, as written.</param>
 /// <param name="Columns">Each item's column; <see langword="null"/> for an item that isn't a column as it is.</param>
-/// <param name="IsStar">Whether it selects <c>*</c> and nothing else.</param>
-internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<string?> Columns, bool IsStar)
+/// <param name="IsStar">Whether it selects <c>*</c> of its tables and nothing else.</param>
+internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<SelectedColumn?> Columns, bool IsStar)
 {
-    // Words after which a value may have another source, or another column's name.
+    // Words after which a value may have another source, or another column's name. USING and NATURAL give the column of
+    // one table for that of another.
     private static readonly HashSet<string> Refused = new(StringComparer.OrdinalIgnoreCase)
     {
-        "WITH", "FOR", "APPLY", "PIVOT", "UNPIVOT", "UNION", "INTERSECT", "EXCEPT", "INTO", "VALUES",
+        "WITH", "FOR", "APPLY", "PIVOT", "UNPIVOT", "UNION", "INTERSECT", "EXCEPT", "INTO", "VALUES", "USING", "NATURAL",
     };
 
-    private static readonly HashSet<string> Joins = new(StringComparer.OrdinalIgnoreCase) { "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL" };
+    private static readonly HashSet<string> Joins = new(StringComparer.OrdinalIgnoreCase) { "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS" };
 
-    private static readonly HashSet<string> Clauses = new(StringComparer.OrdinalIgnoreCase) { "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "OFFSET", "WINDOW", "OPTION" };
+    private static readonly HashSet<string> Clauses = new(StringComparer.OrdinalIgnoreCase) { "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "OPTION" };
 
     /// <summary>Takes a query apart.</summary>
     /// <param name="tokens">Its tokens, from its dialect.</param>
@@ -34,19 +36,20 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<s
         }
 
         var (items, end) = ResultLabels.SelectList(read);
-        if (items is null || end >= read.Count || !read[end].Is("FROM") || TablesOf(read, end + 1) is not { } from)
+        if (items is null || end >= read.Count || !read[end].Is("FROM") || TablesOf(read, end + 1) is not { } tables)
         {
             return null;
         }
 
-        return items is [[.., { Text: "*" }] only] && (only.Count == 1 || (only.Count == 3 && Qualifies(only, 0, from.Known) && only[1].Text == "."))
-            ? new PlainSelect(from.Tables, [], IsStar: true)
-            : new PlainSelect(from.Tables, items.ConvertAll(item => ColumnOf(item, from.Known)), IsStar: false);
+        IReadOnlyList<string> names = [.. tables.Select(table => table.Written)];
+        return items is [[.., { Text: "*" }] only] && (only.Count == 1 || (only.Count == 3 && only[1].Text == "." && TableOf([only[0]], tables) is not null))
+            ? new PlainSelect(names, [], IsStar: true)
+            : new PlainSelect(names, items.ConvertAll(item => ColumnOf(item, tables)), IsStar: false);
     }
 
-    // name, table.name or schema.table.name, with or without AS another. The table must be one the query names: on
-    // SQL Server, location.lat is a part of a column.
-    private static string? ColumnOf(List<QueryToken> item, HashSet<string> known)
+    // name, table.name or schema.table.name, with or without AS another. The table must be one the query names, and only
+    // one: on SQL Server, location.lat is a part of a column.
+    private static SelectedColumn? ColumnOf(List<QueryToken> item, List<FromTable> tables)
     {
         var parts = new List<QueryToken>();
         var at = 0;
@@ -61,22 +64,30 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<s
             at++;
         }
 
-        if (parts.Count is 0 or > 3 || item[at - 1].Text == "." || (parts.Count > 1 && !Qualifies(parts, parts.Count - 2, known)))
+        if (parts.Count is 0 or > 3 || item[at - 1].Text == ".")
         {
             return null;
         }
 
+        var table = parts.Count == 1 ? null : TableOf(parts[..^1], tables);
         at += at < item.Count && item[at].Is("AS") ? 1 : 0;
-        return at == item.Count || (at == item.Count - 1 && (IsName(item[at]) || item[at].Kind == QueryTokenKind.Text)) ? parts[^1].Value : null;
+        var isPlain = at == item.Count || (at == item.Count - 1 && (IsName(item[at]) || item[at].Kind == QueryTokenKind.Text));
+        return isPlain && (parts.Count == 1 || table is not null) ? new SelectedColumn(parts[^1].Value, table) : null;
     }
 
-    private static bool Qualifies(List<QueryToken> tokens, int at, HashSet<string> known) => IsName(tokens[at]) && known.Contains(OntologyTableKey.Fold(tokens[at].Value));
-
-    // The tables of a FROM and what the query calls them; null when anything in it is more than a name or a join.
-    private static (IReadOnlyList<string> Tables, HashSet<string> Known)? TablesOf(List<QueryToken> read, int at)
+    // Which table a column's qualifier means, by its place: a table with another name in the query goes only by that.
+    private static int? TableOf(List<QueryToken> qualifier, List<FromTable> tables)
     {
-        var tables = new List<string>();
-        var known = new HashSet<string>(StringComparer.Ordinal);
+        var name = OntologyTableKey.Fold(qualifier[^1].Value);
+        var found = tables.Select((table, i) => (table, i)).Where(each => IsName(qualifier[^1]) && each.table.Label == name
+            && (qualifier.Count == 1 || (!each.table.IsRenamed && each.table.Schema == OntologyTableKey.Fold(qualifier[0].Value)))).ToList();
+        return found is [var only] ? only.i : null;
+    }
+
+    // The tables of a FROM; null when anything in it is more than a name or a join.
+    private static List<FromTable>? TablesOf(List<QueryToken> read, int at)
+    {
+        var tables = new List<FromTable>();
         while (true)
         {
             if (at >= read.Count || !IsTableName(read[at]))
@@ -97,28 +108,26 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<s
                 return null;
             }
 
-            tables.Add(string.Join('.', parts));
-            known.Add(OntologyTableKey.Fold(parts[^1]));
             var isNamed = at < read.Count && read[at].Is("AS");
             at += isNamed ? 1 : 0;
-            if (at < read.Count && IsTableName(read[at]))
-            {
-                known.Add(OntologyTableKey.Fold(read[at++].Value));
-            }
-            else if (isNamed)
+            var isRenamed = at < read.Count && IsTableName(read[at]);
+            if (isNamed && !isRenamed)
             {
                 return null;
             }
 
-            at = AfterCondition(read, at);
-            if (at >= read.Count || read[at].Text == ";" || IsWord(read[at], Clauses))
+            tables.Add(new FromTable(
+                string.Join('.', parts), parts.Count > 1 ? OntologyTableKey.Fold(parts[0]) : null, OntologyTableKey.Fold(isRenamed ? read[at].Value : parts[^1]), isRenamed));
+            at = AfterCondition(read, at + (isRenamed ? 1 : 0));
+            if (at >= read.Count || read[at].Text == ";" || StartsClause(read, at))
             {
-                return (tables, known);
+                // A join after a clause: what looked like the clause was a name.
+                return read.Skip(at).Any(token => token.Is("JOIN")) ? null : tables;
             }
 
             if (read[at].Text != ",")
             {
-                while (at < read.Count && IsWord(read[at], Joins) && !read[at].Is("JOIN"))
+                while (at < read.Count && IsWord(read, at, Joins) && !read[at].Is("JOIN"))
                 {
                     at++;
                 }
@@ -133,10 +142,10 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<s
         }
     }
 
-    // Past ON … or USING (…): a condition only compares.
+    // Past ON …: a condition only compares.
     private static int AfterCondition(List<QueryToken> read, int at)
     {
-        if (at >= read.Count || !(read[at].Is("ON") || read[at].Is("USING")))
+        if (at >= read.Count || !read[at].Is("ON"))
         {
             return at;
         }
@@ -145,7 +154,7 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<s
         for (at++; at < read.Count; at++)
         {
             var isCall = at + 1 < read.Count && read[at + 1].Text == "(";
-            if (level == 0 && (read[at].Text is "," or ";" || IsWord(read[at], Clauses) || (IsWord(read[at], Joins) && !isCall)))
+            if (level == 0 && (read[at].Text is "," or ";" || StartsClause(read, at) || (IsWord(read, at, Joins) && !isCall)))
             {
                 break;
             }
@@ -156,10 +165,37 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<s
         return at;
     }
 
+    // LIMIT is a name like any other on SQL Server, and OPTION on SQLite: only what follows says that it is the clause.
+    private static bool StartsClause(List<QueryToken> read, int at)
+    {
+        if (!IsWord(read, at, Clauses))
+        {
+            return false;
+        }
+
+        var next = at + 1 < read.Count ? read[at + 1] : null;
+        return read[at].Value.ToUpperInvariant() switch
+        {
+            "GROUP" or "ORDER" => next?.Is("BY") == true,
+            "LIMIT" => next?.Kind is QueryTokenKind.Number or QueryTokenKind.Parameter,
+            "OPTION" => next?.Text == "(",
+            _ => true,
+        };
+    }
+
     private static bool IsName(QueryToken token) => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName;
 
     private static bool IsTableName(QueryToken token) =>
-        token.Kind == QueryTokenKind.QuotedName || (token.Kind == QueryTokenKind.Word && !Joins.Contains(token.Value) && !Clauses.Contains(token.Value) && !token.Is("ON") && !token.Is("USING") && !token.Is("AS"));
+        token.Kind == QueryTokenKind.QuotedName || (token.Kind == QueryTokenKind.Word && !Joins.Contains(token.Value) && !Clauses.Contains(token.Value) && !token.Is("ON") && !token.Is("AS"));
 
-    private static bool IsWord(QueryToken token, HashSet<string> words) => token.Kind == QueryTokenKind.Word && words.Contains(token.Value);
+    // Not a column or a table of that name: s.limit, left.id.
+    private static bool IsWord(List<QueryToken> read, int at, HashSet<string> words) =>
+        read[at].Kind == QueryTokenKind.Word && words.Contains(read[at].Value) && (at == 0 || read[at - 1].Text != ".") && (at + 1 >= read.Count || read[at + 1].Text != ".");
+
+    private sealed record FromTable(string Written, string? Schema, string Label, bool IsRenamed);
 }
+
+/// <summary>A result column that is a column as it is.</summary>
+/// <param name="Name">The column's name.</param>
+/// <param name="Table">The place of its table among the query's; <see langword="null"/> when the query doesn't say.</param>
+internal sealed record SelectedColumn(string Name, int? Table);

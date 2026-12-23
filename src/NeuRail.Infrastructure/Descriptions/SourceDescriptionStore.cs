@@ -40,11 +40,14 @@ public sealed class SourceDescriptionStore(FileArtifactStore contexts, TimeProvi
             .Select(row => new { row.Object, row.ValueTags })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        // And the tags people changed: a kept result must not show what is masked now, nor mask what shows.
+        // And the tags people changed: a kept result must not show what is masked now, nor mask what shows. With what they
+        // had seen of the source, so a kept reminder goes once someone has looked.
         var changed = (await SourceEditStore.FindAsync(db, key.Source, [key.Table], cancellationToken).ConfigureAwait(false))
-            .SelectMany(each => each.Edits.Columns.Where(column => column.Value.Label is not null).OrderBy(column => column.Key, StringComparer.Ordinal)
-                .SelectMany(column => new[] { each.Name, column.Key, column.Value.Label.ToString()! }));
-        List<string> parts = [.. rows.SelectMany(row => new[] { row.Object, row.ValueTags }), .. changed];
+            .Where(each => each.Edits.Columns.Values.Any(column => column.Label is not null))
+            .SelectMany(each => each.Edits.Columns.OrderBy(column => column.Key, StringComparer.Ordinal)
+                .SelectMany(column => new[] { column.Key, column.Value.Label?.ToString(), column.Value.Kind, column.Value.IsGone?.ToString() })
+                .Prepend(each.Edits.Place).Prepend(each.Name));
+        List<string?> parts = [.. rows.SelectMany(row => new[] { row.Object, row.ValueTags }), .. changed];
         return parts.Count == 0 ? string.Empty : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(parts))));
     }
 

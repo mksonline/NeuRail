@@ -130,6 +130,11 @@ internal sealed record SourceStructure(string Source, string Name, IReadOnlyList
     private static string Hash(IEnumerable<DescribedColumn> columns) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DescribedColumn.Write(columns))));
 
+    /// <summary>Whether a table's name is written with its schema.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool HasSchema(string name) => Parts(name).Schema is not null;
+
     private static (string? Schema, string Table) Parts(string name)
     {
         var parts = name.Split('.').Select(part => OntologyTableKey.Fold(part.Trim().Trim('[', ']', '"', '`'))).ToList();

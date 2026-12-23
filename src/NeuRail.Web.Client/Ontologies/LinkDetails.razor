@@ -3,7 +3,7 @@
 <div class="link-details" id="link-details">
     <p class="sentence" id="link-sentence" aria-live="polite">@Sentence</p>
     <div class="state-row">
-        <p class="state" id="link-state">@(Model.IsSource ? IsDraft ? "NeuRail's draft, not confirmed yet." : "Confirmed." : StateText)</p>
+        <p class="state" id="link-state">@StateText</p>
         @if (IsDraft)
         {
             <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmAsync" Disabled="@(Disabled || WhyNot is not null)" id="link-confirm">@(Ratio is { } known ? $"Confirm with {Percent(known)} match" : "Confirm link")</MudButton>
@@ -12,7 +12,7 @@
     @if (IsDraft && WhyNot is { } reason)
     {
         <p class="quiet" id="link-why-not">It can't be confirmed yet. @reason</p>
-        @if (IdChoices.Count > 0)
+        @if (IdChoices.Count > 0 && !Model.IsSource)
         {
             <ChoiceField Id="link-pick-id" Label="@($"What identifies one {Edge.Target}?")" Commit="PickIdAsync" Resets="true" Disabled="Disabled">
                 <option value="">Pick the ID…</option>

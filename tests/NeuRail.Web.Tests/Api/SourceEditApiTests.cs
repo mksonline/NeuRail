@@ -55,7 +55,7 @@ public sealed class SourceEditApiTests : IAsyncLifetime
         Assert.Equal("Who it is", document.SlotOf("Employee", "first_name")!.Description);
         Assert.Equal("internal", document.SlotOf("Employee", "Email")!.Annotation(OntologyAnnotations.Sensitivity));
         var events = await AuditAsync();
-        Assert.Equal([(AuditEventTypes.SourceEdited, "hr-db: Employees"), (AuditEventTypes.OntologySensitivityLowered, "hr-db: Employee.Email confidential → internal (only test data)")], events);
+        Assert.Equal([(AuditEventTypes.SourceEdited, "hr-db: Employees"), (AuditEventTypes.OntologySensitivityLowered, "hr-db: Employees.Email confidential → internal (only test data)")], events);
     }
 
     [Fact]

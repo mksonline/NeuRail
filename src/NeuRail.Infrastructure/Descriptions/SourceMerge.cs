@@ -15,7 +15,7 @@ internal sealed record MergeObject(SourceStructure Structure, SourceEdits Edits,
 /// <param name="Edits">The new edits, in the objects' order.</param>
 /// <param name="Problems">What the document says that a source's edits can't keep.</param>
 /// <param name="Unreasoned">The details whose tag was lowered with no reason.</param>
-/// <param name="Lowered">The lowerings, as the audit log words them, with their reasons.</param>
+/// <param name="Lowered">The lowerings, by the source's own names as the audit log words them, with their reasons.</param>
 internal sealed record TakenEdits(
     IReadOnlyList<SourceEdits> Edits, IReadOnlyList<string> Problems, IReadOnlyList<string> Unreasoned, IReadOnlyList<(string Change, string Why)> Lowered);
 
@@ -132,7 +132,7 @@ internal sealed class SourceMerge
             Name = Name(name, thing.Name, thing.Generated, each.Edits.Name),
             Aliases = Words(now.Aliases),
             Description = Text(now.Description),
-            Status = Status(now.Annotation(OntologyAnnotations.Status), thing.Class.Annotation(OntologyAnnotations.Status)),
+            Status = Status(now.Annotation(OntologyAnnotations.Status), thing.Class.Annotation(OntologyAnnotations.Status), each.Edits.Status),
             Columns = columns,
         };
     }
@@ -163,7 +163,7 @@ internal sealed class SourceMerge
             Name = Name(name, detail.Name, detail.Generated, was?.Name),
             Aliases = Words(now.Aliases),
             Description = Text(now.Description),
-            Status = Status(now.Annotation(OntologyAnnotations.Status), detail.Found.Annotation(OntologyAnnotations.Status)),
+            Status = Status(now.Annotation(OntologyAnnotations.Status), detail.Found.Annotation(OntologyAnnotations.Status), was?.Status),
         };
         var stated = OntologySensitivity.Label(now);
         if (stated is null && now.Annotations.ContainsKey(OntologyAnnotations.Sensitivity))
@@ -196,7 +196,7 @@ internal sealed class SourceMerge
 
         if (label < before || was?.Label is null)
         {
-            lowered.Add(($"{full} {Lower(before)} → {Lower(label)}", reason));
+            lowered.Add(($"{each.Structure.Name}.{detail.Column} {Lower(before)} → {Lower(label)}", reason));
         }
 
         return edit with { Label = label, From = was?.From ?? before, Reason = reason };
@@ -357,8 +357,15 @@ internal sealed class SourceMerge
     private static string? Text(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     // A document knows drafts and confirmed parts; a detail a person turned off is a draft there.
-    private static string? Status(string? now, string? generated)
+    // What a person said stays while it is untouched: a link they confirmed is a plain detail, confirmed anyway, where the
+    // table it points at isn't shown.
+    private static string? Status(string? now, string? generated, string? said)
     {
+        if (said is not null && IsConfirmed(now) == IsConfirmed(Written(said)))
+        {
+            return said;
+        }
+
         var (isConfirmed, was) = (IsConfirmed(now), IsConfirmed(generated));
         return isConfirmed == was ? null : isConfirmed ? SourceEdits.Confirmed : SourceEdits.Hidden;
     }

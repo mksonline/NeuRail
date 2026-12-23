@@ -40,8 +40,10 @@ public sealed partial class DetailSettings
     // Only what is known of a source says this: NeuRail just looked at its columns.
     private bool IsGone => Model.IsSource && ThingColumns.Of(Document, Model.Suggested, Thing).All(each => each.Column != Column);
 
+    private string UsableLabel => Model.IsSource ? "It may be used" : "Chat may use it";
+
     private string WhyShown => Model.IsSource
-        ? "Why may it be shown? Every workflow here that reads it shows it from now on, for later rows too, and also if the source changes. The change is audited."
+        ? "Why may it be shown? Every Data Table here with no ontology named shows it from now on wherever it is read as it is, for later rows too, and also if the source changes. The change is audited."
         : "Why may it be shown? The change is audited, and Check keeps warning about it (FCH7601).";
 
     private string Kind => OntologyKinds.Of(Document, Slot);

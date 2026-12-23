@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Infrastructure.Artifacts;
 using NeuRail.Infrastructure.Data;
@@ -93,4 +94,20 @@ internal sealed class SourceEditStore(FileArtifactStore contexts)
 /// <param name="Name">Its name exactly as its source wrote it when it was saved.</param>
 /// <param name="Edits">The edits.</param>
 /// <param name="Version">The version to save on.</param>
-internal sealed record EditedObject(OntologyTableKey Key, string Object, string Name, SourceEdits Edits, int Version);
+internal sealed record EditedObject(OntologyTableKey Key, string Object, string Name, SourceEdits Edits, int Version)
+{
+    /// <summary>
+    /// The edits as they count for an object of this name. Two that differ only in case share them, but a lowered tag holds
+    /// only for the one it was given to.
+    /// </summary>
+    /// <param name="name">The object's name, as its source writes it.</param>
+    /// <returns>The edits.</returns>
+    public EditedObject For(string name) => name == Name ? this : this with
+    {
+        Edits = Edits with
+        {
+            Columns = Edits.Columns.Select(each => (each.Key, Value: each.Value.Label < Sensitivity.Confidential ? each.Value with { Label = null, From = null, Reason = null } : each.Value))
+                .Where(each => !each.Value.IsEmpty).ToDictionary(each => each.Key, each => each.Value, StringComparer.Ordinal),
+        },
+    };
+}

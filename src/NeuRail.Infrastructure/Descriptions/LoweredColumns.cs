@@ -18,12 +18,12 @@ internal static class LoweredColumns
     {
         if (read.Tokens is not { } tokens)
         {
-            return new ReadShape([read.Named!], [.. read.Table.Columns.Select(column => column.Name)], IsWhole: true);
+            return Whole(read.Named!, read.Table);
         }
 
         return PlainSelect.Of(tokens) switch
         {
-            { IsStar: true, Tables: [var table] } => new ReadShape([table], [.. read.Table.Columns.Select(column => column.Name)], IsWhole: true),
+            { IsStar: true, Tables: [var table] } => Whole(table, read.Table),
             { IsStar: false } select when select.Columns.Count == read.Table.Columns.Count => new ReadShape(select.Tables, select.Columns, IsWhole: false),
             _ => null,
         };
@@ -37,19 +37,22 @@ internal static class LoweredColumns
     /// <returns>The tags of the columns that show, by their place in the result, and what keeps others masked.</returns>
     public static LoweredResult Of(TableRead read, ReadShape shape, IReadOnlyList<EditedObject> edited, SourceLooks looks)
     {
-        var objects = new List<(SourceStructure Structure, SourceEdits Edits, Func<string, IReadOnlyList<string>> Columns)>();
+        var tables = new List<List<(SourceStructure Structure, SourceEdits Edits, Func<string, IReadOnlyList<string>> Columns)>>();
         foreach (var table in shape.Tables)
         {
             var named = looks.Named(table);
-            if (named.Count == 0 || named.Any(look => edited.Any(each => each.Object == look.Structure.Object && each.Name != look.Structure.Name)) || (looks.IsCut && !(named.Count == 1 && named[0].Structure.Name == table.Trim())))
+            if (named.Count == 0 || named.Any(look => !SaysWhich(table, look.Structure) || edited.Any(each => each.Object == look.Structure.Object && each.Name != look.Structure.Name)) || (looks.IsCut && !(named.Count == 1 && named[0].Structure.Name == table.Trim())))
             {
-                // Not in the catalog, such as a synonym or a function; a file written another way (pay.csv and Pay.csv can
-                // be two); or a catalog too big to rule out a second table of the name.
+                // Not in the catalog, such as a synonym or a function, or with no schema, when a synonym may be meant that
+                // the catalog doesn't list; a file written another way (pay.csv and Pay.csv can be two); or a catalog too
+                // big to rule out a second table of the name.
                 return LoweredResult.NotKnown(read, shape, edited);
             }
 
-            objects.AddRange(named.Select(look => (look.Structure, edited.FirstOrDefault(each => each.Object == look.Structure.Object)?.Edits ?? SourceEdits.None, ColumnsOf(look.Structure, shape.IsWhole))));
+            tables.Add([.. named.Select(look => (look.Structure, edited.FirstOrDefault(each => each.Object == look.Structure.Object)?.Edits ?? SourceEdits.None, ColumnsOf(look.Structure, shape.IsWhole)))]);
         }
+
+        var objects = tables.SelectMany(each => each).ToList();
 
         if (shape.IsWhole && !objects.Exists(each => TableDescriber.NamesFit(each.Structure.Columns, read.Table)))
         {
@@ -59,10 +62,10 @@ internal static class LoweredColumns
         var shown = new Dictionary<int, Sensitivity>();
         for (var i = 0; i < shape.Columns.Count; i++)
         {
-            // Every column of every table that this one may be: each must be lowered.
-            if (shape.Columns[i] is { } name && objects.ConvertAll(each => (each.Edits, Names: each.Columns(name))) is var found
-                && (shape.IsWhole ? found.TrueForAll(each => each.Names.Count > 0) : found.Exists(each => each.Names.Count > 0))
-                && found.SelectMany(each => each.Names.Select(column => each.Edits.Columns.GetValueOrDefault(column)?.Label ?? Sensitivity.Confidential)).Max() is < Sensitivity.Confidential and var label)
+            // Every column of every table that this one may be: each must be lowered. A table the query names for it must have it.
+            if (shape.Columns[i] is { } column && (column.Table is { } at ? tables[at] : objects).ConvertAll(each => (each.Edits, Names: each.Columns(column.Name))) is var found
+                && (column.Table is not null ? found.TrueForAll(each => each.Names.Count > 0) : found.Exists(each => each.Names.Count > 0))
+                && found.SelectMany(each => each.Names.Select(name => each.Edits.Columns.GetValueOrDefault(name)?.Label ?? Sensitivity.Confidential)).Max() is < Sensitivity.Confidential and var label)
             {
                 shown[i] = label;
             }
@@ -70,6 +73,11 @@ internal static class LoweredColumns
 
         return new LoweredResult(shown, [], shown.Count == 0 && !shape.IsWhole ? [] : [.. objects.Select(each => (each.Structure.Name, Review: SourceReview.Of(each.Structure, each.Edits, looks.Place))).Where(each => each.Review.IsDue).DistinctBy(each => each.Name)]);
     }
+
+    private static ReadShape Whole(string named, Table table) => new([named], [.. table.Columns.Select(column => new SelectedColumn(column.Name, 0))], IsWhole: true);
+
+    // Where tables have schemas, a name without one is the login's own table or synonym, whatever the catalog lists.
+    private static bool SaysWhich(string written, SourceStructure structure) => structure.IsFile || SourceStructure.HasSchema(written) || !SourceStructure.HasSchema(structure.Name);
 
     // A whole read makes names fit for formulas; a query writes them as the source does, in any case.
     private static Func<string, IReadOnlyList<string>> ColumnsOf(SourceStructure structure, bool isWhole)
@@ -88,9 +96,9 @@ internal static class LoweredColumns
 
 /// <summary>What a read's columns are, as far as the read itself says.</summary>
 /// <param name="Tables">The tables it reads, as written.</param>
-/// <param name="Columns">Each result column's name; <see langword="null"/> for one that isn't a column as it is.</param>
+/// <param name="Columns">Each result column; <see langword="null"/> for one that isn't a column as it is.</param>
 /// <param name="IsWhole">Whether it gives every column of one table, named as a read names them.</param>
-internal sealed record ReadShape(IReadOnlyList<string> Tables, IReadOnlyList<string?> Columns, bool IsWhole);
+internal sealed record ReadShape(IReadOnlyList<string> Tables, IReadOnlyList<SelectedColumn?> Columns, bool IsWhole);
 
 /// <summary>What lowered tags do to a read.</summary>
 /// <param name="Shown">The tags of the columns that show, by place.</param>
@@ -109,6 +117,6 @@ internal sealed record LoweredResult(IReadOnlyDictionary<int, Sensitivity> Shown
     public static LoweredResult NotKnown(TableRead read, ReadShape shape, IReadOnlyList<EditedObject> edited)
     {
         var lowered = edited.SelectMany(each => each.Edits.Lowered).SelectMany(name => new[] { name, TableBuilder.NameOf(name) }).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return None with { Unknown = [.. read.Table.Columns.Where((_, i) => shape.Columns[i] is { } name && lowered.Contains(name)).Select(column => column.Name)] };
+        return None with { Unknown = [.. read.Table.Columns.Where((_, i) => shape.Columns[i] is { } column && lowered.Contains(column.Name)).Select(column => column.Name)] };
     }
 }

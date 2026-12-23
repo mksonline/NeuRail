@@ -111,7 +111,7 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
         _dialogs.On("#detail-confidential", each => each.Change(false));
 
         // Nothing changes before it says why.
-        _dialogs.WaitForAssertion(() => Assert.Contains("Every workflow here", _dialogs.Find("#detail-lower label").TextContent, StringComparison.Ordinal));
+        _dialogs.WaitForAssertion(() => Assert.Contains("Every Data Table here with no ontology named", _dialogs.Find("#detail-lower label").TextContent, StringComparison.Ordinal));
         Assert.True(_dialogs.Find("#lower-confirm").HasAttribute("disabled"));
         _dialogs.On("#lower-reason", each => each.Input("only test data"));
         _dialogs.On("#lower-confirm", each => each.Click());
@@ -148,6 +148,26 @@ public sealed class SourceOntologyDialogTests : ClientTestContext
 
         _dialogs.WaitForAssertion(() => Assert.True(_dialogs.Find("#source-save").HasAttribute("disabled")));
         Assert.Equal(string.Empty, _dialogs.Find("#thing-meaning").GetAttribute("value") ?? string.Empty);
+    }
+
+    [Fact]
+    public void Edit_RenamedThenReset_LeavesOneDetailForItsColumn()
+    {
+        OpenEmployees();
+        _dialogs.On("#detail-contact", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.Single(_dialogs.FindAll("#detail-name")));
+        _dialogs.On("#detail-name", each => each.Change("reach"));
+        _dialogs.WaitForAssertion(() => Assert.NotEmpty(_dialogs.FindAll("#detail-reach")));
+
+        _dialogs.On("#thing-reset", each => each.Click());
+
+        // A name no thing has any more couldn't be saved.
+        _dialogs.WaitForAssertion(() => Assert.NotEmpty(_dialogs.FindAll("#detail-contact")));
+        _dialogs.On("#thing-meaning", each => each.Change("One person we employ"));
+        _dialogs.WaitForAssertion(() => Assert.False(_dialogs.Find("#source-save").HasAttribute("disabled")));
+        _dialogs.On("#source-save", each => each.Click());
+        _dialogs.WaitForAssertion(() => Assert.NotNull(Api.LastSourceSaved));
+        Assert.DoesNotContain("reach", Api.LastSourceSaved!.Document, StringComparison.Ordinal);
     }
 
     [Fact]
