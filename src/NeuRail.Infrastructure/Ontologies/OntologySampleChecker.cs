@@ -1,7 +1,6 @@
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
-using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -194,19 +193,28 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
     // details are gathered once per document and each column's label worked out once: a thing can have thousands.
     internal sealed class ColumnLabels(OntologyDocument document)
     {
-        private readonly Lazy<ILookup<(string Table, string Column), (string Detail, OntologySlot Slot)>> _details = new(() => document.Classes.Keys
-            .Select(thing => (thing, table: TableOf(document, thing)))
+        private readonly Lazy<ILookup<(OntologyTableKey Table, string Column), (string Detail, OntologySlot Slot)>> _details = new(() => document.Classes.Keys
+            .Select(thing => (thing, table: OntologyTableKey.Of(document, thing)))
             .Where(each => each.table is not null)
             .SelectMany(each => document.SlotNamesOf(each.thing).Select(detail => (each.table, detail, slot: document.SlotOf(each.thing, detail)!)))
             .Where(each => each.slot is not null)
             .Distinct()
-            .ToLookup(each => (each.table!, (each.slot.Annotation(OntologyAnnotations.Column) ?? each.detail).ToUpperInvariant()), each => (each.detail, each.slot)));
+            .ToLookup(each => (each.table!.Value, (each.slot.Annotation(OntologyAnnotations.Column) ?? each.detail).ToUpperInvariant()), each => (each.detail, each.slot)));
 
-        private readonly Dictionary<(string Table, string Column, Sensitivity? Own), Sensitivity> _labels = [];
+        private readonly Lazy<Func<OntologyTableKey, IEnumerable<OntologyTableKey>>> _same = new(() =>
+            OntologyTableKey.Finder(document.Classes.Keys.Select(thing => OntologyTableKey.Of(document, thing)).OfType<OntologyTableKey>()));
+
+        private readonly Dictionary<string, OntologyTableKey?> _tables = new(StringComparer.Ordinal);
+        private readonly Dictionary<(OntologyTableKey Table, string Column, Sensitivity? Own), Sensitivity> _labels = [];
 
         public Sensitivity On(string thing, TableColumn column, Sensitivity label)
         {
-            if (TableOf(document, thing) is not { } table)
+            if (!_tables.TryGetValue(thing, out var known))
+            {
+                _tables[thing] = known = OntologyTableKey.Of(document, thing);
+            }
+
+            if (known is not { } table)
             {
                 return label;
             }
@@ -214,18 +222,13 @@ internal sealed class OntologySampleChecker(IDataTableSource tables) : IOntology
             var key = (table, column.Name.ToUpperInvariant(), column.Sensitivity);
             if (!_labels.TryGetValue(key, out var strictest))
             {
-                strictest = _details.Value[(key.table, key.Item2)].Aggregate(
+                strictest = _same.Value(table).SelectMany(same => _details.Value[(same, key.Item2)]).Aggregate(
                     Sensitivity.Public, (so, each) => SensitivityHints.Stricter(so, SensitivityOf(each.Detail, each.Slot, column)));
                 _labels[key] = strictest;
             }
 
             return SensitivityHints.Stricter(label, strictest);
         }
-
-        // The table's own name without its schema, as reads match it (Employees is dbo.Employees); a store's file by its whole name.
-        private static string? TableOf(OntologyDocument document, string thing) =>
-            document.HomeOf(thing) is not { } home ? null
-            : $"{home.Source}|{(ReferenceSyntax.Store.HasReferences(home.Source) ? home.Table : home.Table.Split('.')[^1])}".ToUpperInvariant();
     }
 
     // The first row of each different, non-empty value of a column.

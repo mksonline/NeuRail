@@ -1,13 +1,14 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
-using NeuRail.Core.References;
+using NeuRail.Infrastructure.Ontologies;
 
 namespace NeuRail.Web.Api;
 
 /// <summary>
 /// The sensitivity labels of an ontology's details by the column each reads (source, table, column), so a save can name
-/// what it lowered and Peek masks by the saved label. Columns are matched by source, table and column and by name, so
-/// renaming a detail or its thing, or adding a thing that isn't saved yet, doesn't hide a label.
+/// what it lowered and Peek masks by the saved label. Columns are matched by table (<see cref="OntologyTableKey"/>) and
+/// column and by name, so renaming a detail or its thing, writing its file another way, or adding a thing that isn't
+/// saved yet, doesn't hide a label.
 /// </summary>
 internal static class OntologyLabels
 {
@@ -19,13 +20,21 @@ internal static class OntologyLabels
     {
         // A detail is compared with what read the same column before, and with the detail of the same name, whichever was
         // stricter: changing the table, the column or the name in the same save can't hide a lowering.
-        var old = Saved.Of(before);
+        // Both sides are looked up alike, so a workbook whose sheet isn't named, which may be any, lowers nothing by itself.
+        var (old, now) = (new Labels(before), new Labels(after));
         var lowered = new List<(string Change, string? Why)>();
-        foreach (var (key, now) in Effective(after))
+        foreach (var (key, column) in now.ByColumn)
         {
-            if (old.Label(key, now.Name) is { } earlier && now.Label < earlier)
+            // Looked up once per column: hundreds of thousands of details can read one.
+            var label = now.On(key)!.Value;
+            var earlier = old.On(key);
+            // A column that is lowered is said once, by its strictest detail; a detail that was stricter elsewhere, by its name.
+            foreach (var each in column.Details)
             {
-                lowered.Add(($"{now.Name} {Lower(earlier)} → {Lower(now.Label)}", now.Why));
+                if (old.Stricter(earlier, each.Name) is { } stricter && label < stricter && (each.Name == column.Strictest.Name || earlier is null || stricter > earlier))
+                {
+                    lowered.Add(($"{each.Name} {Lower(stricter)} → {Lower(label)}", each.Why));
+                }
             }
         }
 
@@ -60,7 +69,7 @@ internal static class OntologyLabels
     /// <param name="thing">The thing in the sent document, maybe not saved.</param>
     /// <returns>The saved labels by detail name.</returns>
     public static Dictionary<string, Sensitivity> SavedLabels(OntologyDocument saved, OntologyDocument sent, string thing) =>
-        SavedLabels(Saved.Of(saved), sent, thing);
+        SavedLabels(new Labels(saved), sent, thing);
 
     /// <summary><see cref="SavedLabels(OntologyDocument, OntologyDocument, string)"/> for many things of one document: each is worked out once.</summary>
     /// <param name="saved">The saved document.</param>
@@ -68,17 +77,18 @@ internal static class OntologyLabels
     /// <returns>A thing's saved labels by detail name.</returns>
     public static Func<string, Dictionary<string, Sensitivity>> SavedLabels(OntologyDocument saved, OntologyDocument sent)
     {
-        var old = Saved.Of(saved);
+        var old = new Labels(saved);
         var known = new Dictionary<string, Dictionary<string, Sensitivity>>(StringComparer.Ordinal);
         return thing => known.TryGetValue(thing, out var labels) ? labels : known[thing] = SavedLabels(old, sent, thing);
     }
 
-    private static Dictionary<string, Sensitivity> SavedLabels(Saved old, OntologyDocument sent, string thing)
+    private static Dictionary<string, Sensitivity> SavedLabels(Labels old, OntologyDocument sent, string thing)
     {
         var labels = new Dictionary<string, Sensitivity>(StringComparer.Ordinal);
+        var table = TableOf(sent, thing);
         foreach (var detail in sent.Classes.ContainsKey(thing) ? sent.SlotNamesOf(thing) : [])
         {
-            if (sent.SlotOf(thing, detail) is { } slot && old.Label(KeyOf(sent, thing, detail, slot), $"{thing}.{detail}") is { } label)
+            if (sent.SlotOf(thing, detail) is { } slot && old.Stricter(old.On((table, ColumnOf(detail, slot))), $"{thing}.{detail}") is { } label)
             {
                 labels[detail] = label;
             }
@@ -87,67 +97,87 @@ internal static class OntologyLabels
         return labels;
     }
 
-    // Each detail's effective label by (source, table, column), links included (their key column can be lowered too); a
-    // thing without a source or table is keyed by its name.
-    private static Dictionary<(string Source, string Table, string Column), (Sensitivity Label, string Name, string? Why)> Effective(OntologyDocument document)
-    {
-        var labels = new Dictionary<(string Source, string Table, string Column), (Sensitivity Label, string Name, string? Why)>();
-        foreach (var (thing, _) in document.Classes)
-        {
-            foreach (var detail in document.SlotNamesOf(thing))
-            {
-                if (document.SlotOf(thing, detail) is not { } slot)
-                {
-                    continue;
-                }
+    // Only a thing with a source and a table is read; any other is known by its name alone, so it can't stand in for a table.
+    private static OntologyTableKey TableOf(OntologyDocument document, string thing) =>
+        OntologyTableKey.Of(document, thing) ?? OntologyTableKey.Nowhere(thing);
 
-                var key = KeyOf(document, thing, detail, slot);
-                var label = OntologySensitivity.Of(detail, slot);
-                var why = slot.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim();
-                // Two details reading one column: the stricter one counts, so neither can lower it alone.
-                if (!labels.TryGetValue(key, out var known) || label > known.Label)
-                {
-                    labels[key] = (label, $"{thing}.{detail}", string.IsNullOrEmpty(why) ? null : why);
-                }
-            }
-        }
-
-        return labels;
-    }
-
-    private static (string Source, string Table, string Column) KeyOf(OntologyDocument document, string thing, string detail, OntologySlot slot)
-    {
-        var definition = document.Classes[thing];
-        var source = definition.Annotation(OntologyAnnotations.Source) ?? string.Empty;
-        // The table's own name, without a schema or quotes, as reads match it; a store's file by its whole name.
-        var table = (definition.Annotation(OntologyAnnotations.Table) is not { Length: > 0 } named ? thing
-            : ReferenceSyntax.Store.HasReferences(source) ? named.Trim()
-            : named.Split('.')[^1].Trim().Trim('[', ']', '"', '`')).ToUpperInvariant();
-        return (source.ToUpperInvariant(), table, (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant());
-    }
+    // As a read finds a column in the table: by its name, ignoring case.
+    private static string ColumnOf(string detail, OntologySlot slot) => (slot.Annotation(OntologyAnnotations.Column) ?? detail).ToUpperInvariant();
 
     private static string Lower(Sensitivity label) => label.ToString().ToLowerInvariant();
 
     private static OntologySlot Unlabelled(OntologySlot slot) => slot.WithAnnotation(OntologyAnnotations.Sensitivity, null);
 
-    // The saved labels by column and by "Thing.detail", the stricter of the two counting.
-    private sealed record Saved(
-        Dictionary<(string Source, string Table, string Column), (Sensitivity Label, string Name, string? Why)> ByColumn,
-        Dictionary<string, Sensitivity> ByName)
+    // A document's effective labels by column, links included (their key column can be lowered too), and by "Thing.detail".
+    private sealed class Labels
     {
-        public static Saved Of(OntologyDocument document)
+        private readonly Dictionary<string, Sensitivity> _byName = new(StringComparer.Ordinal);
+        private readonly Dictionary<(OntologyTableKey Table, string Column), Sensitivity?> _onAnySheet = [];
+        private readonly Func<OntologyTableKey, IEnumerable<OntologyTableKey>> _same;
+
+        public Labels(OntologyDocument document)
         {
-            var byColumn = Effective(document);
-            var byName = byColumn.Values
-                .GroupBy(each => each.Name, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.Max(each => each.Label), StringComparer.Ordinal);
-            return new Saved(byColumn, byName);
+            foreach (var (thing, _) in document.Classes)
+            {
+                var table = TableOf(document, thing);
+                foreach (var detail in document.SlotNamesOf(thing))
+                {
+                    if (document.SlotOf(thing, detail) is not { } slot)
+                    {
+                        continue;
+                    }
+
+                    var label = OntologySensitivity.Of(detail, slot);
+                    var why = slot.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim();
+                    var key = (table, ColumnOf(detail, slot));
+                    if (!ByColumn.TryGetValue(key, out var column))
+                    {
+                        ByColumn[key] = column = new Column();
+                    }
+
+                    // Names may hold dots, so two details can have one full name: the stricter label counts there too.
+                    var name = $"{thing}.{detail}";
+                    column.Add((label, name, string.IsNullOrEmpty(why) ? null : why));
+                    _byName[name] = _byName.TryGetValue(name, out var known) ? SensitivityHints.Stricter(known, label) : label;
+                }
+            }
+
+            _same = OntologyTableKey.Finder(ByColumn.Keys.Select(key => key.Table));
         }
 
-        public Sensitivity? Label((string Source, string Table, string Column) key, string name)
+        public Dictionary<(OntologyTableKey Table, string Column), Column> ByColumn { get; } = [];
+
+        // The strictest label on a column, over every table the key can be. A blank sheet can be any of hundreds, and
+        // hundreds of things can leave it blank, so its answer is remembered.
+        public Sensitivity? On((OntologyTableKey Table, string Column) key)
         {
-            Sensitivity? label = ByColumn.TryGetValue(key, out var same) ? same.Label : null;
-            return ByName.TryGetValue(name, out var named) && (label is null || named > label) ? named : label;
+            if (key.Table.Sheet is not "")
+            {
+                return Strictest();
+            }
+
+            return _onAnySheet.TryGetValue(key, out var known) ? known : _onAnySheet[key] = Strictest();
+
+            Sensitivity? Strictest() =>
+                _same(key.Table).Max(table => ByColumn.TryGetValue((table, key.Column), out var column) ? column.Strictest.Label : (Sensitivity?)null);
+        }
+
+        // The stricter of a column's label and the one the detail of this name had, wherever it read.
+        public Sensitivity? Stricter(Sensitivity? label, string name) =>
+            _byName.TryGetValue(name, out var named) && (label is null || named > label) ? named : label;
+    }
+
+    // The details that read one column: the strictest one counts, so none can lower it alone.
+    private sealed class Column
+    {
+        public List<(Sensitivity Label, string Name, string? Why)> Details { get; } = [];
+
+        public (Sensitivity Label, string Name, string? Why) Strictest { get; private set; }
+
+        public void Add((Sensitivity Label, string Name, string? Why) detail)
+        {
+            Strictest = Details.Count == 0 || detail.Label > Strictest.Label ? detail : Strictest;
+            Details.Add(detail);
         }
     }
 }

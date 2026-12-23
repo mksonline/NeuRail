@@ -326,6 +326,91 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         Assert.DoesNotContain(pair, cell => cell.Value == "on leave");
     }
 
+    // The same file or sheet written another way: a read takes them for one, so a label on one holds for the other.
+    public static TheoryData<string, string, string, string> Respelled => new()
+    {
+        { "$store:Data", "staff.csv", "$store:Data", "/staff.csv" },
+        { "$store:Data", "staff.csv", "$store:Data", "\\staff.csv " },
+        { "$store:Data", "staff.csv", "see $STORE:data", "STAFF.csv" },
+        { "$store:Data", "team.xlsx#Staff", "$store:Data", "/team.xlsx#staff " },
+        { "$store:Data", "team.xlsx#Staff", "$store:Data", "team.xlsx# " },
+        { "$store:Data", "team.xlsx#Staff", "$store:Data", "team.xlsx " },
+        { "$store:Data", "team.xlsx# ", "$store:Data", "team.xlsx#Staff" },
+        { "Sales", "customers", "Sales", " main.customers " },
+    };
+
+    [Theory]
+    [MemberData(nameof(Respelled))]
+    public async Task PeekAsync_TheSameFileWrittenAnotherWay_IsMaskedByTheStricterLabel(string source, string table, string otherSource, string otherTable)
+    {
+        AddStaff();
+        await using var scope = _host.CreateScope();
+
+        var peek = await scope.ServiceProvider.GetRequiredService<IOntologySampleChecker>().PeekAsync(Twice(source, table, otherSource, otherTable), "Other", Token);
+
+        Assert.NotEmpty(peek.Rows);
+        Assert.All(peek.Rows, row => Assert.Equal(OntologyPeekCell.Mask, Assert.Single(row, cell => cell.Detail == "other_name").Value));
+    }
+
+    [Theory]
+    [MemberData(nameof(Respelled))]
+    public async Task CheckAsync_TheSameFileWrittenAnotherWay_MasksThePairByTheStricterLabel(string source, string table, string otherSource, string otherTable)
+    {
+        AddStaff();
+
+        var report = await CheckAsync(Twice(source, table, otherSource, otherTable));
+
+        var pair = Assert.Single(report.Links, link => link.Thing == "Visit").Pair!;
+        Assert.Equal(OntologyPeekCell.Mask, Assert.Single(pair, cell => cell.Detail == "other_name").Value);
+    }
+
+    [Theory]
+    [InlineData("staff.csv", "/staff.csv", "staff.csv", null)]
+    [InlineData("team.xlsx#Staff", "/team.xlsx#Staff", "team.xlsx", "staff")]
+    [InlineData("team.xlsx#Staff", "team.xlsx# ", "team.xlsx", null)]
+    public async Task ReadAsync_UnderAnOntologyThatWritesTheFileTwoWays_KeepsTheStricterLabel(string shown, string labelled, string path, string? sheet)
+    {
+        AddStaff();
+        await using var scope = _host.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        db.Ontologies.Add(new OntologyRecord { Name = "Twice", Document = OntologySerializer.Write(Twice("$store:Data", labelled, "$store:Data", shown), OntologyFormat.Yaml) });
+        await db.SaveChangesAsync(Token);
+
+        var table = await scope.ServiceProvider.GetRequiredService<IDataTableSource>().ReadAsync(new DataTableQuery { Store = "$store:Data", Path = path, Sheet = sheet, Ontology = "Twice" }, Token);
+
+        Assert.Equal(Sensitivity.Confidential, table.Columns[table.IndexOf("name")].Sensitivity);
+    }
+
+    private void AddStaff()
+    {
+        _stores.Files["staff.csv"] = Encoding.UTF8.GetBytes("id,name\n1,Ana\n2,Bo\n");
+        _stores.Files["visits.csv"] = Encoding.UTF8.GetBytes("visit,staff\n10,1\n11,2\n");
+        _stores.Files["team.xlsx"] = Tables.Workbooks.Create(
+            ("Staff", Tables.Workbooks.Row(1, "id", "name") + Tables.Workbooks.Row(2, 1, "Ana") + Tables.Workbooks.Row(3, 2, "Bo")),
+            ("Rooms", Tables.Workbooks.Row(1, "id", "name") + Tables.Workbooks.Row(2, 1, "Attic")));
+    }
+
+    // Two things on one table, the first with the name Confidential and the second with it Public, and a visit that links to the second.
+    private static OntologyDocument Twice(string source, string table, string otherSource, string otherTable)
+    {
+        static OntologyMap<OntologyValue> Home(string source, string table) =>
+            OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of(source)), (OntologyAnnotations.Table, OntologyValue.Of(table)));
+        static OntologySlot On(string column, string? label = null) =>
+            new OntologySlot { Annotations = OntologyMap.Of((OntologyAnnotations.Column, OntologyValue.Of(column))) }.WithAnnotation(OntologyAnnotations.Sensitivity, label);
+        return new OntologyDocument
+        {
+            Classes = OntologyMap.Of(
+                ("Labelled", new OntologyClass { Slots = ["name"], Annotations = Home(source, table) }),
+                ("Other", new OntologyClass { Slots = ["other_id", "other_name"], Annotations = Home(otherSource, otherTable) }),
+                ("Visit", new OntologyClass { Slots = ["who"], Annotations = Home("$store:Data", "visits.csv") })),
+            Slots = OntologyMap.Of(
+                ("name", On("name", "confidential")),
+                ("other_id", On("id") with { Identifier = true }),
+                ("other_name", On("name", "public")),
+                ("who", On("staff") with { Range = "Other" })),
+        };
+    }
+
     private void AddBook() => _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
         ("Sales", Tables.Workbooks.Row(1, "region", "amount", "email") + Tables.Workbooks.Row(2, "North", 1200.5, "a@b.test")),
         ("Staff", Tables.Workbooks.Row(1, "name") + Tables.Workbooks.Row(2, "Ana")));
