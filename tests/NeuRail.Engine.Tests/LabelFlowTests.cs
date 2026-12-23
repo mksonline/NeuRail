@@ -29,6 +29,7 @@ public sealed class LabelFlowTests
         var services = new ServiceCollection()
             .AddSingleton<TimeProvider>(_time).AddWidgetService<TimeProvider>()
             .AddSingleton<IDocumentStores>(_stores).AddWidgetService<IDocumentStores>()
+            .AddSingleton<IDataTableSource>(new OneRow()).AddWidgetService<IDataTableSource>()
             .AddSingleton<IArtifactWorkspace>(_artifacts)
             .AddSingleton<ISourceFingerprints>(_artifacts)
             .BuildServiceProvider();
@@ -49,6 +50,20 @@ public sealed class LabelFlowTests
 
         Assert.Equal("Confidential", Output(events, "k", "label"));
         Assert.Equal(Sensitivity.Confidential, Assert.Single(_artifacts.Kept).Sensitivity);
+    }
+
+    [Fact]
+    public async Task RunAsync_ATableReadFromAStore_TakesItsLabelAndIsReused()
+    {
+        _stores.Label = Sensitivity.Confidential;
+        var workflow = Workflow([Node("r", "test.file-table"), Node("k", "test.label-keeper")], ("r.text", "k.text"));
+        await _harness.RunAsync(workflow, Cached, Token);
+
+        var second = await _harness.RunAsync(workflow, Cached, Token);
+
+        Assert.Equal("Confidential", Output(second, "k", "label"));
+        Assert.Equal(Sensitivity.Confidential, Assert.Single(_artifacts.Kept).Sensitivity);
+        Assert.All(second.OfType<WidgetSucceeded>(), step => Assert.True(step.FromCache));
     }
 
     [Fact]
@@ -135,4 +150,10 @@ public sealed class LabelFlowTests
 
     private static string Output(IReadOnlyList<RunEvent> events, string widgetId, string portId) =>
         events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == widgetId).Outputs.Single(output => output.PortId == portId).Text;
+
+    private sealed class OneRow : IDataTableSource
+    {
+        public Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(new Table("a", [new("line", ColumnType.Text)], [["alpha"]]));
+    }
 }

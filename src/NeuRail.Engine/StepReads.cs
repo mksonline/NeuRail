@@ -185,9 +185,10 @@ internal sealed class RecordingDocumentStores(IDocumentStores inner, StepReads r
 
 /// <summary>
 /// The step's view of <see cref="IDataTableSource"/> (DEC-092): a CSV file's read is fingerprinted like any store read;
-/// a database read can't be, so its step is never cached.
+/// a database read can't be, so its step is never cached. The file's store gives the step its label, as any store read
+/// does (DEC-099).
 /// </summary>
-internal sealed class RecordingDataTableSource(IDataTableSource inner, StepReads reads, SourceChecker checker) : IDataTableSource
+internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocumentStores stores, StepReads reads, SourceChecker checker) : IDataTableSource
 {
     /// <inheritdoc />
     public async Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
@@ -197,6 +198,7 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, StepReads
         {
             var hash = await checker.HashAsync(store, path, cancellationToken).ConfigureAwait(false);
             reads.Add(new SourceRead(SourceReadKind.File, store, path, hash));
+            reads.Raise(await stores.SensitivityAsync(store, cancellationToken).ConfigureAwait(false));
         }
         else
         {

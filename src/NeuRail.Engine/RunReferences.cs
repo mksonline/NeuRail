@@ -76,13 +76,13 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     }
 
     /// <summary>
-    /// Stamps the assistants and credentials the widget's properties name (see
+    /// Stamps the assistants, credentials and ontologies the widget's properties name (see
     /// <see cref="IWorkspaceReferences.GetSettingsStampAsync"/>), for the step cache key.
     /// </summary>
     /// <param name="widget">The widget about to run.</param>
     /// <param name="properties">Its properties with variables filled in.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>One <c>property=stamp</c> entry per named assistant or credential, in descriptor order.</returns>
+    /// <returns>One <c>property=stamp</c> entry per named assistant, credential or ontology, in descriptor order.</returns>
     public async Task<IReadOnlyList<string>> StampSettingsAsync(AnalyzedWidget widget, JsonObject? properties, CancellationToken cancellationToken)
     {
         if (workspace is null || properties is null)
@@ -93,7 +93,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         var stamps = new List<string>();
         foreach (var property in widget.Descriptor.Properties)
         {
-            if (property.Editor is Editors.Assistant or Editors.Credential
+            if (property.Editor is Editors.Assistant or Editors.Credential or Editors.Ontology
                 && properties[property.Id] is JsonValue value
                 && value.GetValueKind() == JsonValueKind.String
                 && value.GetValue<string>() is { Length: > 0 } name)

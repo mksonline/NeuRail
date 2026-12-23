@@ -940,7 +940,8 @@ public sealed class WorkflowRunner
 
         // A query's text holds only parameter names, so the values bound are part of the key.
         settings = [.. settings, .. fill.Parameters.Select(parameter => $"{parameter.PropertyId}.{parameter.Name}={parameter.Value}")];
-        return (new PreparedStep(fill, inputs, StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings), cacheable), null);
+        var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings);
+        return (new PreparedStep(fill, inputs, key, cacheable && key.Complete), null);
     }
 
     /// <summary>

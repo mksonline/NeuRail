@@ -329,6 +329,7 @@ public sealed class RunReferencesTests
     [Theory]
     [InlineData("assistant", "Local")]
     [InlineData("credential", "Ollama")]
+    [InlineData("ontology", "$onto:Sales")]
     public async Task RunAsync_NamedSettingsEdited_StepIsNotReusedFromTheCache(string property, string name)
     {
         var references = new FakeReferences { Stamps = { [$"{property}:{name}"] = "1" } };
