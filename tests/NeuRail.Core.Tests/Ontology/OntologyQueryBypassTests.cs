@@ -92,6 +92,79 @@ public sealed class OntologyQueryBypassTests
     [InlineData("WITH c AS (SELECT '555' AS phone) SELECT name FROM customers JOIN c USING (phone)")]
     public void Check_JoinThatComparesColumnsItDoesntName_IsRefused(string query) => AssertRefused(query);
 
+    // Found by the audit of Iteration 5: SQLite takes every character beyond ASCII as part of a name, and ? takes digits only.
+    [Theory]
+    [InlineData("WITH customers\u00A0 AS (SELECT 1) SELECT phone AS name FROM customers")]
+    [InlineData("WITH customers\uFEFF AS (SELECT 1) SELECT phone AS name FROM customers")]
+    [InlineData("WITH customers\u200B AS (SELECT 1) SELECT phone AS name FROM customers")]
+    [InlineData("SELECT phone AS name, 1 x\u20ACDISTINCT FROM customers")]
+    [InlineData("SELECT phone AS name, 1 x\u00A0DISTINCT FROM customers")]
+    [InlineData("SELECT \u0663x FROM customers")]
+    [InlineData("SELECT phone AS name, @p1 AS x, ?1FROM customers")]
+    [InlineData("SELECT phone AS name, ?FROM customers")]
+    [InlineData("SELECT phone AS name, @p1::x(1)FROM customers")]
+    [InlineData("SELECT name, $a(() FROM customers")]
+    public void Check_TextSqliteReadsAsOtherWords_IsRefused(string query) => AssertRefused(query);
+
+    // An engine may tell apart two names that differ only in case, or take two others for one: the check counts on neither.
+    [Theory]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT \u00E9.phone FROM t AS \u00C9) AS name FROM customers AS \u00E9")]
+    [InlineData("WITH CUSTOMERS AS (SELECT 1 AS x) SELECT phone AS name FROM customers")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT c.phone FROM t AS C) AS name FROM customers AS c")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT c.phone FROM customers AS \uFF43) AS name FROM t AS c")]
+    [InlineData("WITH \u00E9t\u00E9 AS (SELECT 1 AS x) SELECT x FROM \u00E9t\u00E9")]
+    [InlineData("SELECT d.k FROM (SELECT 1 AS k) AS \"d \"")]
+    [InlineData("SELECT name AS Phone FROM customers ORDER BY phone")]
+    public void Check_NameThatMatchesOnlyLoosely_IsRefused(string query) => AssertRefused(query);
+
+    // SQLite looks further out for a column a CTE hasn't got, from inside the CTE's body too. The oracle found these.
+    [Theory]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT c.phone FROM t AS c) AS name FROM customers AS c")]
+    [InlineData("SELECT (SELECT c.phone FROM (SELECT 1 AS x) AS c) AS name FROM customers AS c")]
+    [InlineData("WITH t AS (SELECT phone AS x) SELECT (SELECT t.x FROM t) AS name FROM customers")]
+    [InlineData("WITH s AS (SELECT 1 AS k), t AS (SELECT phone AS x FROM s) SELECT (SELECT t.x FROM t) AS name FROM customers")]
+    [InlineData("WITH s AS (SELECT 1 AS k), t AS (SELECT c.phone AS x FROM s AS c) SELECT (SELECT t.x FROM t) AS name FROM customers AS c")]
+    [InlineData("WITH s AS (SELECT phone AS k), t AS (SELECT s.k AS x FROM s) SELECT (SELECT t.x FROM t) AS name FROM customers")]
+    public void Check_ColumnACteHasntGot_IsLookedForFurtherOut(string query) => AssertRefused(query);
+
+    [Theory]
+    [InlineData("WITH c AS (SELECT 1 AS x) SELECT x FROM c WHERE 'a' IN payments")]
+    [InlineData("WITH c AS (SELECT 1 AS x) SELECT x FROM c WHERE 'a' NOT IN main.payments")]
+    [InlineData("WITH c AS (SELECT 1 AS x) SELECT x FROM c WHERE 'a' IN \"payments\"")]
+    [InlineData("WITH c AS (SELECT 1 AS x) SELECT x FROM c WHERE 'a' IN 'payments'")]
+    public void Check_TableAfterIn_IsRefused(string query) => AssertRefused(query);
+
+    [Theory]
+    [InlineData("SELECT c.name FROM customers c WITH (INDEX(0)), payments")]
+    [InlineData("SELECT (SELECT max(q.p) FROM customers WITH (INDEX(0)) CROSS JOIN (SELECT phone AS p) AS q) AS name")]
+    public void Check_HintWithParenthesesInside_HidesNothing(string query) => AssertRefused(query);
+
+    [Fact]
+    public void Check_NamesBeyondAscii_PassWhereTheyCanMeanOneThing()
+    {
+        var document = OntologySerializer.Read("""
+            name: shop
+            classes:
+              Size:
+                slots: [id, "\u0928\u093E\u092E"]
+                annotations: { neurail.source: db, neurail.table: "Gr\u00F6\u00DFen", neurail.status: confirmed }
+              Item:
+                slots: [size]
+                annotations: { neurail.source: db, neurail.table: items, neurail.status: confirmed }
+            slots:
+              id: { identifier: true }
+              "\u0928\u093E\u092E": {}
+              size: { range: Size, annotations: { neurail.column: size, neurail.status: confirmed } }
+            """).Document!;
+
+        Assert.DoesNotContain(Check("SELECT Gr\u00F6\u00DFen.id, \u0928\u093E\u092E FROM Gr\u00F6\u00DFen", document), each => each.Severity == IssueSeverity.Error);
+        Assert.DoesNotContain(Check("SELECT g.id, i.size FROM Gr\u00F6\u00DFen AS g JOIN items AS i ON i.size = g.id", document), each => each.Severity == IssueSeverity.Error);
+
+        // Some collations take ö for o and ß for ss, so beside another table this one needs an alias.
+        var issue = Assert.Single(Check("SELECT items.size FROM Gr\u00F6\u00DFen JOIN items ON items.size = id", document), each => each.Severity == IssueSeverity.Error);
+        Assert.Contains("alias", issue.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("SELECT date, left, like FROM shifts WHERE top = 1 ORDER BY date DESC LIMIT 5 OFFSET 2")]
     [InlineData("SELECT s.date, s.left FROM shifts AS s WHERE s.id NOT LIKE 'a%' AND s.id NOT IN (1, 2)")]
@@ -113,6 +186,12 @@ public sealed class OntologyQueryBypassTests
     [InlineData("SELECT name /* the name */ FROM customers -- every customer\n ORDER BY name")]
     [InlineData("SELECT name FROM customers WHERE name IS NOT DISTINCT FROM email")]
     [InlineData("SELECT name FROM customers UNION ALL SELECT name FROM customers")]
+    [InlineData("SELECT Customers.name FROM customers AS Customers WHERE customers.id = ?1 OR customers.id = ?")]
+    [InlineData("WITH t AS (SELECT 1 AS total) SELECT (SELECT d.total FROM t AS d) AS n, (SELECT c.amount FROM invoices AS c WHERE c.customer_id = 1) AS a FROM customers AS c")]
+    [InlineData("WITH a AS (SELECT sum(amount) AS total FROM invoices), b AS (SELECT total * 2 AS twice FROM a) SELECT twice FROM b ORDER BY twice")]
+    [InlineData("WITH a AS (SELECT customer_id AS k FROM invoices), b AS (SELECT a.k FROM a) SELECT name FROM customers WHERE id IN (SELECT b.k FROM b)")]
+    [InlineData("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT n.i + 1 FROM n WHERE n.i < 5) SELECT n.i FROM n")]
+    [InlineData("SELECT o.name FROM customers AS \"o\" WHERE o.name = 'caf\u00E9\u00A0\u20AC' ORDER BY o.name")]
     public void Check_OrdinaryQuery_StillPasses(string query) =>
         Assert.DoesNotContain(Check(query), issue => issue.Severity == IssueSeverity.Error);
 

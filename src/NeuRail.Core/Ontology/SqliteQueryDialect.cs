@@ -108,7 +108,7 @@ public sealed class SqliteQueryDialect : IQueryDialect
         {
             var c = query[i];
             var start = i;
-            if (char.IsWhiteSpace(c))
+            if (c <= 0x7F && char.IsWhiteSpace(c))
             {
                 i++;
             }
@@ -172,28 +172,39 @@ public sealed class SqliteQueryDialect : IQueryDialect
                     ? new QueryToken(QueryTokenKind.Text, query[start..i], start, inner.Replace("''", "'", StringComparison.Ordinal))
                     : new QueryToken(QueryTokenKind.QuotedName, query[start..i], start, close == ']' ? inner : inner.Replace(new string(close, 2), close.ToString(), StringComparison.Ordinal)));
             }
-            else if (char.IsDigit(c) || (c == '.' && i + 1 < query.Length && char.IsDigit(query[i + 1])))
+            else if (char.IsAsciiDigit(c) || (c == '.' && i + 1 < query.Length && char.IsAsciiDigit(query[i + 1])))
             {
-                while (i < query.Length && (char.IsLetterOrDigit(query[i]) || query[i] is '_' or '.' || (query[i] is '+' or '-' && query[i - 1] is 'e' or 'E' && !query[start..i].StartsWith("0x", StringComparison.OrdinalIgnoreCase))))
+                while (i < query.Length && (IsNameChar(query[i]) || query[i] is '.' || (query[i] is '+' or '-' && query[i - 1] is 'e' or 'E' && !query[start..i].StartsWith("0x", StringComparison.OrdinalIgnoreCase))))
                 {
                     i++;
                 }
 
                 tokens.Add(new QueryToken(QueryTokenKind.Number, query[start..i], start, query[start..i]));
             }
-            else if (c is '@' or ':' or '$' or '?' or '#' && i + 1 < query.Length && (char.IsLetterOrDigit(query[i + 1]) || query[i + 1] == '_'))
+            else if (c == '?')
             {
+                // Digits only: ?1FROM is ?1 and then FROM.
                 i++;
-                while (i < query.Length && (char.IsLetterOrDigit(query[i]) || query[i] is '_' or '$'))
+                while (i < query.Length && char.IsAsciiDigit(query[i]))
                 {
                     i++;
                 }
 
                 tokens.Add(new QueryToken(QueryTokenKind.Parameter, query[start..i], start, query[start..i]));
             }
-            else if (char.IsLetter(c) || c == '_')
+            else if (c is '@' or ':' or '$' or '#' && i + 1 < query.Length && IsNameChar(query[i + 1]))
             {
-                while (i < query.Length && (char.IsLetterOrDigit(query[i]) || query[i] is '_' or '$'))
+                i++;
+                while (i < query.Length && IsNameChar(query[i]))
+                {
+                    i++;
+                }
+
+                tokens.Add(new QueryToken(QueryTokenKind.Parameter, query[start..i], start, query[start..i]));
+            }
+            else if (IsNameChar(c))
+            {
+                while (i < query.Length && IsNameChar(query[i]))
                 {
                     i++;
                 }
@@ -204,6 +215,11 @@ public sealed class SqliteQueryDialect : IQueryDialect
             {
                 i++;
                 tokens.Add(new QueryToken(QueryTokenKind.Punctuation, c.ToString(), start, c.ToString()));
+            }
+            else if (c > 0x7F)
+            {
+                return (tokens, ValidationIssue.Error(
+                    IssueCodes.QueryUnreadable, $"The query has a space that isn't a plain one (U+{(int)c:X4}), which databases read as part of a name.", "Replace it with a plain space."));
             }
             else
             {
@@ -327,6 +343,11 @@ public sealed class SqliteQueryDialect : IQueryDialect
                 break;
         }
     }
+
+    // SQLite takes every character beyond ASCII as part of a name, a symbol or a mark too. The spaces among them, and the
+    // byte order mark, which it skips in some places, are refused instead: nobody sees them.
+    private static bool IsNameChar(char c) =>
+        char.IsAsciiLetterOrDigit(c) || c is '_' or '$' || (c > 0x7F && !char.IsWhiteSpace(c) && c != '\uFEFF');
 
     private static bool At(string text, int index, char c) => index < text.Length && text[index] == c;
 

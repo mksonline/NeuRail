@@ -3,7 +3,7 @@ namespace NeuRail.Core.Ontology;
 /// <summary>
 /// Reads a query's tokens for <see cref="OntologyQueryRule"/> as nested SELECT blocks: each block's tables (after FROM,
 /// JOIN, APPLY and the commas between them) and their aliases, its subqueries' aliases, its output names, and its column
-/// references. CTEs count only from a leading WITH. Every name is placed, or the query is refused (DEC-130): a dot, a
+/// references. CTEs count only from a leading WITH. Aliases and CTE names are plain ones, which no engine mixes up. Every name is placed, or the query is refused (DEC-130): a dot, a
 /// table, a repeated alias or a join it can't place never passes unseen.
 /// </summary>
 internal static class OntologyQueryReader
@@ -69,10 +69,17 @@ internal static class OntologyQueryReader
         var reading = new Reading();
         var parens = new Stack<Paren>();
         Block? current = null;
+        string? cteBody = null;
         var selected = false;
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
+            // SQLite reads $name::more(…) as one parameter, whatever stands inside.
+            if (token.Text is "(" or ":" && i > 0 && tokens[i - 1].Kind == QueryTokenKind.Parameter)
+            {
+                reading.Refusals.Add($"The query has {token.Text} right after the parameter {tokens[i - 1].Text}, which the ontology can't check.");
+            }
+
             if (token.Text == "(")
             {
                 var name = i > 0 && IsName(tokens[i - 1]) && !NotFunctions.Contains(tokens[i - 1].Text) ? tokens[i - 1].Value : null;
@@ -104,7 +111,7 @@ internal static class OntologyQueryReader
                 }
 
                 selected |= parens.Count == 0;
-                current = new Block(outer?.Saved, parens.Count);
+                current = new Block(outer?.Saved, parens.Count, selected ? null : cteBody);
                 continue;
             }
 
@@ -120,11 +127,11 @@ internal static class OntologyQueryReader
                 }
                 else if (!selected && i > 0 && IsName(tokens[i - 1]))
                 {
-                    reading.Ctes.TryAdd(tokens[i - 1].Value, i - 1);
+                    cteBody = Define(tokens[i - 1].Value, i - 1, reading);
                 }
                 else if (!selected && i > 0 && tokens[i - 1].Text == ")" && Cte(tokens, i - 1) is { } cte)
                 {
-                    reading.Ctes.TryAdd(cte.Name, cte.At);
+                    cteBody = Define(cte.Name, cte.At, reading);
                 }
 
                 continue;
@@ -139,6 +146,13 @@ internal static class OntologyQueryReader
                 }
 
                 i++;
+                continue;
+            }
+
+            // SQLite reads x IN payments as every row of that table.
+            if (token.Is("IN") && i + 1 < tokens.Count && tokens[i + 1].Text != "(")
+            {
+                reading.Refusals.Add("The query reads a table after IN; with an ontology, write IN (SELECT column FROM table).");
                 continue;
             }
 
@@ -187,6 +201,12 @@ internal static class OntologyQueryReader
 
             reading.Columns.Add(new ColumnRead(
                 null, token.Value, current, current.InOrderBy && parens.Count == current.Depth && OrderItem(tokens, i), token.Is("TRUE") || token.Is("FALSE")));
+        }
+
+        // Some collations take Größen for Grossen, so beside another table such a name needs an alias.
+        if (reading.Named > 1 && reading.Unplain is { } unplain)
+        {
+            reading.Refusals.Add($"The query reads {unplain} beside another table; with an ontology, give it an alias in plain letters.");
         }
 
         return reading;
@@ -405,7 +425,7 @@ internal static class OntologyQueryReader
             }
 
             var alias = Alias(tokens, ref at);
-            Name(block, alias ?? name[^1], reading);
+            Name(block, alias, name[^1], reading);
             reading.Tables.Add(new TableRead(name, alias, start, block));
             if (at < tokens.Count && tokens[at].Is("WITH") && at + 1 < tokens.Count && tokens[at + 1].Text == "(")
             {
@@ -435,7 +455,7 @@ internal static class OntologyQueryReader
             return at;
         }
 
-        Name(block, alias, reading);
+        Name(block, alias, alias, reading);
         block.Aliases[alias] = null;
         if (at < tokens.Count && tokens[at].Text == "(")
         {
@@ -445,19 +465,53 @@ internal static class OntologyQueryReader
         return at < tokens.Count && tokens[at].Text == "," ? Tables(tokens, at + 1, block, reading) : at;
     }
 
+    // After the parentheses that open at or after a token, with the ones inside them: WITH (INDEX(0)).
     private static int AfterClose(List<QueryToken> tokens, int at)
     {
-        while (at < tokens.Count && tokens[at].Text != ")")
+        for (var depth = 0; at < tokens.Count; at++)
         {
-            at++;
+            if (tokens[at].Text == "(")
+            {
+                depth++;
+            }
+            else if (tokens[at].Text == ")" && --depth == 0)
+            {
+                return at + 1;
+            }
         }
 
-        return at + 1;
+        return at;
+    }
+
+    // Engines and collations differ in which names they take for the same: É and é, a full-width c and c, "c " and c.
+    private static bool IsPlain(string name) => name.Length > 0 && name[0] != ' ' && name[^1] != ' ' && name.All(c => c is >= ' ' and <= '~');
+
+    private static string Define(string name, int at, Reading reading)
+    {
+        if (!IsPlain(name))
+        {
+            reading.Refusals.Add($"The query names a CTE {name}; with an ontology, use plain letters, digits and _.");
+        }
+
+        reading.Ctes.TryAdd(name, (name, at));
+        return name;
     }
 
     // Two tables of one FROM under one name: engines differ in which one x.column reads.
-    private static void Name(Block block, string name, Reading reading)
+    private static void Name(Block block, string? alias, string table, Reading reading)
     {
+        var name = alias ?? table;
+        reading.Named++;
+        if (!IsPlain(name))
+        {
+            if (alias is not null)
+            {
+                reading.Refusals.Add($"The query uses the alias {alias}; with an ontology, use plain letters, digits and _.");
+            }
+
+            reading.Unplain ??= name;
+        }
+
         if (!block.Names.Add(name))
         {
             reading.Refusals.Add($"The query gives two tables the name {name}; with an ontology, give each its own alias.");
@@ -485,11 +539,14 @@ internal static class OntologyQueryReader
     private static bool IsName(QueryToken token) => token.Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName;
 
     /// <summary>One SELECT: its enclosing block, how deep its parentheses are, and what it reads and names.</summary>
-    internal sealed class Block(Block? parent, int depth)
+    internal sealed class Block(Block? parent, int depth, string? cte)
     {
         public Block? Parent { get; } = parent;
 
         public int Depth { get; } = depth;
+
+        /// <summary>The CTE whose body it is in; null after the first SELECT outside them.</summary>
+        public string? Cte { get; } = cte;
 
         /// <summary>Alias or table name to the things on its table; null for a CTE or a subquery.</summary>
         public Dictionary<string, OntologyQueryRule.TableThings?> Aliases { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -499,7 +556,8 @@ internal static class OntologyQueryReader
         /// <summary>The names its tables and subqueries go by.</summary>
         public HashSet<string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public HashSet<string> Outputs { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The names AS gives its columns, as written: an engine can take one in another case for a column.</summary>
+        public HashSet<string> Outputs { get; } = new(StringComparer.Ordinal);
 
         public bool InOrderBy { get; set; }
 
@@ -517,13 +575,20 @@ internal static class OntologyQueryReader
     {
         public List<TableRead> Tables { get; } = [];
 
-        public Dictionary<string, int> Ctes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Each CTE as it is written where it is defined, and where that is.</summary>
+        public Dictionary<string, (string Name, int At)> Ctes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public HashSet<int> Derived { get; } = [];
 
         public List<ColumnRead> Columns { get; } = [];
 
         public List<string> Refusals { get; } = [];
+
+        /// <summary>How many tables and subqueries the query's FROMs name.</summary>
+        public int Named { get; set; }
+
+        /// <summary>A table read under a name that isn't plain.</summary>
+        public string? Unplain { get; set; }
     }
 
     private sealed record Paren(string? Function, bool Derived, Block? Saved, bool Over);

@@ -41,6 +41,11 @@ public sealed class SqlServerOntologyRuleTests
     [InlineData(OneCte + "SELECT payment_id FROM c CROSS APPLY payments")]
     [InlineData(OneCte + "-- \r, payments AS (SELECT 1 AS payment_id)\n SELECT payment_id FROM payments")]
     [InlineData(OneCte + "/* /* */ , payments AS (SELECT 1 AS payment_id) /* */ */ SELECT payment_id FROM payments")]
+    [InlineData("SELECT (SELECT MAX(q.p) FROM customers WITH (INDEX(0)) CROSS APPLY (SELECT phone AS p) AS q) AS name")]
+    [InlineData("SELECT (SELECT STRING_AGG(q.p, ',') FROM customers AS c WITH (FORCESEEK(ix(id))) CROSS APPLY (SELECT c.phone AS p) AS q) AS name")]
+    [InlineData("WITH CUSTOMERS AS (SELECT 1 AS x) SELECT phone AS name FROM customers")]
+    [InlineData("WITH t AS (SELECT 1 AS x) SELECT (SELECT TOP 1 c.phone FROM customers AS \uFF43) AS name FROM t AS c")]
+    [InlineData("SELECT name AS Phone FROM customers ORDER BY phone")]
     public void Check_UnconfirmedColumnOrTable_IsRefused(string query) =>
         Assert.Contains(Check(query), issue => issue.Severity == IssueSeverity.Error);
 
@@ -52,6 +57,7 @@ public sealed class SqlServerOntologyRuleTests
     [InlineData("SELECT DATEADD(day, 1, issued) AS d, CAST(amount AS decimal(10, 2)) AS a FROM invoices")]
     [InlineData("SELECT c.name, x.n FROM customers c CROSS APPLY (SELECT COUNT(*) AS n FROM invoices i WHERE i.customer_id = c.id) x")]
     [InlineData("SELECT TRIM('x' FROM name) AS n FROM customers WITH (NOLOCK)")]
+    [InlineData("SELECT c.name FROM customers AS c WITH (INDEX(0), NOLOCK) JOIN invoices AS i WITH (FORCESEEK(ix(customer_id))) ON i.customer_id = c.id")]
     [InlineData("SELECT LEFT(name, 3) AS n FROM customers WHERE name NOT LIKE 'a%'")]
     [InlineData("SELECT SUM(amount) OVER (PARTITION BY customer_id ORDER BY issued ROWS UNBOUNDED PRECEDING) AS s FROM invoices")]
     public void Check_OrdinaryQuery_Passes(string query) =>

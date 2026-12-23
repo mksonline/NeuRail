@@ -76,12 +76,26 @@ public sealed class OntologyQueryRule : IQueryGuardRule
 
         var issues = new List<ValidationIssue>();
         var tables = new Dictionary<string, TableThings>(StringComparer.OrdinalIgnoreCase);
+        var readers = new Dictionary<string, List<OntologyQueryReader.Block>>(StringComparer.OrdinalIgnoreCase);
         TableThings? twice = null;
         foreach (var table in read.Tables)
         {
             // A CTE counts only after it is defined: before that, the name is a real table (WITH a AS (… FROM b), b AS (…)).
-            if (table.Name.Count == 1 && read.Ctes.TryGetValue(table.Name[0], out var defined) && defined < table.At)
+            if (table.Name.Count == 1 && read.Ctes.TryGetValue(table.Name[0], out var defined) && defined.At < table.At)
             {
+                // A server that tells case apart reads the real table.
+                if (defined.Name != table.Name[0])
+                {
+                    return [ValidationIssue.Error(
+                        IssueCodes.QueryOutsideOntology, $"The query defines {defined.Name} and reads {table.Name[0]}, which some databases take for two names.", $"Write {defined.Name} in both places.")];
+                }
+
+                if (!readers.TryGetValue(defined.Name, out var blocks))
+                {
+                    readers[defined.Name] = blocks = [];
+                }
+
+                blocks.Add(table.Block);
                 table.Block.Aliases[table.Alias ?? table.Name[0]] = null;
                 continue;
             }
@@ -124,12 +138,14 @@ public sealed class OntologyQueryRule : IQueryGuardRule
 
         foreach (var column in read.Columns)
         {
-            if (!(column.Literal && !NamesAColumn(column.Column)) && !(column.Qualifier is null ? BareAllowed(column) : QualifiedAllowed(column)))
+            if (!(column.Literal && !NamesAColumn(column.Column)) && !(column.Qualifier is null ? BareAllowed(column, readers) : QualifiedAllowed(column, readers)))
             {
                 issues.Add(ValidationIssue.Error(
                     IssueCodes.QueryOutsideOntology,
                     $"The query reads the column {(column.Qualifier is null ? column.Column : column.Qualifier + "." + column.Column)}, which isn't a confirmed detail or link of the ontology.",
-                    "Read confirmed details only, or confirm this one first. Name a column a CTE or subquery gives with its alias, as t.total."));
+                    column.OrderItem && column.Block.Outputs.FirstOrDefault(name => string.Equals(name, column.Column, StringComparison.OrdinalIgnoreCase)) is { } output
+                        ? $"Write {output} in ORDER BY as it is written after AS."
+                        : "Read confirmed details only, or confirm this one first. Name a column a CTE or subquery gives with its alias, as t.total."));
                 break;
             }
         }
@@ -157,36 +173,81 @@ public sealed class OntologyQueryRule : IQueryGuardRule
     // table, the name must be a confirmed column of a thing on one of that level's tables; a level that reads only CTEs and
     // subqueries passes it outward, since their columns were checked inside them. An output name (AS total) counts only
     // as an ORDER BY item of its own, where SQL takes it before a column.
-    private static bool BareAllowed(OntologyQueryReader.ColumnRead column)
-    {
-        if (column.OrderItem && column.Block.Outputs.Contains(column.Column))
-        {
-            return true;
-        }
+    private static bool BareAllowed(OntologyQueryReader.ColumnRead column, Dictionary<string, List<OntologyQueryReader.Block>> readers) =>
+        (column.OrderItem && column.Block.Outputs.Contains(column.Column))
+        || Outward(column.Block, readers, block => block.Tables.Count == 0 ? null : block.Tables.Any(table => table.Columns.Contains(column.Column)));
 
-        for (var block = column.Block; block is not null; block = block.Parent)
+    // t.column: t is a table alias, CTE or subquery of that name, from the column's level outward. SQLite looks further out
+    // when a CTE or subquery has no such column, and a server that tells case apart when the name is written otherwise: then
+    // every other t it could reach must allow the column too.
+    private static bool QualifiedAllowed(OntologyQueryReader.ColumnRead column, Dictionary<string, List<OntologyQueryReader.Block>> readers)
+    {
+        var found = false;
+        return Outward(column.Block, readers, block =>
         {
-            if (block.Tables.Count > 0)
+            if (!block.Aliases.TryGetValue(column.Qualifier!, out var table))
             {
-                return block.Tables.Any(table => table.Columns.Contains(column.Column));
+                return null;
+            }
+
+            found = true;
+            return table is null ? null
+                : !table.Columns.Contains(column.Column) ? false
+                : block.Names.TryGetValue(column.Qualifier!, out var written) && written == column.Qualifier ? true : null;
+        }) && found;
+    }
+
+    // Asks each level a name can be looked for in, from its own outward, until one decides. SQLite looks on from a CTE's body
+    // to the levels around each SELECT that reads the CTE, so they all count. True when none says no.
+    private static bool Outward(OntologyQueryReader.Block start, Dictionary<string, List<OntologyQueryReader.Block>> readers, Func<OntologyQueryReader.Block, bool?> allows)
+    {
+        var seen = new HashSet<OntologyQueryReader.Block>();
+        var ahead = new Stack<OntologyQueryReader.Block>([start]);
+        while (ahead.TryPop(out var block))
+        {
+            if (!seen.Add(block))
+            {
+                continue;
+            }
+
+            if (allows(block) is { } decided)
+            {
+                if (!decided)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            foreach (var next in Around(block, readers))
+            {
+                ahead.Push(next);
             }
         }
 
         return true;
     }
 
-    // t.column: t is the nearest table alias, CTE or subquery of that name, from the column's level outward.
-    private static bool QualifiedAllowed(OntologyQueryReader.ColumnRead column)
+    // The level around a block; for a CTE's body, the ones around each block that reads the CTE.
+    private static IEnumerable<OntologyQueryReader.Block> Around(OntologyQueryReader.Block block, Dictionary<string, List<OntologyQueryReader.Block>> readers)
     {
-        for (var block = column.Block; block is not null; block = block.Parent)
+        var found = new List<OntologyQueryReader.Block>();
+        var ctes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ahead = new Stack<OntologyQueryReader.Block>([block]);
+        while (ahead.TryPop(out var each))
         {
-            if (block.Aliases.TryGetValue(column.Qualifier!, out var table))
+            if (each.Parent is { } parent)
             {
-                return table is null || table.Columns.Contains(column.Column);
+                found.Add(parent);
+            }
+            else if (each.Cte is { } cte && ctes.Add(cte) && readers.TryGetValue(cte, out var blocks))
+            {
+                blocks.ForEach(ahead.Push);
             }
         }
 
-        return false;
+        return found;
     }
 
     // TRUE and FALSE are values in SQLite, unless the table has a column of that name, which then wins.

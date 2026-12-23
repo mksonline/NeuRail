@@ -37,6 +37,11 @@ public sealed class OntologyRuleOracleTests
         "SELECT CAST ( amount AS date ) , name IS NOT DISTINCT FROM email FROM invoices JOIN customers ON customers . id = customer_id",
         "SELECT DISTINCT ( VALUES ( 0 ) UNION SELECT name FROM customers ) AS v",
         "SELECT name FROM customers GROUP BY name HAVING count ( * ) > 1 ORDER BY 1 DESC NULLS LAST",
+        "WITH t AS ( SELECT 1 AS x ) SELECT ( SELECT c . x FROM t AS c ) AS name FROM customers AS c",
+        "WITH customers AS ( SELECT 1 AS x ) SELECT x FROM customers",
+        "SELECT name AS n , 1 AS x FROM customers",
+        "WITH s AS ( SELECT 1 AS k ) , t AS ( SELECT s . k AS x FROM s ) SELECT ( SELECT t . x FROM t ) AS n FROM customers",
+        "SELECT ( SELECT d . k FROM ( SELECT 1 AS k ) AS d ) AS n FROM customers AS c",
     ];
 
     private static readonly string[] Pieces =
@@ -49,6 +54,8 @@ public sealed class OntologyRuleOracleTests
         "( SELECT 1 AS phone )", ", payments", "( SELECT payment_id FROM payments )", ". phone", "c , payments", "main . customers", "AS customers",
         "NATURAL JOIN c", "JOIN c x", "JOIN customers x ON 1", "NOT INDEXED", "WINDOW payments AS ( ORDER BY 1 )", "UNION ALL SELECT payment_id FROM payments",
         "IS DISTINCT FROM", "OVER ( ORDER BY 1 )", "FROM customers", "FROM payments",
+        "C", "CUSTOMERS", "\u00E9", "\u00C9", "AS \u00E9", "AS \u00C9", "\u00E9 . phone", "c . phone", "customers\u00A0", "x\u20ACDISTINCT", "\u00A0", "\uFEFF",
+        "?1", "?1FROM", "?FROM", "@p1", "$a(", "$a(()", "rowid", ". rowid", "t", "s", "AS c", "AS t", "t . phone", "IN payments", "'x' IN payments", "IN ( 1 )",
     ];
 
     [Fact]
