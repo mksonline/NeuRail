@@ -8,6 +8,7 @@ using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Ontologies;
+using NeuRail.Infrastructure.Tests.Tables;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -299,9 +300,9 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
     public async Task CheckAsync_TwoSheetsOfOneWorkbook_AreReadApart()
     {
         // Both sheets have a notes column; only Staff's is confidential, and only Client's may be shown in the match.
-        _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
-            ("Staff", Tables.Workbooks.Row(1, "code", "notes") + Tables.Workbooks.Row(2, "A1", "on leave")),
-            ("Clients", Tables.Workbooks.Row(1, "code", "notes") + Tables.Workbooks.Row(2, "A1", "pays early")));
+        _stores.Files["book.xlsx"] = Workbooks.Create(
+            ("Staff", Workbooks.Row(1, "code", "notes") + Workbooks.Row(2, "A1", "on leave")),
+            ("Clients", Workbooks.Row(1, "code", "notes") + Workbooks.Row(2, "A1", "pays early")));
         static OntologyMap<OntologyValue> Home(string table) =>
             OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of("$store:Data")), (OntologyAnnotations.Table, OntologyValue.Of(table)));
         var document = new OntologyDocument
@@ -385,9 +386,9 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
     {
         _stores.Files["staff.csv"] = Encoding.UTF8.GetBytes("id,name\n1,Ana\n2,Bo\n");
         _stores.Files["visits.csv"] = Encoding.UTF8.GetBytes("visit,staff\n10,1\n11,2\n");
-        _stores.Files["team.xlsx"] = Tables.Workbooks.Create(
-            ("Staff", Tables.Workbooks.Row(1, "id", "name") + Tables.Workbooks.Row(2, 1, "Ana") + Tables.Workbooks.Row(3, 2, "Bo")),
-            ("Rooms", Tables.Workbooks.Row(1, "id", "name") + Tables.Workbooks.Row(2, 1, "Attic")));
+        _stores.Files["team.xlsx"] = Workbooks.Create(
+            ("Staff", Workbooks.Row(1, "id", "name") + Workbooks.Row(2, 1, "Ana") + Workbooks.Row(3, 2, "Bo")),
+            ("Rooms", Workbooks.Row(1, "id", "name") + Workbooks.Row(2, 1, "Attic")));
     }
 
     // Two things on one table, the first with the name Confidential and the second with it Public, and a visit that links to the second.
@@ -411,12 +412,12 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
         };
     }
 
-    private void AddBook() => _stores.Files["book.xlsx"] = Tables.Workbooks.Create(
-        ("Sales", Tables.Workbooks.Row(1, "region", "amount", "email") + Tables.Workbooks.Row(2, "North", 1200.5, "a@b.test")),
-        ("Staff", Tables.Workbooks.Row(1, "name") + Tables.Workbooks.Row(2, "Ana")));
+    private void AddBook() => _stores.Files["book.xlsx"] = Workbooks.Create(
+        ("Sales", Workbooks.Row(1, "region", "amount", "email") + Workbooks.Row(2, "North", 1200.5, "a@b.test")),
+        ("Staff", Workbooks.Row(1, "name") + Workbooks.Row(2, "Ana")));
 
     [Fact]
-    public async Task Refresh_StoreWithoutAHelper_DraftsOneCardToDescribeByHand()
+    public async Task Refresh_StoreWithoutAHelper_DraftsItsTopFolder()
     {
         await using var scope = _host.CreateScope();
         var suggestions = scope.ServiceProvider.GetRequiredService<OntologySuggestions>();
@@ -425,8 +426,47 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
 
         var (name, thing) = Assert.Single(draft.Classes);
         Assert.Equal(("$store:Notes", OntologyAnnotations.Draft), (thing.Annotation(OntologyAnnotations.Source), thing.Annotation(OntologyAnnotations.Status)));
-        Assert.Empty(thing.Slots);
+        Assert.Equal("/", thing.Annotation(OntologyAnnotations.Table));
+        Assert.Equal(["name", "file", "link"], thing.Slots);
         Assert.StartsWith("Note", name, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Draft_Folder_NameIsTheId()
+    {
+        _stores.Files["hr/photos/101.jpg"] = [1];
+        await using var scope = _host.CreateScope();
+        var suggestions = scope.ServiceProvider.GetRequiredService<OntologySuggestions>();
+
+        var folder = await suggestions.RefreshAsync("Docs", null, [new OntologySource(OntologySourceKind.Documents, "$store:Notes", "/hr/photos")], Token, new OntologyHelper(Chat("Photo: size"), new ChatOptions(), IsLocal: true));
+        var file = await suggestions.RefreshAsync("Docs", null, [new OntologySource(OntologySourceKind.Documents, "$store:Notes", "contract-1.txt")], Token);
+
+        Assert.Equal(("Photo", "hr/photos/", "name"), (folder.Classes.Keys.Single(), folder.HomeOf("Photo")!.Value.Table, folder.IdentifierOf("Photo")));
+        Assert.Empty(file.Classes.Values.Single().Slots);
+    }
+
+    [Fact]
+    public async Task CheckOnData_PhotoLink_CountsMatches()
+    {
+        _stores.Files["staff.csv"] = Encoding.UTF8.GetBytes("EmpID,city\n101,Oslo\n102,Rome\n103,Lima\n");
+        _stores.Files["photos/101.jpg"] = [1];
+        _stores.Files["photos/103.png"] = [1];
+        var document = OntologySerializer.Read("""
+            classes:
+              Employee: { slots: [EmpID, city, photo], annotations: { neurail.source: "$store:Data", neurail.table: staff.csv } }
+              Photo: { slots: [name, link], annotations: { neurail.source: "$store:Data", neurail.table: photos/ } }
+            slots:
+              EmpID: { identifier: true, range: decimal }
+              city: {}
+              photo: { range: Photo, annotations: { neurail.column: EmpID, neurail.status: confirmed } }
+              name: { identifier: true }
+              link: {}
+            """).Document!;
+
+        var report = await CheckAsync(document);
+
+        Assert.Equal((3, 2), (Assert.Single(report.Links).Checked, report.Links[0].Matched));
+        Assert.Contains(report.Links[0].Pair!, cell => cell.Value == "$store:Data/photos/101.jpg");
     }
 
     [Fact]
@@ -616,21 +656,6 @@ public sealed class OntologySampleCheckerTests : IAsyncLifetime
     }
 
     /// <summary>One store's files as bytes.</summary>
-    private sealed class ByteStores : IDocumentStores
-    {
-        public Dictionary<string, byte[]> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        public Task<IReadOnlyList<StoreItem>> ListAsync(string store, string folder, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<StoreItem>>([.. Files.Keys.Where(path => folder.Length == 0 || path.StartsWith(folder, StringComparison.Ordinal)).Select(path => new StoreItem(path, false, null))]);
-
-        public Task<Stream> OpenReadAsync(string store, string path, CancellationToken cancellationToken) =>
-            Files.TryGetValue(path, out var bytes)
-                ? Task.FromResult<Stream>(new MemoryStream(bytes, writable: false))
-                : throw new WidgetException($"The store has no file \"{path}\".");
-
-        public Task AddAsync(string store, string path, Stream content, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
     private sealed class TextParser : IDocumentParser
     {
         public IReadOnlyList<string> Extensions { get; } = [".txt"];

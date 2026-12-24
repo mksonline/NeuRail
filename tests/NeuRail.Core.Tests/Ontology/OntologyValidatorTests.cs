@@ -240,6 +240,29 @@ public sealed class OntologyValidatorTests
     }
 
     [Fact]
+    public void Check_NumberIdToAFileName_IsNoMismatch()
+    {
+        // 101.jpg is employee 101's, though a file's name is text (M21).
+        const string yaml = "classes:\n  Photo:\n    slots: [name]\n    annotations: { neurail.source: \"$store:HR\", neurail.table: photos/ }\n  Employee: { slots: [EmpID, photo] }\nslots:\n"
+            + "  name: { identifier: true, range: string }\n  EmpID: { range: integer }\n  photo: { range: Photo, annotations: { neurail.column: EmpID } }\n";
+
+        Assert.DoesNotContain(OntologyValidator.Default.Check(yaml, OntologyFormat.Yaml).Issues, issue => issue.Code == IssueCodes.OntologyTypeMismatch);
+        Single(yaml.Replace("photos/", "photos.csv", StringComparison.Ordinal), IssueCodes.OntologyTypeMismatch);
+    }
+
+    [Theory]
+    [InlineData("photos", 0)]
+    [InlineData("hr/photos", 0)]
+    [InlineData("photo", 1)]
+    public void Check_ACardFromBeforeFoldersCouldBeRead_IsNoUnknownTable(string table, int expected)
+    {
+        var suggested = OntologySerializer.Read("classes:\n  Photo:\n    slots: [name]\n    annotations: { neurail.source: \"$store:HR\", neurail.table: hr/photos/ }\nslots:\n  name: {}\n").Document!;
+        var yaml = $"classes:\n  Picture:\n    slots: [taken_on]\n    annotations: {{ neurail.source: \"$store:HR\", neurail.table: {table} }}\nslots:\n  taken_on: {{}}\n";
+
+        Assert.Equal(expected, OntologyValidator.Default.Check(yaml, OntologyFormat.Yaml, new OntologyValidationContext { Suggested = suggested }).Issues.Count(issue => issue.Code == IssueCodes.OntologyUnknownColumn));
+    }
+
+    [Fact]
     public void Check_LinkColumnTypeFromSuggestion_FCH7205()
     {
         var suggested = OntologySerializer.Read(

@@ -120,7 +120,7 @@ public sealed class OntologyContextPackTests
 
         var (reads, skipped) = OntologyContextPackBuilder.Reads(document, ["Loose", "Empty", "Doc", "Sheet"], null, "o", 10);
 
-        Assert.Equal(["Loose: no source or table", "Empty: no confirmed details", "Doc: only CSV files and Excel sheets are read as tables"], skipped);
+        Assert.Equal(["Loose: no source or table", "Empty: no confirmed details", "Doc: only CSV files, Excel sheets and folders are read as tables"], skipped);
         var sheet = Assert.Single(reads);
         Assert.Equal("Docs", sheet.Query.Store);
         Assert.Equal("data/sales.CSV", sheet.Query.Path);

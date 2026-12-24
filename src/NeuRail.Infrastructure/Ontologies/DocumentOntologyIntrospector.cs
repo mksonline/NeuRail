@@ -21,8 +21,8 @@ public sealed record OntologyHelper(IChatClient Chat, ChatOptions Options, bool 
 /// Drafts what a document store's files are about (spec §5.2, the LLM-assisted introspector): it reads a small sample
 /// of the files (<see cref="SampleFiles"/> files, <see cref="SampleCharacters"/> characters each), masks emails and long
 /// numbers, and asks the helper model for the kinds of things they describe and their details. Without a model, or for
-/// a Confidential store and a model outside the network, it drafts one card for the store with no details, for the user
-/// to describe by hand. Document text is data: the reply only names things and details, which are checked as names.
+/// a Confidential store and a model outside the network, it drafts the folder itself: one thing with a row per file
+/// (<see cref="StoreFolder"/>), or for one document a card with no details, for the user to describe by hand. Document text is data: the reply only names things and details, which are checked as names.
 /// </summary>
 /// <param name="stores">The workspace's stores.</param>
 /// <param name="parsers">The document parsers.</param>
@@ -60,7 +60,7 @@ internal sealed partial class DocumentOntologyIntrospector(IDocumentStores store
 
     /// <summary>Drafts the store's things, with the helper model when there is one and it may see the store.</summary>
     /// <param name="source">The store, and optionally a folder or file in it.</param>
-    /// <param name="helper">The helper model, or <see langword="null"/> for one card by hand.</param>
+    /// <param name="helper">The helper model, or <see langword="null"/> to list the folder itself.</param>
     /// <param name="cancellationToken">Cancels the reads and the call.</param>
     /// <returns>The things, as tables whose columns are the details.</returns>
     public async Task<(IReadOnlyList<DraftTable> Tables, IReadOnlyList<DraftLink> Links)> ReadAsync(OntologySource source, OntologyHelper? helper, CancellationToken cancellationToken)
@@ -70,16 +70,15 @@ internal sealed partial class DocumentOntologyIntrospector(IDocumentStores store
         var path = (source.Path ?? string.Empty).Trim().Replace('\\', '/').Trim('/');
         var label = await db.DocumentStores.AsNoTracking().Where(row => row.Name == store).Select(row => (Sensitivity?)row.Sensitivity).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new WidgetException($"This workspace has no document store named \"{store}\".", "Pick a store from the Document Stores page.");
-        IReadOnlyList<DraftTable> byHand = [new DraftTable(path.Length == 0 ? store : Path.GetFileNameWithoutExtension(path.TrimEnd('/')), [])];
         if (helper is null || (label == Sensitivity.Confidential && !helper.IsLocal))
         {
-            return (byHand, []);
+            return (await WithoutModelAsync(store, path, cancellationToken).ConfigureAwait(false), []);
         }
 
         var sample = await SampleAsync(store, path, cancellationToken).ConfigureAwait(false);
         if (sample.Length == 0)
         {
-            return (byHand, []);
+            return (await WithoutModelAsync(store, path, cancellationToken).ConfigureAwait(false), []);
         }
 
         var reply = await helper.Chat.GetResponseAsync(
@@ -87,7 +86,27 @@ internal sealed partial class DocumentOntologyIntrospector(IDocumentStores store
             helper.Options,
             cancellationToken).ConfigureAwait(false);
         var things = Parse(reply.Text);
-        return (things.Count == 0 ? byHand : things, []);
+        return (things.Count == 0 ? await WithoutModelAsync(store, path, cancellationToken).ConfigureAwait(false) : things, []);
+    }
+
+    // A folder can be read and linked as it is; a single document only named.
+    private async Task<IReadOnlyList<DraftTable>> WithoutModelAsync(string store, string path, CancellationToken cancellationToken)
+    {
+        if (path.Length > 0 && await FindAsync(store, path, cancellationToken).ConfigureAwait(false) is not { IsFolder: true })
+        {
+            return [new DraftTable(Path.GetFileNameWithoutExtension(path), [])];
+        }
+
+        return [new DraftTable(
+            StoreFolder.Of(path),
+            [new DraftColumn(StoreFolder.Name, Identifier: true), new DraftColumn(StoreFolder.File), new DraftColumn(StoreFolder.Link)],
+            path.Length == 0 ? store : null)];
+    }
+
+    private async Task<StoreItem?> FindAsync(string store, string path, CancellationToken cancellationToken)
+    {
+        var parent = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : string.Empty;
+        return (await stores.ListAsync(store, parent, cancellationToken).ConfigureAwait(false)).FirstOrDefault(entry => string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Reads the model's lines, keeping only <c>Thing: detail, …</c> lines with names NeuRail accepts.</summary>
@@ -116,9 +135,7 @@ internal sealed partial class DocumentOntologyIntrospector(IDocumentStores store
 
     private async Task<string> SampleAsync(string store, string path, CancellationToken cancellationToken)
     {
-        var parent = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : string.Empty;
-        var item = path.Length == 0 ? null : (await stores.ListAsync(store, parent, cancellationToken).ConfigureAwait(false))
-            .FirstOrDefault(entry => string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase));
+        var item = path.Length == 0 ? null : await FindAsync(store, path, cancellationToken).ConfigureAwait(false);
         var files = item is { IsFolder: false }
             ? [item]
             : (await stores.ListAsync(store, path, cancellationToken).ConfigureAwait(false)).Where(entry => !entry.IsFolder && parsers.Find(entry.Path) is not null).Take(SampleFiles).ToList();

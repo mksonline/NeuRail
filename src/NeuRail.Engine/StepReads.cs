@@ -187,7 +187,7 @@ internal sealed class RecordingDocumentStores(IDocumentStores inner, StepReads r
 }
 
 /// <summary>
-/// The step's view of <see cref="IDataTableSource"/> (DEC-092): a CSV file's read is fingerprinted like any store read;
+/// The step's view of <see cref="IDataTableSource"/> (DEC-092): a file's or folder's read is fingerprinted like any store read;
 /// a database read can't be, so its step is never cached. The file's store gives the step its label, as any store read
 /// does (DEC-099).
 /// </summary>
@@ -199,8 +199,7 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocument
         ArgumentNullException.ThrowIfNull(query);
         if (query.Connection.IsEmpty && query.Store is { Length: > 0 } store && query.Path is { Length: > 0 } path)
         {
-            var hash = await checker.HashAsync(store, path, cancellationToken).ConfigureAwait(false);
-            reads.Add(new SourceRead(SourceReadKind.File, store, path, hash));
+            reads.Add(await FingerprintAsync(store, path, cancellationToken).ConfigureAwait(false));
             reads.Raise(await stores.SensitivityAsync(store, cancellationToken).ConfigureAwait(false));
 
             // The stamp is taken before the read: a tag added while it runs makes the next run read again, never the other
@@ -219,6 +218,18 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocument
 
         reads.Unverifiable();
         return await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A folder read as a table is its listing.
+    private async Task<SourceRead> FingerprintAsync(string store, string path, CancellationToken cancellationToken)
+    {
+        if (!StoreFolder.IsFolder(path))
+        {
+            return new SourceRead(SourceReadKind.File, store, path, await checker.HashAsync(store, path, cancellationToken).ConfigureAwait(false));
+        }
+
+        var folder = StoreFolder.Of(path).TrimEnd('/');
+        return new SourceRead(SourceReadKind.Folder, store, folder, StepReads.ListingHash(await checker.ListAsync(store, folder, cancellationToken).ConfigureAwait(false)));
     }
 }
 

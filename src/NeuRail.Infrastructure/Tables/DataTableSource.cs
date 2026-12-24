@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace NeuRail.Infrastructure.Tables;
 
 /// <summary>
-/// Reads tables for the Data Table widget (R2.10) from the current workspace: a CSV file or an Excel sheet in a document
+/// Reads tables for the Data Table widget (R2.10) from the current workspace: a CSV file, an Excel sheet or a folder's files in a document
 /// store (<see cref="TableFileReader"/>), or a database through a database credential, whose engine opens it (<see cref="DatabaseEngine"/>, DEC-128). Every statement
 /// passes <see cref="QueryGuard"/> in its engine's dialect first, at this one place, and its parameters are bound, never
 /// pasted into the text. Then the connection itself is read-only. Reads stop at the row cap and the time limit.
@@ -140,7 +140,7 @@ internal sealed partial class DataTableSource(
     internal async Task<SourceLook> LookAsync(string source, string name, CancellationToken cancellationToken)
     {
         var (path, sheet) = SheetPath.Split(name);
-        var (store, file) = StoreFileReader.Locate(source, path, TableFiles.Extensions, "a CSV or .xlsx file");
+        var (store, file) = TableFileReader.Locate(source, path);
         var sample = await tableFiles.ReadAsync(store, file, sheet, FileOntologyIntrospector.SampleRows, cancellationToken).ConfigureAwait(false);
         if (sample.Problem is { } problem)
         {
@@ -186,7 +186,7 @@ internal sealed partial class DataTableSource(
     // A workbook read with no sheet named still has one: its key says which was read.
     private async Task<TableRead> ReadFileAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
     {
-        var (store, path) = StoreFileReader.Locate(query.Store, query.Path, TableFiles.Extensions, "a CSV or .xlsx file");
+        var (store, path) = TableFileReader.Locate(query.Store, query.Path);
         var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
 
         // A thing made from a column is its values: they are looked for in as many rows as a read may take, then capped.

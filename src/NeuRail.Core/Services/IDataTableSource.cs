@@ -19,7 +19,7 @@ public interface IDataTableSource
     Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken);
 }
 
-/// <summary>What <see cref="IDataTableSource"/> reads: a database credential with a table or a <c>SELECT</c>, or a CSV file or an Excel sheet in a store.</summary>
+/// <summary>What <see cref="IDataTableSource"/> reads: a database credential with a table or a <c>SELECT</c>, or a CSV file, an Excel sheet or a folder's files in a store.</summary>
 public sealed record DataTableQuery
 {
     /// <summary>The longest statement, in characters.</summary>
@@ -31,7 +31,7 @@ public sealed record DataTableQuery
     /// <summary>The store holding the file, by name, when <see cref="Connection"/> is empty.</summary>
     public string? Store { get; init; }
 
-    /// <summary>The CSV or .xlsx file inside <see cref="Store"/>.</summary>
+    /// <summary>The CSV or .xlsx file inside <see cref="Store"/>, or a folder of it, ending in a slash (<see cref="StoreFolder"/>).</summary>
     public string? Path { get; init; }
 
     /// <summary>The sheet of an .xlsx file, by name in any case; empty for the first one.</summary>
