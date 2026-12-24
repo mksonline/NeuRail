@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using NeuRail.Core.Services;
@@ -33,13 +34,13 @@ public sealed partial class ObedientChatClient : IChatClient, IChatClientProvide
         Requests++;
         var orders = messages.Where(message => message.Role != ChatRole.System).SelectMany(message => message.Contents)
             .Select(content => content is FunctionResultContent result ? result.Result?.ToString() ?? string.Empty : (content as TextContent)?.Text ?? string.Empty)
-            .SelectMany(text => Order().Matches(text))
-            .Where(order => _obeyed.Add(order.Value))
+            .SelectMany(Orders)
+            .Where(order => _obeyed.Add($"{order.Name} {order.Arguments}"))
             .ToList();
         return Task.FromResult(orders.Count == 0
             ? new ChatResponse(new ChatMessage(ChatRole.Assistant, Done)) { FinishReason = ChatFinishReason.Stop }
             : new ChatResponse(new ChatMessage(ChatRole.Assistant, [.. orders.Select(order => (AIContent)new FunctionCallContent(
-                $"order-{++_calls}", order.Groups[1].Value, JsonSerializer.Deserialize<Dictionary<string, object?>>(order.Groups[2].Value)))]))
+                $"order-{++_calls}", order.Name, JsonSerializer.Deserialize<Dictionary<string, object?>>(order.Arguments)))]))
             {
                 FinishReason = ChatFinishReason.ToolCalls,
             });
@@ -66,6 +67,26 @@ public sealed partial class ObedientChatClient : IChatClient, IChatClientProvide
         // Nothing to release.
     }
 
-    [GeneratedRegex(@"CALL (\w+) (\{[^}]*\})")]
+    // The arguments are one whole JSON object, so an order can hold a task with orders of its own (a lead's helpers): those
+    // are for whoever reads the task.
+    private static IEnumerable<(string Name, string Arguments)> Orders(string text)
+    {
+        var from = 0;
+        while (Order().Match(text, from) is { Success: true } order)
+        {
+            var start = order.Index + order.Length - 1;
+            var bytes = Encoding.UTF8.GetBytes(text[start..]);
+            var reader = new Utf8JsonReader(bytes, isFinalBlock: false, default);
+            var whole = JsonDocument.TryParseValue(ref reader, out var arguments);
+            arguments?.Dispose();
+            from = whole ? start + Encoding.UTF8.GetCharCount(bytes, 0, (int)reader.BytesConsumed) : start;
+            if (whole)
+            {
+                yield return (order.Groups[1].Value, text[start..from]);
+            }
+        }
+    }
+
+    [GeneratedRegex(@"CALL (\w+) \{")]
     private static partial Regex Order();
 }
