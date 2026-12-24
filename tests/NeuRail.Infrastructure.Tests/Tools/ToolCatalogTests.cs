@@ -43,6 +43,23 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.False((await DescribeAsync("Count")).OnlyReads);
     }
 
+    [Fact]
+    public async Task TakesWhatWasDescribed_InputsRenamedSince_IsFalseUntilItIsDescribedAgain()
+    {
+        // The inputs aren't part of the confirmed hash, and the runner would fill the new one with nothing.
+        var tool = Add();
+        Confirm(tool);
+        using var db = _database.CreateContext(_workspace);
+        var catalog = new ToolCatalog(db, _gate, _environment, Options.Create(new ToolOptions { Enabled = true }));
+        Assert.True(catalog.TakesWhatWasDescribed(tool));
+        await catalog.DescribeAsync(new ToolRef("Count"), TestContext.Current.CancellationToken);
+        Assert.True(catalog.TakesWhatWasDescribed(tool));
+
+        tool.Inputs = "[]";
+
+        Assert.False(catalog.TakesWhatWasDescribed(tool));
+    }
+
     // The rule of the Confidential guard: the permission, or a server that can't cut the network.
     [Theory]
     [InlineData(false, true, false)]

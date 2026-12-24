@@ -67,7 +67,12 @@ internal sealed class ModelCall
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var problem = call.Exception is null ? Check(target, call.Arguments, values) : "The inputs aren't a JSON object.";
         return problem is null
-            ? new ModelCall(call.CallId, target.Name) { Target = target, Inputs = values }
+            ? new ModelCall(call.CallId, target.Name)
+            {
+                // In the order the tool declares them, not the model's: it must not choose what the user reads last.
+                Target = target,
+                Inputs = target.Inputs.ToDictionary(input => input.Name, input => values[input.Name], StringComparer.Ordinal),
+            }
             : new ModelCall(call.CallId, target.Name)
             {
                 Target = target,

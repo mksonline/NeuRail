@@ -103,6 +103,30 @@ public interface IWidgetContext
     ValueTask WaitAtBreakpointAsync(string name, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
     /// <summary>
+    /// Asks the person who started the run whether the widget may do one thing (R7.7), and waits for the answer. It has
+    /// nothing to do with breakpoints: it asks with or without them, and stepping or continuing is never a yes. Waiting
+    /// doesn't use the widget's time. Go on only with <see cref="ApprovalAnswer.Allowed"/>, only once, and only with
+    /// exactly the inputs that were shown. A run somebody watches has somebody to ask when a widget in it lists tools for
+    /// its model (<see cref="Editors.Tools"/>) or when it stops at breakpoints. Any other run, and a context written before
+    /// this member, always says no.
+    /// </summary>
+    /// <param name="request">What the widget wants to do, with every value whole.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The answer; anything but <see cref="ApprovalAnswer.Allowed"/> is a no.</returns>
+    /// <exception cref="OperationCanceledException">The run was stopped while it waited.</exception>
+    ValueTask<ApprovalAnswer> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken) => new(ApprovalAnswer.NobodyToAsk);
+
+    /// <summary>
+    /// Tells the terminal that the widget's model called a tool (R7.8): once when the call starts and once when it ends,
+    /// with the same id. The engine reports it live, cut, redacted, and masked when the step's data is Confidential. The
+    /// default keeps nothing.
+    /// </summary>
+    /// <param name="call">The call.</param>
+    void ReportToolCall(ToolCallEntry call)
+    {
+    }
+
+    /// <summary>
     /// The widget's artifact store (DEC-092): scoped to the project, workflow and widget that define the work and to the
     /// run. Look an artifact up by its key before doing the work, and keep what you made, so a later run (or session)
     /// reuses it. The default keeps nothing, so other contexts need no change.

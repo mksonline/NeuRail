@@ -1,0 +1,44 @@
+.tools {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+}
+
+.tool-chosen {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 2px 2px 10px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+}
+
+.tool-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.tool-name {
+    overflow-wrap: anywhere;
+}
+
+.tool-note {
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+}
+
+.picker {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.picker ::deep .mud-input-control {
+    flex: 1;
+    margin: 0;
+}

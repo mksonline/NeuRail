@@ -13,7 +13,7 @@ public sealed class WidgetCatalogTests
     private static readonly string[] SampleTypeIds =
     [
         "test.async-disposable", "test.corrected", "test.disposable", "test.everything", "test.failing", "test.findable", "test.hostile", "test.limits", "test.query-holder", "test.reference-fields", "test.refusing", "test.shouting",
-        "test.text-source", "test.timing-out", "test.tool-user", "test.validating", "test.waiting",
+        "test.text-source", "test.timing-out", "test.tool-list", "test.tool-user", "test.validating", "test.waiting",
     ];
 
     [Fact]

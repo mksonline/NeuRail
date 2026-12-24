@@ -9,7 +9,7 @@ namespace NeuRail.Widgets.Shared.ModelCalls;
 /// <summary>
 /// A conversation in which a model may call things (R7.3, DEC-139), the same on Claude, Ollama and OpenAI-compatible
 /// servers. One turn is <see cref="AskAsync"/>, then one <see cref="Answer"/> with a result for every call of that turn.
-/// It has no loop, budget or approval: those belong to the caller (M23), who runs <see cref="ModelCall.RunAsync"/>.
+/// It has no loop, budget or approval: those belong to the caller, <see cref="CallLoop"/>, which runs <see cref="ModelCall.RunAsync"/>.
 /// <list type="bullet">
 /// <item>The history only grows, and what the model sent goes back as it came. Claude signs its thinking and refuses a
 /// history that was changed.</item>

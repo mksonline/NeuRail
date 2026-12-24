@@ -21,13 +21,15 @@ namespace NeuRail.Engine;
 /// <param name="logger">The host's logger for the widget's type; the widget gets it behind a <see cref="WidgetLogger"/>.</param>
 /// <param name="run">The run, workspace and widget ids.</param>
 /// <param name="maxOutputCharacters">The output-size quota.</param>
+/// <param name="maxPreviewLength">The most characters of one value a reported call shows.</param>
 internal sealed class RunWidgetContext(
     AnalyzedWidget widget,
     RunState state,
     DataTypeRegistry dataTypes,
     ILogger logger,
     RunInfo run,
-    int maxOutputCharacters) : IWidgetContext
+    int maxOutputCharacters,
+    int maxPreviewLength) : IWidgetContext
 {
     private readonly List<ResultPublished> _published = [];
     private readonly List<ValidationIssue> _reported = [];
@@ -172,6 +174,93 @@ internal sealed class RunWidgetContext(
             throw new OperationCanceledException(control.Stopping);
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The question goes out whole, only on the run's live stream, which only the person who started the run reads. What
+    /// can't be shown as it is, because it holds or looks like a secret, is refused: a yes must never cover something hidden.
+    /// </remarks>
+    public async ValueTask<ApprovalAnswer> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (state.Control is not { } control || state.Live is not { } live)
+        {
+            return ApprovalAnswer.NobodyToAsk;
+        }
+
+        if (control.NobodyAnswers)
+        {
+            return ApprovalAnswer.TimedOut;
+        }
+
+        if (request.Inputs.Any(input => Hides(input.Key) || Hides(input.Value)) || Hides(request.Name))
+        {
+            return ApprovalAnswer.NotShowable;
+        }
+
+        // The values are copied, so what is shown can't change under the question.
+        var question = new ApprovalRequested(widget.Id, Guid.NewGuid().ToString("N"), request.Name, new Dictionary<string, string>(request.Inputs, StringComparer.Ordinal))
+        {
+            Description = string.IsNullOrWhiteSpace(request.Description) ? null : SecretText.Redact(request.Description, _references.Secrets),
+            OnlyReads = request.OnlyReads,
+            MayUseNetwork = request.MayUseNetwork,
+            Item = state.ItemIndex,
+        };
+        Timeout?.Pause();
+        ApprovalAnswer answer;
+        try
+        {
+            // The wait starts before the event goes out, so an answer sent the moment the browser sees it finds the run waiting.
+            var waiting = control.AskAsync(question, cancellationToken);
+            live.TryWrite(question);
+            answer = await waiting.ConfigureAwait(false);
+        }
+        finally
+        {
+            Timeout?.Resume();
+        }
+
+        live.TryWrite(new ApprovalAnswered(widget.Id, question.Id, answer));
+        return answer;
+
+        bool Hides(string text) => !string.Equals(SecretText.Redact(text, _references.Secrets), text, StringComparison.Ordinal);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Not counted with the trace's entries: a widget that traces a lot must not hide what a model did. A widget's own
+    /// budget bounds its calls; past <see cref="MaxToolCallReports"/> in one step the rest is left out, with one warning.
+    /// </remarks>
+    public void ReportToolCall(ToolCallEntry call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        var count = Interlocked.Increment(ref _toolCallReports);
+        if (count > MaxToolCallReports)
+        {
+            if (count == MaxToolCallReports + 1)
+            {
+                RaiseTrace(TraceEntry.Create(TraceKind.Warning, "This step made more tool calls than are shown; the rest is left out here."));
+            }
+
+            return;
+        }
+
+        var confidential = Sensitivity == Core.Data.Sensitivity.Confidential;
+        string Shown(string text) => confidential && text.Length > 0 ? SensitivityHints.Mask : StepReport.Preview(SecretText.Redact(text, _references.Secrets), maxPreviewLength);
+        state.Live?.TryWrite(new ToolCallReported(widget.Id, call with
+        {
+            Tool = StepReport.Preview(SecretText.Redact(call.Tool, _references.Secrets), MaxToolNameLength),
+            Inputs = call.Inputs.ToDictionary(input => input.Key, input => Shown(input.Value), StringComparer.Ordinal),
+            Result = call.Result is null ? null : Shown(call.Result),
+        }));
+    }
+
+    private const int MaxToolNameLength = 100;
+
+    /// <summary>The most tool-call events of one step: a start and an end for five times the calls an Agent may make.</summary>
+    internal const int MaxToolCallReports = 500;
+
+    private int _toolCallReports;
 
     /// <summary>The values the widget receives, in link order, each with the link it came through, before Combine.</summary>
     /// <param name="widget">The widget.</param>

@@ -31,6 +31,13 @@ public sealed partial class LiveTerminal
     [Parameter]
     public bool HasEdits { get; set; }
 
+    /// <summary>
+    /// Whether the run waits for an answer to a widget's question (R7.7). It isn't a pause: the toolbar's Step and Continue
+    /// stay off.
+    /// </summary>
+    [Parameter]
+    public bool Waiting { get; set; }
+
     /// <summary>Gets or sets whether a run is in progress.</summary>
     [Parameter]
     public bool IsRunning { get; set; }
@@ -79,6 +86,7 @@ public sealed partial class LiveTerminal
     private string StateText => Paused switch
     {
         { } paused => PausedText(paused, LabelOf),
+        _ when Waiting => "Waiting for your answer.",
         _ when IsRunning => "Running.",
         _ => IdleText(Problems.Count),
     };

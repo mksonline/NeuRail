@@ -138,6 +138,11 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     /// <summary>Where the run waits at a breakpoint now (DEC-081), or <see langword="null"/> while it runs or after it ended.</summary>
     public RunPaused? Paused { get; private set; }
 
+    /// <summary>
+    /// What a widget asks before it acts (R7.7), or <see langword="null"/>. It isn't a pause: only its own answer ends it.
+    /// </summary>
+    public ApprovalRequested? Approval { get; private set; }
+
     /// <summary>The stored run shown, from Executions; <see langword="null"/> for a run started here.</summary>
     public Api.RunSummaryDto? Stored { get; private set; }
 
@@ -231,6 +236,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         IsRunning = false;
         RunId = null;
         Paused = null;
+        Approval = null;
         Status = null;
         ElapsedMilliseconds = null;
         TargetWidgetId = null;
@@ -257,6 +263,24 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
             case RunResumed resumed:
                 Resume(resumed);
                 break;
+            case ApprovalRequested asked:
+                Approval = asked;
+                SetStatus(asked.WidgetId, StepStatus.Paused);
+                Log(asked.WidgetId, RunLevel.Warning, $"{LabelOf(asked.WidgetId)} asks to use {asked.Name}, and waits for the answer.", LineKind.NeedsYou);
+                break;
+            case ApprovalAnswered answered:
+                Approval = null;
+                SetStatus(answered.WidgetId, StepStatus.Running);
+                Log(answered.WidgetId, answered.Answer == ApprovalAnswer.Allowed ? RunLevel.Info : RunLevel.Warning, answered.Answer switch
+                {
+                    ApprovalAnswer.Allowed => $"Allowed: {LabelOf(answered.WidgetId)} may do it once.",
+                    ApprovalAnswer.TimedOut => $"Nobody answered in time, which counts as no: {LabelOf(answered.WidgetId)} may not do it.",
+                    _ => $"Refused: {LabelOf(answered.WidgetId)} may not do it.",
+                }, LineKind.Resume);
+                break;
+            case ToolCallReported reported:
+                LogCall(reported);
+                break;
             case WidgetStarted started:
                 _steps[started.WidgetId] = new StepState(started.WidgetId, StepStatus.Running);
                 Log(started.WidgetId, RunLevel.Info, $"{LabelOf(started.WidgetId)} started.", LineKind.Start);
@@ -268,6 +292,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                     Parameters = succeeded.Parameters,
                     Outputs = succeeded.Outputs,
                     Metrics = StepMetrics.From(succeeded),
+                    ToolCalls = CallsOf(succeeded.WidgetId),
                 };
                 _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, StepMetrics.From(succeeded)));
                 Log(succeeded.WidgetId, RunLevel.Info, (succeeded.FromCache
@@ -276,7 +301,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 LogWhy(succeeded.WidgetId, succeeded.Why, succeeded.FromCache);
                 break;
             case WidgetFailed failed:
-                _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed) };
+                _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed), ToolCalls = CallsOf(failed.WidgetId) };
                 AddFailure(failed);
                 _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)));
                 Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed ({failed.Code ?? IssueCodes.WidgetFailure}): {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail);
@@ -362,6 +387,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
 
         IsRunning = false;
         Paused = null;
+        Approval = null;
         Status = message is null ? RunStatus.Cancelled : RunStatus.Failed;
         foreach (var running in _steps.Values.Where(step => step.Status is StepStatus.Running or StepStatus.Paused).ToList())
         {
@@ -376,6 +402,54 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     /// <param name="widgetId">The widget id.</param>
     /// <returns>The step.</returns>
     public StepState? StepOf(string widgetId) => _steps.GetValueOrDefault(widgetId);
+
+    private void SetStatus(string widgetId, StepStatus status) =>
+        _steps[widgetId] = (_steps.GetValueOrDefault(widgetId) ?? new StepState(widgetId, status)) with { Status = status };
+
+    private int CallsOf(string widgetId) => _steps.GetValueOrDefault(widgetId)?.ToolCalls ?? 0;
+
+    /// <summary>The most characters of a call's inputs or result on its line; the Developer view has the rest.</summary>
+    private const int MaxCallText = 160;
+
+    // A call a model made (R7.8): one line when it starts, with its inputs, and one when it ends, with the result and the time.
+    private void LogCall(ToolCallReported reported)
+    {
+        var call = reported.Call;
+        if (call.State == ToolCallState.Started && _steps.TryGetValue(reported.WidgetId, out var step))
+        {
+            _steps[reported.WidgetId] = step with { ToolCalls = step.ToolCalls + 1 };
+        }
+
+        var inputs = string.Join(", ", call.Inputs.Select(input => $"{input.Key}: {input.Value}"));
+        var took = call.ElapsedMilliseconds is { } elapsed ? $" in {elapsed} ms" : string.Empty;
+        var result = string.IsNullOrWhiteSpace(call.Result) ? string.Empty : ": " + OneLine(call.Result);
+        var text = call.State switch
+        {
+            ToolCallState.Started => $"{call.Tool}({OneLine(inputs)})",
+            ToolCallState.Succeeded => $"{call.Tool} answered{took}{result}",
+            ToolCallState.Refused => $"{call.Tool} was not called{result}",
+            _ => $"{call.Tool} failed{took}{result}",
+        };
+        var details = call.State == ToolCallState.Started
+            ? call.Inputs
+            : call.Result is { Length: > 0 } whole ? new Dictionary<string, string> { ["result"] = whole } : null;
+        _console.Add(new ConsoleEntry(
+            _console.Count + 1,
+            reported.WidgetId,
+            call.State is ToolCallState.Started or ToolCallState.Succeeded ? RunLevel.Info : RunLevel.Warning,
+            $"{LabelOf(reported.WidgetId)} · {text}")
+        {
+            Details = details is { Count: > 0 } ? details : null,
+            Kind = call.State == ToolCallState.Started ? LineKind.Call : LineKind.CallResult,
+            Indent = IndentOf(reported.WidgetId) + 1,
+        });
+    }
+
+    private static string OneLine(string text)
+    {
+        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= MaxCallText ? line : line[..MaxCallText] + "…";
+    }
 
     // A pause before a widget marks a step that hasn't started; one at a checkpoint marks the running step.
     private void Pause(RunPaused paused)
@@ -430,6 +504,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     {
         IsRunning = false;
         Paused = null;
+        Approval = null;
         Status = completed.Status;
         ElapsedMilliseconds = completed.ElapsedMilliseconds;
         // The issues of a run the server refused keep their widget and property (R4.13), so each shows on its card and
@@ -581,7 +656,7 @@ public enum StepStatus
     /// <summary>The run was cancelled while the widget ran.</summary>
     Cancelled,
 
-    /// <summary>The run waits at a breakpoint before or inside the widget (DEC-081).</summary>
+    /// <summary>The run waits at a breakpoint before or inside the widget (DEC-081), or for an answer to it (R7.7).</summary>
     Paused,
 }
 
@@ -620,6 +695,9 @@ public sealed record StepState(string WidgetId, StepStatus Status)
 
     /// <summary>Whether its result came from the step cache.</summary>
     public bool FromCache => Metrics.FromCache;
+
+    /// <summary>How many calls its model asked for (R7.5), whether they ran or not.</summary>
+    public int ToolCalls { get; init; }
 
     /// <summary>Why it failed or was skipped.</summary>
     public string? Message { get; init; }
@@ -722,6 +800,12 @@ public enum LineKind
 
     /// <summary>The widget waits for the user.</summary>
     NeedsYou,
+
+    /// <summary>A widget's model called a tool (R7.8).</summary>
+    Call,
+
+    /// <summary>How a tool call ended.</summary>
+    CallResult,
 
     /// <summary>Anything else a trace tells.</summary>
     Info,

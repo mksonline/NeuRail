@@ -1,0 +1,95 @@
+/* A widget's question before it acts (R7.7): on the card and in the Run panel, in the theme's colours. */
+.approval {
+    margin: 8px;
+    padding: 8px 10px;
+    border: 2px solid var(--mud-palette-warning);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font-size: 0.8125rem;
+    user-select: text;
+}
+
+.approval:focus-visible, .approval-button:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.approval-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 4px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.approval .approval-tool {
+    font-weight: 600;
+}
+
+.approval p {
+    margin: 0 0 4px;
+    overflow-wrap: anywhere;
+}
+
+/* Every value whole and never in a box that scrolls: the buttons come after the last line, so nobody passes them by. */
+.approval-inputs {
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-background);
+}
+
+.approval-inputs dt {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.approval-inputs dd {
+    margin: 0 0 6px;
+}
+
+.approval-inputs pre {
+    margin: 0;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.approval-size {
+    color: var(--mud-palette-text-secondary);
+    font-weight: 400;
+}
+
+.approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.approval-button {
+    min-height: 32px;
+    padding: 4px 14px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+.approval-button.allow {
+    border-color: var(--mud-palette-primary);
+    background: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+}
+
+.approval-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

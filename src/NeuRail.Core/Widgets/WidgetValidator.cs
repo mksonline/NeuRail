@@ -51,6 +51,7 @@ public static class WidgetValidator
         CredentialRef credential => credential.IsEmpty,
         AssistantRef assistant => assistant.IsEmpty,
         ToolRef tool => tool.IsEmpty,
+        IReadOnlyList<ToolRef> tools => tools.All(tool => tool.IsEmpty),
         FileRef file => file.IsEmpty,
         QueryText query => query.IsEmpty,
         IEnumerable<KeyValuePair<string, string>> pairs => !pairs.Any(),

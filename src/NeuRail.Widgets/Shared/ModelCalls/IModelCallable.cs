@@ -17,10 +17,10 @@ internal interface IModelCallable
     /// <summary>What it takes. All of them are required.</summary>
     IReadOnlyList<ToolInput> Inputs { get; }
 
-    /// <summary>Whether it changes nothing outside the run. When not, the caller asks the user first (M23).</summary>
+    /// <summary>Whether it changes nothing outside the run. When not, <see cref="CallLoop"/> asks the user first.</summary>
     bool OnlyReads { get; }
 
-    /// <summary>Whether it may send something over the network, which the question to the user says (M23).</summary>
+    /// <summary>Whether it may send something over the network, which the question to the user says.</summary>
     bool MayUseNetwork { get; }
 
     /// <summary>Does it. Only <see cref="ModelCall.RunAsync"/> calls this, with values that were checked.</summary>

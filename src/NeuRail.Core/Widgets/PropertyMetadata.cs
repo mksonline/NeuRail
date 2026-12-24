@@ -44,6 +44,13 @@ internal sealed record PropertyMetadata(
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs both the {Editors.Overrides} editor and the type IReadOnlyList<Override>");
         }
 
+        // The checks of a tool go by the editor (WidgetDescriptor.NamedTools), so another editor would hide it from them.
+        if (attribute.Editor is not null && attribute.Editor != EditorFor(kind)
+            && (kind is PropertyKind.Tool or PropertyKind.Tools || attribute.Editor == Editors.Tools))
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs the {Editors.Tool} editor with the type ToolRef, or the {Editors.Tools} editor with IReadOnlyList<ToolRef>");
+        }
+
         if (attribute.SendsToServer && kind != PropertyKind.String)
         {
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} is marked SendsToServer, which needs a string property");
@@ -67,6 +74,7 @@ internal sealed record PropertyMetadata(
         _ when type == typeof(CredentialRef) => PropertyKind.Credential,
         _ when type == typeof(AssistantRef) => PropertyKind.Assistant,
         _ when type == typeof(ToolRef) => PropertyKind.Tool,
+        _ when type == typeof(IReadOnlyList<ToolRef>) => PropertyKind.Tools,
         _ when type == typeof(FileRef) => PropertyKind.File,
         _ when type == typeof(QueryText) => PropertyKind.Query,
         _ when type == typeof(Dictionary<string, string>)
@@ -85,6 +93,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.Credential => Editors.Credential,
         PropertyKind.Assistant => Editors.Assistant,
         PropertyKind.Tool => Editors.Tool,
+        PropertyKind.Tools => Editors.Tools,
         PropertyKind.File => Editors.File,
         PropertyKind.Query => Editors.Query,
         PropertyKind.Overrides => Editors.Overrides,
@@ -118,6 +127,9 @@ internal enum PropertyKind
 
     /// <summary>A <see cref="ToolRef"/>, stored as the tool name.</summary>
     Tool,
+
+    /// <summary>A list of <see cref="ToolRef"/>, stored as an array of tool names (R7.6).</summary>
+    Tools,
 
     /// <summary>A <see cref="FileRef"/>, stored as <c>{ "id": …, "name": … }</c>.</summary>
     File,

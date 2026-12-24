@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Tests.Runs;
 
@@ -51,6 +52,19 @@ public sealed class RunEventTests
         { new RunPaused("m", "before-query") { Item = 2 }, """{"type":"runPaused","widgetId":"m","breakpoint":"before-query","item":2}""" },
         { new RunResumed("chat", ResumeKind.StepInto), """{"type":"runResumed","widgetId":"chat","how":"stepInto"}""" },
         { new RunResumed("chat", ResumeKind.TimedOut), """{"type":"runResumed","widgetId":"chat","how":"timedOut"}""" },
+        {
+            new ApprovalRequested("agent", "q1", "add_note", new Dictionary<string, string> { ["text"] = "Hi" }) { Description = "Adds a note", MayUseNetwork = true },
+            """{"type":"approvalRequested","widgetId":"agent","id":"q1","name":"add_note","inputs":{"text":"Hi"},"description":"Adds a note","onlyReads":false,"mayUseNetwork":true}"""
+        },
+        { new ApprovalAnswered("agent", "q1", ApprovalAnswer.TimedOut), """{"type":"approvalAnswered","widgetId":"agent","id":"q1","answer":"timedOut"}""" },
+        {
+            new ToolCallReported("agent", new ToolCallEntry("1", "add_note", ToolCallState.Started) { Inputs = new Dictionary<string, string> { ["text"] = "Hi" } }),
+            """{"type":"toolCallReported","widgetId":"agent","call":{"id":"1","tool":"add_note","state":"started","inputs":{"text":"Hi"}}}"""
+        },
+        {
+            new ToolCallReported("agent", new ToolCallEntry("1", "add_note", ToolCallState.Succeeded) { Result = "ok", ElapsedMilliseconds = 5 }),
+            """{"type":"toolCallReported","widgetId":"agent","call":{"id":"1","tool":"add_note","state":"succeeded","inputs":{},"result":"ok","elapsedMilliseconds":5}}"""
+        },
         {
             new RunCompleted(RunStatus.Cancelled, [ValidationIssue.Warning("FCH3006", "No value.").AtPath("widgets[1].properties.template")], 40),
             """{"type":"runCompleted","status":"cancelled","issues":[{"code":"FCH3006","severity":"warning","message":"No value.","recommendation":null,"path":"widgets[1].properties.template","line":null,"column":null}],"elapsedMilliseconds":40}"""

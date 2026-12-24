@@ -15,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
 using Sensitivity = NeuRail.Core.Data.Sensitivity;
 using ToolLanguage = NeuRail.Web.Client.Api.ToolLanguage;
+using static NeuRail.Web.Tests.Api.WorkflowNodes;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -24,7 +25,6 @@ namespace NeuRail.Web.Tests.Api;
 /// </summary>
 public sealed class ToolApiTests : IAsyncLifetime
 {
-    private const string Password = "correct horse battery";
     private readonly NeuRailAppFactory _factory = new() { ToolsEnabled = true };
     private HttpClient _client = null!;
     private Guid _projectId;
@@ -347,9 +347,6 @@ public sealed class ToolApiTests : IAsyncLifetime
     private static ToolInputDto Input(string name = "Count", string script = "print(1)") =>
         new(name, "Counts words", ToolLanguage.Python, script, [new ToolPortDto("text", "The text")], [new ToolPortDto("result", null)]);
 
-    private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
-        new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
-
     private static WidgetNode RunTool(string tool) => Node("tool", "flowchemy.run-tool", new JsonObject { ["tool"] = tool });
 
     private static WorkflowDocument Workflow(params WidgetNode[] widgets) => HelloWorld with { Widgets = widgets, Links = [] };
@@ -371,20 +368,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     private Task SaveAsync(WorkflowDocument workflow) =>
         _factory.SetWorkflowDocumentAsync(_projectId, WorkflowSerializer.Write(workflow));
 
-    private async Task<HttpClient> MemberOfAdasWorkspaceAsync()
-    {
-        var member = await _factory.AddUserAsync("cat@neurail.test", Password, administrator: false);
-        await using (var scope = _factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-            var ada = await db.Users.SingleAsync(user => user.Email == "ada@neurail.test", Ct);
-            var cat = await db.Users.SingleAsync(user => user.Id == member.Id, Ct);
-            cat.WorkspaceId = ada.WorkspaceId;
-            await db.SaveChangesAsync(Ct);
-        }
-
-        return await _factory.SignInAsync("cat@neurail.test", Password);
-    }
+    private Task<HttpClient> MemberOfAdasWorkspaceAsync() => _factory.MemberOfAsync("ada@neurail.test", "cat@neurail.test");
 
     private async Task<AuditEvent> AuditAsync(string type)
     {

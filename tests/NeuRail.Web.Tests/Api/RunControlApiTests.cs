@@ -14,6 +14,7 @@ using NeuRail.Web.Runs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using static NeuRail.Web.Tests.Api.WorkflowNodes;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -297,9 +298,6 @@ public sealed class RunControlApiTests : IAsyncLifetime
         Assert.Equal(0, registry.Count);
     }
 
-    private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
-        new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
-
     private string RunPath() => $"api/v1/projects/{_projectId}/workflows/main/runs";
 
     private async Task<(Guid WorkspaceId, string UserId)> IdsAsync(string email)
@@ -323,50 +321,6 @@ public sealed class RunControlApiTests : IAsyncLifetime
     }
 
     // Starts a run that stops at breakpoints and reads its stream event by event while the test steps it.
-    private async Task<LiveRun> StartAsync(WorkflowDocument? workflow = null)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, RunPath()) { Content = JsonContent.Create(new RunRequestDto(workflow ?? Paused, StopAtBreakpoints: true)) };
-        var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var run = new LiveRun(response, new StreamReader(await response.Content.ReadAsStreamAsync(Ct)));
-        run.RunId = (await run.NextAsync<RunStarted>()).RunId;
-        return run;
-    }
-
-    private sealed class LiveRun(HttpResponseMessage response, StreamReader reader) : IAsyncDisposable
-    {
-        private readonly IAsyncEnumerator<string> _events = ServerSentEvents.ReadAsync(reader, Ct).GetAsyncEnumerator(Ct);
-
-        public string RunId { get; set; } = string.Empty;
-
-        /// <summary>Reads on to the next event of type <typeparamref name="T"/>.</summary>
-        public async Task<T> NextAsync<T>()
-            where T : RunEvent
-        {
-            while (await _events.MoveNextAsync())
-            {
-                if (JsonSerializer.Deserialize<RunEvent>(_events.Current, JsonSerializerOptions.Web) is T found)
-                {
-                    return found;
-                }
-            }
-
-            throw new InvalidOperationException($"The stream ended before a {typeof(T).Name}.");
-        }
-
-        /// <summary>Reads the stream to its end, so the server has finished the request.</summary>
-        public async Task EndAsync()
-        {
-            while (await _events.MoveNextAsync())
-            {
-            }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _events.DisposeAsync();
-            reader.Dispose();
-            response.Dispose();
-        }
-    }
+    private Task<LiveRun> StartAsync(WorkflowDocument? workflow = null) =>
+        LiveRun.StartAsync(_client, RunPath(), new RunRequestDto(workflow ?? Paused, StopAtBreakpoints: true), Ct);
 }

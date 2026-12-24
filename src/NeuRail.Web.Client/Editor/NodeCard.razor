@@ -52,6 +52,11 @@
         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="Remove" aria-label="@($"Remove {Node.DisplayName}")" Class="remove" />
     </header>
 
+    @if (Asked is { } asked)
+    {
+        <ApprovalPrompt @key="asked.Id" Request="asked" WidgetLabel="@Node.DisplayName" />
+    }
+
     @if (Node.Descriptor is { } descriptor)
     {
         @if (descriptor.Inputs.Count > 0 || BasicProperties.Count > 0)

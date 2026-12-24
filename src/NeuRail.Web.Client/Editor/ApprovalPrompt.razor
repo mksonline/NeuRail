@@ -1,0 +1,39 @@
+@* What a widget asks before it acts (R7.7): the tool, the exact inputs and whether it may use the network, with Refuse and Allow. *@
+<section class="approval nodrag" role="group" aria-labelledby="@($"{Prefix}-title")" aria-describedby="@($"{Prefix}-text")" tabindex="-1" @ref="_box"
+         @onclick:stopPropagation="true" data-approval="@Request.Id">
+    <h3 class="approval-title" id="@($"{Prefix}-title")">
+        <MudIcon Icon="@Icons.Material.Filled.FrontHand" Size="Size.Small" aria-hidden="true" />
+        <span>Allow “<bdi>@Label</bdi>” to use this tool?</span>
+    </h3>
+    <div id="@($"{Prefix}-text")">
+        <p class="approval-tool"><bdi>@Visible(Request.Name)</bdi></p>
+        @if (Request.Item is { } item)
+        {
+            <p>For item @(item + 1).</p>
+        }
+        @if (Request.Description is { } description)
+        {
+            <p>@Visible(description)</p>
+        }
+        <p>@Effects</p>
+        @if (Request.Inputs.Count == 0)
+        {
+            <p>It takes no inputs.</p>
+        }
+        else
+        {
+            <p>It would be sent exactly this: @Count. A model chose these values, so read them before you allow it:</p>
+            <dl class="approval-inputs" aria-label="Inputs">
+                @foreach (var (name, value) in Request.Inputs)
+                {
+                    <dt>@Visible(name) <span class="approval-size">@SizeOf(value)</span></dt>
+                    <dd><pre>@Visible(value)</pre></dd>
+                }
+            </dl>
+        }
+    </div>
+    <div class="approval-actions">
+        <button type="button" class="approval-button" disabled="@(!CanAnswer)" @onclick="@(() => AnswerAsync(false))" data-answer="refuse">Refuse</button>
+        <button type="button" class="approval-button allow" disabled="@(!CanAnswer)" @onclick="@(() => AnswerAsync(true))" data-answer="allow">Allow once</button>
+    </div>
+</section>

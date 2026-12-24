@@ -10,6 +10,7 @@ using NeuRail.TestKit;
 using NeuRail.Web.Client.Api;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
 using Sensitivity = NeuRail.Core.Data.Sensitivity;
+using static NeuRail.Web.Tests.Api.WorkflowNodes;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -478,9 +479,6 @@ public sealed class CheckApiTests : IAsyncLifetime
                 && (issue.Issue.Code, issue.Issue.Message, issue.Issue.Recommendation) == (found.Issue.Code, found.Issue.Message, found.Issue.Recommendation)
                 && (found.Issue.Path is null || issue.Property == found.Issue.Path)));
     }
-
-    private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
-        new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
 
     private static CredentialInputDto Claude(string name, string baseUrl = "https://api.anthropic.com") => new(
         name, "claude", new Dictionary<string, string?> { ["baseUrl"] = baseUrl }, new Dictionary<string, string?> { ["apiKey"] = "made-up-key" });

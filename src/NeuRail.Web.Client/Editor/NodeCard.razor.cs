@@ -60,6 +60,9 @@ public sealed partial class NodeCard
         _ => string.Empty,
     } + (Loop is null ? string.Empty : " " + Loop);
 
+    // What this widget asks before it acts (R7.7), whatever its type.
+    private NeuRail.Core.Runs.ApprovalRequested? Asked => Session.Run.Approval is { } asked && asked.WidgetId == Node.Id ? asked : null;
+
     private StepState? Step => Session.Run.StepOf(Node.Id);
 
     private string StepLabel => Step switch
@@ -71,6 +74,7 @@ public sealed partial class NodeCard
         { Status: StepStatus.Skipped } => "Skipped: " + Step.Message,
         { Status: StepStatus.NotTaken } => "Not taken: " + Step.Message,
         { Status: StepStatus.Cancelled } => "Cancelled",
+        { Status: StepStatus.Paused } when Asked is not null => "Waiting for your answer",
         { Status: StepStatus.Paused } => Session.Run.Paused is { Breakpoint: var name } && name != NeuRail.Core.Widgets.WidgetBase.BreakpointBefore
             ? $"Paused at \"{name}\""
             : "Paused before this widget",

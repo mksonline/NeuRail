@@ -50,9 +50,10 @@ public sealed record RunOptions
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
 
     /// <summary>
-    /// Pauses the run at its widgets' breakpoints and lets one controller step it (DEC-081). <see langword="null"/>, the
-    /// default, never pauses: runs nobody watches go straight through. A widget with a breakpoint skips the step cache
-    /// while a control is attached, so its checkpoints are reached.
+    /// Lets one person steer the run: it pauses at its widgets' breakpoints when <see cref="RunControl.StopsAtBreakpoints"/>
+    /// says so (DEC-081), and carries the questions of widgets that ask before they act (DEC-141). <see langword="null"/>,
+    /// the default, never pauses and has nobody to ask: runs nobody watches go straight through. A widget with a breakpoint
+    /// skips the step cache while the run stops at breakpoints, so its checkpoints are reached.
     /// </summary>
     public RunControl? Control { get; init; }
 

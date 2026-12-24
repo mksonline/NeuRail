@@ -104,7 +104,8 @@ public sealed partial class EditorModel
             JsonValue value when value.GetValueKind() == JsonValueKind.True => "On",
             JsonValue value when value.GetValueKind() == JsonValueKind.False => "Off",
             JsonValue value when value.GetValueKind() == JsonValueKind.String => value.GetValue<string>() is { Length: > 0 } text ? Shorten(text) : "Not set",
-            JsonObject { Count: 0 } => "None",
+            JsonObject { Count: 0 } or JsonArray { Count: 0 } => "None",
+            JsonArray names when property.Editor == Editors.Tools => Shorten(string.Join(", ", names)),
             JsonObject table when property.Editor == Editors.KeyValue => string.Join(", ", table.Select(pair => pair.Key)),
             var other => Shorten(other.ToJsonString()),
         };
@@ -169,6 +170,7 @@ public sealed partial class EditorModel
         null => true,
         JsonValue text when text.GetValueKind() == JsonValueKind.String => string.IsNullOrWhiteSpace(text.GetValue<string>()),
         JsonObject file => file.Count == 0,
+        JsonArray list => list.Count == 0,
         _ => false,
     };
 

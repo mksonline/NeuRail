@@ -64,6 +64,11 @@
     {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
     }
+    @if (Run.Approval is { } asked)
+    {
+        @* Above the tabs, so it shows in the terminal and the Chat tab alike (R7.7). *@
+        <ApprovalPrompt @key="asked.Id" Request="asked" WidgetLabel="@LabelOf(asked.WidgetId)" TakesFocus="true" />
+    }
 
     @if (Run.Results.Count > 0)
     {
@@ -106,7 +111,7 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" Waiting="@(Run.Approval is not null)" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
                           OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">
@@ -139,6 +144,10 @@
                         @if (StepWhyText.Tokens(step.Metrics.Usage) is { } tokens)
                         {
                             <dt>Tokens</dt><dd id="step-tokens">@tokens</dd>
+                        }
+                        @if (step.ToolCalls > 0)
+                        {
+                            <dt>Tool calls</dt><dd id="step-calls">@step.ToolCalls</dd>
                         }
                     </dl>
                     @if (step.Message is not null)

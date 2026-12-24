@@ -397,9 +397,24 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
             RunCommand.Continue => "continue",
             _ => "stop",
         };
+        return await TakenAsync(SendAsync(HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/{path}", cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> AnswerApprovalAsync(string runId, string approvalId, bool allow, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(runId);
+        ArgumentException.ThrowIfNullOrEmpty(approvalId);
+        return TakenAsync(SendAsync(
+            HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/approvals/{Uri.EscapeDataString(approvalId)}", Json(new ApprovalAnswerDto(allow)), cancellationToken));
+    }
+
+    // Whether a live run took a command or an answer.
+    private static async Task<bool> TakenAsync(Task sending)
+    {
         try
         {
-            await SendAsync(HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/{path}", cancellationToken).ConfigureAwait(false);
+            await sending.ConfigureAwait(false);
             return true;
         }
         catch (ApiException exception) when (exception.Status is 404 or 409)

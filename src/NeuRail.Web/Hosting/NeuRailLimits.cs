@@ -15,6 +15,12 @@ public sealed class NeuRailLimits
     /// <summary>How long one widget may run, in seconds; 120 by default.</summary>
     public int WidgetTimeoutSeconds { get; set; } = 120;
 
+    /// <summary>
+    /// How long one widget may run when its model may call the tools it lists, such as an Agent (DEC-142), in seconds;
+    /// 600 by default. Waiting for the user's answer doesn't count.
+    /// </summary>
+    public int ToolLoopTimeoutSeconds { get; set; } = 600;
+
     /// <summary>The most widgets one run may have; 200 by default.</summary>
     public int MaxWidgetsPerRun { get; set; } = 200;
 
@@ -24,12 +30,12 @@ public sealed class NeuRailLimits
     /// <summary>The most widget runs one run may have, counting each item's (R2.17); 10,000 by default.</summary>
     public int MaxWidgetRunsPerRun { get; set; } = 10_000;
 
-    /// <summary>How long a run may wait at one breakpoint before it is stopped, in minutes (DEC-081, Q2); 15 by default.</summary>
+    /// <summary>How long a run may wait at one breakpoint before it is stopped, or for one answer before it counts as no (R7.7), in minutes (DEC-081, Q2); 15 by default.</summary>
     public int PauseLimitMinutes { get; set; } = 15;
 
     /// <summary>
-    /// How many runs that stop at breakpoints one user may have open at once (DEC-081): each can hold a request, a
-    /// connection or a model call while it waits; 3 by default.
+    /// How many runs that stop at breakpoints or may ask before they act (R7.7) one user may have open at once (DEC-081):
+    /// each can hold a request, a connection or a model call while it waits; 3 by default.
     /// </summary>
     public int MaxControlledRunsPerUser { get; set; } = 3;
 

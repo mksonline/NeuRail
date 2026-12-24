@@ -47,7 +47,7 @@ internal static class EnvironmentEndpoints
                 });
             if (id is EnvironmentDetector.Python or EnvironmentDetector.PowerShell or EnvironmentDetector.NetworkIsolation)
             {
-                names.AddRange(catalog.Descriptors.Where(descriptor => descriptor.Properties.Any(property => property.Editor == Editors.Tool)).Select(descriptor => descriptor.Name));
+                names.AddRange(catalog.Descriptors.Where(descriptor => descriptor.Properties.Any(property => property.Editor is Editors.Tool or Editors.Tools)).Select(descriptor => descriptor.Name));
             }
 
             var workflows = widgets

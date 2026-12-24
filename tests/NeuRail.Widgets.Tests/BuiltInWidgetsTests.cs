@@ -15,6 +15,7 @@ public sealed class BuiltInWidgetsTests
 
         Assert.Equal(
             [
+                ("flowchemy.agent", "Agent", "Models"),
                 ("flowchemy.audio-narration", "Audio Narration", "Media"),
                 ("flowchemy.brief", "Brief", "Prompts"),
                 ("flowchemy.calculate", "Calculate", "Numbers"),
@@ -68,6 +69,7 @@ public sealed class BuiltInWidgetsTests
 
         Assert.Equal(
             [
+                ("flowchemy.agent", 5, "everyone", "ai, llm, model, tools, assistant, automate, function calling, research"),
                 ("flowchemy.audio-narration", 10, "everyone", "mp3, voice, speech, tts, audio, narrate, chapters"),
                 ("flowchemy.brief", 4, "everyone", "prompt, instructions, template, placeholders, versions"),
                 ("flowchemy.calculate", 6, "everyone", "formula, join, group, sum, aggregate, lookup"),

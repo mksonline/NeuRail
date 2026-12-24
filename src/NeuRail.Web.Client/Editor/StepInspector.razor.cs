@@ -137,6 +137,7 @@ public sealed partial class StepInspector : IDisposable
     private string StatusText => Run switch
     {
         { Paused: not null } => "Paused at a breakpoint.",
+        { Approval: not null } => "Waiting for your answer.",
         { IsRunning: true } => "Running…",
         { Status: RunStatus.Succeeded } => $"Finished in {Seconds(Run.ElapsedMilliseconds)}.",
         { Status: RunStatus.Failed } => "The run failed. See Issues.",

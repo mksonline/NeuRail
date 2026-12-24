@@ -145,8 +145,7 @@ public sealed class WorkflowRunner
             options,
             outputs,
             new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs),
-            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger),
-            Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds))
+            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger))
         {
             Pinned = pinned,
             ArtifactBudget = new RunArtifactBudget(_options.MaxArtifactBytesPerRun),
@@ -729,7 +728,7 @@ public sealed class WorkflowRunner
         new(state.RunId, state.WorkspaceId, widgetId) { Mode = state.Options.Mode, Sample = state.Options.Sample };
 
     private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run, StepTimeout? timeout = null, PreparedStep? step = null) =>
-        new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters)
+        new(widget, state, _catalog.DataTypes, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters, _options.MaxPreviewLength)
         {
             Timeout = timeout,
             Upstream = UpstreamLabel(widget, state),
@@ -870,7 +869,7 @@ public sealed class WorkflowRunner
 
         // While a control is attached, a widget with a breakpoint, or one being stepped into, runs even when its step is
         // cached, so its checkpoints are reached (DEC-081).
-        return state.Control is { } control && (widget.Node.Breakpoints is { Count: > 0 } || control.SteppingInto)
+        return state.Control is { StopsAtBreakpoints: true } control && (widget.Node.Breakpoints is { Count: > 0 } || control.SteppingInto)
             ? CacheBypass.Breakpoint
             : CacheBypass.None;
     }
@@ -984,7 +983,10 @@ public sealed class WorkflowRunner
             }
         }
 
-        var timeoutSeconds = state.TimeoutSeconds;
+        // A widget whose model calls tools asks it many times in one step, so the server gives it longer (DEC-142); the
+        // project's own time per widget can only lower either.
+        var serverSeconds = widget.Descriptor.MayAsk(widget.Node.Properties) ? Math.Max(_options.ToolLoopTimeoutSeconds, _options.WidgetTimeoutSeconds) : _options.WidgetTimeoutSeconds;
+        var timeoutSeconds = Math.Min(state.Options.WidgetTimeoutSeconds ?? serverSeconds, serverSeconds);
         using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), _time);
         var context = CreateContext(widget, state, run, timeout, step);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -1011,7 +1013,7 @@ public sealed class WorkflowRunner
             return new StepResult(false, WidgetOutcome.Failed(
                 widget,
                 $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
-                timeoutSeconds < _options.WidgetTimeoutSeconds
+                timeoutSeconds < serverSeconds
                     ? "Try again, or allow more time per widget in the project's Configuration."
                     : "Try again. If it keeps happening, ask an administrator to raise the time limit of a widget.",
                 IssueCodes.WidgetTimedOut), timeout.Paused, context.Usage.Total);

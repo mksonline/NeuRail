@@ -312,7 +312,7 @@ These widgets turn documents and tables into answers, facts and summaries; toget
 | Vision Analyzer | ChatModel\* (vision-capable), Assets\* (images) | Documents | what to extract (diagram parts, chart values, text); skill |
 | Classifier | ChatModel, Text or Documents\* | Json | labels; multi-label; rules first, LLM fallback |
 | Transform | any\* | any | expression (JSONPath, Scriban template or C# script); rename, filter, flatten |
-| Agent | ChatModel\*, Tools (many) | Answer | goal prompt; max steps; tool-choice policy; show trace |
+| Agent (built as `flowchemy.agent`, It 7 · M23, DEC-140) | Question, Context (many) | Answer | model settings; a list of tools; most steps; most tokens; ask before |
 | Tool widgets | provider inputs | Tool | Retriever, Table Query, Chart Builder, Slide Builder and Document Writer as tools; Web Search; HTTP Request; Calculator |
 
 Chat with Data accepts several retrievers, so one chat can search PDFs in a vector store and rows from a database through a Table Query tool at the same time.

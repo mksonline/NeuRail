@@ -113,10 +113,14 @@ public sealed record WidgetDescriptor
     /// <param name="properties">The node's property values; a property that isn't set counts with its default.</param>
     /// <returns>The tools, in the order the widget names them; names that are empty are left out.</returns>
     public IEnumerable<NamedTool> NamedTools(JsonObject? properties) => Properties
-        .Where(property => property.Editor == Editors.Tool)
-        .Select(property => (property.Id, Value: properties?[property.Id] ?? property.Default))
+        .Where(property => property.Editor is Editors.Tool or Editors.Tools)
+        .SelectMany(property => (properties?[property.Id] ?? property.Default) switch
+        {
+            JsonArray names => names.Select((name, i) => (property.Id, Path: $"{property.Id}[{i}]", Value: name)),
+            var name => [(property.Id, Path: property.Id, Value: name)],
+        })
         .Where(named => named.Value?.GetValueKind() == JsonValueKind.String)
-        .Select(named => new NamedTool(named.Value!.GetValue<string>(), named.Id, named.Id))
+        .Select(named => new NamedTool(named.Value!.GetValue<string>(), named.Id, named.Path))
         .Where(named => !string.IsNullOrWhiteSpace(named.Name));
 
     /// <summary>Describes a widget class.</summary>

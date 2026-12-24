@@ -80,6 +80,7 @@ internal static class NeuRailHost
             MaxWidgetRunsPerRun = limits.MaxWidgetRunsPerRun,
             PauseLimitMinutes = limits.PauseLimitMinutes,
             WidgetTimeoutSeconds = limits.WidgetTimeoutSeconds,
+            ToolLoopTimeoutSeconds = limits.ToolLoopTimeoutSeconds,
             MaxPreviewLength = limits.MaxPreviewLength,
             MaxOutputCharacters = limits.MaxOutputCharacters,
             StepCacheSize = limits.StepCacheSize,

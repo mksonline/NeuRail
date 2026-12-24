@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Web.Client.Api;
+using static NeuRail.Web.Tests.Api.WorkflowNodes;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -91,9 +92,6 @@ public sealed class FlowRunApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
-
-    private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
-        new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
 
     private string RunPath() => $"api/v1/projects/{_projectId}/workflows/main/runs";
 

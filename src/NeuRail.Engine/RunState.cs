@@ -11,15 +11,13 @@ namespace NeuRail.Engine;
 /// <param name="outputs">The output values so far, by widget id and port id.</param>
 /// <param name="references">The run's variables, references and known secrets.</param>
 /// <param name="services">The services widgets get.</param>
-/// <param name="timeoutSeconds">The time each widget may take.</param>
 internal sealed class RunState(
     string runId,
     string workspaceId,
     RunOptions options,
     Dictionary<(string WidgetId, string PortId), object> outputs,
     RunReferences references,
-    RunServices services,
-    int timeoutSeconds)
+    RunServices services)
 {
     public string RunId { get; } = runId;
 
@@ -32,8 +30,6 @@ internal sealed class RunState(
     public RunReferences References { get; } = references;
 
     public RunServices Services { get; } = services;
-
-    public int TimeoutSeconds { get; } = timeoutSeconds;
 
     /// <summary>The bytes of artifacts the run may still keep (DEC-092).</summary>
     public RunArtifactBudget ArtifactBudget { get; init; } = new(0);

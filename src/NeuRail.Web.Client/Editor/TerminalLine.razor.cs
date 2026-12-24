@@ -112,6 +112,8 @@ public sealed partial class TerminalLine
         LineKind.Decision => Icons.Material.Filled.CallSplit,
         LineKind.Query => Icons.Material.Filled.Storage,
         LineKind.Warning => Icons.Material.Filled.WarningAmber,
+        LineKind.Call => Icons.Material.Filled.Build,
+        LineKind.CallResult => Icons.Material.Filled.Reply,
         LineKind.NeedsYou => Icons.Material.Filled.FrontHand,
         LineKind.Info => Icons.Material.Outlined.Info,
         _ => Icons.Material.Filled.Terminal,

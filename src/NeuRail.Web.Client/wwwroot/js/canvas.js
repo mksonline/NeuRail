@@ -654,7 +654,7 @@ export function attach(root, dotnet, options) {
     };
 
     const onWheel = event => {
-        if (event.target.closest("textarea, .canvas-overlay, .mud-popover")) {
+        if (event.target.closest("textarea, .canvas-overlay, .mud-popover, .approval")) {
             return;
         }
 
@@ -678,7 +678,7 @@ export function attach(root, dotnet, options) {
         }
 
         if ((event.key === "Delete" || event.key === "Backspace")
-            && !event.target.closest("input, textarea, select, [contenteditable='true'], .mud-popover")) {
+            && !event.target.closest("input, textarea, select, [contenteditable='true'], .mud-popover, .approval")) {
             event.preventDefault();
             dotnet.invokeMethodAsync("DeletePressed");
         }

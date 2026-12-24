@@ -50,6 +50,12 @@ public sealed class EditorSession
     /// </summary>
     public Func<string, Task>? RunToHere { get; set; }
 
+    /// <summary>
+    /// Answers what a widget asks before it acts (R7.7): the page that shows this session sets it, and the prompt on the
+    /// card or in the Run panel calls it with the question and whether the widget may.
+    /// </summary>
+    public Func<Core.Runs.ApprovalRequested, bool, Task<bool>>? AnswerApproval { get; set; }
+
     /// <summary>The sample data pinned on this workflow's output ports (DEC-091).</summary>
     public IReadOnlyList<PinDto> Pins { get; private set; } = [];
 

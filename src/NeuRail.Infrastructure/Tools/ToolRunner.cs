@@ -44,6 +44,11 @@ public sealed partial class ToolRunner(
             return Failed(refused.Message, refused.Recommendation);
         }
 
+        if (!catalog.TakesWhatWasDescribed(tool))
+        {
+            return Failed($"The inputs of the tool {tool.Name} were changed while the run used it, so it was not called.", "Run the workflow again.");
+        }
+
         var interpreter = await environment.FindAsync(tool.Language == ToolLanguage.Python ? EnvironmentDetector.Python : EnvironmentDetector.PowerShell, cancellationToken).ConfigureAwait(false);
         if (interpreter is not { Found: true, ExecutablePath: { } interpreterPath })
         {

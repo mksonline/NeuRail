@@ -218,8 +218,9 @@ public static class IssueCodes
     public const string RejectedGuess = "FCH6007";
 
     /// <summary>
-    /// FCH6008: a warning after a step: a repeat (Repeat Until) used up its rounds or its token budget before its stop
-    /// condition was met, so it gives the round it would return anyway (runs only, DEC-094).
+    /// FCH6008: a warning after a step: a loop used up its budget. A repeat (Repeat Until) ran out of rounds or tokens
+    /// before its stop condition was met and gives the round it would return anyway (DEC-094); an agent ran out of steps
+    /// or tokens and answers from what it found (DEC-140). Runs only.
     /// </summary>
     public const string RoundsUsedUp = "FCH6008";
 

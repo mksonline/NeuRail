@@ -18,10 +18,13 @@ namespace NeuRail.Infrastructure.Tools;
 /// <param name="options">The server's tool settings.</param>
 public sealed class ToolCatalog(NeuRailDbContext db, ToolRunGate gate, EnvironmentDetector environment, IOptions<ToolOptions> options) : IToolCatalog
 {
+    private readonly Dictionary<Guid, string?> _described = [];
+
     /// <inheritdoc />
     public async Task<ToolDescription> DescribeAsync(ToolRef tool, CancellationToken cancellationToken)
     {
         var row = await GetAsync(tool, cancellationToken).ConfigureAwait(false);
+        _described[row.Id] = row.Inputs;
         var isolated = await environment.FindAsync(EnvironmentDetector.NetworkIsolation, cancellationToken).ConfigureAwait(false) is { Found: true };
         return new ToolDescription
         {
@@ -32,6 +35,15 @@ public sealed class ToolCatalog(NeuRailDbContext db, ToolRunGate gate, Environme
             MayUseNetwork = row.AllowNetwork || !isolated,
         };
     }
+
+    /// <summary>
+    /// Whether a tool still takes the inputs this request was last told of. They aren't part of what the project confirms,
+    /// and the runner fills in what is missing, so without this an edit between a question to the user and the run could
+    /// send something else than what was shown.
+    /// </summary>
+    /// <param name="tool">The tool as it is about to run.</param>
+    /// <returns><see langword="true"/> when they are the same, or nobody asked what the tool takes.</returns>
+    internal bool TakesWhatWasDescribed(Tool tool) => !_described.TryGetValue(tool.Id, out var inputs) || string.Equals(inputs, tool.Inputs, StringComparison.Ordinal);
 
     /// <summary>Finds a tool this request may use.</summary>
     /// <param name="tool">The tool.</param>

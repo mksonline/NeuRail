@@ -16,7 +16,7 @@ public sealed record PropertyDescriptor
     /// <summary>The editor key, for example <c>number</c> (see <see cref="Editors"/>).</summary>
     public required string Editor { get; init; }
 
-    /// <summary>The JSON value kind: <c>string</c>, <c>integer</c>, <c>number</c>, <c>boolean</c>, <c>enum</c>, <c>credential</c>, <c>file</c> or <c>dictionary</c>.</summary>
+    /// <summary>The JSON value kind: <c>string</c>, <c>integer</c>, <c>number</c>, <c>boolean</c>, <c>enum</c>, <c>credential</c>, <c>tool</c>, <c>tools</c>, <c>file</c> or <c>dictionary</c>.</summary>
     public required string ValueType { get; init; }
 
     /// <summary>Whether the property must have a value before the widget runs.</summary>

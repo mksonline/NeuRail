@@ -92,6 +92,12 @@ public static class TestWidgets
         outputs: [Port("result", "Result", "text")],
         properties: [Property("tool", "Tool", Editors.Tool, "tool", required: true), Property("output", "Output", Editors.Text)]);
 
+    /// <summary>Agent (R7.5) with its list of tools. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Agent { get; } = Widget("flowchemy.agent", "Agent", "Models", "SupportAgent",
+        inputs: [Port("question", "Question", "text")],
+        outputs: [Port("answer", "Answer", "text")],
+        properties: [Property("tools", "Tools", Editors.Tools, "tools")]);
+
     /// <summary>Data Map (C6) with its ontology field. Not in <see cref="All"/>.</summary>
     public static WidgetDescriptor DataMap { get; } = Widget("flowchemy.data-map", "Data Map", "Data", "Hub",
         inputs: [Port("tables", "Tables", "table-source", required: false, multiple: true), Port("documents", "Documents", "knowledge", required: false, multiple: true)],

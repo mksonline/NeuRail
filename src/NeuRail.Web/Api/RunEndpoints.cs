@@ -73,14 +73,18 @@ internal static class RunEndpoints
         }
 
         // A run started in the editor with "Stop at breakpoints" pauses at its breakpoints (DEC-081, Q4); others never do.
+        // A run with a widget that may ask before it acts (R7.7) has somebody to answer either way: the person who started it.
         var workspace = db.CurrentWorkspaceId!.Value;
         RunRegistry.Lease? lease = null;
-        if (input.StopAtBreakpoints && workflow!.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 }))
+        var stopsAtBreakpoints = input.StopAtBreakpoints && workflow!.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 });
+        if (stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties)))
         {
             lease = runs.Reserve(workspace, context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             if (lease is null)
             {
-                return Problem("stopAtBreakpoints", $"You already have {limits.MaxControlledRunsPerUser} runs open that stop at breakpoints. Stop one of them, or run without stopping at breakpoints.");
+                return stopsAtBreakpoints
+                    ? Problem("stopAtBreakpoints", $"You already have {limits.MaxControlledRunsPerUser} runs open that stop at breakpoints or may ask you something. Stop one of them, or run without stopping at breakpoints.")
+                    : Problem("document", $"You already have {limits.MaxControlledRunsPerUser} runs open that may wait for you. Finish or stop one of them, then run again.");
             }
         }
 
@@ -97,7 +101,7 @@ internal static class RunEndpoints
 
             // Clamped so a misconfigured limit can't throw here or at the first pause (security review M12d).
             var pauseLimit = TimeSpan.FromMinutes(Math.Clamp(engineOptions.PauseLimitMinutes, 1, 1440));
-            control = lease is not null && issues.Count == 0 ? new RunControl(time, pauseLimit) : null;
+            control = lease is not null && issues.Count == 0 ? new RunControl(time, pauseLimit) { StopsAtBreakpoints = stopsAtBreakpoints } : null;
         }
         catch
         {

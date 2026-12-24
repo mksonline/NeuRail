@@ -169,6 +169,25 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         return await SignInAsync(email, password);
     }
 
+    /// <summary>Adds a member, not an administrator, to another account's workspace and signs them in.</summary>
+    /// <param name="ownerEmail">An account of the workspace.</param>
+    /// <param name="email">The member's email.</param>
+    /// <returns>The member's signed-in client.</returns>
+    public async Task<HttpClient> MemberOfAsync(string ownerEmail, string email)
+    {
+        const string password = "correct horse battery";
+        var member = await AddUserAsync(email, password, administrator: false);
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+            var owner = await db.Users.SingleAsync(user => user.Email == ownerEmail);
+            (await db.Users.SingleAsync(user => user.Id == member.Id)).WorkspaceId = owner.WorkspaceId;
+            await db.SaveChangesAsync();
+        }
+
+        return await SignInAsync(email, password);
+    }
+
     /// <summary>Signs in through the sign-in page and returns the client, with the API antiforgery header set.</summary>
     /// <param name="identifier">The email or username.</param>
     /// <param name="password">The password.</param>

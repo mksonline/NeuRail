@@ -11,6 +11,7 @@
 - A widget resolves only the services the host listed (DEC-106); anything else gets nothing, logged once per type and run.
 - Widgets run one after another; the first failure stops the run unless an input says to continue.
 - Previews, published text and log lines are redacted for secret shapes before they leave the engine.
+- An approval is asked through `RunControl`, apart from pauses; with nobody to ask, the answer is no (DEC-141).
 - Every limit comes from `EngineOptions`; nothing here reads configuration or touches the database.
 
 **Tests to run.** `dotnet test tests/NeuRail.Engine.Tests`; the allow-list's escape tests are `tests/NeuRail.Web.Tests/Runs/HostileWidgetTests.cs`.

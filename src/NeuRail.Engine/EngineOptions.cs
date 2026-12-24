@@ -12,6 +12,12 @@ public sealed record EngineOptions
     /// <summary>How long one widget may run before it fails with a timeout; 120 seconds by default.</summary>
     public int WidgetTimeoutSeconds { get; init; } = 120;
 
+    /// <summary>
+    /// How long one widget may run when its model may call the tools it lists (R7.5), which asks the model again after
+    /// every call; 600 seconds by default (DEC-142). The larger of this and <see cref="WidgetTimeoutSeconds"/> counts.
+    /// </summary>
+    public int ToolLoopTimeoutSeconds { get; init; } = 600;
+
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; init; } = 1000;
 
@@ -37,8 +43,8 @@ public sealed record EngineOptions
     public int MaxWidgetRunsPerRun { get; init; } = 10_000;
 
     /// <summary>
-    /// How long a run may wait at one breakpoint before it is stopped (DEC-081, owner decision Q2); 15 minutes by
-    /// default. A paused run holds a request and maybe a connection or a model call open.
+    /// How long a run may wait at one breakpoint before it is stopped (DEC-081, owner decision Q2), and for one answer to
+    /// a widget's question before it counts as a no (DEC-141); 15 minutes by default. A paused run holds a request and maybe a connection or a model call open.
     /// </summary>
     public int PauseLimitMinutes { get; init; } = 15;
 

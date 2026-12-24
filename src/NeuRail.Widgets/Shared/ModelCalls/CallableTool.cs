@@ -9,10 +9,11 @@ namespace NeuRail.Widgets.Shared.ModelCalls;
 internal sealed class CallableTool : IModelCallable
 {
     private readonly ToolDescription _tool;
+    private readonly IToolCatalog _catalog;
     private readonly IToolRunner _runner;
     private readonly RunInfo _run;
 
-    private CallableTool(ToolDescription tool, IToolRunner runner, RunInfo run) => (_tool, _runner, _run) = (tool, runner, run);
+    private CallableTool(ToolDescription tool, IToolCatalog catalog, IToolRunner runner, RunInfo run) => (_tool, _catalog, _runner, _run) = (tool, catalog, runner, run);
 
     /// <inheritdoc />
     public string Name => _tool.Name;
@@ -37,12 +38,23 @@ internal sealed class CallableTool : IModelCallable
     /// <exception cref="WidgetException">It may not be used; the message says why.</exception>
     public static async Task<CallableTool> FindAsync(ToolRef tool, IWidgetContext context, CancellationToken cancellationToken) => new(
         await context.Services.GetRequiredService<IToolCatalog>().DescribeAsync(tool, cancellationToken),
+        context.Services.GetRequiredService<IToolCatalog>(),
         context.Services.GetRequiredService<IToolRunner>(),
         context.Run);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The user may have taken minutes to allow the call. The runner refuses a script that changed since the project
+    /// confirmed it, but what a tool says about itself isn't part of that, so it is compared here with what was shown.
+    /// </remarks>
     public async Task<ModelCallResult> CallAsync(IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
     {
+        var now = await _catalog.DescribeAsync(new ToolRef(Name), cancellationToken);
+        if (now with { Inputs = _tool.Inputs } != _tool || !now.Inputs.SequenceEqual(_tool.Inputs))
+        {
+            return ModelCallResult.Error($"The tool {Name} was changed while the step ran, so it was not called.", "Run the workflow again.");
+        }
+
         var result = await _runner.RunAsync(new ToolRunRequest(new ToolRef(Name), inputs, _run), cancellationToken);
         return result.Succeeded
             ? new ModelCallResult(Text(result.Outputs))

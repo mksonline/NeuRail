@@ -97,6 +97,7 @@ public sealed partial class ProjectPage : IDisposable
         {
             Session.Model.Changed -= OnEdited;
             Session.RunToHere = null;
+            Session.AnswerApproval = null;
         }
 
         _liveCheck?.Dispose();
@@ -129,6 +130,7 @@ public sealed partial class ProjectPage : IDisposable
 
         Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
         Session.RunToHere = target => RunWorkflowAsync(target, null, runToHere: true);
+        Session.AnswerApproval = AnswerApprovalAsync;
         model.Changed += OnEdited;
         if (loaded.Upgrades.Count > 0)
         {
@@ -667,6 +669,31 @@ public sealed partial class ProjectPage : IDisposable
         {
             Snackbar.Add(exception.Message, Severity.Warning);
         }
+    }
+
+    // Answers what a widget asks before it acts (R7.7); the run's stream reports the answer it took.
+    private async Task<bool> AnswerApprovalAsync(ApprovalRequested asked, bool allow)
+    {
+        if (Session?.Run.RunId is not { } runId)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (await Editor.AnswerApprovalAsync(runId, asked.Id, allow, PageToken))
+            {
+                return true;
+            }
+
+            Snackbar.Add("The run no longer waits for this answer.", Severity.Info);
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            Snackbar.Add(exception.Message, Severity.Warning);
+        }
+
+        return false;
     }
 
     // The workflow's pinned sample data (DEC-091); without it the editor works as before.

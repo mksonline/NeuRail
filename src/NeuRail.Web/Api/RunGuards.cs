@@ -174,7 +174,7 @@ internal static class RunGuards
             return [.. uses.Select(found => ValidationIssue.Error(
                     IssueCodes.ToolsDisabled,
                     "Tools are turned off on this server.",
-                    "Ask an administrator to turn tools on; until then, remove Run Tool to run the rest.")
+                    "Ask an administrator to turn tools on; until then, remove the tools from the workflow to run the rest.")
                 .AtPath(found.Path))];
         }
 
