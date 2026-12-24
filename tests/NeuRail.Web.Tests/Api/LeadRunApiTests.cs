@@ -117,7 +117,7 @@ public sealed class LeadRunApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Run_ConfidentialTextInOneHelper_IsMaskedInTheStoredRunFromThereOn()
+    public async Task Run_ConfidentialTextInOneHelper_IsMaskedInEveryStoredCallLineFromThereOn()
     {
         await CreateSecretStoreAsync();
         Script();

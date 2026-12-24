@@ -630,6 +630,8 @@ public sealed class WorkflowRunner
                     output = usage.OutputTokens is { } o ? (output ?? 0) + o : output;
                 }
 
+                // A called helper that fails has failed its task, whatever its links say about going on (DEC-145).
+                state.ItemFailed |= called is not null && step is WidgetFailed;
                 problem ??= step switch
                 {
                     WidgetFailed failed => failed.Recommendation is null ? failed.Message : $"{failed.Message} {failed.Recommendation}",

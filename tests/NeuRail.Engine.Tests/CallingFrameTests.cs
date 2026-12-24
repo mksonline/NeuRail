@@ -95,6 +95,45 @@ public sealed class CallingFrameTests
     }
 
     [Fact]
+    public async Task Ask_HelperFailsAndTheInputSaysContinue_IsAFailedTaskAllTheSame()
+    {
+        var workflow = Lead("a|try", a: Does(HelperDoes.Fail));
+        var lead = workflow.Widgets[0] with { Inputs = new Dictionary<string, InputSettings> { ["fromHelpers"] = new() { IfSourceFails = SourceFailure.Continue } } };
+
+        var events = await Harness().RunAsync(workflow with { Widgets = [lead, .. workflow.Widgets.Skip(1)] }, Token);
+
+        Assert.StartsWith("problem: It broke. Mend it.", Output(events, "lead"), StringComparison.Ordinal);
+        Assert.Equal(RunStatus.Failed, Assert.Single(events.OfType<IterationCompleted>()).Status);
+        Assert.Contains(events, runEvent => runEvent is IssueRaised { WidgetId: "lead", Issue.Code: IssueCodes.SourceFailedContinued });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Wait_EndsInsideAHelper_EndsTheRunAsForAnyStep(bool stopsAtAQuestion)
+    {
+        // Stop while a helper's question waits cancels; the pause limit at a breakpoint before a helper fails the run.
+        using var control = new RunControl(_time, TimeSpan.FromMinutes(30)) { StopsAtBreakpoints = !stopsAtAQuestion };
+        var workflow = Lead("a|x\nb|y", Does(HelperDoes.Ask));
+        workflow = workflow with { Widgets = [.. workflow.Widgets.Select(node => node.Id == "a" ? node with { Breakpoints = ["before"] } : node)] };
+
+        var events = await DriveAsync(workflow, control, runEvent =>
+        {
+            if (runEvent is ApprovalRequested)
+            {
+                control.Stop();
+            }
+            else if (runEvent is RunPaused)
+            {
+                _time.Advance(TimeSpan.FromMinutes(30));
+            }
+        });
+
+        Assert.Equal(stopsAtAQuestion ? RunStatus.Cancelled : RunStatus.Failed, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.DoesNotContain(events, runEvent => runEvent is WidgetStarted { WidgetId: "b" } or WidgetSucceeded);
+    }
+
+    [Fact]
     public async Task Ask_HelpersTime_IsNotTheOwners()
     {
         // 100 seconds in each helper and 30 of the lead's own: past 120 together, but each within its limit.
@@ -329,6 +368,7 @@ public sealed class CallingFrameTests
         { "stranger", "widgets[3]", "can't be a helper of" },
         { "no-task", "widgets[1]", "gets no task from" },
         { "no-answer", "widgets[1]", "can't give its answer to" },
+        { "wrong-input", "widgets[1]", "gets no task from" },
         { "linked", "links[4]", "helpers work one at a time" },
         { "empty", "widgets[0]", "has no helper in its frame" },
         { "many", "widgets[0]", "at most 20" },
@@ -345,6 +385,7 @@ public sealed class CallingFrameTests
             "stranger" => good with { Widgets = [.. good.Widgets, Node("u", "test.source")], Frames = [Frame("lead", "a", "b", "u")] },
             "no-task" => good with { Links = [.. good.Links.Where(link => link.To != "a.task")] },
             "no-answer" => good with { Links = [.. good.Links.Where(link => link.From != "a.answer")] },
+            "wrong-input" => good with { Links = [.. good.Links.Where(link => link.To != "a.task"), new Link("lead.toHelpers", "a.context")] },
             "linked" => good with { Links = [.. good.Links, new Link("a.answer", "b.context")] },
             "empty" => Workflow([Node("lead", "test.lead")]) with { Frames = [Frame("lead")] },
             "many" => Many(21),

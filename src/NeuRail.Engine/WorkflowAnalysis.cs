@@ -313,7 +313,7 @@ internal sealed class WorkflowAnalysis
                 continue;
             }
 
-            var takes = member.Incoming.Any(link => link.From == owner && link.FromPort.Id == task);
+            var takes = member.Incoming.Any(link => link.From == owner && link.FromPort.Id == task && link.ToPort.Required);
             var gives = member.Outgoing.Any(link => link.To == owner && link.ToPort.Id == answer);
             if (!takes || !gives)
             {

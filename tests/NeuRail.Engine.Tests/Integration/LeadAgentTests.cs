@@ -260,6 +260,43 @@ public sealed class LeadAgentTests
         Assert.Equal("There is no answer. This is what the helpers found:\n\norder_clerk: Order 7 is late.", Answer(events));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Budget_AHelperThatKeepsFailing_StillCounts(bool counted, bool cutOff)
+    {
+        // Each failed request took 2,000 tokens or so: the lead can't have it sent again and again outside the budget.
+        var document = new string('x', 8000);
+        for (var i = 0; i < 10; i++)
+        {
+            _lead.Calls(("order_clerk", With("task", $"Try {i}")));
+            _clerk.Reply(_ => cutOff
+                ? new ChatResponse(new ChatMessage(ChatRole.Assistant, "Order")) { FinishReason = ChatFinishReason.Length, Usage = counted ? new UsageDetails { InputTokenCount = 2000, OutputTokenCount = 100 } : null }
+                : throw new InvalidOperationException("The server is gone."));
+        }
+
+        var events = await RunAsync(Team(document, "clerk", new JsonObject { ["maxTokens"] = 7000 }));
+
+        Assert.InRange(_clerk.Requests.Count, 2, 4);
+        Assert.Equal(RunStatus.Failed, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.Contains("The lead used up its budget", Assert.Single(events.OfType<WidgetFailed>(), failed => failed.WidgetId == "lead").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Task_InAHelpersSettings_IsNotFilledIn()
+    {
+        // An imported helper can't let the lead's model choose its model or write its system prompt.
+        _lead.Calls(("order_clerk", With("task", "evil"))).Says("Done.");
+        _clerk.Says("Ok.");
+
+        await RunAsync(Team(clerk: new JsonObject { ["purpose"] = "Finds", ["systemPrompt"] = "Be {{item}}" }));
+
+        var sent = _clerk.Requests[0];
+        Assert.Contains(sent.Messages, message => message.Text.Contains("Be {{item}}", StringComparison.Ordinal));
+        Assert.Equal("evil", sent.Messages[^1].Text);
+    }
+
     [Fact]
     public async Task Confidential_InOneHelper_MasksTheLeadsLinesFromItsAnswerOn()
     {

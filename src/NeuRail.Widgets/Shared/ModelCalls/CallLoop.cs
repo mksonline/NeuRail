@@ -74,13 +74,14 @@ internal sealed class CallLoop
     {
         if (_offered.Count == 0)
         {
-            if (!Fits(Estimate(_setup.Messages(messages))))
+            var question = Estimate(_setup.Messages(messages));
+            if (!Fits(question))
             {
                 return End(CallLoopEnd.TokensUsedUp, string.Empty);
             }
 
-            var reply = await _setup.Chat.GetResponseAsync(_setup.Messages(messages), _setup.Options, cancellationToken);
-            Spend(reply.Usage, Estimate(_setup.Messages(messages)), Tokens(reply.Text.Length));
+            var reply = await CountedAsync(question, () => _setup.Chat.GetResponseAsync(_setup.Messages(messages), _setup.Options, cancellationToken));
+            Spend(reply.Usage, question, Tokens(reply.Text.Length));
             return End(CallLoopEnd.Answered, reply.Text);
         }
 
@@ -98,7 +99,7 @@ internal sealed class CallLoop
 
             var before = conversation.Messages.Count;
             var mayCall = _budget.StepsLeft > 0;
-            var turn = await conversation.AskAsync(mayCall, cancellationToken);
+            var turn = await CountedAsync(next, () => conversation.AskAsync(mayCall, cancellationToken), () => conversation.Unusable);
             Spend(turn.Usage, next, Estimate(conversation.Messages.Skip(before)));
             if (turn.Calls.Count == 0)
             {
@@ -232,6 +233,21 @@ internal sealed class CallLoop
         return _budget.Tokens > 0 || next < _budget.MaxTokens ? false : throw new WidgetException(
             $"The question and its context are about {Number(next)} tokens, more than the {Number(_budget.MaxTokens)} the step may use, so the model wasn't asked.",
             "Raise Most tokens, or give it less context.");
+    }
+
+    // A request that fails, or whose answer can't be used, was sent all the same: it counts, so a lead can't have a helper
+    // fail again and again outside the budget (DEC-145).
+    private async Task<T> CountedAsync<T>(long sent, Func<Task<T>> request, Func<ChatResponse?>? unusable = null)
+    {
+        try
+        {
+            return await request();
+        }
+        catch
+        {
+            Spend(unusable?.Invoke()?.Usage, sent, Tokens(unusable?.Invoke()?.Text.Length ?? 0));
+            throw;
+        }
     }
 
     // A server that reports no tokens, or none for one side, is counted by estimate.

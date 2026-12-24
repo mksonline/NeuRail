@@ -48,6 +48,9 @@ internal sealed class CallingConversation
     /// <summary>The conversation so far, as it is sent.</summary>
     public IReadOnlyList<ChatMessage> Messages => _messages;
 
+    /// <summary>The answer that was cut off or declined, for what it took; <see langword="null"/> while there is none.</summary>
+    public ChatResponse? Unusable { get; private set; }
+
     /// <summary>Asks the model.</summary>
     /// <param name="mayCall">
     /// Whether it may call something. <see langword="false"/> asks for a last answer from what it has: what was offered is
@@ -68,7 +71,7 @@ internal sealed class CallingConversation
         var response = await _chat.GetResponseAsync(_messages, options, cancellationToken);
         if (Problem(response) is { } problem)
         {
-            _ended = true;
+            (_ended, Unusable) = (true, response);
             throw problem;
         }
 
