@@ -24,7 +24,9 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     private readonly List<IterationState> _iterations = [];
     private readonly List<TimelineEntry> _timeline = [];
     private int _traces;
+    private readonly Dictionary<string, string> _frameOwners = new(StringComparer.Ordinal);
     private IterationState? _current;
+    private string? _lastStarted;
     private string? _pausedBefore;
     private IReadOnlyDictionary<string, string> _storedLabels = new Dictionary<string, string>();
 
@@ -232,6 +234,8 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         _timeline.Clear();
         _traces = 0;
         _current = null;
+        _frameOwners.Clear();
+        _lastStarted = null;
         _pausedBefore = null;
         IsRunning = false;
         RunId = null;
@@ -283,6 +287,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 break;
             case WidgetStarted started:
                 _steps[started.WidgetId] = new StepState(started.WidgetId, StepStatus.Running);
+                _lastStarted = started.WidgetId;
                 Log(started.WidgetId, RunLevel.Info, $"{LabelOf(started.WidgetId)} started.", LineKind.Start);
                 break;
             case WidgetSucceeded succeeded:
@@ -316,19 +321,20 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}", LineKind.Skip);
                 break;
             case IterationStarted iteration:
-                _current = new IterationState(iteration.FrameId, iteration.Index);
+                _current = new IterationState(OwnerOf(iteration.FrameId), iteration.Index);
                 _iterations.Add(_current);
-                Log(iteration.FrameId, RunLevel.Info, $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} started.", LineKind.Item);
+                Log(_current.OwnerId, RunLevel.Info, $"{LabelOf(_current.OwnerId)}: item {iteration.Index + 1} started.", LineKind.Item);
                 break;
             case IterationCompleted iteration:
-                if (_current is { } item && item.FrameId == iteration.FrameId && item.Index == iteration.Index)
+                var owner = OwnerOf(iteration.FrameId);
+                if (_current is { } item && item.OwnerId == owner && item.Index == iteration.Index)
                 {
                     item.Status = iteration.Status;
                 }
 
                 _current = null;
-                Log(iteration.FrameId, iteration.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Warning,
-                    $"{LabelOf(iteration.FrameId)}: item {iteration.Index + 1} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.", LineKind.Item);
+                Log(owner, iteration.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Warning,
+                    $"{LabelOf(owner)}: item {iteration.Index + 1} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.", LineKind.Item);
                 break;
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
@@ -368,7 +374,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         }
 
         // A step inside a For Each's item is kept per item too, so the Step Inspector can group them (R2.17).
-        if (_current is { } current && StepIdOf(runEvent) is { } id && id != current.FrameId && _steps.TryGetValue(id, out var step))
+        if (_current is { } current && StepIdOf(runEvent) is { } id && id != current.OwnerId && _steps.TryGetValue(id, out var step))
         {
             current.Steps[id] = step;
         }
@@ -572,11 +578,24 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     private void Log(string? widgetId, RunLevel level, string text, LineKind kind = LineKind.Run) =>
         _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text) { Kind = kind, Indent = IndentOf(widgetId) });
 
+    // The widget whose frame an item belongs to. Run events name the frame, and a stored run's frame may be gone from the
+    // canvas; but a frame's owner is always the last widget that started before the frame's first item.
+    private string OwnerOf(string frameId)
+    {
+        if (!_frameOwners.TryGetValue(frameId, out var owner))
+        {
+            owner = _lastStarted ?? frameId;
+            _frameOwners[frameId] = owner;
+        }
+
+        return owner;
+    }
+
     // The terminal's indent: the run at 0, a widget at 1, a widget inside a For Each's item one deeper (R3.3).
-    private int IndentOf(string? widgetId) => widgetId is null ? 0 : _current is { } item && item.FrameId != widgetId ? 2 : 1;
+    private int IndentOf(string? widgetId) => widgetId is null ? 0 : _current is { } item && item.OwnerId != widgetId ? 2 : 1;
 
     // The For Each item a step belongs to, or null for a step outside one (and for the For Each itself).
-    private int? ItemOf(string widgetId) => _current is { } item && item.FrameId != widgetId ? item.Index : null;
+    private int? ItemOf(string widgetId) => _current is { } item && item.OwnerId != widgetId ? item.Index : null;
 
     private static LineKind KindOf(TraceKind kind) => kind switch
     {
@@ -707,15 +726,15 @@ public sealed record StepState(string WidgetId, StepStatus Status)
 }
 
 /// <summary>One item a For Each ran (R2.17).</summary>
-/// <param name="FrameId">The For Each widget's id.</param>
-/// <param name="Index">The item's position, from 0.</param>
-public sealed class IterationState(string FrameId, int Index)
+/// <param name="ownerId">The id of the widget that owns the frame, such as a For Each.</param>
+/// <param name="index">The item's position, from 0.</param>
+public sealed class IterationState(string ownerId, int index)
 {
-    /// <summary>The For Each widget's id.</summary>
-    public string FrameId { get; } = FrameId;
+    /// <summary>The id of the widget that owns the frame, such as a For Each.</summary>
+    public string OwnerId { get; } = ownerId;
 
     /// <summary>The item's position, from 0.</summary>
-    public int Index { get; } = Index;
+    public int Index { get; } = index;
 
     /// <summary>How the item ended; <see langword="null"/> while it runs.</summary>
     public RunStatus? Status { get; set; }

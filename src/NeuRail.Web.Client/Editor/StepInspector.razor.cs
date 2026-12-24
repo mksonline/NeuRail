@@ -128,8 +128,8 @@ public sealed partial class StepInspector : IDisposable
     // A For Each shows every item it ran; a widget in its frame shows its step for each item (R2.17).
     private List<(int Index, RunStatus? Status, StepState? Step)> SelectedItems => Session.Selected is { } id
         ? [.. Run.Iterations
-            .Where(item => item.FrameId == id || item.Steps.ContainsKey(id))
-            .Select(item => (item.Index, item.FrameId == id ? item.Status : null, item.FrameId == id ? null : item.Steps[id]))]
+            .Where(item => item.OwnerId == id || item.Steps.ContainsKey(id))
+            .Select(item => (item.Index, item.OwnerId == id ? item.Status : null, item.OwnerId == id ? null : item.Steps[id]))]
         : [];
 
     private string? SelectedLabel => Session.Selected is { } id ? LabelOf(id) : null;

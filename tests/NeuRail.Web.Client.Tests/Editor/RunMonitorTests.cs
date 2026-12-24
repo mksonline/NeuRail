@@ -373,6 +373,30 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Apply_FrameWithItsOwnId_ShowsUnderItsOwner()
+    {
+        // The engine names the frame, not the widget that owns it; the second frame starts after the first one's steps.
+        _monitor.Start(null);
+        foreach (var (owner, frame, member) in new[] { ("each", "frame-1", "line"), ("rep", "frame-2", "draft") })
+        {
+            _monitor.Apply(new WidgetStarted(owner));
+            for (var i = 0; i < 2; i++)
+            {
+                _monitor.Apply(new IterationStarted(frame, i));
+                _monitor.Apply(new WidgetStarted(member));
+                _monitor.Apply(new WidgetSucceeded(member, [], 3));
+                _monitor.Apply(new IterationCompleted(frame, i, RunStatus.Succeeded));
+            }
+
+            _monitor.Apply(new WidgetSucceeded(owner, [], 9));
+        }
+
+        Assert.Equal(["each", "each", "rep", "rep"], _monitor.Iterations.Select(item => item.OwnerId));
+        Assert.Contains(_monitor.Console, line => line.WidgetId == "each" && line.Text == "EACH: item 1 started.");
+        Assert.DoesNotContain(_monitor.Console, line => line.Text.Contains("frame-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Apply_RefusedRun_KeepsEachIssuesWidgetAndPrintsOneLineWithItsAdvice()
     {
         // R4.13, R4.14: an issue of a refused run shows on its card and under its field, and the terminal prints every
