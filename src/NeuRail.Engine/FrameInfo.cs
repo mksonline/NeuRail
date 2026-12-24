@@ -30,6 +30,12 @@ internal sealed class FrameInfo(Frame frame, AnalyzedWidget owner, IFrameWidget 
     /// <summary>The members in run order for one item; members in a cycle are missing (and FCH4005 is reported).</summary>
     public IReadOnlyList<AnalyzedWidget> Order { get; set; } = [];
 
+    /// <summary>Whether the owner calls the members one at a time from inside its own step (DEC-145), instead of all of them running once per item.</summary>
+    public bool CallsHelpers => Contract is ICallingFrameWidget;
+
+    /// <summary>The members the owner has called in this run, when it <see cref="CallsHelpers"/>.</summary>
+    public HashSet<AnalyzedWidget> Called { get; } = [];
+
     /// <summary>Whether a widget is inside the frame.</summary>
     /// <param name="widget">The widget.</param>
     /// <returns><see langword="true"/> for a member.</returns>

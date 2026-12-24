@@ -401,6 +401,7 @@ public sealed class AgentWidgetTests
             w.MaxSteps = 5;
             w.MaxTokens = 20_000;
             w.AskBefore = AskBefore.EveryCall;
+            w.Purpose = "Finds an order by its number";
         });
     }
 

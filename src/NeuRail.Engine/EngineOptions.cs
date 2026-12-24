@@ -67,14 +67,14 @@ public sealed record EngineOptions
 
     /// <summary>
     /// The server's time limit of one step, the only place that chooses it: the widget type's own number, else the time
-    /// of a loop when its model may call tools it lists, else the time of any widget. A project's time can only lower it.
+    /// of a loop when its model may call tools it lists or helpers in its frame (whose own time doesn't count), else the time of any widget. A project's time can only lower it.
     /// </summary>
     /// <param name="descriptor">The step's widget.</param>
     /// <param name="properties">The step's property values.</param>
     /// <returns>The limit in seconds.</returns>
     internal int TimeoutSecondsOf(WidgetDescriptor descriptor, JsonObject? properties) =>
         WidgetTimeouts.TryGetValue(descriptor.TypeId, out var own) ? own
-        : descriptor.MayAsk(properties) ? Math.Max(ToolLoopTimeoutSeconds, WidgetTimeoutSeconds)
+        : descriptor.MayAsk(properties) || descriptor.Frame is { CallsHelpers: true } ? Math.Max(ToolLoopTimeoutSeconds, WidgetTimeoutSeconds)
         : WidgetTimeoutSeconds;
 
     /// <summary>Refuses a time limit of a widget type that no step could keep.</summary>

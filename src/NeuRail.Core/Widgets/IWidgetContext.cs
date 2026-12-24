@@ -151,4 +151,16 @@ public interface IWidgetContext
     /// engine also raises every artifact the step keeps to at least this label. The default is unknown.
     /// </summary>
     Sensitivity? Sensitivity => null;
+
+    /// <summary>
+    /// The widgets inside this widget's frame, to call one at a time while its step runs (R7.10, DEC-145), when the widget
+    /// is an <see cref="ICallingFrameWidget"/>; otherwise, and in contexts without frames, <see langword="null"/>.
+    /// </summary>
+    IFrameHelpers? Helpers => null;
+
+    /// <summary>
+    /// The budget this step shares with the widget that called it (R7.10, DEC-145): an <see cref="IFrameHelperWidget"/>
+    /// counts everything its model does in it. <see langword="null"/> for a widget that works on its own.
+    /// </summary>
+    CallBudget? Budget => null;
 }

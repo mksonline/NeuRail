@@ -11,7 +11,7 @@ namespace NeuRail.Widgets.Shared.ModelCalls;
 
 /// <summary>
 /// Lets a model work with what it was offered until it answers or a budget ends (R7.5, DEC-140): it is asked, its calls
-/// run one after another, and the results go back. The Agent uses it, and a lead agent can (M24). Everything a model or a
+/// run one after another, and the results go back. The Agent and the Lead Agent use it. Everything a model or a
 /// document could talk it into is decided here, in code:
 /// <list type="bullet">
 /// <item>Only what was offered can run (R7.6); <see cref="ModelCall"/> checks the name and the inputs.</item>
@@ -44,6 +44,7 @@ internal sealed class CallLoop
     private readonly bool _askBeforeEveryCall;
     private readonly IWidgetContext _context;
     private readonly string _who;
+    private readonly string _sources;
     private readonly List<string> _found = [];
     private readonly int _stepsBefore;
     private readonly long _tokensBefore;
@@ -57,9 +58,10 @@ internal sealed class CallLoop
     /// <param name="askBeforeEveryCall">Whether the user is asked before calls that only read, too.</param>
     /// <param name="context">The step that runs it: it asks the user, and shows the calls.</param>
     /// <param name="who">What messages call it, at the start of a sentence.</param>
-    public CallLoop(ModelSetup setup, IReadOnlyList<IModelCallable> offered, CallBudget budget, bool askBeforeEveryCall, IWidgetContext context, string who = "The agent")
+    /// <param name="sources">What messages call the things it was offered.</param>
+    public CallLoop(ModelSetup setup, IReadOnlyList<IModelCallable> offered, CallBudget budget, bool askBeforeEveryCall, IWidgetContext context, string who = "The agent", string sources = "tools")
     {
-        (_setup, _offered, _budget, _askBeforeEveryCall, _context, _who) = (setup, offered, budget, askBeforeEveryCall, context, who);
+        (_setup, _offered, _budget, _askBeforeEveryCall, _context, _who, _sources) = (setup, offered, budget, askBeforeEveryCall, context, who, sources);
         (_stepsBefore, _tokensBefore) = (budget.Steps, budget.Tokens);
     }
 
@@ -72,7 +74,11 @@ internal sealed class CallLoop
     {
         if (_offered.Count == 0)
         {
-            Fits(Estimate(_setup.Messages(messages)));
+            if (!Fits(Estimate(_setup.Messages(messages))))
+            {
+                return End(CallLoopEnd.TokensUsedUp, string.Empty);
+            }
+
             var reply = await _setup.Chat.GetResponseAsync(_setup.Messages(messages), _setup.Options, cancellationToken);
             Spend(reply.Usage, Estimate(_setup.Messages(messages)), Tokens(reply.Text.Length));
             return End(CallLoopEnd.Answered, reply.Text);
@@ -91,7 +97,7 @@ internal sealed class CallLoop
             }
 
             var before = conversation.Messages.Count;
-            var mayCall = _budget.Steps < _budget.MaxSteps;
+            var mayCall = _budget.StepsLeft > 0;
             var turn = await conversation.AskAsync(mayCall, cancellationToken);
             Spend(turn.Usage, next, Estimate(conversation.Messages.Skip(before)));
             if (turn.Calls.Count == 0)
@@ -115,7 +121,7 @@ internal sealed class CallLoop
     private async Task<ModelCallResult> StepAsync(ModelCall call, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var usedUp = _budget.Steps >= _budget.MaxSteps;
+        var usedUp = _budget.StepsLeft == 0;
         if (usedUp && _toldUsedUp)
         {
             // One answer can ask for any number of calls: past the budget the terminal hears of the first.
@@ -130,7 +136,7 @@ internal sealed class CallLoop
             return Refuse(UsedUp());
         }
 
-        _budget.Steps++;
+        _budget.UseStep();
         if (call.Error is not null || call.Target is not { } target)
         {
             var error = await call.RunAsync(cancellationToken);
@@ -166,7 +172,7 @@ internal sealed class CallLoop
         WidgetTrace(TraceKind.Warning, $"{call.Name} gave {Number(result.Text.Length)} characters; the model got the first {kept}.");
         return result with { Text = Cut(result.Text, MaxResultCharacters) + $"\n[Cut: this is the first {kept} of {Number(result.Text.Length)} characters.]" };
 
-        string UsedUp() => $"The budget of {Steps(_budget.MaxSteps)} is used up, so this call was not made.";
+        string UsedUp() => $"The budget of {Steps(_budget.TightestInSteps.MaxSteps)} is used up, so this call was not made.";
 
         ModelCallResult Refuse(string why)
         {
@@ -181,7 +187,7 @@ internal sealed class CallLoop
         // A model that insists doesn't get to ask the same thing until somebody gives in, nor to wait again and again for
         // somebody who isn't there.
         var same = JsonSerializer.Serialize(new object[] { call.Name, call.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal) });
-        if (_budget.Refused.Contains(same))
+        if (_budget.WasRefused(same))
         {
             return "The user already refused exactly this call. Don't ask for it again.";
         }
@@ -200,7 +206,7 @@ internal sealed class CallLoop
             case ApprovalAnswer.Allowed:
                 return null;
             case ApprovalAnswer.Refused:
-                _budget.Refused.Add(same);
+                _budget.Refuse(same);
                 return "The user refused this call. Don't ask for it again; go on without it, or say what is missing.";
             case ApprovalAnswer.TimedOut:
                 _nobodyAnswers = true;
@@ -217,12 +223,13 @@ internal sealed class CallLoop
     // writes back can't be known, so the last answer may go over by its own length.
     private bool Fits(long next)
     {
-        if (_budget.Tokens + next < _budget.MaxTokens)
+        if (next < _budget.TokensLeft)
         {
             return true;
         }
 
-        return _budget.Tokens > 0 ? false : throw new WidgetException(
+        // Too large from the start is the widget's own setting; a budget somebody else used up is just used up.
+        return _budget.Tokens > 0 || next < _budget.MaxTokens ? false : throw new WidgetException(
             $"The question and its context are about {Number(next)} tokens, more than the {Number(_budget.MaxTokens)} the step may use, so the model wasn't asked.",
             "Raise Most tokens, or give it less context.");
     }
@@ -233,12 +240,13 @@ internal sealed class CallLoop
         var known = (Input: usage?.InputTokenCount is > 0, Output: usage?.OutputTokenCount is > 0);
         if (known is { Input: false, Output: false } && usage?.TotalTokenCount is { } total and > 0)
         {
-            _budget.Tokens += total;
+            _budget.UseTokens(total);
             return;
         }
 
-        _budget.Estimated |= known is not { Input: true, Output: true };
-        _budget.Tokens += (known.Input ? usage!.InputTokenCount!.Value : input) + (known.Output ? usage!.OutputTokenCount!.Value : output);
+        _budget.UseTokens(
+            (known.Input ? usage!.InputTokenCount!.Value : input) + (known.Output ? usage!.OutputTokenCount!.Value : output),
+            estimated: known is not { Input: true, Output: true });
     }
 
     private CallLoopResult End(CallLoopEnd end, string text)
@@ -250,12 +258,13 @@ internal sealed class CallLoop
         if (end != CallLoopEnd.Answered)
         {
             var steps = end == CallLoopEnd.StepsUsedUp;
+            var limit = steps ? _budget.TightestInSteps : _budget.TightestInTokens;
             _context.ReportIssue(ValidationIssue.Warning(
                 IssueCodes.RoundsUsedUp,
                 steps
-                    ? $"{_who} used up its {Steps(_budget.MaxSteps)}{(empty ? " and gave no last answer, so this is what its tools found." : ", so it answered from what it had found.")}"
-                    : $"{_who} used up its {Number(_budget.MaxTokens)} tokens ({took}) before it had an answer, so this is what it had.",
-                steps ? "Raise Most steps, or ask for less at once." : "Raise Most tokens, or ask for less at once."));
+                    ? $"{_who} used up {Whose(limit)} {Steps(limit.MaxSteps)}{(empty ? $" and gave no last answer, so this is what its {_sources} found." : ", so it answered from what it had found.")}"
+                    : $"{_who} used up {Whose(limit)} {Number(limit.MaxTokens)} tokens ({took}) before it had an answer, so this is what it had.",
+                $"Raise {(steps ? "Most steps" : "Most tokens")}{(limit == _budget ? string.Empty : " of the lead")}, or ask for less at once."));
         }
 
         if (empty && _found.Count == 0)
@@ -267,17 +276,19 @@ internal sealed class CallLoop
 
         if (empty && end == CallLoopEnd.Answered)
         {
-            WidgetTrace(TraceKind.Warning, "The model gave no answer, so this is what its tools found.");
+            WidgetTrace(TraceKind.Warning, $"The model gave no answer, so this is what its {_sources} found.");
         }
 
         var answer = (end, empty) switch
         {
-            (_, true) => "There is no answer. This is what the tools found:\n\n" + string.Join("\n\n", _found),
+            (_, true) => $"There is no answer. This is what the {_sources} found:\n\n" + string.Join("\n\n", _found),
             (CallLoopEnd.TokensUsedUp, _) => "This isn't finished: the token budget was used up. The model's last words were:\n\n" + text,
             _ => text,
         };
         return new CallLoopResult(answer, end, used, tokens);
     }
+
+    private string Whose(CallBudget limit) => limit == _budget ? "its" : "the lead's";
 
     private void WidgetTrace(TraceKind kind, string message) => _context.RaiseTrace(TraceEntry.Create(kind, message));
 
@@ -299,47 +310,6 @@ internal sealed class CallLoop
     private static string Steps(int steps) => steps == 1 ? "1 step" : $"{Number(steps)} steps";
 
     private static string Number(long number) => number.ToString("N0", CultureInfo.InvariantCulture);
-}
-
-/// <summary>
-/// What the loops of one task may use together, and what they have used. One loop at a time counts here, as widgets run
-/// one after another.
-/// </summary>
-internal sealed class CallBudget
-{
-    private int _calls;
-
-    /// <summary>Creates a budget.</summary>
-    /// <param name="maxSteps">The most calls the models may ask for.</param>
-    /// <param name="maxTokens">The most tokens, read and written, in all of their requests together.</param>
-    public CallBudget(int maxSteps, int maxTokens)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxSteps, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxTokens, 1);
-        (MaxSteps, MaxTokens) = (maxSteps, maxTokens);
-    }
-
-    /// <summary>The most calls the models may ask for.</summary>
-    public int MaxSteps { get; }
-
-    /// <summary>The most tokens, read and written, in all of their requests together.</summary>
-    public int MaxTokens { get; }
-
-    /// <summary>The calls asked for so far.</summary>
-    public int Steps { get; set; }
-
-    /// <summary>The tokens used so far.</summary>
-    public long Tokens { get; set; }
-
-    /// <summary>Whether some of <see cref="Tokens"/> is an estimate, because a server didn't count.</summary>
-    public bool Estimated { get; set; }
-
-    /// <summary>The calls the user refused, with their inputs, so nobody asks for the same again.</summary>
-    public HashSet<string> Refused { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>An id for the next call the terminal shows, different for every call of the task.</summary>
-    /// <returns>The id.</returns>
-    public string NextId() => (++_calls).ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>What a <see cref="CallLoop"/> came to.</summary>

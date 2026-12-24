@@ -272,6 +272,11 @@ internal sealed class WorkflowAnalysis
             _frames.Remove(nested);
         }
 
+        foreach (var frame in _frames.Where(frame => frame.CallsHelpers))
+        {
+            CheckHelpers(frame);
+        }
+
         foreach (var link in _widgets.SelectMany(widget => widget.Incoming).OrderBy(link => link.Index))
         {
             if (FrameLinkProblem(link) is { } problem)
@@ -281,11 +286,67 @@ internal sealed class WorkflowAnalysis
         }
     }
 
+    // A frame whose owner calls its helpers (DEC-145): each member can be called, and has its own way in and out.
+    private void CheckHelpers(FrameInfo frame)
+    {
+        var owner = frame.Owner;
+        var (task, answer) = (frame.Contract.ItemOutput.Id, frame.Contract.ResultInput.Id);
+        if (frame.Members.Count is 0 or > ICallingFrameWidget.MaxHelpers)
+        {
+            _issues.Add(ValidationIssue.Error(
+                    IssueCodes.InvalidFrame,
+                    frame.Members.Count == 0 ? $"{owner.Label} has no helper in its frame." : $"{owner.Label} has {frame.Members.Count} helpers, but a frame holds at most {ICallingFrameWidget.MaxHelpers}.",
+                    frame.Members.Count == 0 ? "Drop an Agent into its frame." : "Take some of them out of the frame.")
+                .AtPath($"widgets[{owner.Index}]"));
+        }
+
+        foreach (var member in frame.Members)
+        {
+            var path = $"widgets[{member.Index}]";
+            if (member.Widget is not IFrameHelperWidget helper)
+            {
+                _issues.Add(ValidationIssue.Error(
+                        IssueCodes.InvalidFrame,
+                        $"{member.Label} can't be a helper of {owner.Label}.",
+                        "Move it out of the frame. From there it can still link into a helper. Only an Agent can be a helper.")
+                    .AtPath(path));
+                continue;
+            }
+
+            var takes = member.Incoming.Any(link => link.From == owner && link.FromPort.Id == task);
+            var gives = member.Outgoing.Any(link => link.To == owner && link.ToPort.Id == answer);
+            if (!takes || !gives)
+            {
+                _issues.Add(ValidationIssue.Error(
+                        IssueCodes.InvalidFrame,
+                        $"{member.Label} {(takes ? "can't give its answer to" : "gets no task from")} {owner.Label}.",
+                        takes ? $"Link its answer to {owner.Label}'s {answer} input." : $"Link {owner.Label}'s {task} output to it.")
+                    .AtPath(path));
+            }
+
+            if (string.IsNullOrWhiteSpace(helper.Purpose))
+            {
+                var property = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(IFrameHelperWidget.Purpose));
+                _issues.Add(ValidationIssue.Warning(
+                        IssueCodes.InvalidFrame,
+                        $"{owner.Label} doesn't know what {member.Label} is for: it sees only the name.",
+                        "Say what it is for, and what to ask it.")
+                    .AtPath(member.Descriptor.Properties.Any(each => each.Id == property) ? $"{path}.properties.{property}" : path));
+            }
+        }
+    }
+
     // Widgets inside a frame may read widgets outside it; widgets outside reach the frame's work only through its owner.
     private static (string Message, string Recommendation)? FrameLinkProblem(ResolvedLink link)
     {
         var from = link.From.Frame;
         var to = link.To.Frame;
+        if (from is { CallsHelpers: true } && from == to)
+        {
+            return ($"\"{link.From.Id}\" links to \"{link.To.Id}\", but helpers work one at a time and only for {from.Owner.Label}.",
+                $"Remove the link. {from.Owner.Label} can pass on what one of them found.");
+        }
+
         if (from is not null && from != to && link.To != from.Owner)
         {
             return ($"\"{link.From.Id}\" is inside the frame of \"{from.Owner.Id}\", but links to \"{link.To.Id}\" outside it.",

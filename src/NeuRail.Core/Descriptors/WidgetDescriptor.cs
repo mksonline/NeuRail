@@ -80,6 +80,10 @@ public sealed record WidgetDescriptor
     /// </summary>
     public FrameDescriptor? Frame { get; init; }
 
+    /// <summary>Whether the owner of a frame can call the widget (<see cref="IFrameHelperWidget"/>, DEC-145): its required input takes the task, its first output gives the answer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsHelper { get; init; }
+
     /// <summary>
     /// What the widget does less in a draft run (<see cref="WidgetAttribute.DraftProfile"/>, DEC-089), or
     /// <see langword="null"/> when it runs the same in every mode.
@@ -160,6 +164,7 @@ public sealed record WidgetDescriptor
             Requirements = DescribeRequirements(widgetType),
             VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
             Frame = DescribeFrame(metadata, prototype),
+            IsHelper = prototype is IFrameHelperWidget,
             DraftProfile = metadata.Widget.DraftProfile,
         };
     }
@@ -175,7 +180,7 @@ public sealed record WidgetDescriptor
         }
 
         metadata.BindPorts(prototype);
-        return new FrameDescriptor(frame.ItemOutput.Id, frame.ResultInput.Id);
+        return new FrameDescriptor(frame.ItemOutput.Id, frame.ResultInput.Id) { CallsHelpers = prototype is ICallingFrameWidget };
     }
 
     private static RequirementDescriptor[] DescribeRequirements(Type widgetType) =>

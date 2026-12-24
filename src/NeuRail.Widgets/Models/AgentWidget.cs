@@ -1,10 +1,6 @@
-using System.Globalization;
-using System.Text;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
-using NeuRail.Widgets.Shared;
 using NeuRail.Widgets.Shared.ModelCalls;
-using Microsoft.Extensions.AI;
 
 namespace NeuRail.Widgets.Models;
 
@@ -12,11 +8,12 @@ namespace NeuRail.Widgets.Models;
 /// A model that works out an answer with the tools you list (R7.5 to R7.9, DEC-140): it calls them, reads the results and
 /// goes on until it answers or a budget ends (<see cref="CallLoop"/>). It can call nothing that isn't in
 /// <see cref="Tools"/>, whatever it or a document says, and a tool that may change something runs only after the person who
-/// started the run allowed that one call.
+/// started the run allowed that one call. In the frame of a <see cref="LeadAgentWidget"/> it is a helper: the lead's task is
+/// its question, and it also counts in the lead's budget (DEC-145).
 /// </summary>
 [Widget("flowchemy.agent", "Agent", "Models", Icon = "SupportAgent", Keywords = "ai, llm, model, tools, assistant, automate, function calling, research",
     Description = "Lets a model answer a question with the tools you list. It asks you before it changes anything, and stops at its budget.")]
-public sealed class AgentWidget : ModelWidgetBase
+public sealed class AgentWidget : ModelWidgetBase, IFrameHelperWidget
 {
     /// <summary>What the model is told about its work, before the role and the prompts of your own.</summary>
     internal const string Instructions =
@@ -46,6 +43,11 @@ public sealed class AgentWidget : ModelWidgetBase
     /// <summary>The most calls the model may make.</summary>
     [Property("Most steps", Min = 1, Max = 50, Description = "How many tool calls it may make. Then it answers from what it has.")]
     public int MaxSteps { get; set; } = 10;
+
+    /// <inheritdoc />
+    [Property("What it is for", Editor = Editors.MultilineText, Placeholder = "e.g. Finds an order by its number and says its status",
+        Description = "For an Agent in a lead's frame: what to ask it. The lead chooses by this and never sees the tools.")]
+    public string? Purpose { get; set; }
 
     /// <summary>The most tokens all of its requests may take together.</summary>
     [Property("Most tokens", Min = 1000, Max = 10_000_000, Group = PropertyGroup.Advanced,
@@ -88,22 +90,10 @@ public sealed class AgentWidget : ModelWidgetBase
             tools.Add(await CallableTool.FindAsync(tool, context, cancellationToken));
         }
 
-        var model = await ResolveAsync(context, cancellationToken);
-        model = model with { SystemPrompt = string.IsNullOrWhiteSpace(model.SystemPrompt) ? Instructions : $"{Instructions}\n\n{model.SystemPrompt}" };
-        var loop = new CallLoop(model, tools, new CallBudget(MaxSteps, MaxTokens), AskBefore == AskBefore.EveryCall, context);
-        var result = await loop.RunAsync([new ChatMessage(ChatRole.User, Prompt(context.Get(Question) ?? string.Empty, context.GetAll(Context)))], cancellationToken);
+        var model = (await ResolveAsync(context, cancellationToken)).WithInstructions(Instructions);
+        var loop = new CallLoop(model, tools, new CallBudget(MaxSteps, MaxTokens, context.Budget), AskBefore == AskBefore.EveryCall, context);
+        var result = await loop.RunAsync([AgentPrompts.Ask(context.Get(Question), context.GetAll(Context))], cancellationToken);
         context.Set(Answer, result.Text);
-    }
-
-    private static string Prompt(string question, IReadOnlyList<string> context)
-    {
-        var prompt = new StringBuilder();
-        for (var index = 0; index < context.Count; index++)
-        {
-            prompt.Append(CultureInfo.InvariantCulture, $"<context number=\"{index + 1}\">\n{PromptQuoting.Quote(context[index], "context")}\n</context>\n\n");
-        }
-
-        return prompt.Append(question).ToString();
     }
 }
 

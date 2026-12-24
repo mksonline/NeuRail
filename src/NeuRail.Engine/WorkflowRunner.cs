@@ -300,6 +300,8 @@ public sealed class WorkflowRunner
     private static async IAsyncEnumerable<RunEvent> LiveAsync(RunState state, Func<Task<WidgetOutcome>> execute, StrongBox<WidgetOutcome> outcome)
     {
         var channel = Channel.CreateUnbounded<RunEvent>(new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
+        // An owner that calls a helper has a live step of its own (DEC-145): its channel comes back when this step ends.
+        var outer = state.Live;
         state.Live = channel.Writer;
         Task<WidgetOutcome> task;
         try
@@ -308,7 +310,7 @@ public sealed class WorkflowRunner
         }
         catch
         {
-            state.Live = null;
+            state.Live = outer;
             throw;
         }
 
@@ -323,7 +325,7 @@ public sealed class WorkflowRunner
             yield return live;
         }
 
-        state.Live = null;
+        state.Live = outer;
         outcome.Value = await task.ConfigureAwait(false);
     }
 
@@ -394,6 +396,16 @@ public sealed class WorkflowRunner
         yield return new WidgetStarted(owner.Id);
         state.WidgetRuns++;
         var run = RunInfoFor(state, owner.Id);
+        if (frame.CallsHelpers)
+        {
+            await foreach (var step in RunCallingOwnerAsync(state, frame, run, cancellationToken).ConfigureAwait(false))
+            {
+                yield return step;
+            }
+
+            yield break;
+        }
+
         var ownerContext = CreateContext(owner, state, run);
         var (items, refused) = GetItems(frame, ownerContext, state);
         if (refused is not null)
@@ -424,7 +436,7 @@ public sealed class WorkflowRunner
             // The steps inside work on what reached the owner, so they take its label before they run (DEC-144). A
             // repeat's next item comes out of the round before, so what labelled that round counts too.
             SetLabel(owner, state, repeat is null ? ownerContext.Sensitivity : Labels.Max(ownerContext.Sensitivity, UpstreamLabel(owner, state)));
-            await foreach (var step in RunItemAsync(state, frame, repeat is null ? items[index] : item!, index, results, cancellationToken).ConfigureAwait(false))
+            await foreach (var step in RunItemAsync(state, frame, frame.Order, repeat is null ? items[index] : item!, index, results, cancellationToken).ConfigureAwait(false))
             {
                 yield return step;
             }
@@ -525,6 +537,53 @@ public sealed class WorkflowRunner
         }
     }
 
+    /// <summary>
+    /// Runs the owner of a frame that calls its helpers itself (R7.10, DEC-145): its lifecycle starts at once, and each
+    /// helper runs inside it when the owner asks (<see cref="FrameCalls"/>). Helpers it never asked are not taken.
+    /// </summary>
+    private async IAsyncEnumerable<RunEvent> RunCallingOwnerAsync(RunState state, FrameInfo frame, RunInfo run, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var owner = frame.Owner;
+        var outcome = new StrongBox<WidgetOutcome>();
+        await foreach (var step in LiveAsync(state, () => ExecuteAsync(owner, run, state, loopKey: null, cancellationToken), outcome).ConfigureAwait(false))
+        {
+            yield return step;
+        }
+
+        EndItems(state, frame);
+        if (outcome.Value!.Status != RunStatus.Cancelled)
+        {
+            foreach (var member in frame.Members.Where(member => !frame.Called.Contains(member)))
+            {
+                state.NotTaken.Add(member.Id);
+                yield return new WidgetSkipped(member.Id, $"{owner.Label} didn't ask it.") { Kind = SkipKind.NotTaken };
+            }
+        }
+
+        foreach (var step in StepReport.Events(state, owner, frame: null, outcome.Value))
+        {
+            yield return step;
+        }
+    }
+
+    // Runs one helper for one task, inside its owner's step: an item of the frame with one widget in it.
+    private async IAsyncEnumerable<RunEvent> RunHelperAsync(
+        RunState state, FrameInfo frame, AnalyzedWidget helper, string task, int index, List<FrameItemResult> results, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        frame.Called.Add(helper);
+        try
+        {
+            await foreach (var step in RunItemAsync(state, frame, [helper], task, index, results, cancellationToken).ConfigureAwait(false))
+            {
+                yield return step;
+            }
+        }
+        finally
+        {
+            EndItems(state, frame);
+        }
+    }
+
     // A skipped frame's widgets inside are skipped the same way, so none of them looks as if it were still waiting.
     private static IEnumerable<RunEvent> SkipFrame(RunState state, FrameInfo frame, WidgetSkipped skip)
     {
@@ -542,15 +601,16 @@ public sealed class WorkflowRunner
     }
 
     /// <summary>
-    /// Runs a frame's members for one item, between <see cref="IterationStarted"/> and <see cref="IterationCompleted"/>,
+    /// Runs a frame's members, or the one helper its owner called, for one item, between <see cref="IterationStarted"/> and <see cref="IterationCompleted"/>,
     /// and adds the item's result to <paramref name="results"/>; when the run must end, it adds none.
     /// </summary>
     private async IAsyncEnumerable<RunEvent> RunItemAsync(
-        RunState state, FrameInfo frame, object item, int index, List<FrameItemResult> results, [EnumeratorCancellation] CancellationToken cancellationToken)
+        RunState state, FrameInfo frame, IReadOnlyList<AnalyzedWidget> members, object item, int index, List<FrameItemResult> results, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var owner = frame.Owner;
         var itemType = owner.Descriptor.Outputs.First(port => port.Id == frame.Contract.ItemOutput.Id).DataType;
-        yield return new IterationStarted(frame.Id, index);
+        var called = frame.CallsHelpers ? members[0] : null;
+        yield return new IterationStarted(frame.Id, index) { WidgetId = called?.Id };
         ResetMembers(state, frame);
         state.Outputs[(owner.Id, frame.Contract.ItemOutput.Id)] = item;
         state.References.EnterItem(Text(item, itemType), index);
@@ -558,7 +618,8 @@ public sealed class WorkflowRunner
         state.ItemIndex = index;
         state.ItemFailed = false;
         long? input = null, output = null;
-        foreach (var member in frame.Order)
+        string? problem = null;
+        foreach (var member in members)
         {
             await foreach (var step in RunStepAsync(state, member, frame, cancellationToken).ConfigureAwait(false))
             {
@@ -569,6 +630,12 @@ public sealed class WorkflowRunner
                     output = usage.OutputTokens is { } o ? (output ?? 0) + o : output;
                 }
 
+                problem ??= step switch
+                {
+                    WidgetFailed failed => failed.Recommendation is null ? failed.Message : $"{failed.Message} {failed.Recommendation}",
+                    WidgetSkipped { Kind: SkipKind.Blocked } blocked => blocked.Reason,
+                    _ => null,
+                };
                 yield return step;
             }
 
@@ -580,11 +647,15 @@ public sealed class WorkflowRunner
         }
 
         var status = state.ItemFailed ? RunStatus.Failed : RunStatus.Succeeded;
-        var result = owner.Incoming.FirstOrDefault(link => frame.Contains(link.From) && link.ToPort.Id == frame.Contract.ResultInput.Id) is { } back
+        var result = owner.Incoming.FirstOrDefault(link => (called is null ? frame.Contains(link.From) : link.From == called) && link.ToPort.Id == frame.Contract.ResultInput.Id) is { } back
             && state.Outputs.TryGetValue((back.From.Id, back.FromPort.Id), out var value)
                 ? back.Converter is null ? value : back.Converter.Convert(value)
                 : null;
-        results.Add(new FrameItemResult(index, item, status, state.ItemFailed ? null : result) { Usage = input is null && output is null ? null : new ModelUsage(input, output) });
+        results.Add(new FrameItemResult(index, item, status, state.ItemFailed ? null : result)
+        {
+            Usage = input is null && output is null ? null : new ModelUsage(input, output),
+            Problem = state.ItemFailed ? problem : null,
+        });
         yield return new IterationCompleted(frame.Id, index, status);
     }
 
@@ -741,6 +812,7 @@ public sealed class WorkflowRunner
             Fingerprints = _fingerprints,
             SourceTags = _sourceTags,
             Refresh = Refreshes(state, widget),
+            Budget = widget.Frame is { CallsHelpers: true } ? state.HelperBudget : null,
         };
 
     // A refresh reaches kept artifacts too (DEC-107): with reuse off for every step, with Run this step for its target.
@@ -922,8 +994,10 @@ public sealed class WorkflowRunner
         // reads a store's index, which isn't fingerprinted, and Chat also answers the Chat tab's message, which isn't an input.
         // A frame's owner gets its results outside its inputs, so its key can't see them. A widget that sets run
         // variables (Set Variable, Start) must run to set them, and Start reads the run's inputs, which no key holds.
+        // A helper's answer depends on what was left of the budget it shares (DEC-145), which no key holds either.
         var cacheable = !fill.UsesKeys
             && widget.OwnedFrame is null
+            && widget.Frame is not { CallsHelpers: true }
             && widget.Descriptor.VariablesProperty is null
             && !widget.Widget.ActsOutsideRun
             && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
@@ -995,6 +1069,12 @@ public sealed class WorkflowRunner
         var timeoutSeconds = Math.Min(state.Options.WidgetTimeoutSeconds ?? serverSeconds, serverSeconds);
         using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), _time);
         var context = CreateContext(widget, state, run, timeout, step);
+        if (widget.OwnedFrame is { CallsHelpers: true } frame)
+        {
+            context.Calls = new FrameCalls(
+                state, frame, context, (index, helper, task, results) => RunHelperAsync(state, frame, helper, task, index, results, cancellationToken), _options.MaxItemsPerFrame, _options.MaxWidgetRunsPerRun, cancellationToken);
+        }
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
@@ -1026,6 +1106,14 @@ public sealed class WorkflowRunner
         }
         finally
         {
+            context.Calls?.End();
+
+            // Also when it failed: the owner that called it reads why (DEC-145).
+            if (widget.Frame is { CallsHelpers: true })
+            {
+                SetLabel(widget, state, context.Sensitivity);
+            }
+
             // A key the step was given never travels on: not downstream (also after a failure, for inputs that
             // continue), not in results, not in previews.
             StepReport.RedactOutputs(widget, outputs, references.Secrets);
@@ -1280,7 +1368,7 @@ public sealed class WorkflowRunner
         /// <summary>It is the target of "Run this step", which always runs.</summary>
         Target,
 
-        /// <summary>Its result is never cached: it acts outside the run, uses a key or a store, searches Knowledge, owns a frame or sets variables.</summary>
+        /// <summary>Its result is never cached: it acts outside the run, uses a key or a store, searches Knowledge, owns a frame, works for a frame's owner or sets variables.</summary>
         NotCacheable,
 
         /// <summary>It has a breakpoint, or is being stepped into, while the run can pause.</summary>

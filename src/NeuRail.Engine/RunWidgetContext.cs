@@ -66,6 +66,15 @@ internal sealed class RunWidgetContext(
     /// <summary>The host's source tags, or <see langword="null"/> when it keeps none.</summary>
     public ISourceTags? SourceTags { get; init; }
 
+    /// <summary>The helpers in the widget's own frame, while its step runs (DEC-145).</summary>
+    public FrameCalls? Calls { get; set; }
+
+    /// <inheritdoc />
+    IFrameHelpers? IWidgetContext.Helpers => Calls;
+
+    /// <inheritdoc />
+    public CallBudget? Budget { get; init; }
+
     /// <summary>The issues the widget reported (Q7), in order.</summary>
     public IReadOnlyList<ValidationIssue> Reported => _reported;
 

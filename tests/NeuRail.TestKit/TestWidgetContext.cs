@@ -140,6 +140,12 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     /// <summary>The step's label as the engine would give it (DEC-099); unknown unless a test sets one.</summary>
     public Sensitivity? Sensitivity { get; set; }
 
+    /// <summary>The widgets in the widget's own frame (DEC-145); none unless a test sets them.</summary>
+    public IFrameHelpers? Helpers { get; set; }
+
+    /// <summary>The budget the step shares with the widget that called it (DEC-145); none unless a test sets one.</summary>
+    public CallBudget? Budget { get; set; }
+
     /// <summary>The run-time issues the widget reported (DEC-092), in order.</summary>
     public List<ValidationIssue> Reported { get; } = [];
 
