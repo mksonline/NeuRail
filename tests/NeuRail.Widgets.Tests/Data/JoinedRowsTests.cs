@@ -104,6 +104,33 @@ public sealed class JoinedRowsTests
         Assert.Null(Label(joined, "name"));
     }
 
+    [Theory]
+    [InlineData("name", "name,file,link")]
+    [InlineData("file", "name,file,link")]
+    [InlineData("link", "link")]
+    public void Join_RowsOfFiles_TheirPlaceIsMaskedWithTheirName(string confidential, string masked)
+    {
+        var plan = JoinPlan.Of(JoinPlanTests.Read(JoinPlanTests.Hr.Replace("Photo: { slots: [name, link]", "Photo: { slots: [name, file, link]", StringComparison.Ordinal) + "\n  file: {}"), null, "Photo");
+        var tables = Tables();
+        tables["Photo"] = Labelled("Photo", [.. new[] { "name", "file", "link" }.Select(column => (column, column == confidential ? Sensitivity.Confidential : (Sensitivity?)null))], ["101", "101.jpg", "$store:HR/photos/101.jpg"]);
+
+        var joined = JoinedRows.Join(plan, tables).Table;
+
+        Assert.Equal(masked, string.Join(',', joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name)));
+    }
+
+    [Fact]
+    public void Join_AConfirmedColumnTheFileNoLongerHas_IsSaid()
+    {
+        var tables = Tables();
+        tables["Location"] = Of("Location", "code", ["OSL"], ["ROM"]);
+
+        var joined = JoinedRows.Join(Plan, tables);
+
+        Assert.Equal(-1, joined.Table.IndexOf("department_location_city"));
+        Assert.Contains("Location no longer has the column city", Assert.Single(joined.Notes), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Join_OneKeyForTwoLinks_IsMaskedInBoth()
     {

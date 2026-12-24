@@ -141,6 +141,56 @@ public sealed class MapLayerReadTests : IAsyncLifetime
         Assert.Equal("Email", await MaskedAsync(Select("SELECT Email FROM Employees") with { Ontology = "Bare" }));
     }
 
+    [Theory]
+    [InlineData("SELECT Email FROM main.Employees", "")]
+    [InlineData("SELECT e.Email FROM main . Employees e", "")]
+    [InlineData("SELECT Email FROM Employees", "Email")]
+    [InlineData("SELECT Email AS x FROM Employees", "x")]
+    [InlineData("SELECT e.Email FROM \"Employees\" e", "Email")]
+    [InlineData("SELECT Employees.Email FROM Employees", "Email")]
+    [InlineData("SELECT Email FROM main.Employees WHERE id IN (SELECT id FROM Employees)", "Email")]
+    public async Task Select_TableWithoutTheSchemaThatWasLowered_IsMasked(string sql, string masked)
+    {
+        // On a server with schemas, Employees alone is the login's own table or a synonym: not surely the one that was lowered.
+        await OnlyEmployeesAsync("main.Employees");
+        await SayUnderASchemaAsync("main.Employees", Lower("Email"));
+
+        Assert.Equal(masked, await MaskedAsync(Select(sql) with { Ontology = "One" }));
+    }
+
+    [Fact]
+    public async Task Whole_WrittenAnotherWayThanWhatWasLowered_IsMasked()
+    {
+        await OnlyEmployeesAsync("main.Employees");
+        await SayUnderASchemaAsync("main.Employees", Lower("Email"));
+        // Two files on Linux.
+        await SayAsync("$store:Data", "Pay.csv", Lower("salary"));
+        await AddAsync("Files", Hr.Replace("neurail.table: pay.csv", "neurail.table: Pay.csv", StringComparison.Ordinal));
+
+        Assert.Equal(string.Empty, await MaskedAsync(Employees with { Ontology = "One", Table = "main.Employees" }));
+        Assert.Equal("Email", await MaskedAsync(Employees with { Ontology = "One" }));
+        Assert.Equal("salary", await MaskedAsync(Pay with { Ontology = "Files" }));
+    }
+
+    [Fact]
+    public async Task Whole_WhatTheMapSaysItself_CountsHoweverTheReadWritesTheTable()
+    {
+        // As before M21: only what comes from the source is held to its spelling.
+        await OnlyEmployeesAsync("main.Employees", "Email: { annotations: { neurail.sensitivity: internal, neurail.sensitivity_override: { from: confidential, reason: test data } } }");
+        await SayUnderASchemaAsync("main.Employees", Lower("city"));
+
+        Assert.Equal(string.Empty, await MaskedAsync(Employees with { Ontology = "One" }));
+        Assert.Equal(string.Empty, await MaskedAsync(Select("SELECT Email FROM Employees") with { Ontology = "One" }));
+    }
+
+    [Fact]
+    public async Task Whole_ADatabaseWithoutSchemas_TakesTheNameInAnyCase()
+    {
+        await SayAsync("hr-db", "Employees", Lower("Email"));
+
+        Assert.Equal(string.Empty, await MaskedAsync(Employees with { Table = "employees" }));
+    }
+
     [Fact]
     public async Task Whole_TurnedOff_IsLeftOut()
     {
@@ -202,6 +252,35 @@ public sealed class MapLayerReadTests : IAsyncLifetime
         Assert.Equal("Email", await MaskedAsync(Employees));
         Assert.Equal(["id", "Email", "city"], await ColumnsAsync(Employees));
     }
+
+    // SQLite lists its tables without a schema, so what was said on a server's table is stored as it is.
+    private async Task SayUnderASchemaAsync(string name, (string Column, ColumnEdit Edit) said)
+    {
+        await using var scope = _host.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var key = OntologyTableKey.Of("hr-db", name);
+        db.SourceEdits.Add(new SourceEdit
+        {
+            Id = Guid.NewGuid(),
+            Source = key.Source,
+            Table = key.Table,
+            Object = name,
+            SourceName = "hr-db",
+            Name = name,
+            Edits = new SourceEdits { Columns = new Dictionary<string, ColumnEdit> { [said.Column] = said.Edit } }.Write(),
+            Version = 1,
+        });
+        await db.SaveChangesAsync(Token);
+    }
+
+    private Task OnlyEmployeesAsync(string table, string email = "Email: {}") => AddAsync("One", $$"""
+        classes:
+          Employee: { slots: [id, Email, city], annotations: { neurail.source: hr-db, neurail.table: {{table}}, neurail.status: confirmed } }
+        slots:
+          id: { identifier: true, range: integer }
+          {{email}}
+          city: {}
+        """);
 
     private static DataTableQuery Select(string sql) => new() { Connection = new("hr-db"), Sql = sql, Ontology = "Hr" };
 

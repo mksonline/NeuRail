@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
+using NeuRail.Core.Ontology;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
 using NeuRail.TestKit;
@@ -171,6 +172,64 @@ public sealed class CheckApiTests : IAsyncLifetime
         var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.NotAllowedInProject);
         Assert.Equal(("invoices", "widgets[0].properties.connection"), (issue.WidgetId, issue.Issue.Path));
         Assert.Contains("Ledgers", issue.Issue.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("$store:Secret", "people.csv", true, true)]
+    [InlineData("Ledger", "People", true, true)]
+    [InlineData("$store:Secret", "people.csv", false, false)]
+    [InlineData("$store:Open", "people.csv", true, false)]
+    public async Task Check_JoinedTableOfAConfidentialStoreSentToAHostedModel_ShowsFch5009(string source, string table, bool isJoined, bool isRefused)
+    {
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
+        await CreateStoreAsync("Open", Sensitivity.Internal);
+        await MapAsync(source, table);
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+
+        // Nothing is linked into the map, so what it reads is named only in the ontology.
+        var result = await CheckAsync(HelloWorld with
+        {
+            Widgets = [Node("map", "flowchemy.data-map", new JsonObject { ["ontologyName"] = "$onto:Hr" }), Node("chat", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Hosted" })],
+            Links = isJoined ? [new Link("map.joined", "chat.prompt")] : [],
+        });
+
+        Assert.Equal(isRefused ? ["chat"] : [], result.Issues.Where(issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal).Select(issue => issue.WidgetId));
+    }
+
+    [Fact]
+    public async Task Check_JoinedTableOfSourcesTheConfigurationDoesntAllow_ShowsFch5007()
+    {
+        await CreateStoreAsync("Secret", Sensitivity.Internal);
+        await MapAsync("Ledger", "People");
+        var configured = await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/configuration", new ProjectConfiguration { Credentials = ["Other"], Stores = ["Other"] }, Ct);
+        Assert.Equal(HttpStatusCode.OK, configured.StatusCode);
+        var map = Node("map", "flowchemy.data-map", new JsonObject { ["ontologyName"] = "$onto:Hr" });
+
+        var joined = await CheckAsync(HelloWorld with { Widgets = [map, Node("shown", "flowchemy.text-output")], Links = [new Link("map.joined", "shown.text")] });
+        var unread = await CheckAsync(HelloWorld with { Widgets = [map], Links = [] });
+
+        var issues = joined.Issues.Where(issue => issue.Issue.Code == IssueCodes.NotAllowedInProject).ToList();
+        Assert.Equal(2, issues.Count);
+        Assert.All(issues, issue => Assert.Equal(("map", "widgets[0].properties.ontologyName"), (issue.WidgetId, issue.Issue.Path)));
+        Assert.Contains(issues, issue => issue.Issue.Message.Contains("credential \"Ledger\"", StringComparison.Ordinal));
+        Assert.Contains(issues, issue => issue.Issue.Message.Contains("document store \"Secret\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(unread.Issues, issue => issue.Issue.Code == IssueCodes.NotAllowedInProject);
+    }
+
+    // A map of one thing, and a SQLite database in the store Secret.
+    private async Task MapAsync(string source, string table)
+    {
+        var database = new CredentialInputDto(
+            "Ledger", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Secret", ["path"] = "people.db" }, new Dictionary<string, string?>());
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
+        var ontology = $$"""
+            classes:
+              Person: { slots: [name, team], annotations: { neurail.source: "{{source}}", neurail.table: {{table}}, neurail.status: confirmed } }
+            slots:
+              name: { identifier: true }
+              team: {}
+            """.ReplaceLineEndings("\n");
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("Hr", null, OntologyFormat.Yaml, ontology), Ct)).StatusCode);
     }
 
     [Fact]

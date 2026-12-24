@@ -30,12 +30,13 @@ internal static class TableLabels
         {
             if (!query.TagByHints)
             {
-                return Known(Floored(table, query.Floor), read, shared, NothingStated);
+                return Spelled(Known(Floored(table, query.Floor), read, shared, NothingStated), query, read, shared, NothingStated);
             }
 
             table = Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared);
-            return shown is not { Count: > 0 } ? table
+            table = shown is not { Count: > 0 } ? table
                 : Relabelled(table, (column, i) => shown.TryGetValue(i, out var label) ? SensitivityHints.Stricter(label, query.Floor ?? Sensitivity.Public) : column.Sensitivity);
+            return Spelled(table, query, read, shared, NothingStated);
         }
 
         var (labels, stated) = Labels(document, read);
@@ -48,7 +49,28 @@ internal static class TableLabels
             table = ResultLabels.MarkConfidential(table, tokens, confidential);
         }
 
-        return OntologySensitivity.Apply(table, labels, query.Floor);
+        return Spelled(OntologySensitivity.Apply(table, labels, query.Floor), query, read, shared, stated);
+    }
+
+    // A file's name is its name without the ending too, and its place spells both: hidden in one, it can't show in another,
+    // nor when the ontology keeps the hidden one out of the read. OntologyColumnLabels says so of what an ontology states;
+    // this is for what was found by the values and by earlier reads.
+    private static Table Spelled(Table table, DataTableQuery query, TableRead read, SharedTags shared, HashSet<string> stated)
+    {
+        if (!ReferenceSyntax.Store.HasReferences(read.Source) || !StoreFolder.IsFolder(read.Named))
+        {
+            return table;
+        }
+
+        var hidden = new[] { StoreFolder.Name, StoreFolder.File }.Any(name =>
+            shared.Holds(name, stated, isPart: false) || (table.IndexOf(name) is >= 0 and var at && table.Columns[at].Sensitivity == Sensitivity.Confidential));
+        if (!hidden && query.TagByHints && !stated.Contains(StoreFolder.Name) && table.Columns.Count > 0)
+        {
+            // Any column gives the names: 101, 101.jpg and $store:HR/photos/101.jpg.
+            hidden = SensitivityHints.LookSensitive(table.Rows.Select(row => Path.GetFileNameWithoutExtension(Table.CellText(row[0]))).Where(name => name.Length > 0).Take(SensitivityHints.MaxSampleValues));
+        }
+
+        return hidden ? Relabelled(table, (_, _) => Sensitivity.Confidential) : table;
     }
 
     /// <summary>

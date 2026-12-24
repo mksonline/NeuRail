@@ -182,8 +182,14 @@ internal static class RunGuards
             _ => [],
         };
 
-        var storeNames = workflow.Widgets.SelectMany(node => Find(node, catalog))
-            .SelectMany(found => StoresOf(found.Property, found.Value))
+        // A joined table reads what its ontology names, though no field of its widget does.
+        var mapped = (await OntologySources.FindAsync(workflow, catalog, db, cancellationToken))
+            .Select(use => (use.WidgetId, Store: use.Store ?? databaseStores.GetValueOrDefault(use.Credential!)))
+            .Where(use => use.Store is not null)
+            .ToLookup(use => use.WidgetId, use => use.Store!, StringComparer.Ordinal);
+        IEnumerable<string> StoresOfNode(WidgetNode node) => Find(node, catalog).SelectMany(found => StoresOf(found.Property, found.Value)).Concat(mapped[node.Id]);
+
+        var storeNames = workflow.Widgets.SelectMany(StoresOfNode)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (storeNames.Count == 0)
@@ -203,11 +209,7 @@ internal static class RunGuards
 
         // Every widget that names a Confidential store is a source (also one that only writes to it: safe by default),
         // and everything downstream of a source carries its content.
-        var sources = workflow.Widgets
-            .Select((node, index) => (node, index))
-            .Where(item => Find(item.node, catalog).Any(found => StoresOf(found.Property, found.Value).Any(confidential.Contains)))
-            .Select(item => item.node.Id)
-            .ToList();
+        var sources = workflow.Widgets.Where(node => StoresOfNode(node).Any(confidential.Contains)).Select(node => node.Id).ToList();
         var tainted = Tainted(workflow, catalog, sources);
 
         var assistants = await db.Assistants.AsNoTracking().Select(assistant => new { assistant.Name, assistant.CredentialName }).ToListAsync(cancellationToken);

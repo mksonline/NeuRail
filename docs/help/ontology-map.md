@@ -99,12 +99,14 @@ what its confirmed links find beside it, from any mix of databases and files. No
 - **One row per** says what each row is, such as *Employee*. Left empty, NeuRail takes the thing whose links reach the most.
 - Columns from a link carry its name: *department_name*, *department_location_city*.
 - A row whose link finds nothing stays, with empty cells. When two rows share an ID, none is picked, and the run says so.
-- What is Confidential stays masked, also in the column that matches it on the other side.
+- What is Confidential stays masked, also in the column that matches it on the other side. What such a match finds keeps
+  its own mark: hide a diagnosis' title by marking the title Confidential too, not only its code.
 
 **Photos and other files:** link a Data Source on a folder into the Data Map, or add the store as a source, and the folder
 becomes a thing with one row per file. Its ID is the file's name without its ending, so employee 101 finds `101.jpg`. The
 joined row holds the file's place, and in the widget's step it is a link that downloads it. Files in subfolders aren't read,
-and CSV, Excel and database files aren't handed out.
+nor what is beyond the first 500 entries of a folder. CSV, Excel and database files aren't handed out, and nothing of a store
+marked Confidential is.
 
 ## Ask what Chat would do
 Type a question under **Try a question**, such as *who reports to Priya Shah?* What Chat would use stays in colour, with dots

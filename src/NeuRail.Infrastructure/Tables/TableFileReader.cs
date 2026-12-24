@@ -151,11 +151,11 @@ internal sealed class TableFileReader(StoreFileReader files)
     // Text throughout: 007.jpg belongs to 007, not to 7.
     private async Task<TableFile> FolderAsync(string store, string path, int maxRows, CancellationToken cancellationToken)
     {
-        var items = await files.ListAsync(store, path.Trim('/'), cancellationToken).ConfigureAwait(false);
+        var (items, isCut) = await files.ListAsync(store, path.Trim('/'), cancellationToken).ConfigureAwait(false);
         return new TableFile(path, path, [StoreFolder.Name, StoreFolder.File, StoreFolder.Link], [.. items.Take(maxRows).Select(Row)])
         {
             Hints = [ColumnType.Text, ColumnType.Text, ColumnType.Text],
-            Truncated = items.Count > maxRows,
+            Truncated = isCut || items.Count > maxRows,
         };
 
         object?[] Row(StoreItem item)

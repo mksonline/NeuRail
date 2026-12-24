@@ -118,6 +118,73 @@ public sealed class FolderReadTests : IAsyncLifetime
         await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Store = "HR", Path = "/", Ontology = "Staff" }));
     }
 
+    [Fact]
+    public async Task Read_Folder_NameConfidential_MasksItsPlaceToo()
+    {
+        await AddAsync("Secret", "slots: [name, link]", "name: { identifier: true, annotations: { neurail.sensitivity: confidential } }\n  link: {}");
+        // The name is hidden and not asked for: its place still spells it.
+        await AddAsync("PlaceOnly", "slots: [name, link]", "name: { annotations: { neurail.sensitivity: confidential, neurail.status: draft } }\n  link: {}");
+
+        Assert.Equal(["name", "link"], await MaskedAsync(Photos with { Ontology = "Secret" }));
+        Assert.Equal(["link"], await MaskedAsync(Photos with { Ontology = "PlaceOnly" }));
+        Assert.Empty(await MaskedAsync(Photos with { Ontology = "Staff" }));
+        Assert.Empty(await MaskedAsync(Photos));
+    }
+
+    [Fact]
+    public async Task Read_Folder_NamesLookPersonal_MasksEveryColumn()
+    {
+        await using (var scope = _host.CreateScope())
+        {
+            var stores = scope.ServiceProvider.GetRequiredService<IDocumentStores>();
+            Directory.CreateDirectory(Path.Join(scope.ServiceProvider.GetRequiredService<DocumentStoreRoots>().Find("Documents")!.FullPath, "people"));
+            foreach (var name in new[] { "123-45-6789", "223-45-6789", "323-45-6789", "423-45-6789" })
+            {
+                await stores.AddAsync("HR", $"people/{name}.jpg", new MemoryStream([1]), Token);
+            }
+        }
+
+        await AddAsync("PlaceOnly", "slots: [link]", "link: {}", "people/");
+
+        Assert.Equal(["name", "file", "link"], await MaskedAsync(Photos with { Path = "people/" }));
+        Assert.Equal(["link"], await MaskedAsync(Photos with { Path = "people/", Ontology = "PlaceOnly" }));
+    }
+
+    [Fact]
+    public async Task Read_Folder_LongerThanAListing_IsTruncated()
+    {
+        var root = string.Empty;
+        await using (var scope = _host.CreateScope())
+        {
+            root = scope.ServiceProvider.GetRequiredService<DocumentStoreRoots>().Find("Documents")!.FullPath;
+        }
+
+        for (var i = 0; i < DocumentStoreProvider.MaxEntries; i++)
+        {
+            await File.WriteAllBytesAsync(Path.Join(root, "photos", $"x{i}.jpg"), [1], Token);
+        }
+
+        // The listing holds 500 entries, one of them the subfolder.
+        var table = await ReadAsync(Photos);
+
+        Assert.True(table.Rows.Count < DocumentStoreProvider.MaxEntries);
+        Assert.True(table.Truncated);
+    }
+
+    private async Task AddAsync(string name, string slots, string details, string folder = "photos/") => await ChangeAsync(async db =>
+    {
+        db.Ontologies.Add(new OntologyRecord
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Document = $"classes:\n  Photo: {{ {slots}, annotations: {{ neurail.source: \"$store:HR\", neurail.table: {folder}, neurail.status: confirmed }} }}\nslots:\n  {details}\n",
+        });
+        await db.SaveChangesAsync(Token);
+    });
+
+    private async Task<IEnumerable<string>> MaskedAsync(DataTableQuery query) =>
+        (await ReadAsync(query)).Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name);
+
     private async Task ChangeAsync(Func<NeuRailDbContext, Task> change)
     {
         await using var scope = _host.CreateScope();

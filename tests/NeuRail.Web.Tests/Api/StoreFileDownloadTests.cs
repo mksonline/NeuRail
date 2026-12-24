@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using NeuRail.Core.Data;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.DocumentStores;
 using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Editor;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
@@ -34,6 +36,19 @@ public sealed class StoreFileDownloadTests : IAsyncLifetime
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    // The browser offers a link for what the server hands out, no more: two projects say it, so this holds them together.
+    [Theory]
+    [InlineData("a.jpg")]
+    [InlineData("a.pdf")]
+    [InlineData("a.csv")]
+    [InlineData("a.TSV")]
+    [InlineData("a.xlsx")]
+    [InlineData("a.db")]
+    [InlineData("a.sqlite")]
+    [InlineData("a.SQLite3")]
+    public void Links_AreOfferedForWhatIsHandedOut(string file) =>
+        Assert.Equal(StorePaths.HoldsRows(file), StoreLinks.Pieces($"| $store:HR/{file} |").All(piece => piece.Address is null));
 
     [Fact]
     public async Task Get_AFile_IsADownloadAndAudited()

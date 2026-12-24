@@ -187,7 +187,8 @@ internal sealed partial class DataTableSource(
     private async Task<TableRead> ReadFileAsync(DataTableQuery query, int maxRows, CancellationToken cancellationToken)
     {
         var (store, path) = TableFileReader.Locate(query.Store, query.Path);
-        var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
+        var laid = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
+        var ontology = laid?.Laid;
 
         // A thing made from a column is its values: they are looked for in as many rows as a read may take, then capped.
         var isDistinct = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null;
@@ -212,7 +213,8 @@ internal sealed partial class DataTableSource(
                 "Open the workbook in Excel, fix the cells that show an error, and save it so its formulas have values."));
         }
 
-        return new TableRead(table, ReferenceSyntax.Store.Reference(store), file.Key, null, ontology);
+        var source = ReferenceSyntax.Store.Reference(store);
+        return new TableRead(table, source, file.Key, null, MapLowerings.For(laid, source, file.Key, null));
     }
 
     // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
@@ -248,7 +250,8 @@ internal sealed partial class DataTableSource(
         var database = await OpenAsync(
             query.Connection.Name ?? string.Empty, "Create a database credential under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
         var (name, engine, values) = database;
-        var ontology = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
+        var laid = await OntologyAsync(query, cancellationToken).ConfigureAwait(false);
+        var ontology = laid?.Laid;
         var rule = ontology is null ? null : new OntologyQueryRule(ontology, name);
         var sql = Statement(query, engine, rule);
         // Every statement passes QueryGuard in its engine's dialect; an engine without one reads nothing (fail closed).
@@ -272,7 +275,7 @@ internal sealed partial class DataTableSource(
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table;
-        return (new TableRead(table, name, query.Table, tokens, ontology), database);
+        return (new TableRead(table, name, query.Table, tokens, MapLowerings.For(laid, name, query.Table, tokens)), database);
     }
 
     // The second wall (DEC-131) refused what QueryGuard let through: a gap in the check, so the log says so, without the
@@ -287,11 +290,16 @@ internal sealed partial class DataTableSource(
     }
 
     // The ontology a read must stay inside; null when it names none.
-    private async Task<OntologyDocument?> OntologyAsync(DataTableQuery query, CancellationToken cancellationToken) =>
+    private async Task<LaidOntology?> OntologyAsync(DataTableQuery query, CancellationToken cancellationToken) =>
         string.IsNullOrWhiteSpace(query.Ontology)
             ? null
-            : await ontologies.FindAsync(query.Ontology, cancellationToken).ConfigureAwait(false)
+            : await ReadOntologyAsync(query.Ontology, cancellationToken).ConfigureAwait(false)
                 ?? throw new WidgetException($"This workspace has no ontology named \"{query.Ontology}\".", "Add it on the Ontologies page, or clear the widget's ontology.");
+
+    // Ontologies that come from elsewhere say everything themselves.
+    private async Task<LaidOntology?> ReadOntologyAsync(string name, CancellationToken cancellationToken) =>
+        ontologies is WorkspaceOntologies own ? await own.ReadAsync(name, cancellationToken).ConfigureAwait(false)
+            : await ontologies.FindAsync(name, cancellationToken).ConfigureAwait(false) is { } document ? new LaidOntology(document, document) : null;
 
     /// <summary>
     /// The statement to run: the query's SELECT, or a SELECT of its table's columns: every column, or with an ontology,

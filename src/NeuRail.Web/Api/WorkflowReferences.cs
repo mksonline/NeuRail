@@ -161,11 +161,15 @@ internal static class WorkflowReferences
 
         if (configuration is not null)
         {
+            // What a joined table reads through its ontology is held to the same lists.
+            var mapped = await OntologySources.FindAsync(workflow, catalog, db, cancellationToken);
+            credentials = [.. credentials, .. mapped.Where(use => use.Credential is not null).Select(use => (use.Path, use.Credential))];
+            stores = [.. stores, .. mapped.Where(use => use.Store is not null).Select(use => (use.Path, use.Store!))];
             issues.AddRange(credentials.Where(found => !ProjectConfiguration.Allows(configuration.Credentials, found.Name!))
                 .Select(found => NotAllowed(severity, "credential", found.Name!, pathPrefix + found.Path)));
             issues.AddRange(assistants.Where(found => !ProjectConfiguration.Allows(configuration.Assistants, found.Name!))
                 .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));
-            issues.AddRange(Named(texts, ReferenceSyntax.Store).Where(found => !ProjectConfiguration.Allows(configuration.Stores, found.Name))
+            issues.AddRange(stores.Where(found => !ProjectConfiguration.Allows(configuration.Stores, found.Name))
                 .Select(found => NotAllowed(severity, "document store", found.Name, pathPrefix + found.Path)));
 
             // A database that is a file reads it from a store, so the store must be allowed too.
@@ -295,7 +299,7 @@ internal static class WorkflowReferences
         };
     }
 
-    private static string? Text(JsonNode? node) =>
+    internal static string? Text(JsonNode? node) =>
         node?.GetValueKind() == System.Text.Json.JsonValueKind.String ? node.GetValue<string>() : null;
 
     private static IEnumerable<(string Path, JsonNode Value)> Find(WorkflowDocument workflow, IWidgetCatalog catalog, string editor)

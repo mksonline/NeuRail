@@ -44,6 +44,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
 
         notes.AddRange(plan.Links.Select(link => link.To).Distinct().Where(to => to.Name != plan.Root && reads[to.Name].Table.Truncated)
             .Select(to => string.Create(CultureInfo.InvariantCulture, $"{to.Name} has more rows than the {reads[to.Name].Table.Rows.Count:N0} that were read, so a match may be missing.")));
+        notes.AddRange(reads.Values.SelectMany(read => read.Gone.Select(column => $"{read.Thing.Name} no longer has the column {column}, so nothing of it is here.")));
         Raise(plan, root, parts);
         return new JoinedRows(Build(plan, root, parts, notes), matches, notes);
     }
@@ -78,11 +79,14 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
                 var (key, id) = (from.Read.IndexOf(link.Column), to.Read.IndexOf(link.To.IdColumn!));
                 var label = Stricter(from.LabelOf(key), to.LabelOf(id));
                 changed |= from.Raise(key, label) | to.Raise(id, label);
-                if (link.To.IsFolder)
-                {
-                    // A file's name and its place spell its ID.
-                    changed |= to.Raise(to.Read.IndexOf(StoreFolder.File), label) | to.Raise(to.Read.IndexOf(StoreFolder.Link), label);
-                }
+            }
+
+            foreach (var files in parts.Values.Append(root).Where(part => part.Read.Thing.IsFolder))
+            {
+                // A file's name is its name without the ending too, and its place spells both.
+                var (name, file) = (files.Read.IndexOf(StoreFolder.Name), files.Read.IndexOf(StoreFolder.File));
+                var label = Stricter(files.LabelOf(name), files.LabelOf(file));
+                changed |= files.Raise(name, label) | files.Raise(file, label) | files.Raise(files.Read.IndexOf(StoreFolder.Link), label);
             }
         }
     }
@@ -208,6 +212,9 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         public JoinThing Thing { get; }
 
         public Table Table { get; }
+
+        /// <summary>The confirmed columns a file doesn't have any more; a database refuses such a read.</summary>
+        public IEnumerable<string> Gone => Thing.IsFile && Table.Columns.Count < TableLimits.MaxColumns ? Thing.Columns.Where(column => IndexOf(column) < 0) : [];
 
         public int IndexOf(string column) => Thing.IndexOf(Table, column);
 

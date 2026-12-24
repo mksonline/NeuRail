@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using NeuRail.Core.Data;
+using NeuRail.Core.Model;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Validation;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Web.Client.Api;
@@ -74,6 +78,42 @@ public sealed class OntologyLayersApiTests : IAsyncLifetime
         Assert.Equal(refreshed.Suggested, (await GetAsync(created.Id)).Suggested);
     }
 
+    [Fact]
+    public async Task Check_AQueryOfAColumnItsSourceTurnedOff_IsRefused()
+    {
+        var database = new CredentialInputDto(
+            "Ledger", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "people.db" }, new Dictionary<string, string?>());
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
+        await CreateAsync(People.Replace("\"$store:Data\", neurail.table: people.csv", "Ledger, neurail.table: People, neurail.status: confirmed", StringComparison.Ordinal));
+        var project = await NeuRailAppFactory.CreateProjectAsync(_client, "People");
+        var workflow = new WorkflowDocument
+        {
+            Id = "main",
+            Name = "Main",
+            Widgets =
+            [
+                new WidgetNode
+                {
+                    Id = "people",
+                    Type = "flowchemy.data-table",
+                    Version = 1,
+                    Position = new Position(0, 0),
+                    Properties = new JsonObject { ["connection"] = "Ledger", ["query"] = "SELECT name FROM People", ["ontology"] = "$onto:People" },
+                },
+            ],
+        };
+
+        Assert.DoesNotContain(await CodesAsync(), code => code.StartsWith("FCH74", StringComparison.Ordinal));
+        await SayAsync("People", new SourceEdits { Columns = new Dictionary<string, ColumnEdit> { ["name"] = new() { Status = SourceEdits.Hidden } } }, "Ledger");
+        Assert.Contains(IssueCodes.QueryOutsideOntology, await CodesAsync());
+
+        async Task<List<string>> CodesAsync()
+        {
+            var response = await _client.PostAsJsonAsync($"api/v1/projects/{project}/workflows/main/check", new CheckRequestDto(workflow), Ct);
+            return [.. (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!.Issues.Select(issue => issue.Issue.Code)];
+        }
+    }
+
     private async Task<OntologyDto> CreateAsync(string document)
     {
         var response = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("People", null, OntologyFormat.Yaml, document), Ct);
@@ -83,11 +123,11 @@ public sealed class OntologyLayersApiTests : IAsyncLifetime
 
     private async Task<OntologyDto> GetAsync(Guid id) => (await _client.GetFromJsonAsync<OntologyDto>($"api/v1/ontologies/{id}", Ct))!;
 
-    private async Task SayAsync(string file, SourceEdits edits)
+    private async Task SayAsync(string file, SourceEdits edits, string source = "$store:Data")
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-        var key = OntologyTableKey.Of("$store:Data", file);
+        var key = OntologyTableKey.Of(source, file);
         db.SourceEdits.Add(new SourceEdit
         {
             Id = Guid.NewGuid(),
@@ -95,7 +135,7 @@ public sealed class OntologyLayersApiTests : IAsyncLifetime
             Source = key.Source,
             Table = key.Table,
             Object = file,
-            SourceName = "$store:Data",
+            SourceName = source,
             Name = file,
             Edits = edits.Write(),
             Version = 1,

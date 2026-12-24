@@ -16,6 +16,8 @@ public sealed record StoreLinkPiece(string Text, string? Address);
 /// </summary>
 public static partial class StoreLinks
 {
+    private static readonly string[] Databases = [".db", ".sqlite", ".sqlite3"];
+
     /// <summary>Splits a table's text into plain text and links.</summary>
     /// <param name="text">The table as text (<see cref="TableToTextConverter"/>).</param>
     /// <returns>The pieces; together they are the text.</returns>
@@ -38,6 +40,9 @@ public static partial class StoreLinks
         return pieces;
     }
 
+    // As the server says it (StorePaths.HoldsRows), which knows the database files.
+    private static bool HoldsRows(string cell) => TableFiles.CanRead(cell) || Databases.Contains(Path.GetExtension(cell), StringComparer.OrdinalIgnoreCase);
+
     // A file of rows isn't handed out, since a run masks what it holds, so it is no link.
     private static string? AddressOf(string cell)
     {
@@ -47,7 +52,7 @@ public static partial class StoreLinks
         }
 
         var folder = ReferenceSyntax.Store.Reference(store) + "/";
-        return cell.Length > folder.Length && cell.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && !TableFiles.CanRead(cell)
+        return cell.Length > folder.Length && cell.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && !HoldsRows(cell)
             ? NeuRailApi.StoreFileUri(store, cell[folder.Length..])
             : null;
     }

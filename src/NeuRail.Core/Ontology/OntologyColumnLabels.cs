@@ -5,7 +5,8 @@ namespace NeuRail.Core.Ontology;
 /// <summary>
 /// The one rule for a column's label under an ontology (R6.11): the strictest effective label
 /// (<see cref="OntologySensitivity.Of"/>) of every detail and link that reads the column, over every thing that is or may be
-/// about its table (<see cref="OntologyTableKey.MayBe"/>). A run, a save, Check on data and the browser all ask it. Each
+/// about its table (<see cref="OntologyTableKey.MayBe"/>). In a folder of files a file's name, with and without its ending,
+/// and its place are masked together, since each spells the name. A run, a save, Check on data and the browser all ask it. Each
 /// label is worked out once, so asking for many columns is cheap.
 /// </summary>
 public sealed class OntologyColumnLabels
@@ -29,6 +30,11 @@ public sealed class OntologyColumnLabels
             {
                 Add(labels, reading);
             }
+        }
+
+        foreach (var folder in document.Classes.Keys.Where(thing => StoreFolder.IsFolder(document.HomeOf(thing)?.Table)).Select(thing => OntologyTableKey.Of(document, thing)).OfType<OntologyTableKey>().Distinct())
+        {
+            Spell(_byTable[folder]);
         }
 
         _bySource = new(() => BySource(document, seen));
@@ -71,6 +77,16 @@ public sealed class OntologyColumnLabels
 
     // As a read finds a column in the table: by its name, ignoring case.
     private static string Upper(string column) => column.ToUpperInvariant();
+
+    // A file's name is its name without the ending too, and its place spells both, also where only one of them is described.
+    private static void Spell(Dictionary<string, Sensitivity> labels)
+    {
+        var (name, file, link) = (Upper(StoreFolder.Name), Upper(StoreFolder.File), Upper(StoreFolder.Link));
+        if (labels.GetValueOrDefault(name) == Sensitivity.Confidential || labels.GetValueOrDefault(file) == Sensitivity.Confidential)
+        {
+            labels[name] = labels[file] = labels[link] = Sensitivity.Confidential;
+        }
+    }
 
     private static void Add(Dictionary<string, Sensitivity> labels, Reading reading) =>
         labels[reading.Key] = labels.TryGetValue(reading.Key, out var known) ? SensitivityHints.Stricter(known, reading.Label) : reading.Label;
