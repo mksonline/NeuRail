@@ -421,6 +421,9 @@ public sealed class WorkflowRunner
                 yield break;
             }
 
+            // The steps inside work on what reached the owner, so they take its label before they run (DEC-144). A
+            // repeat's next item comes out of the round before, so what labelled that round counts too.
+            SetLabel(owner, state, repeat is null ? ownerContext.Sensitivity : Labels.Max(ownerContext.Sensitivity, UpstreamLabel(owner, state)));
             await foreach (var step in RunItemAsync(state, frame, repeat is null ? items[index] : item!, index, results, cancellationToken).ConfigureAwait(false))
             {
                 yield return step;
@@ -745,9 +748,12 @@ public sealed class WorkflowRunner
     private static bool Refreshes(RunState state, AnalyzedWidget widget) =>
         !state.Options.UseCache || (widget.Id == state.Options.TargetWidgetId && state.Options.TargetMode == RunTargetMode.RunThisStep);
 
-    // The highest label of the steps linked into a widget (DEC-099): labels never fall along a link.
+    // The highest label of the steps linked into a widget (DEC-099): labels never fall along a link. A widget inside a
+    // frame can read the item without a link ({{item}}), so the frame's owner counts as linked (DEC-144).
     private static Core.Data.Sensitivity? UpstreamLabel(AnalyzedWidget widget, RunState state) => widget.Incoming
-        .Select(link => state.Labels.TryGetValue(link.From.Id, out var label) ? label : (Core.Data.Sensitivity?)null)
+        .Select(link => link.From.Id)
+        .Concat(widget.Frame is { } frame ? [frame.Owner.Id] : [])
+        .Select(id => state.Labels.TryGetValue(id, out var label) ? label : (Core.Data.Sensitivity?)null)
         .Aggregate((Core.Data.Sensitivity?)null, Labels.Max);
 
     // Records a step's label for the steps after it.

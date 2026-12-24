@@ -1,10 +1,13 @@
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using NeuRail.Core.Catalog;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
+using NeuRail.Engine.Tests.SampleWidgets;
+using NeuRail.Widgets.Flow;
 using static NeuRail.Engine.Tests.Workflows;
 
 namespace NeuRail.Engine.Tests;
@@ -22,6 +25,7 @@ public sealed class LabelFlowTests
     private readonly MemoryStores _stores;
     private readonly MemoryArtifacts _artifacts = new();
     private readonly EngineHarness _harness;
+    private readonly EngineHarness _frames;
 
     public LabelFlowTests()
     {
@@ -36,6 +40,10 @@ public sealed class LabelFlowTests
             .AddSingleton<ISourceTags>(_tags)
             .BuildServiceProvider();
         _harness = new EngineHarness(services: services, time: _time);
+        _frames = new EngineHarness(
+            catalog: new WidgetCatalog([typeof(FileReaderWidget), typeof(LabelKeeperWidget), typeof(SourceWidget), typeof(ForEachWidget), typeof(RepeatUntilWidget)]),
+            services: services,
+            time: _time);
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -190,6 +198,45 @@ public sealed class LabelFlowTests
 
         Assert.Equal("Internal", Output(events, "k2", "label"));
     }
+
+    // r → each; inside the frame k is linked to the item, and k2 reads it as {{item}} through a text of its own.
+    [Fact]
+    public async Task ForEach_ConfidentialList_LabelsTheStepsInside()
+    {
+        _stores.Label = Sensitivity.Confidential;
+        var workflow = Workflow(
+            [
+                Node("r", "test.file-reader"), Node("each", ForEachWidget.TypeId), Node("k", "test.label-keeper"),
+                Node("m", "test.source", new JsonObject { ["value"] = "{{item}}" }), Node("k2", "test.label-keeper"),
+            ],
+            ("r.text", "each.list"), ("each.item", "k.text"), ("m.text", "k2.text"), ("k.label", "each.result"))
+            with
+        { Frames = [Frame("each", "k", "m", "k2")] };
+
+        var events = await _frames.RunAsync(workflow, Cached, Token);
+
+        Assert.Equal(["Confidential", "Confidential"], new[] { "k", "k2" }.Select(id => Output(events, id, "label")));
+        Assert.All(_artifacts.Kept, kept => Assert.Equal(Sensitivity.Confidential, kept.Sensitivity));
+    }
+
+    // The first round reads nothing Confidential before k; its result does, and it is the second round's item.
+    [Fact]
+    public async Task Repeat_RoundReadsAConfidentialStore_LabelsTheNextRound()
+    {
+        _stores.Label = Sensitivity.Confidential;
+        var workflow = Workflow(
+            [Node("rep", RepeatUntilWidget.TypeId, new JsonObject { ["condition"] = "round >= 2" }), Node("k", "test.label-keeper"), Node("r", "test.file-reader")],
+            ("rep.item", "k.text"), ("r.text", "rep.result"))
+            with
+        { Frames = [Frame("rep", "k", "r")] };
+
+        var events = await _frames.RunAsync(workflow, Cached, Token);
+
+        Assert.Equal(["unknown", "Confidential"], events.OfType<WidgetSucceeded>().Where(step => step.WidgetId == "k").Select(step => step.Outputs.Single(output => output.PortId == "label").Text));
+    }
+
+    private static Frame Frame(string owner, params string[] members) =>
+        new() { Id = "frame-1", Owner = owner, Position = new Position(0, 0), Size = new CanvasSize(400, 300), Widgets = members };
 
     private static string Output(IReadOnlyList<RunEvent> events, string widgetId, string portId) =>
         events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == widgetId).Outputs.Single(output => output.PortId == portId).Text;
