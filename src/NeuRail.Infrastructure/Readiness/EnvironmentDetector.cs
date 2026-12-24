@@ -81,9 +81,9 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
     /// <summary>The components NeuRail knows, in the Environment page's order.</summary>
     public static IReadOnlyList<EnvironmentComponent> Components { get; } =
     [
-        new(Python, "Python 3", "Runs Python tools (Run Tool).", "Install Python 3 from python.org or the system's package manager, and put it on the PATH.",
+        new(Python, "Python 3", "Runs Python tools (Run Tool, Agent).", "Install Python 3 from python.org or the system's package manager, and put it on the PATH.",
             [("python3", ["--version"]), ("python", ["--version"])]),
-        new(PowerShell, "PowerShell 7", "Runs PowerShell tools (Run Tool).", "Install PowerShell 7 (pwsh) from Microsoft, and put it on the PATH.",
+        new(PowerShell, "PowerShell 7", "Runs PowerShell tools (Run Tool, Agent).", "Install PowerShell 7 (pwsh) from Microsoft, and put it on the PATH.",
             [("pwsh", ["--version"])]),
         new(Ocr, "OCR (Tesseract)", "Reads the text of scanned PDF pages; NeuRail doesn't use it yet, and notes scanned pages instead.",
             "Install Tesseract OCR, and put it on the PATH.", [("tesseract", ["--version"])]),

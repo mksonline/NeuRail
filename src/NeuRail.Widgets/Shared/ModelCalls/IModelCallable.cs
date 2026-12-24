@@ -3,8 +3,8 @@ using NeuRail.Core.Services;
 namespace NeuRail.Widgets.Shared.ModelCalls;
 
 /// <summary>
-/// Something a model may call (R7.3, DEC-139): a tool of the Tools page now (<see cref="CallableTool"/>), a helper of a
-/// lead agent later (M24). The model sees the name, the description and the inputs; every value is text.
+/// Something a model may call (R7.3, DEC-139): a tool of the Tools page (<see cref="CallableTool"/>) or a helper in a
+/// lead's frame (<see cref="CallableHelper"/>). The model sees the name, the description and the inputs; every value is text.
 /// </summary>
 internal interface IModelCallable
 {

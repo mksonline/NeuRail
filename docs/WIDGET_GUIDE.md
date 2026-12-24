@@ -106,6 +106,9 @@ public sealed class HttpRequestWidget : WidgetBase
     [Property("Body", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
     public string? Body { get; set; }
 
+    // Any method but GET writes, so it is sent on every run.
+    public override bool ActsOutsideRun => Method != HttpMethodChoice.Get;
+
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
@@ -129,7 +132,9 @@ public sealed class HttpRequestWidget : WidgetBase
         var response = await context.Services.GetRequiredService<IWidgetHttp>().SendAsync(request, cancellationToken);
         if (!response.IsSuccess)
         {
-            throw new WidgetException($"{url.Host} answered {response.StatusCode}.", "Check the URL, the method and the body.");
+            throw new WidgetException(
+                $"{url.Host} answered {response.StatusCode}.",
+                response.StatusCode is 401 or 403 ? "Check the key in Authorization and what it may do." : "Check the URL, the method and the body.");
         }
 
         context.Set(Response, response.Body);
@@ -248,16 +253,16 @@ and Extract asks for its entity only while it makes one row per entity (`src/Neu
 ```
 `[OneOf]` and a range offer a one-click fix by themselves. Your own issue can too: `issue with { Fix = new IssueFix("Clear the title", string.Empty, "title") }` clears one property, or sets a number with a fourth argument. The engine fills in the widget, always the one that is checked. A fix's value can't be a text; it runs only on the user's click and is one step in Undo.
 
-Override `Validate()` for what needs code, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
+Override `Validate()` for what needs code, as the Prompt Template does through its base class (`src/NeuRail.Widgets/Prompts/TemplateWidgetBase.cs`):
 ```csharp
 public override IEnumerable<ValidationIssue> Validate() =>
-    TemplateText.Placeholders(Template)
-        .Where(name => name != InputPlaceholder && !Variables.ContainsKey(name))
+    TemplateText.Placeholders(Body)
+        .Where(name => name != InputPlaceholder && !Values.ContainsKey(name))
         .Select(name => ValidationIssue.Warning(
                 IssueCodes.PlaceholderWithoutValue,
                 $"The placeholder {{{name}}} has no value.",
-                $"Add \"{name}\" under Variables, or remove it from the template.")
-            .AtPath("template"));
+                $"Add \"{name}\" under Variables, or remove it from the {BodyPropertyId}.")
+            .AtPath(BodyPropertyId));
 ```
 Issue paths are property ids; the engine places them under `widgets[i].properties.` (`docs/WORKFLOW_FORMAT.md` §4). For a "Did you mean …?" hint, use `Suggestions.Closest(value, candidates)`.
 

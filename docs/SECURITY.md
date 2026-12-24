@@ -201,7 +201,7 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 - The optional assistant gets one chapter at a time, quoted with `PromptQuoting` as untrusted text, and never for a Confidential deck or document (the deck's pieces' label, an unkept deck, the step's or the document store's label, or the Sensitivity floor); its answer is kept as an Inferences artifact with the label and dropped when it states a number the chapter doesn't. A Confidential deck or document never reaches a hosted voice (FCH8311), as in Doodle Video.
 
 ### Widget services and the widget logger (R4.1, R4.2, R4.6, DEC-106)
-- A widget's `context.Services` resolves only the types the host lists as widget services (`src/NeuRail.Web/Hosting/WidgetServices.cs`: 21 contracts declared in Core) and the run's own inputs. Any other type gets nothing, whatever the host's container holds, and the refusal is logged once per type and run with the type's name.
+- A widget's `context.Services` resolves only the types the host lists as widget services (`src/NeuRail.Web/Hosting/WidgetServices.cs`: 22 contracts declared in Core) and the run's own inputs. Any other type gets nothing, whatever the host's container holds, and the refusal is logged once per type and run with the type's name.
 - Each claim has a permanent test in `tests/NeuRail.Web.Tests/Runs/HostileWidgetTests.cs`, where a hostile widget runs in the engine over the server's real services:
 
 | A widget can't… | Test |

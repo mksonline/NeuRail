@@ -14,7 +14,7 @@ public static class AppSections
         new("executions", "Executions", Icons.Material.Filled.PlayCircle, "Every run of every project, newest first: its status, start time and duration, each widget's result and any errors."),
         new("assistants", "Assistants", Icons.Material.Filled.SmartToy, "Ready-made model setups (a credential, a model, a role and a system prompt) that any project can use by name."),
         new("marketplace", "Marketplace", Icons.Material.Filled.Storefront, "Starter templates and your own, saved from a project with Save as template. Use one to start a new project."),
-        new("tools", "Tools", Icons.Material.Filled.Build, "Your own PowerShell and Python scripts, run by the Run Tool widget with time and output limits. Off until the administrator turns them on."),
+        new("tools", "Tools", Icons.Material.Filled.Build, "Your own PowerShell and Python scripts, run by the Run Tool and Agent widgets with time and output limits. Off until the administrator turns them on."),
         new("credentials", "Credentials", Icons.Material.Filled.Key, "Connections to model servers. Widgets refer to them by name. Secrets are encrypted on the server and never shown again."),
         new("variables", "Variables", Icons.Material.Filled.DataObject, "Workspace values used in any widget's text as $var:Name: static ones you type, runtime ones a run sets."),
         new("api-keys", "API Keys", Icons.Material.Filled.VpnKey, "Secrets used by name as $api:Name in the widget fields that send them to a server. Encrypted on the server and never shown again."),

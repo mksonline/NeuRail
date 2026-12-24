@@ -54,7 +54,7 @@ public sealed partial class Tools
             return;
         }
 
-        var used = usage.Projects.Count == 0 ? "No project runs it." : $"These projects run it, and their Run Tool widgets will fail: {string.Join(", ", usage.Projects)}.";
+        var used = usage.Projects.Count == 0 ? "No project runs it." : $"These projects run it, and their widgets that use it will fail: {string.Join(", ", usage.Projects)}.";
         var answer = await Dialogs.ShowMessageBoxAsync(new MessageBoxOptions
         {
             Title = "Delete tool",

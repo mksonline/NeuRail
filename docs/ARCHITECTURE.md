@@ -102,6 +102,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 | To add… | Implement and register | Core change? |
 |---|---|---|
 | A widget | `WidgetBase` subclass with `[Widget]`; `AddNeuRailWidgets(assembly)` | No |
+| A frame whose owner calls the widgets inside it, or a widget it can call | `ICallingFrameWidget` on the owner, `IFrameHelperWidget` on the helper (DEC-145) | No |
 | A data type or conversion | data type + `IDataConverter` | No |
 | An LLM or other provider | `ICredentialKind` (fields, local or external, Test, chat client; derive from `HttpCredentialKind` for HTTP servers); `services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, MyKind>())` | No |
 | A document format | `IDocumentParser`; `services.AddSingleton<IDocumentParser, MyParser>()` | No |

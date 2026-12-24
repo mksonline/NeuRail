@@ -121,6 +121,10 @@ Rules:
 
 The result is a report. Errors block the import; warnings allow "Import anyway". Import never executes anything. Line and column are reported for every issue, using a path → position index built while reading.
 
+An issue is one record everywhere: in the editor, an import's report, Check and a run (`ValidationIssue`, DEC-146). Beside its code, level, words and `path` in the file it can carry two more fields; neither is part of a project file:
+- **`target`:** what it is about, for a click: `widgetId`, `property`, `port`, `link` and `frame`, each when it applies.
+- **`fix`:** a one-click fix (DEC-148): `label`, `widgetId`, `property` and a number in `value`, or no `value` to clear the property.
+
 Report line format:
 ```
 FCH3001 · error · line 17, col 22 · workflows[0].widgets[1].type
@@ -165,7 +169,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4006 | warning | Required input not linked | Link an upstream widget to it. |
 | FCH4007 | error | More widgets than a run allows (runs only) | Split the workflow, or raise `Flowchemy:Limits:MaxWidgetsPerRun`. |
 | FCH4008 | warning | A widget ran without a source that failed, because its input is set to `continue` (runs only); also an item of a For Each that failed while "Continue when an item fails" is on, and a helper that failed while its lead went on (DEC-145) | Fix the source, or set the input to `wait`. |
-| FCH4009 | error | A For Each got more items than a run allows (1,000 by default), or the run would pass the cap on widget runs (10,000) (runs only) | Split the list, or raise `Flowchemy:Limits:MaxItemsPerFrame` / `MaxWidgetRunsPerRun`. |
+| FCH4009 | error | A For Each got more items than a run allows (1,000 by default), a lead gave its helpers more tasks than that, or the run would pass the cap on widget runs (10,000) (runs only) | Split the list, or raise `Flowchemy:Limits:MaxItemsPerFrame` / `MaxWidgetRunsPerRun`. |
 | FCH4010 | error | A frame doesn't fit: its owner isn't a frame widget, or a link crosses the frame other than through the owner's item output, result input or other outputs. In a Lead Agent's frame also: no helper or more than 20, a widget that can't be a helper, a helper without its link in or out, or a link between two helpers; a helper that doesn't say what it is for is a warning (DEC-145) | Link widgets inside the frame through the owner. In a lead's frame, use Agents, each with its two links. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
 | FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
