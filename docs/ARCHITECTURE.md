@@ -87,6 +87,7 @@ Detail: [architecture/server.md](architecture/server.md): composition, every API
 - **Persistence:** EF Core with SQLite in the data directory (`Flowchemy:DataDirectory`); every table filtered by workspace; secrets encrypted by the vaults; the audit log records who did what by id.
 - **Configuration:** `Flowchemy:*` keys, all with defaults; the table is at the end of the detail file.
 - **Descriptions:** every table, view, file or sheet a widget reads has one generated description, whose Confidential tags hold in every read (`Descriptions/` in Infrastructure, DEC-132).
+- **Maps:** a named ontology is laid over what people said on its sources (`OntologyLayers` in Core, DEC-134); Data Map joins its confirmed links in memory over ordinary reads (`JoinPlan`, `JoinedRows` in Widgets).
 
 ## 8. Client (NeuRail.Web.Client)
 Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web.Client`; UI conventions: `docs/CONVENTIONS.md` § UI.
