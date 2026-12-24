@@ -20,6 +20,7 @@ public sealed class OntologyPicture
     private OntologyLayout _known = OntologyLayout.Empty;
     private object? _problems;
     private object? _saved;
+    private OntologyDocument? _layers;
     private OntologyDocument? _suggested;
     private OntologySampleReport? _report;
     private IReadOnlyList<OntologyProposal> _proposals = [];
@@ -45,7 +46,7 @@ public sealed class OntologyPicture
         ArgumentNullException.ThrowIfNull(model);
         proposals ??= [];
         IsStale = model.Document is null;
-        if (model.Document is not { } document || (ReferenceEquals(document, Document) && ReferenceEquals(model.Problems, _problems) && ReferenceEquals(model.Suggested, _suggested)
+        if (model.Document is not { } document || (ReferenceEquals(document, Document) && ReferenceEquals(model.Problems, _problems) && ReferenceEquals(model.Layers, _layers) && ReferenceEquals(model.Suggested, _suggested)
             && ReferenceEquals(model.Layout, Layout) && ReferenceEquals(model.SavedDocument, _saved) && ReferenceEquals(report, _report)
             && proposals.SequenceEqual(_proposals)))
         {
@@ -57,7 +58,7 @@ public sealed class OntologyPicture
             _known = model.Layout.Things.Aggregate(new OntologyLayout { Things = _known.Things, Collapsed = model.Layout.Collapsed, Dismissed = model.Layout.Dismissed }, (so, pair) => so.With(pair.Key, pair.Value));
         }
 
-        (Document, _problems, _suggested, _saved, _report, _proposals) = (document, model.Problems, model.Suggested, model.SavedDocument, report, [.. proposals]);
+        (Document, _problems, _layers, _suggested, _saved, _report, _proposals) = (document, model.Problems, model.Layers, model.Suggested, model.SavedDocument, report, [.. proposals]);
         var isNew = !document.Classes.Keys.Any(_known.Things.ContainsKey);
         Layout = GraphLayout.Arrange(document, _known);
         if (isNew && document.Classes.Count > ManyThings)
@@ -74,7 +75,7 @@ public sealed class OntologyPicture
         var moved = _known.Things.Where(pair => pair.Value.Of is not null && !document.Classes.ContainsKey(pair.Key) && Layout.Things.ContainsValue(pair.Value)).Select(pair => pair.Key).ToList();
         _known = moved.Count == 0 ? _known : new OntologyLayout { Things = _known.Things.RemoveRange(moved), Collapsed = _known.Collapsed, Dismissed = _known.Dismissed };
         model.Settle(Layout);
-        Graph = OntologyGraph.Build(document, _suggested, Layout, model.Problems, model.SavedDocument, report, _proposals);
+        Graph = OntologyGraph.Build(document, _suggested, Layout, model.Problems, model.SavedDocument, report, _proposals, model.Effective);
     }
 
     /// <summary>The picture with a thing somewhere else.</summary>

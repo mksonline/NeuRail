@@ -222,9 +222,12 @@ public sealed partial class OntologyPanelTests : ClientTestContext
     private static void Select(IRenderedComponent<OntologyPanel> cut, OntologySelection selection) =>
         cut.Render(parameters => parameters.Add(panel => panel.Selection, selection));
 
-    private IRenderedComponent<OntologyPanel> Show(string text, OntologySelection? selection = null, string? suggested = null)
+    private static OntologyDto Dto(string text, string? suggested = null, string? layers = null) =>
+        new(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, suggested, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1) { Layers = layers };
+
+    private IRenderedComponent<OntologyPanel> Show(string text, OntologySelection? selection = null, string? suggested = null, string? layers = null)
     {
-        _model.Load(new OntologyDto(Guid.NewGuid(), "Test", null, OntologyFormat.Yaml, text, suggested, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now, null, 1));
+        _model.Load(Dto(text, suggested, layers));
         _picture.Update(_model);
         IRenderedComponent<OntologyPanel>? cut = null;
         cut = Render<OntologyPanel>(parameters => parameters

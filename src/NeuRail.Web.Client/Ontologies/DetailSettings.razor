@@ -62,9 +62,18 @@
         {
             <CheckField Id="detail-required" Label="Must have a value" Value="@(Slot.Required == true)" Commit="SetRequiredAsync" Disabled="Disabled" />
         }
-        <CheckField Id="detail-usable" Label="@UsableLabel" Value="@IsUsable" Commit="SetUsableAsync" Disabled="Disabled" />
-        <CheckField Id="detail-confidential" Label="Confidential: masked wherever it is shown" Value="@IsConfidential" Commit="SetConfidentialAsync" Disabled="Disabled" />
+        <CheckField Id="detail-usable" Label="@UsableLabel" Value="@IsUsable" Commit="SetUsableAsync" Disabled="@(Disabled || IsOffThere)" />
+        <CheckField Id="detail-confidential" Label="Confidential: masked wherever it is shown" Value="@IsConfidential" Commit="SetConfidentialAsync" Disabled="@(Disabled || IsHiddenThere)" />
     </div>
+    @if (Said.Count > 0)
+    {
+        <ul class="said quiet" id="detail-said">
+            @foreach (var sentence in Said)
+            {
+                <li>@sentence</li>
+            }
+        </ul>
+    }
     @if (_lowering)
     {
         <div class="lower" id="detail-lower">

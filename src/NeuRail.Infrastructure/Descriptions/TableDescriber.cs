@@ -49,7 +49,7 @@ internal sealed partial class TableDescriber(SourceDescriptionStore store, Sourc
         var rows = key is { } whole ? await RowsAsync(workspaceId, read, whole, LookOnceAsync, cancellationToken).ConfigureAwait(false)
             : await store.FindAsync(workspaceId, OntologyTableKey.SourceOf(read.Source), names, cancellationToken).ConfigureAwait(false);
 
-        // Under a named ontology its own labels say what shows (until M21).
+        // A named ontology comes with the lowered tags laid in where it is silent (WorkspaceOntologies), so its labels say what shows.
         var lowered = read.Ontology is not null || !edited.Exists(each => each.Edits.Lowered.Any()) || LoweredColumns.ShapeOf(read) is not { } shape ? LoweredResult.None
             : await LoweredAsync(workspaceId, read, shape, edited, LookOnceAsync, cancellationToken).ConfigureAwait(false);
         return (new SharedTags(rows, raised), lowered);

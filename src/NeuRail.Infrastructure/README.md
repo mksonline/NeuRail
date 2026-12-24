@@ -16,6 +16,7 @@
 - Under an ontology no query runs before its engine has said that all it reads is confirmed (`DatabaseEngine.FirstUnconfirmed`, DEC-131).
 - A `SourceDescription` holds names, types and tags, never a value; tags only add, and a read stops when they can't be read (DEC-132).
 - A column is found for masking loosely, for showing exactly; when a read doesn't say which column it gives, it is masked (`LoweredColumns`, DEC-133).
+- A run gets a named ontology only through `WorkspaceOntologies`, which lays its sources' edits in; reading `OntologyRecord.Document` for a run would skip what a source hid (DEC-134).
 - No ASP.NET Core HTTP types and no Engine reference (`DependencyRulesTests`).
 - Schema changes are migrations: `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`.
 

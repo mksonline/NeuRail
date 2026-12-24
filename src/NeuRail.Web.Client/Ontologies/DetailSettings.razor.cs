@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 
 namespace NeuRail.Web.Client.Ontologies;
@@ -43,14 +44,26 @@ public sealed partial class DetailSettings
     private string UsableLabel => Model.IsSource ? "It may be used" : "Chat may use it";
 
     private string WhyShown => Model.IsSource
-        ? "Why may it be shown? Every Data Table here with no ontology named shows it from now on wherever it is read as it is, for later rows too, and also if the source changes. The change is audited."
+        ? "Why may it be shown? Every Data Table here with no ontology named shows it from now on wherever it is read as it is, for later rows too, and also if the source changes. An ontology that says nothing about this column shows it too, in Chat and in joined tables. The change is audited."
         : "Why may it be shown? The change is audited, and Check keeps warning about it (FCH7601).";
 
     private string Kind => OntologyKinds.Of(Document, Slot);
 
-    private bool IsUsable => !string.Equals(Slot.Annotation(OntologyAnnotations.Status), OntologyAnnotations.Draft, StringComparison.OrdinalIgnoreCase);
+    // As a run uses it: with what people said on its source.
+    private OntologyDocument Used => Model.Effective ?? Document;
 
-    private bool IsConfidential => ThingLook.IsConfidential(Detail, Slot);
+    private OntologySlot Counts => Used.SlotOf(Thing, Detail) ?? Slot;
+
+    private IReadOnlyList<string> Said => SourceSays.Of(Document, Used, Thing, Detail);
+
+    // What only the source can change: turning the column on, and showing what it calls Confidential.
+    private bool IsOffThere => SourceSays.IsOff(Document, Used, Thing, Detail);
+
+    private bool IsHiddenThere => OntologySensitivity.Label(Counts) == Sensitivity.Confidential && OntologySensitivity.Label(Slot) != Sensitivity.Confidential;
+
+    private bool IsUsable => !string.Equals(Counts.Annotation(OntologyAnnotations.Status), OntologyAnnotations.Draft, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsConfidential => ThingLook.IsConfidential(Detail, Counts);
 
     private IReadOnlyList<string> Values => Slot.Range is { } range && Document.Enums.Find(range) is { } list ? [.. list.PermissibleValues.Keys] : [];
 

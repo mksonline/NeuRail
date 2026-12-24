@@ -11,6 +11,15 @@
     <EditField Id="thing-name" Label="Name" Value="@Thing" Commit="RenameAsync" MaxLength="128" Disabled="Disabled" />
     <EditField Id="thing-meaning" Label="One row is" Value="@Definition.Description" Commit="DescribeAsync" MaxLength="500" Placeholder="Say what one row is, such as: one person we employ" Disabled="Disabled" />
     <EditField Id="thing-aliases" Label="Also called" Value="@string.Join(", ", Definition.Aliases)" Commit="NameAlsoAsync" MaxLength="500" Placeholder="Other names people use, with commas between" Disabled="Disabled" />
+    @if (Said.Count > 0)
+    {
+        <ul class="said quiet" id="thing-said">
+            @foreach (var sentence in Said)
+            {
+                <li>@sentence</li>
+            }
+        </ul>
+    }
     <dl class="facts">
         <div><dt>Lives in</dt><dd id="thing-home">@Home</dd></div>
         @if (Definition.IsA is { } parent)

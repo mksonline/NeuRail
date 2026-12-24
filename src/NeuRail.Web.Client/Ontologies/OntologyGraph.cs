@@ -182,20 +182,22 @@ public sealed partial class OntologyGraph
     /// <param name="saved">The document as last saved, to mark what changed since; <see langword="null"/> to mark nothing.</param>
     /// <param name="report">What the last Check on data found, for the counts of values and the suggestions.</param>
     /// <param name="proposals">What someone typed and hasn't answered yet.</param>
+    /// <param name="effective">The document with what people said on its sources, for what counts and what is masked; <see langword="null"/> for the document itself.</param>
     /// <returns>The picture.</returns>
     public static OntologyGraph Build(
         OntologyDocument document, OntologyDocument? suggested, OntologyLayout layout, IReadOnlyList<OntologyProblem> problems, OntologyDocument? saved = null, OntologySampleReport? report = null,
-        IReadOnlyList<OntologyProposal>? proposals = null)
+        IReadOnlyList<OntologyProposal>? proposals = null, OntologyDocument? effective = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(problems);
         var parts = new OntologyParts(document);
         var about = problems.SelectMany(problem => parts.At(problem.Issue.Path).Select(part => (part, problem))).ToLookup(each => each.part, each => each.problem);
-        var edges = DrawEdges(document, about);
+        var used = effective ?? document;
+        var edges = DrawEdges(used, about);
         var touching = edges.SelectMany(edge => new[] { edge.Thing, edge.Target }.Distinct(StringComparer.Ordinal))
             .CountBy(thing => thing, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
-        var nodes = document.Classes.Select((pair, index) => Node(document, pair.Key, index, layout, touching.GetValueOrDefault(pair.Key), about)).ToList();
+        var nodes = document.Classes.Select((pair, index) => Node(used, pair.Key, index, layout, touching.GetValueOrDefault(pair.Key), about)).ToList();
         var graph = new OntologyGraph(nodes, edges, DrawBoxes(document, suggested), about);
         if (report is { Values.Count: > 0 })
         {

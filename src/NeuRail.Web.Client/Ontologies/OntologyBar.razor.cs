@@ -65,7 +65,7 @@ public sealed partial class OntologyBar
     // A text that doesn't read for a moment, while it is typed, doesn't end the question: what it showed stays until it reads.
     /// <inheritdoc />
     protected override Task OnParametersSetAsync() =>
-        _question is not null && Document is not null && !ReferenceEquals(_previewed, Document) ? AskAsync(_question) : Task.CompletedTask;
+        _question is not null && Document is not null && !ReferenceEquals(_previewed, Model.Effective) ? AskAsync(_question) : Task.CompletedTask;
 
     /// <summary>Clears the question, as someone who is done with it does.</summary>
     /// <returns>A task that completes when the page knows.</returns>
@@ -87,8 +87,8 @@ public sealed partial class OntologyBar
     private Task AskAsync(string? question)
     {
         _question = question;
-        _previewed = Document;
-        return Previewed.InvokeAsync(Document is null || string.IsNullOrWhiteSpace(question) ? null : QuestionPreview.Of(Document, question));
+        _previewed = Model.Effective;
+        return Previewed.InvokeAsync(Document is null || string.IsNullOrWhiteSpace(question) ? null : QuestionPreview.Of(Model.Effective ?? Document, question));
     }
 
     private Task QuestionKeyAsync(KeyboardEventArgs args) => args.Key == "Escape" && !string.IsNullOrEmpty(_question) ? AskAsync(null) : Task.CompletedTask;
