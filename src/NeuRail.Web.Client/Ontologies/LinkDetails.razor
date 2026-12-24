@@ -12,7 +12,7 @@
     @if (IsDraft && WhyNot is { } reason)
     {
         <p class="quiet" id="link-why-not">It can't be confirmed yet. @reason</p>
-        @if (IdChoices.Count > 0)
+        @if (IdChoices.Count > 0 && !Model.IsSource)
         {
             <ChoiceField Id="link-pick-id" Label="@($"What identifies one {Edge.Target}?")" Commit="PickIdAsync" Resets="true" Disabled="Disabled">
                 <option value="">Pick the ID…</option>
@@ -27,67 +27,76 @@
         <button type="button" class="end" @onclick="() => SelectionChanged.InvokeAsync(OntologySelection.OfThing(Thing))" id="link-from"><span class="dot" style="@DotStyle(Thing)" aria-hidden="true"></span>@Thing</button>
         <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Title="points at" />
         <button type="button" class="end" @onclick="() => SelectionChanged.InvokeAsync(OntologySelection.OfThing(Edge.Target))" id="link-to"><span class="dot" style="@DotStyle(Edge.Target)" aria-hidden="true"></span>@Edge.Target</button>
-        @if (CanSwap)
+        @if (CanSwap && !Model.IsSource)
         {
             <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" Size="Size.Small" OnClick="SwapAsync" Disabled="Disabled" aria-label="@($"Turn it round: {Edge.Target} holds the value")" title="Turn it round" id="link-swap" />
         }
     </div>
-    <EditField Id="link-wording" Label="Wording" Value="@Slot.Title" Commit="WordAsync" Typed="text => _wording = text" Placeholder="@OntologyGraph.PlainWording(Document, Thing, Edge.Target)" MaxLength="128" TakesFocus="IsNew" Disabled="Disabled" />
-    <ChoiceField Id="link-many" Label="How many" Value="@(IsMany ? "many" : "one")" Commit="SetManyAsync" Disabled="Disabled">
-        <option value="one">One @Edge.Target</option>
-        <option value="many">Many of @Edge.Target</option>
-    </ChoiceField>
-    <CheckField Id="link-required" Label="There must be one" Value="@(Slot.Required == true)" Commit="SetRequiredAsync" Disabled="Disabled" />
+    @if (!Model.IsSource)
+    {
+        <EditField Id="link-wording" Label="Wording" Value="@Slot.Title" Commit="WordAsync" Typed="text => _wording = text" Placeholder="@OntologyGraph.PlainWording(Document, Thing, Edge.Target)" MaxLength="128" TakesFocus="IsNew" Disabled="Disabled" />
+        <ChoiceField Id="link-many" Label="How many" Value="@(IsMany ? "many" : "one")" Commit="SetManyAsync" Disabled="Disabled">
+            <option value="one">One @Edge.Target</option>
+            <option value="many">Many of @Edge.Target</option>
+        </ChoiceField>
+        <CheckField Id="link-required" Label="There must be one" Value="@(Slot.Required == true)" Commit="SetRequiredAsync" Disabled="Disabled" />
+    }
     <EditField Id="link-role" Label="The far end is called" Value="@Edge.Role" Commit="NameRoleAsync" Typed="text => _role = text" Placeholder="@Edge.Target" MaxLength="128" Help="@($"Its part in this link, such as Manager. Leave it empty for {Edge.Target}.")" Disabled="Disabled" />
-    <ChoiceField Id="link-match" Label="Matched on" Value="@(Column is null ? string.Empty : Current)" Commit="MatchAsync" Disabled="Disabled">
-        <option value="">Nothing yet</option>
-        @if (Column is { } column)
-        {
-            <option value="@Current">@column</option>
-        }
-        @foreach (var detail in MatchChoices)
-        {
-            <option value="@detail">@detail</option>
-        }
-    </ChoiceField>
+    @if (!Model.IsSource)
+    {
+        <ChoiceField Id="link-match" Label="Matched on" Value="@(Column is null ? string.Empty : Current)" Commit="MatchAsync" Disabled="Disabled">
+            <option value="">Nothing yet</option>
+            @if (Column is { } column)
+            {
+                <option value="@Current">@column</option>
+            }
+            @foreach (var detail in MatchChoices)
+            {
+                <option value="@detail">@detail</option>
+            }
+        </ChoiceField>
+    }
     @if (Column is not null)
     {
         <p class="quiet" id="link-match-on">@MatchedOn</p>
     }
     <EditField Id="link-aliases" Label="Also called" Value="@string.Join(", ", Slot.Aliases)" Commit="NameAlsoAsync" MaxLength="500" Placeholder="Other names people use, with commas between" Disabled="Disabled" />
 
-    <h3>On real data</h3>
-    @if (Checking)
+    @if (!Model.IsSource)
     {
-        <MudProgressLinear Indeterminate="true" />
+        <h3>On real data</h3>
+        @if (Checking)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (Ratio is { } ratio)
+        {
+            <div class="@($"measure {(ratio >= 0.5 ? "good" : "low")}")" id="link-measure" role="status">
+                <span class="measure-bar" aria-hidden="true"><span style="@($"width:{Percent(ratio)}")"></span></span>
+                <span>@MatchText(ratio)</span>
+                @if (Measured?.Pair is { Count: > 0 } pair)
+                {
+                    <span class="quiet">For example @string.Join(", ", pair.Select(cell => $"{cell.Detail} {cell.Value ?? "—"}")).</span>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="quiet" id="link-unmeasured">@(_note ?? "Not measured yet. Check on data shows how many rows match.")</p>
+        }
+        @if (CheckProblem is { } checkProblem)
+        {
+            <p class="field-problem" role="alert" id="link-check-problem">@checkProblem</p>
+        }
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="MeasureAsync" Disabled="@(Disabled || Checking || Column is null)" id="link-check">Check on data</MudButton>
     }
-    else if (Ratio is { } ratio)
-    {
-        <div class="@($"measure {(ratio >= 0.5 ? "good" : "low")}")" id="link-measure" role="status">
-            <span class="measure-bar" aria-hidden="true"><span style="@($"width:{Percent(ratio)}")"></span></span>
-            <span>@MatchText(ratio)</span>
-            @if (Measured?.Pair is { Count: > 0 } pair)
-            {
-                <span class="quiet">For example @string.Join(", ", pair.Select(cell => $"{cell.Detail} {cell.Value ?? "—"}")).</span>
-            }
-        </div>
-    }
-    else
-    {
-        <p class="quiet" id="link-unmeasured">@(_note ?? "Not measured yet. Check on data shows how many rows match.")</p>
-    }
-    @if (CheckProblem is { } checkProblem)
-    {
-        <p class="field-problem" role="alert" id="link-check-problem">@checkProblem</p>
-    }
-    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="MeasureAsync" Disabled="@(Disabled || Checking || Column is null)" id="link-check">Check on data</MudButton>
 
     @if (Problem is { } problem)
     {
         <p class="field-problem" role="alert" id="link-problem">@problem</p>
     }
     <div class="actions">
-        @if (Column is not null)
+        @if (Column is not null && !Model.IsSource)
         {
             <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.LinkOff" OnClick="TurnBackAsync" Disabled="Disabled" id="link-back">Turn back into a plain detail</MudButton>
         }
@@ -95,6 +104,9 @@
         {
             <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetAsync" Disabled="Disabled" id="link-reset">Reset to NeuRail's guess</MudButton>
         }
-        <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => RemoveAsync(OntologySelection.OfLink(Thing, Link))" Disabled="Disabled" id="link-remove">Remove</MudButton>
+        @if (!Model.IsSource)
+        {
+            <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => RemoveAsync(OntologySelection.OfLink(Thing, Link))" Disabled="Disabled" id="link-remove">Remove</MudButton>
+        }
     </div>
 </div>

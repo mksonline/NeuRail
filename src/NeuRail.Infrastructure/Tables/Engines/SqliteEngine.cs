@@ -56,12 +56,12 @@ internal sealed partial class SqliteEngine(IEnumerable<IQueryDialect> dialects, 
     public override IQueryDialect? Dialect { get; } = dialects.FirstOrDefault(dialect => dialect.Id == SqliteQueryDialect.DialectId);
 
     /// <inheritdoc />
-    /// <remarks><c>sqlite_master</c> with <c>pragma_table_info</c> and <c>pragma_foreign_key_list</c>.</remarks>
+    /// <remarks><c>sqlite_master</c> with <c>pragma_table_xinfo</c>, which has generated columns too, and <c>pragma_foreign_key_list</c>.</remarks>
     public override DatabaseSchemaQueries Schema { get; } = new(
         """
         SELECT m.name AS table_name, p.name AS column_name, p.type AS column_type, p.pk AS pk, p."notnull" AS not_null
-        FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS p
-        WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\_%' ESCAPE '\'
+        FROM sqlite_master AS m JOIN pragma_table_xinfo(m.name) AS p
+        WHERE p.hidden <> 1 AND m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\_%' ESCAPE '\'
         ORDER BY m.name, p.cid
         """,
         """
@@ -93,6 +93,9 @@ internal sealed partial class SqliteEngine(IEnumerable<IQueryDialect> dialects, 
     /// <inheritdoc />
     public override Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken) =>
         Task.FromResult(CredentialTestResult.Passed("The settings look right. Data Table opens the SQLite file, read-only, when it runs."));
+
+    /// <inheritdoc />
+    public override IEnumerable<string?> PlaceOf(CredentialValues values) => [values.Get(PathField)?.Trim()];
 
     /// <inheritdoc />
     public override string? StoreName(CredentialValues values)

@@ -1,12 +1,66 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Services;
+using NeuRail.Infrastructure.Descriptions;
+using NeuRail.Infrastructure.Ontologies;
+using NeuRail.Infrastructure.Tables;
 using NeuRail.Web.Api;
+using NeuRail.Web.Client.Ontologies;
 
 namespace NeuRail.Web.Tests.Api;
 
 /// <summary>What a save lowers (M11.2d): each column's label, by the table it is in.</summary>
 public sealed class OntologyLabelsTests
 {
+    /// <summary>R6.11: a run, a save, Check on data and the browser give a column one label, however its table is written.</summary>
+    [Fact]
+    public async Task RunSaveCheckAndBrowser_GiveOneLabel()
+    {
+        // Each second thing marks a column of the first one's table, written its own way.
+        (string Thing, string Source, string Table, string Detail, string Column, string? Label, bool Hidden)[] details =
+        [
+            ("Pay", "$store:Data", "hr/pay.csv", "remark", "note", null, true),
+            ("Slip", "$store:Data", "/HR\\pay.csv", "memo", "Note", "confidential", true),
+            ("Jan", "$store:Data", "b.xlsx#Jan", "total", "sum", null, true),
+            ("Any", "$store:Data", "b.xlsx", "whole", "SUM", "confidential", true),
+            ("Feb", "$store:Data", "b.xlsx#Feb", "count_feb", "count", null, false),
+            ("Staff", "db", "hr.staff", "grade", "band", null, true),
+            ("Seller", "DB", "[sales].[staff]", "rank", "band", "confidential", true),
+            ("Order", "db", "orders", "phone", "phone", null, true),
+            ("Parcel", "db", "parcels", "tel_no", "phone", "internal", false),
+        ];
+        var document = new OntologyDocument
+        {
+            Name = "All",
+            Classes = OntologyMap.Of([.. details.Select(each => (each.Thing, new OntologyClass
+            {
+                Slots = [each.Detail],
+                Annotations = OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of(each.Source)), (OntologyAnnotations.Table, OntologyValue.Of(each.Table))),
+            }))]),
+            Slots = OntologyMap.Of([.. details.Select(each =>
+                (each.Detail, new OntologySlot().WithAnnotation(OntologyAnnotations.Column, each.Column).WithAnnotation(OntologyAnnotations.Sensitivity, each.Label)))]),
+        };
+        var checker = new OntologySampleChecker(new OneRow(query => details.First(each => query.Table == each.Table || $"{query.Path}{(query.Sheet is { } sheet ? "#" + sheet : string.Empty)}" == each.Table).Column));
+        var masked = QuestionPreview.Of(document, string.Empty).Masked;
+
+        foreach (var each in details)
+        {
+            var read = new Table(each.Thing, [new(each.Column, ColumnType.Text)], [["x"]]);
+            var run = TableLabels.Apply(new DataTableQuery(), new TableRead(read, each.Source, each.Table, null, document), SharedTags.None).Columns[0].Sensitivity;
+            var save = OntologyLabels.SavedLabels(document, document, each.Thing)[each.Detail];
+            // Peek doesn't read a workbook whose sheet isn't named, so there is nothing to compare.
+            var check = each.Table == "b.xlsx" ? run : (await checker.PeekAsync(document, each.Thing, TestContext.Current.CancellationToken)).Rows[0][0].Sensitivity;
+
+            Assert.Equal((each.Thing, each.Hidden, each.Hidden, each.Hidden, each.Hidden), (each.Thing, run == Sensitivity.Confidential, save == Sensitivity.Confidential, check == Sensitivity.Confidential, masked.Contains($"{each.Thing}.{each.Detail}")));
+        }
+    }
+
+    private sealed class OneRow(Func<DataTableQuery, string> column) : IDataTableSource
+    {
+        public Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(new Table("t", [new(column(query), ColumnType.Text)], [["x"]]));
+    }
+
     [Theory]
     [InlineData("$store:Data", "jan.csv", "feb.csv")]
     [InlineData("$store:Data", "jan.xlsx#Orders", "feb.xlsx#Orders")]

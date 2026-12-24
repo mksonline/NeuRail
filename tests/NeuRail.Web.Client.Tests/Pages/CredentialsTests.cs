@@ -251,6 +251,21 @@ public sealed class CredentialsTests : ClientTestContext
         Assert.Equal("No credentials yet.", cut.Find("#empty").TextContent);
     }
 
+    [Theory]
+    [InlineData("database", 1)]
+    [InlineData("echo", 0)]
+    public void Delete_ADatabase_SaysThatItsOntologyGoesToo(string kind, int said)
+    {
+        var credential = AddCredential("Data", kind, null, hasSecret: false, isLocal: true);
+        var cut = Render<Credentials>();
+        Assert.Empty(cut.FindAll("#delete-also"));
+
+        cut.On($"#delete-{credential.Id}", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("#confirm-delete")));
+        Assert.Equal(said, cut.FindAll("#delete-also").Count);
+    }
+
     [Fact]
     public void Delete_Kept_DeletesNothing()
     {

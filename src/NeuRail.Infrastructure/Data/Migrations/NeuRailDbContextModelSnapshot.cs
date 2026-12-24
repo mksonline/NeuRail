@@ -833,6 +833,9 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
 
+                    b.Property<string>("RemovedLabels")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Suggested")
                         .HasMaxLength(524288)
                         .HasColumnType("TEXT");
@@ -1177,6 +1180,64 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SourceDescriptions", (string)null);
+                });
+
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.SourceEdit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Edits")
+                        .IsRequired()
+                        .HasMaxLength(1048576)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Object")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceName")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Table")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "Source", "Table", "Object")
+                        .IsUnique();
+
+                    b.ToTable("SourceEdits", (string)null);
                 });
 
             modelBuilder.Entity("NeuRail.Infrastructure.Data.StoredFile", b =>
@@ -1611,6 +1672,15 @@ namespace NeuRail.Infrastructure.Data.Migrations
                 });
 
             modelBuilder.Entity("NeuRail.Infrastructure.Data.SourceDescription", b =>
+                {
+                    b.HasOne("NeuRail.Infrastructure.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.SourceEdit", b =>
                 {
                     b.HasOne("NeuRail.Infrastructure.Data.Workspace", null)
                         .WithMany()

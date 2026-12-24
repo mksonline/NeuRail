@@ -53,7 +53,7 @@ public sealed partial class OntologyPage
                 await _bar.AnswerAsync(proposal, answer.Yes);
             }
         }
-        else if (OntologySuggestions.Open(Report, Model.Layout).FirstOrDefault(each => each.Key == answer.Key) is { } suggestion)
+        else if (OntologySuggestions.Open(Report, Model.Layout, Model.Document).FirstOrDefault(each => each.Key == answer.Key) is { } suggestion)
         {
             if (answer.Yes)
             {
@@ -61,7 +61,7 @@ public sealed partial class OntologyPage
             }
             else
             {
-                Model.Place(Model.Layout.Dismiss(suggestion.Key), $"Dismiss: {OntologySuggestions.What(suggestion)}");
+                Model.Place(Model.Layout.Dismiss(Model.Document is { } document ? OntologySuggestions.KeyOf(suggestion, document) : suggestion.Key), $"Dismiss: {OntologySuggestions.What(suggestion)}");
                 OnChecked();
             }
         }
@@ -69,7 +69,7 @@ public sealed partial class OntologyPage
 
     private void AcceptAll()
     {
-        var open = OntologySuggestions.Open(Report, Model.Layout);
+        var open = OntologySuggestions.Open(Report, Model.Layout, Model.Document);
         Accept(open, $"Accept {OntologyGraph.Count(open.Count, "suggestion")}");
     }
 
@@ -118,7 +118,7 @@ public sealed partial class OntologyPage
             return;
         }
 
-        _checked = made.Aggregate(found, (so, each) => so.Counted(each.Thing, OntologyMapEdits.ColumnOf(each.From.Detail, before.SlotOf(each.From.Thing, each.From.Detail)!), each.From.Distinct));
+        _checked = made.Aggregate(found, (so, each) => so.Counted(each.Thing, OntologyNames.ColumnOf(each.From.Detail, before.SlotOf(each.From.Thing, each.From.Detail)!), each.From.Distinct));
 
         // One answer shows what it made; all at once stay on the overview, with what is left to do.
         OnChecked(suggestions.Count == 1 ? select : null);

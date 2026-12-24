@@ -2,7 +2,7 @@
 @* A thing in the panel: what one row is, where it lives, its details as a table with the chosen one's settings, and its links as sentences. *@
 <div class="thing-details" id="thing-details">
     <div class="state-row">
-        <p class="state" id="thing-state">@(Definition.IsConfirmed ? "Confirmed: Chat uses it." : "A draft: Chat ignores it.")</p>
+        <p class="state" id="thing-state">@StateText</p>
         @if (!Definition.IsConfirmed)
         {
             <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmAsync" Disabled="Disabled" id="thing-confirm">Confirm @Thing</MudButton>
@@ -28,15 +28,18 @@
             }
         </ChoiceField>
     }
-    <fieldset class="colours">
-        <legend>Colour</legend>
-        @for (var i = 0; i < ThingColours.Count; i++)
-        {
-            var colour = i;
-            <button type="button" class="swatch" style="@($"--thing:{ColourOf(colour)}")" aria-pressed="@(Colour == colour ? "true" : "false")" aria-label="@ThingColours.Names[colour]" title="@ThingColours.Names[colour]"
-                    @onclick="() => PaintAsync(colour)" disabled="@Disabled" id="@($"colour-{colour}")" @key="colour"></button>
-        }
-    </fieldset>
+    @if (!Model.IsSource)
+    {
+        <fieldset class="colours">
+            <legend>Colour</legend>
+            @for (var i = 0; i < ThingColours.Count; i++)
+            {
+                var colour = i;
+                <button type="button" class="swatch" style="@($"--thing:{ColourOf(colour)}")" aria-pressed="@(Colour == colour ? "true" : "false")" aria-label="@ThingColours.Names[colour]" title="@ThingColours.Names[colour]"
+                        @onclick="() => PaintAsync(colour)" disabled="@Disabled" id="@($"colour-{colour}")" @key="colour"></button>
+            }
+        </fieldset>
+    }
 
     <h3>Details</h3>
     @if (Details.Count == 0)
@@ -65,7 +68,7 @@
     {
         <DetailSettings Model="Model" Document="Document" Thing="@Thing" Detail="@chosen" Changed="Changed" Disabled="Disabled" DetailChanged="name => _detail = name" @key="chosen" />
     }
-    @if (Document.ValuesOf(Thing) is null)
+    @if (Document.ValuesOf(Thing) is null && !Model.IsSource)
     {
         @if (Unread.Count > 0)
         {
@@ -103,7 +106,7 @@
         </ul>
     }
 
-    @if (Definition.Annotation(OntologyAnnotations.Source) is not null)
+    @if (Definition.Annotation(OntologyAnnotations.Source) is not null && !Model.IsSource)
     {
         <ThingPeek Model="Model" OntologyId="OntologyId" Thing="@Thing" Disabled="Disabled" />
     }
@@ -112,6 +115,9 @@
         {
             <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetAsync" Disabled="Disabled" id="thing-reset">Reset to NeuRail's guess</MudButton>
         }
-        <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => RemoveAsync(OntologySelection.OfThing(Thing))" Disabled="Disabled" id="thing-remove">Remove</MudButton>
+        @if (!Model.IsSource)
+        {
+            <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="() => RemoveAsync(OntologySelection.OfThing(Thing))" Disabled="Disabled" id="thing-remove">Remove</MudButton>
+        }
     </div>
 </div>

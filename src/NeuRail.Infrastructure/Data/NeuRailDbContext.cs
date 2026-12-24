@@ -38,6 +38,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>What NeuRail found out about the current workspace's tables and files (DEC-132).</summary>
     public DbSet<SourceDescription> SourceDescriptions => Set<SourceDescription>();
 
+    /// <summary>What people said about the workspace's tables and files.</summary>
+    public DbSet<SourceEdit> SourceEdits => Set<SourceEdit>();
+
     /// <summary>The workspace's variables (R1.38).</summary>
     public DbSet<Variable> Variables => Set<Variable>();
 
@@ -360,6 +363,22 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             description.HasIndex(row => new { row.WorkspaceId, row.Source, row.Table, row.Object }).IsUnique();
             description.HasIndex(row => new { row.WorkspaceId, row.UsedAt });
             description.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SourceEdit>(edit =>
+        {
+            edit.ToTable("SourceEdits");
+            edit.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            edit.Property(row => row.Source).HasMaxLength(SourceDescription.MaxNameLength);
+            edit.Property(row => row.Table).HasMaxLength(SourceDescription.MaxNameLength);
+            edit.Property(row => row.Object).HasMaxLength(SourceDescription.MaxNameLength);
+            edit.Property(row => row.SourceName).HasMaxLength(SourceDescription.MaxNameLength);
+            edit.Property(row => row.Name).HasMaxLength(SourceDescription.MaxNameLength);
+            edit.Property(row => row.Edits).HasMaxLength(SourceEdit.MaxEditsLength);
+            edit.Property(row => row.UpdatedBy).HasMaxLength(OntologyRecord.MaxUpdatedByLength);
+            edit.Property(row => row.Version).IsConcurrencyToken();
+            edit.HasIndex(row => new { row.WorkspaceId, row.Source, row.Table, row.Object }).IsUnique();
+            edit.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Template>(template =>

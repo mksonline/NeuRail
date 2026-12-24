@@ -192,4 +192,10 @@ public static class AuditEventTypes
     /// A save lowered a detail's sensitivity; the subject names the ontology, the detail, from, to and the reason given.
     /// </summary>
     public const string OntologySensitivityLowered = "ontology.sensitivity-lowered";
+
+    /// <summary>
+    /// A person saved what they say about a table or file, or accepted that it changed; the subject is the source and the
+    /// table. A tag they lowered is also <see cref="OntologySensitivityLowered"/>.
+    /// </summary>
+    public const string SourceEdited = "source.edited";
 }

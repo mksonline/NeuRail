@@ -69,6 +69,10 @@ public sealed class OntologyPicture
         }
 
         _known = Layout.Things.Aggregate(_known, (so, pair) => so.Things.GetValueOrDefault(pair.Key) == pair.Value ? so : so.With(pair.Key, pair.Value));
+
+        // A thing found under another name took its place along; the old name would say it twice.
+        var moved = _known.Things.Where(pair => pair.Value.Of is not null && !document.Classes.ContainsKey(pair.Key) && Layout.Things.ContainsValue(pair.Value)).Select(pair => pair.Key).ToList();
+        _known = moved.Count == 0 ? _known : new OntologyLayout { Things = _known.Things.RemoveRange(moved), Collapsed = _known.Collapsed, Dismissed = _known.Dismissed };
         model.Settle(Layout);
         Graph = OntologyGraph.Build(document, _suggested, Layout, model.Problems, model.SavedDocument, report, _proposals);
     }

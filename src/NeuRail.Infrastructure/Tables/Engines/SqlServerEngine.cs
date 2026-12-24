@@ -96,6 +96,19 @@ internal sealed class SqlServerEngine(IEnumerable<IQueryDialect> dialects, Outbo
     }
 
     /// <inheritdoc />
+    /// <remarks>The server and the database; with no database named, the login's own is opened.</remarks>
+    public override IEnumerable<string?> PlaceOf(CredentialValues values)
+    {
+        if (!SqlServerAddress.TryParse(values.Get(ConnectionStringField), out var address, out _))
+        {
+            return base.PlaceOf(values);
+        }
+
+        var builder = address.Builder;
+        return [builder.DataSource.Trim().ToUpperInvariant(), builder.InitialCatalog, builder.AttachDBFilename, builder.InitialCatalog.Length == 0 ? builder.UserID : null];
+    }
+
+    /// <inheritdoc />
     /// <remarks>Local when the server's address is this computer or a private network address.</remarks>
     public override bool IsLocal(CredentialValues values) =>
         SqlServerAddress.TryParse(values.Get(ConnectionStringField), out var address, out _) && address.IsLocal(guard);

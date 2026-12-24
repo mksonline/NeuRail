@@ -26,8 +26,20 @@ reads as a circle, with its columns, their kinds and which are Confidential, and
 name or its values look personal, and it is then masked in every Data Table on that source. When the columns change,
 NeuRail describes the table again and says what is different.
 
-This picture is only to look at. To confirm things for Chat, or to show a column that isn't confidential after all, make
-an ontology as below and name it in the widget's **Ontology** field.
+You can correct it there and press **Save**:
+- give a table or a column another name, say what it holds, or confirm it. These are kept, and change no run yet;
+- tick **Confidential** on a column NeuRail missed: it is masked everywhere from now on. A table you
+  pinned before keeps what it showed: pin it again;
+- untick it on one that isn't confidential after all. NeuRail asks why, and every workflow here shows the column from then
+  on, also in a plain `SELECT`. What a query works out from it stays masked, and so does a pinned table.
+  On SQL Server, write the table with its schema, such as `dbo.Employees`.
+
+**When the source changes, what you said still counts.** A run reminds you to look through it, and the dialog lists what is
+different. Save, or press **Keep it as it is**, and the reminder stops. A column that is gone is underlined in
+the text and marked on the graph; remove its detail, or leave it for when the column comes back.
+
+To tell Chat what your data means, make an ontology as below and name it in the widget's **Ontology** field. That ontology
+then says what may be shown; a column you marked Confidential here stays masked there too.
 
 ## Start
 1. Open **Ontologies**, press **Add New**, then **Blank ontology**.

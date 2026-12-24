@@ -16,7 +16,17 @@ internal sealed class SafetyRule : IOntologyRule
 
     public IEnumerable<ValidationIssue> Check(OntologyDocument document, OntologyValidationContext context)
     {
+        // What a save is refused for comes first: only so many issues are listed.
         var issues = new List<ValidationIssue>();
+        if (IsTooWide(document))
+        {
+            issues.Add(ValidationIssue.Error(
+                IssueCodes.OntologyTooLarge,
+                $"The things have more than {OntologyLimits.MaxInheritedSlots:N0} details and links together, inherited ones counted for each thing.",
+                "Give a thing that others inherit from fewer details, or split the ontology into several and import them.").AtPath("classes"));
+        }
+
+        Secrets(OntologyTree.From(document), string.Empty, issues);
         Names(document.Classes.Keys, "classes", issues);
         Names(document.Slots.Keys, "slots", issues);
         Names(document.Types.Keys, "types", issues);
@@ -40,8 +50,14 @@ internal sealed class SafetyRule : IOntologyRule
             Pattern(type.Pattern, $"types.{name}.pattern", issues);
         }
 
-        Secrets(OntologyTree.From(document), string.Empty, issues);
         return issues;
+    }
+
+    /// <summary>Whether the things have more details, inherited ones included, than an ontology may (<see cref="OntologyLimits.MaxInheritedSlots"/>).</summary>
+    internal static bool IsTooWide(OntologyDocument document)
+    {
+        var left = OntologyLimits.MaxInheritedSlots;
+        return document.Classes.Keys.Any(thing => (left -= document.SlotNamesOf(thing).Count) < 0);
     }
 
     private static void Slot(OntologySlot slot, string path, List<ValidationIssue> issues)

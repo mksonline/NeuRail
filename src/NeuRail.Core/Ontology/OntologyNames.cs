@@ -49,6 +49,50 @@ public static class OntologyNames
         return string.Equals(Bare(a), Bare(b), StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The column a detail or link reads: its <c>neurail.column</c>, or the one it is named after.</summary>
+    /// <param name="detail">Its name.</param>
+    /// <param name="slot">The detail or link.</param>
+    /// <returns>The column.</returns>
+    public static string ColumnOf(string detail, OntologySlot slot)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        return slot.Annotation(OntologyAnnotations.Column) ?? detail;
+    }
+
+    /// <summary>A name in small letters with underscores: <c>LineManager</c> and <c>Line_Manager</c> become <c>line_manager</c>.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The name in snake case.</returns>
+    public static string Snake(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var text = new StringBuilder(name.Length + 4);
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1]) && name[i - 1] != '_')
+            {
+                text.Append('_');
+            }
+
+            text.Append(char.ToLowerInvariant(name[i]));
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The name of a link from a thing to itself: its column's, since the thing's says nothing (<c>MgrID</c> and
+    /// <c>mgr_id</c> become <c>mgr</c>).
+    /// </summary>
+    /// <param name="column">The column the link reads, or its name.</param>
+    /// <param name="target">The thing, for a column that is only an id.</param>
+    /// <returns>The name.</returns>
+    public static string SelfLinkName(string column, string target)
+    {
+        var name = Snake(column);
+        name = (name.EndsWith("_id", StringComparison.Ordinal) ? name[..^3] : name).TrimEnd('_');
+        return name.Length == 0 || name == "id" ? Snake(target) : name;
+    }
+
     // A text a user may write is one line: no control characters, nor Unicode's own line and paragraph breaks.
     internal static bool IsOneLine(string text) => !text.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
 

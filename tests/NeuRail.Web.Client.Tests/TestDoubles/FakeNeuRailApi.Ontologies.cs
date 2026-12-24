@@ -203,4 +203,22 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
         LastDescribed = input;
         return Described is { } described ? Task.FromResult(described) : throw new ApiException("Not found", 404);
     }
+
+    /// <summary>What was saved last.</summary>
+    public SourceDocumentInputDto? LastSourceSaved { get; private set; }
+
+    /// <summary>Answers a save like the server: the same document, one version on, with nothing left to look at.</summary>
+    /// <inheritdoc />
+    public Task<SourceDescriptionsDto> SaveSourceAsync(SourceDocumentInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"SaveSource {input.Source}", cancellationToken);
+        LastSourceSaved = input;
+        Described = Described! with
+        {
+            Document = OntologySerializer.Write(OntologySerializer.Read(input.Document, input.Format).Document!, OntologyFormat.Yaml),
+            Objects = [.. Described.Objects.Select(each => each with { Version = each.Version + 1, Change = null, Moved = false, Marks = [] })],
+        };
+        return Task.FromResult(Described);
+    }
 }

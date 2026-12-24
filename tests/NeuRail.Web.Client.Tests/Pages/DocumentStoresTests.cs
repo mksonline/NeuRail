@@ -319,7 +319,7 @@ public sealed class DocumentStoresTests : ClientTestContext
         cut.On($"#delete-{store.Id}", each => each.Click());
 
         Assert.Contains("Delete document store", dialogs.Markup, StringComparison.Ordinal);
-        Assert.Contains("These projects still use $store:Docs, which will stop working: Hello World.", dialogs.Markup, StringComparison.Ordinal);
+        Assert.Contains("These projects still use $store:Docs, which will stop working: Hello World. What people said about its files under Ontology is deleted too.", dialogs.Markup, StringComparison.Ordinal);
         ClickButton(dialogs, "Delete");
 
         cut.WaitForAssertion(() => Assert.Equal("No document stores yet. Press Add New to add one.", cut.Find("#empty").TextContent));

@@ -48,6 +48,12 @@ public sealed partial class OntologyEditorModel
     /// <summary>The workspace's source names (database credentials and <c>$store:</c> names), for the source check.</summary>
     public IReadOnlySet<string>? Sources { get; set; }
 
+    /// <summary>
+    /// Whether this is what is known of a table or file rather than an ontology of the workspace: the panel then offers only
+    /// what a source keeps (names, other names, descriptions, what is confirmed, and the tag).
+    /// </summary>
+    public bool IsSource { get; init; }
+
     /// <summary>The document read from <see cref="Text"/>; <see langword="null"/> when it doesn't read.</summary>
     public OntologyDocument? Document { get; private set; }
 
@@ -162,11 +168,32 @@ public sealed partial class OntologyEditorModel
             return false;
         }
 
-        var reset = OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks);
+        var reset = OntologyDiff.Reset(Document, Suggested, scope, keepAddedLinks && !IsSource);
+        reset = IsSource ? OneDetailAColumn(reset, Document) : reset;
         Remember(" reset");
         Set(OntologySerializer.Write(reset, Format), Format);
         LastReset = Describe(scope);
         return true;
+    }
+
+    // On a source each column has one detail: the one a reset brings back takes the place of the one that was renamed.
+    private static OntologyDocument OneDetailAColumn(OntologyDocument reset, OntologyDocument before)
+    {
+        string? ColumnOf(string thing, string slot) => reset.SlotOf(thing, slot) is { } found ? OntologyNames.ColumnOf(slot, found) : null;
+        var result = reset;
+        foreach (var (name, thing) in reset.Classes)
+        {
+            var had = before.Classes.Find(name)?.Slots ?? [];
+            var back = thing.Slots.Where(slot => !had.Contains(slot, StringComparer.Ordinal)).Select(slot => ColumnOf(name, slot)).ToHashSet(StringComparer.Ordinal);
+            var old = thing.Slots.Where(slot => had.Contains(slot, StringComparer.Ordinal) && back.Contains(ColumnOf(name, slot))).ToList();
+            result = old.Count == 0 ? result : result with
+            {
+                Classes = result.Classes.SetItem(name, thing with { Slots = [.. thing.Slots.Except(old, StringComparer.Ordinal)], SlotUsage = old.Aggregate(thing.SlotUsage, (usage, slot) => usage.Remove(slot)) }),
+            };
+        }
+
+        var used = result.Classes.Values.SelectMany(thing => thing.Slots).ToHashSet(StringComparer.Ordinal);
+        return result with { Slots = result.Slots.Keys.Where(slot => !used.Contains(slot)).ToList().Aggregate(result.Slots, (slots, slot) => slots.Remove(slot)) };
     }
 
     /// <summary>
@@ -293,7 +320,9 @@ public sealed partial class OntologyEditorModel
         var result = OntologyValidator.Default.Check(text, format, context);
         Document = result.Document;
         Positions = result.Positions;
-        Problems = [.. result.Issues.Select(issue => new OntologyProblem(issue, result.Positions.Find(issue.Path)))];
+
+        // On a source, a tag someone lowered with a reason is settled: it isn't said again each time.
+        Problems = [.. result.Issues.Where(issue => !IsSource || issue.Code != IssueCodes.SensitivityLowered).Select(issue => new OntologyProblem(issue, result.Positions.Find(issue.Path)))];
     }
 
     /// <summary>Checks the text again, after <see cref="Sources"/> arrived.</summary>

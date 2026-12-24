@@ -55,7 +55,7 @@ public sealed class DataTableWidgetTests
         var issue = Assert.Single(harness.Context.Reported);
         Assert.Equal((IssueCodes.ColumnsTaggedByHints, IssueSeverity.Info), (issue.Code, issue.Severity));
         Assert.Equal("2 columns were tagged Confidential and masked: email (its name), contact (its values).", issue.Message);
-        Assert.Contains("attach an ontology", issue.Recommendation, StringComparison.Ordinal);
+        Assert.Contains("press Ontology on this widget and untick Confidential for it, with a reason", issue.Recommendation, StringComparison.Ordinal);
         Assert.DoesNotContain("a@x.io", issue.Message, StringComparison.Ordinal);
     }
 

@@ -172,7 +172,7 @@ public sealed partial class DocumentStores
     {
         UsageDto? usage = null;
         await RunAsync(async () => usage = await Api.GetDocumentStoreUsageAsync(store.Id, PageToken));
-        if (usage is null || !await ReferenceDelete.ConfirmAsync(Dialogs, ReferenceSyntax.Store, store.Name, usage.Projects))
+        if (usage is null || !await ReferenceDelete.ConfirmAsync(Dialogs, ReferenceSyntax.Store, store.Name, usage.Projects, "What people said about its files under Ontology is deleted too."))
         {
             return;
         }

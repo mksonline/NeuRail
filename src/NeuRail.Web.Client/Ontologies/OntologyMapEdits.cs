@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using NeuRail.Core.Ontology;
 
 namespace NeuRail.Web.Client.Ontologies;
@@ -202,7 +201,7 @@ public static partial class OntologyMapEdits
             return wanted;
         }
 
-        var stem = $"{Snake(thing)}_{wanted}";
+        var stem = $"{OntologyNames.Snake(thing)}_{wanted}";
         var candidate = stem;
         for (var n = 2; !Fits(candidate); n++)
         {
@@ -231,23 +230,6 @@ public static partial class OntologyMapEdits
         && !document.Slots.Values.Concat(document.Classes.Values.SelectMany(thing => thing.SlotUsage.Values)).Any(slot => slot.Range == name)
             ? document with { Enums = document.Enums.Remove(name) }
             : document;
-
-    // LineManager → line_manager.
-    private static string Snake(string name)
-    {
-        var text = new StringBuilder();
-        for (var i = 0; i < name.Length; i++)
-        {
-            if (i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1]) && name[i - 1] != '_')
-            {
-                text.Append('_');
-            }
-
-            text.Append(char.ToLowerInvariant(name[i]));
-        }
-
-        return text.ToString();
-    }
 
     // "contracts" also tries "contract"; "addresses" also "address".
     private static IEnumerable<string> Forms(string word)

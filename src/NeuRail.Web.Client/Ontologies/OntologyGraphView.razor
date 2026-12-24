@@ -124,7 +124,7 @@
                     }
 
                     <button type="button" class="@NodeClass(node)" style="@NodeStyle(node, i, drawn.Nodes.Count)" data-node="@node.Thing" data-r="@node.Radius" @key="@($"node-{node.Thing}")"
-                            tabindex="@(node.Thing == Reachable ? 0 : -1)" aria-label="@(ReadOnly ? $"{node.Thing}, {node.Line}" : node.Label)" aria-pressed="@Pressed(OntologySelection.OfThing(node.Thing))" title="@node.Thing"
+                            tabindex="@(node.Thing == Reachable ? 0 : -1)" aria-label="@node.Label" aria-pressed="@Pressed(OntologySelection.OfThing(node.Thing))" title="@node.Thing"
                             @onclick="() => NodeClicked(node.Thing)" @onkeydown="args => NodeKeyAsync(node.Thing, args)">
                         <span class="name">@node.Thing</span>
                         <span class="line-under">@node.Line</span>
@@ -202,7 +202,7 @@
                 {
                     <div class="chip-place" data-chip="@edge.Key" @key="@($"chip-{edge.Key}")">
                     <button type="button" class="@ChipClass(edge)" tabindex="@(IsNear(edge) ? 0 : -1)"
-                            aria-label="@(ReadOnly ? edge.Sentence : edge.Label)" aria-pressed="@Pressed(edge.Selection)" title="@edge.Sentence" @onclick="() => LinkClicked(edge.Key)">
+                            aria-label="@edge.Label" aria-pressed="@Pressed(edge.Selection)" title="@edge.Sentence" @onclick="() => LinkClicked(edge.Key)">
                         <span class="wording">@edge.Wording</span>
                         @if (edge.Role is { } role)
                         {

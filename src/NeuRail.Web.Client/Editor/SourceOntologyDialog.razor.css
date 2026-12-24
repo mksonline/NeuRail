@@ -1,17 +1,12 @@
-/* The Ontologies page's bench, to look at: the graph beside its details, or above them on a small screen. */
+/* The Ontologies page's bench in a dialog: the graph beside its panel, or above it on a small screen. */
 .bench {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(360px, 3fr);
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 460px);
     gap: 16px;
-    height: min(560px, 62vh);
+    height: clamp(380px, 56vh, 720px);
 }
 
-.facts {
-    min-width: 0;
-    overflow: auto;
-}
-
-.facts h2 {
+.source h2 {
     margin: 0;
     font-size: 1.0625rem;
     font-weight: 600;
@@ -22,6 +17,7 @@
     margin: 4px 0 8px;
     font-size: 0.875rem;
     color: var(--mud-palette-text-secondary);
+    overflow-wrap: anywhere;
 }
 
 .change {
@@ -38,54 +34,20 @@
 }
 
 .change ul {
-    margin: 4px 0 0;
+    margin: 4px 0;
     padding-left: 18px;
 }
 
-.table-scroll {
-    margin: 8px 0;
-    overflow-x: auto;
-}
-
-table {
-    width: 100%;
-    border-collapse: collapse;
+.state {
+    flex: 1;
     font-size: 0.8125rem;
-}
-
-th,
-td {
-    padding: 6px 10px 6px 0;
-    border-bottom: 1px solid var(--mud-palette-lines-default);
-    text-align: left;
-    vertical-align: top;
-}
-
-thead th {
-    font-weight: 400;
-    color: var(--mud-palette-text-secondary);
-}
-
-tbody th {
-    font-weight: 600;
-}
-
-.tag {
-    font-weight: 600;
-}
-
-.why {
     color: var(--mud-palette-text-secondary);
 }
 
 @media (max-width: 960px) {
     .bench {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 240px auto;
+        grid-template-rows: 340px auto;
         height: auto;
-    }
-
-    .facts {
-        overflow: visible;
     }
 }

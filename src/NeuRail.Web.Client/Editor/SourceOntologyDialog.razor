@@ -1,6 +1,6 @@
 @using NeuRail.Web.Client.Ontologies
 
-@* What NeuRail knows by itself of what a widget reads (R6.6): the graph's own component and a list, to look at. *@
+@* What is known of what a widget reads (R6.6, R6.8): NeuRail's own description with what people said about it, to look at and to edit. *@
 <MudDialog Class="source-ontology">
     <DialogContent>
         <div class="source" id="source-ontology">
@@ -8,60 +8,70 @@
             {
                 <MudAlert Severity="Severity.Info" Dense="true" id="source-problem">@problem</MudAlert>
             }
-            else if (Shown is not { } shown)
+            else if (_opened is not { } opened)
             {
                 <p class="quiet" role="status" id="source-loading">Reading what the source says about itself…</p>
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
             }
             else
             {
-                <div class="bench">
-                    <OntologyGraphView Model="_model" Picture="_picture" ReadOnly="true" Selection="OntologySelection.OfThing(shown.Thing)" SelectionChanged="Select" Changed="Moved" />
-                    <section class="facts" aria-label="@shown.Name">
-                        <h2 id="source-title">@shown.Name</h2>
-                        <p class="quiet" id="source-described">From @ThingLook.SourceName(shown.Source). Described @When(shown.DescribedAt).</p>
-                        @if (shown.Change is { } change)
+                @if (Shown is { } shown)
+                {
+                    <h2 id="source-title">@shown.Name</h2>
+                    <p class="quiet"><span id="source-described">From @ThingLook.SourceName(shown.Source). Described @When(shown.DescribedAt).</span>
+                        @if (shown.Tags.Count > 0)
                         {
-                            <div class="change" role="status" id="source-change">
-                                <p>It changed since it was described before, so it was described again. Tags were kept.</p>
-                                <ul>
-                                    @foreach (var line in Lines(change))
-                                    {
-                                        <li>@line</li>
-                                    }
-                                </ul>
-                            </div>
+                            @(" ")<span id="source-tags">@Tagged(shown)</span>
                         }
-                        <div class="table-scroll" tabindex="0" role="group" aria-label="Details">
-                            <table id="source-details">
-                                <thead><tr><th scope="col">Detail</th><th scope="col">Column</th><th scope="col">Kind</th><th scope="col">Tag</th></tr></thead>
-                                <tbody>
-                                    @foreach (var detail in Details(shown))
-                                    {
-                                        <tr @key="detail.Name">
-                                            <th scope="row">@detail.Name</th><td>@detail.Column</td><td>@detail.Kind</td>
-                                            <td>
-                                                @if (detail.Why is { } why)
-                                                {
-                                                    <span class="tag">Confidential</span> <span class="why">from @why</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
                         @if (!shown.ValuesSeen)
                         {
-                            <p class="quiet" id="source-unseen">Tags come from the columns' names so far. NeuRail looks at the values when a run reads the whole table.</p>
+                            @(" ")<span id="source-unseen">Tags come from the columns' names so far. NeuRail looks at the values when a run reads the whole table.</span>
                         }
-                        <p class="quiet">A Confidential column is masked wherever a run shows it. To show one, attach an ontology to the widget and lower its sensitivity there with a reason.</p>
-                    </section>
+                    </p>
+                }
+                @if (Changes is { Count: > 0 } changes)
+                {
+                    <div class="change" role="status" id="source-change">
+                        <p>The source changed. @(IsDue ? "What you set still counts: look through it, then save, or keep it as it is." : "What nobody edited was described again.")</p>
+                        <ul>
+                            @foreach (var line in changes)
+                            {
+                                <li>@line</li>
+                            }
+                        </ul>
+                        @if (IsDue && !_model.IsDirty)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="SaveAsync" Disabled="_busy" id="source-accept">Keep it as it is</MudButton>
+                        }
+                    </div>
+                }
+                @if (opened.More > 0)
+                {
+                    <p class="quiet" id="source-more">The SELECT names more tables: the first @opened.Objects.Count are here, @opened.More @(opened.More == 1 ? "is" : "are") not. Press Ontology on a Data Table that reads one of those to see it.</p>
+                }
+                @if (_saveProblem is { } saveProblem)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2" id="source-save-problem">@saveProblem</MudAlert>
+                }
+                <div class="bench" @onkeydown="() => { }" @onkeydown:stopPropagation="true">
+                    <OntologyGraphView @ref="_graph" Model="_model" Picture="_picture" ReadOnly="true" @bind-Selection="_selection" Changed="OnChanged" />
+                    <OntologyPanel Model="_model" Picture="_picture" @bind-Selection="_selection" Located="LocateAsync" Changed="OnChanged" Disabled="_busy" />
                 </div>
+                <p class="quiet" id="source-note">A Confidential column is masked wherever a run shows it. With an ontology attached to the widget, that ontology says what may be shown; a column marked Confidential here stays masked there too. Names, descriptions, and what is confirmed or may be used are kept and change no run yet; a name that sounds personal marks its column Confidential.</p>
             }
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="() => Dialog.Close()" id="source-close">Close</MudButton>
+        @if (_opened is not null)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Undo" OnClick="Undo" Disabled="@(_busy || !_model.CanUndo)" aria-label="@_model.UndoLabel" title="@_model.UndoLabel" id="source-undo" />
+            <MudIconButton Icon="@Icons.Material.Filled.Redo" OnClick="Redo" Disabled="@(_busy || !_model.CanRedo)" aria-label="@_model.RedoLabel" title="@_model.RedoLabel" id="source-redo" />
+            <span class="state" role="status" id="source-state">@State</span>
+        }
+        <MudButton OnClick="CloseAsync" id="source-close">Close</MudButton>
+        @if (_opened is not null)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !_model.IsDirty || _model.Errors > 0)" id="source-save">Save</MudButton>
+        }
     </DialogActions>
 </MudDialog>

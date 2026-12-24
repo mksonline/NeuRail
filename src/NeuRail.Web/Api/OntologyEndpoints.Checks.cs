@@ -94,10 +94,14 @@ internal static partial class OntologyEndpoints
         // A new, empty ontology starts from the suggestion: every thing a draft card until the user confirms it.
         if (OntologySerializer.Read(row.Document, row.Format).Document is not { Classes.Count: > 0 })
         {
-            row.Document = OntologySerializer.Write(draft with { Name = row.Name }, row.Format);
+            // What was Confidential before it was emptied still is.
+            var removed = RemovedLabel.Read(row.RemovedLabels);
+            var filled = OntologyLabels.PutBack(draft with { Name = row.Name }, removed);
+            row.Document = OntologySerializer.Write(filled, row.Format);
+            row.RemovedLabels = RemovedLabel.Write(OntologyLabels.Removed(removed, null, filled));
             row.Version++;
             row.UpdatedAt = now;
-            row.UpdatedBy = UserName(context);
+            row.UpdatedBy = ApiEndpoints.UserName(context);
         }
 
         var actor = ApiEndpoints.Actor(context);
@@ -218,12 +222,11 @@ internal static partial class OntologyEndpoints
         }
         else if (!string.IsNullOrWhiteSpace(input.Document))
         {
-            // The document must read, and nothing that looks like a secret is ever stored.
+            // The document must read and keep to the caps, and nothing that looks like a secret is ever stored.
             var read = OntologySerializer.Read(input.Document, input.Format);
-            var issues = read.Document is null ? read.Issues : OntologyValidator.Default.Validate(read.Document, OntologyValidationContext.Empty);
-            var refused = read.Document is null
-                ? issues.Where(issue => issue.Severity == IssueSeverity.Error).ToList()
-                : [.. issues.Where(issue => issue.Code == IssueCodes.OntologySecret || (issue.Code == IssueCodes.OntologyTooLarge && issue.Severity == IssueSeverity.Error))];
+            var issues = read.Document is null ? read.Issues : read.Issues.Concat(OntologyValidator.Default.Validate(read.Document, OntologyValidationContext.Empty));
+            var refused = issues.Where(issue => issue.Severity == IssueSeverity.Error
+                && (read.Document is null || issue.Code is IssueCodes.OntologySecret or IssueCodes.OntologyTooLarge)).ToList();
             if (refused.Count > 0)
             {
                 errors["document"] = [.. refused.Take(20).Select(Describe)];

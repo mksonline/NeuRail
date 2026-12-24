@@ -58,6 +58,14 @@ internal abstract class DatabaseEngine
     /// <returns>The store's name; <see langword="null"/> for a server, or when the field is bad.</returns>
     public virtual string? StoreName(CredentialValues values) => null;
 
+    /// <summary>
+    /// What says which database the values open, besides its store, so a credential pointed at another one is noticed.
+    /// Kept only as a hash. By default it is every value but the secrets; an engine whose secret says it takes that apart.
+    /// </summary>
+    /// <param name="values">The credential's values.</param>
+    /// <returns>The parts, in a fixed order.</returns>
+    public virtual IEnumerable<string?> PlaceOf(CredentialValues values) => Fields.Where(field => !field.Secret).Select(field => values.Get(field.Id));
+
     /// <summary>Quotes one part of a name. The caller has refused names that hold quotes, brackets or <c>;</c>.</summary>
     /// <param name="part">A schema, table or column.</param>
     /// <returns>The quoted name.</returns>

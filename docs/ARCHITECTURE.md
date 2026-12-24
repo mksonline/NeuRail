@@ -93,7 +93,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 - **Shell and pages:** `MainLayout` with the sections of `AppSections`; list pages share `ListPage` and `PagedListPageBase`; pages that call the API derive from `ApiPageBase`.
 - **API client:** `INeuRailApi` and `IEditorApi`, implemented by `NeuRailApi`; request and response types end in `Dto` (`NeuRail.Web.Client.Api`).
 - **Editor:** `EditorModel` holds the workflow in the browser; `WorkflowCanvas` with `js/canvas.js` is the canvas adapter (DEC-004); `WidgetPanel` and `WidgetSearch` find widgets; `NodeCard` and the property editors render from descriptors.
-- **Ontologies:** `OntologyPage` edits an ontology as a graph of circles, arrows and a box per source with a side panel (`OntologyGraphView` on the same `canvas.js`; DEC-125); its layout is stored beside the document on `OntologyRecord`. A widget's Ontology button shows the same graph read-only (`SourceOntologyDialog`, DEC-132).
+- **Ontologies:** `OntologyPage` edits an ontology as a graph of circles, arrows and a box per source with a side panel (`OntologyGraphView` on the same `canvas.js`; DEC-125); its layout is stored beside the document on `OntologyRecord`. A widget's Ontology button shows what is known of its source on the same graph and panel, and edits it (`SourceOntologyDialog`, DEC-132, DEC-133).
 - **Runs:** `RunMonitor` reads the run events for the Step Inspector, the Live Terminal, the timeline and replay.
 - **Issues:** one list (`EditorSession` with `EditorIssues.Merge`, fed by the browser's checks and `LiveCheck`) for the card, the field and the terminal (DEC-114, DEC-115).
 

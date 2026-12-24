@@ -138,6 +138,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-130](decisions/DEC-130.md) | 2026-12-22 | Accepted | QueryGuard's ontology check places every name of a query, or refuses the query | Security |
 | [DEC-131](decisions/DEC-131.md) | 2026-12-23 | Accepted | Under an ontology, the database engine confirms what a query reads before it runs | Security |
 | [DEC-132](decisions/DEC-132.md) | 2026-12-23 | Accepted | Each source object has one generated description, and its tags hold in every read | Data |
+| [DEC-133](decisions/DEC-133.md) | 2026-12-23 | Accepted | What people say about a source is kept apart, holds when the source changes, and only then asks for a look | Data |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

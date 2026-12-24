@@ -1,6 +1,5 @@
 using NeuRail.Core.Ontology;
 using NeuRail.Infrastructure.DocumentStores;
-using NeuRail.Infrastructure.Ontologies;
 
 namespace NeuRail.Infrastructure.Tests.Ontologies;
 

@@ -126,11 +126,16 @@ internal static class DocumentStoreEndpoints
         var store = new DocumentStore { Id = Guid.NewGuid(), Name = input.Name, Kind = (StoreKind)input.Kind, CreatedAt = now };
         Apply(store, input, folder, types, roots, now);
         db.DocumentStores.Add(store);
+
+        // What was known of an earlier one by this name isn't known of this one, least of all what may be shown.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await SourceDescriptionStore.RemoveAsync(db, ReferenceSyntax.Store.Reference(store.Name), cancellationToken);
         if (await SaveAsync(AuditEventTypes.DocumentStoreCreated, store, context, db, audit, cancellationToken) is { } lost)
         {
             return lost;
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return TypedResults.Created($"/api/v1/document-stores/{store.Id}", ToDto(store));
     }
 
@@ -157,6 +162,7 @@ internal static class DocumentStoreEndpoints
 
         var before = store.Name;
         Apply(store, input, folder, types, roots, timeProvider.GetUtcNow().UtcDateTime);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await SaveAsync(AuditEventTypes.DocumentStoreUpdated, store, context, db, audit, cancellationToken) is { } lost)
         {
             return lost;
@@ -164,6 +170,7 @@ internal static class DocumentStoreEndpoints
 
         await SourceDescriptionStore.RenameAsync(
             db, ReferenceSyntax.Store.Reference(before), ReferenceSyntax.Store.Reference(store.Name), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return TypedResults.Ok(ToDto(store));
     }
@@ -178,8 +185,10 @@ internal static class DocumentStoreEndpoints
         }
 
         db.DocumentStores.Remove(store);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await AuditAsync(AuditEventTypes.DocumentStoreDeleted, store, context, db, audit, cancellationToken);
         await SourceDescriptionStore.RemoveAsync(db, ReferenceSyntax.Store.Reference(store.Name), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         // An uploaded-files store's files go with it.
         folders.DeleteUploadsFolder(store);

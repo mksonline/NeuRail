@@ -49,7 +49,7 @@ public static class OntologySensitivity
             if (document.SlotOf(thing, detail) is { } slot)
             {
                 // Two details on one column: the stricter label counts, so neither can lower it for the other.
-                var column = slot.Annotation(OntologyAnnotations.Column) ?? detail;
+                var column = OntologyNames.ColumnOf(detail, slot);
                 var label = Of(detail, slot, floor);
                 labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
             }

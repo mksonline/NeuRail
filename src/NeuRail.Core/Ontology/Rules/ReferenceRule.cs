@@ -221,7 +221,7 @@ internal sealed class ReferenceRule : IOntologyRule
                     continue;
                 }
 
-                var column = slot.Annotation(OntologyAnnotations.Column) ?? slotName;
+                var column = OntologyNames.ColumnOf(slotName, slot);
                 if (!columns.Contains(column))
                 {
                     issues.Add(ValidationIssue.Warning(

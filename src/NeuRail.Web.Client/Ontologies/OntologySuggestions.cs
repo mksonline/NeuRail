@@ -13,11 +13,32 @@ public static class OntologySuggestions
     /// <summary>The suggestions to show.</summary>
     /// <param name="report">What Check on data found; <see langword="null"/> before the first.</param>
     /// <param name="layout">The picture, which remembers the dismissed ones.</param>
+    /// <param name="document">The ontology.</param>
     /// <returns>The suggestions, best first.</returns>
-    public static IReadOnlyList<OntologySuggestion> Open(OntologySampleReport? report, OntologyLayout layout)
+    public static IReadOnlyList<OntologySuggestion> Open(OntologySampleReport? report, OntologyLayout layout, OntologyDocument? document)
     {
         ArgumentNullException.ThrowIfNull(layout);
-        return report is null ? [] : [.. report.Suggestions.Where(each => !layout.Dismissed.Contains(each.Key))];
+
+        // Pictures saved before remember them by name.
+        return report is null ? []
+            : [.. report.Suggestions.Where(each => !layout.Dismissed.Contains(each.Key) && (document is null || layout.Dismissed.Count == 0 || !layout.Dismissed.Contains(KeyOf(each, document))))];
+    }
+
+    /// <summary>What a dismissed suggestion is remembered by: the columns it is about, so renaming a thing or a detail doesn't bring it back.</summary>
+    /// <param name="suggestion">The suggestion.</param>
+    /// <param name="document">The ontology.</param>
+    /// <returns>The key; by name when a thing reads no table.</returns>
+    public static string KeyOf(OntologySuggestion suggestion, OntologyDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(suggestion);
+        ArgumentNullException.ThrowIfNull(document);
+        if (GraphLayout.Of(document, suggestion.Thing) is not { } thing || document.SlotOf(suggestion.Thing, suggestion.Detail) is not { } slot)
+        {
+            return suggestion.Key;
+        }
+
+        var target = suggestion.Target is { } name ? GraphLayout.Of(document, name) : string.Empty;
+        return target is null ? suggestion.Key : $"{suggestion.Kind}:{thing}.{OntologyNames.ColumnOf(suggestion.Detail, slot).ToUpperInvariant()}:{target}";
     }
 
     /// <summary>Whether a suggestion still stands: what it names is there and reads what it read, and nobody has done what it proposes.</summary>
@@ -48,7 +69,7 @@ public static class OntologySuggestions
         bool Same(string thing, string detail) =>
             document.Classes.ContainsKey(thing) && checkedOn.Classes.ContainsKey(thing) && Nullable.Equals(document.HomeOf(thing), checkedOn.HomeOf(thing))
             && document.SlotNamesOf(thing).Contains(detail, StringComparer.Ordinal) && document.SlotOf(thing, detail) is { } slot && !document.IsLink(slot)
-            && checkedOn.SlotOf(thing, detail) is { } was && OntologyMapEdits.ColumnOf(detail, slot) == OntologyMapEdits.ColumnOf(detail, was);
+            && checkedOn.SlotOf(thing, detail) is { } was && OntologyNames.ColumnOf(detail, slot) == OntologyNames.ColumnOf(detail, was);
     }
 
     /// <summary>A suggestion as a question with its counts, such as "Designation has 6 values across 60 rows: make it a thing?".</summary>

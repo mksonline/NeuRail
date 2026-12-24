@@ -125,8 +125,8 @@ internal sealed class ContradictionRule : IOntologyRule
             : details.Count != 1 ? ($"has {details.Count} details and links", $"Keep the one detail that reads {shown}; other details belong to the thing its table's rows are.")
             : slot is null ? (null, null)
             : document.IsLink(slot) ? ($"has the link {details[0]}", $"Give it one detail that reads {shown} instead; links belong to the thing its table's rows are.")
-            : !string.Equals(slot.Annotation(OntologyAnnotations.Column) ?? details[0], column, StringComparison.OrdinalIgnoreCase)
-                ? ($"its detail {details[0]} reads {SafetyRule.Short(slot.Annotation(OntologyAnnotations.Column) ?? details[0])}", $"Set {details[0]}'s neurail.column to {shown}.")
+            : !string.Equals(OntologyNames.ColumnOf(details[0], slot), column, StringComparison.OrdinalIgnoreCase)
+                ? ($"its detail {details[0]} reads {SafetyRule.Short(OntologyNames.ColumnOf(details[0], slot))}", $"Set {details[0]}'s neurail.column to {shown}.")
             : slot.Identifier != true ? ($"its detail {details[0]} isn't the identifier", $"Set identifier: true on {details[0]}.")
             : (null, null);
         if (problem is not null)
@@ -196,7 +196,7 @@ internal sealed class ContradictionRule : IOntologyRule
 
     private static string? ColumnRange(OntologyDocument document, string className, IReadOnlyList<string> slots, string column) =>
         slots.Select(slot => (Name: slot, Slot: document.SlotOf(className, slot)))
-            .Where(each => each.Slot is not null && !document.IsLink(each.Slot) && string.Equals(each.Slot.Annotation(OntologyAnnotations.Column) ?? each.Name, column, StringComparison.OrdinalIgnoreCase))
+            .Where(each => each.Slot is not null && !document.IsLink(each.Slot) && string.Equals(OntologyNames.ColumnOf(each.Name, each.Slot), column, StringComparison.OrdinalIgnoreCase))
             .Select(each => each.Slot!.Range ?? document.DefaultRange)
             .FirstOrDefault();
 

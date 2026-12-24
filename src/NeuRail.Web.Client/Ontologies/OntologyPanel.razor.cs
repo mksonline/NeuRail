@@ -166,7 +166,7 @@ public sealed partial class OntologyPanel : IDisposable
     {
         OntologySelectionKind.Thing or OntologySelectionKind.IsA => Selection.Thing!,
         OntologySelectionKind.Link => $"{Selection.Thing}: {OntologyNames.Words(Selection.Link!)}",
-        _ => "The whole ontology",
+        _ => Model.IsSource ? "Everything here" : "The whole ontology",
     };
 
     private IReadOnlyList<OntologyProblem> Shown => Selection.Kind == OntologySelectionKind.None || Picture.IsStale || Graph is null ? Model.Problems : [.. Graph.ProblemsOf(Selection)];

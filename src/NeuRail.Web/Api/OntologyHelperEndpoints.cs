@@ -31,7 +31,7 @@ internal static class OntologyHelperEndpoints
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologySampleReport>>> SamplesAsync(
         Guid id, OntologySampleDto input, NeuRailDbContext db, IOntologySampleChecker checker, CancellationToken cancellationToken)
     {
-        var saved = await db.Ontologies.Where(row => row.Id == id).Select(row => new { row.Document, row.Format }).FirstOrDefaultAsync(cancellationToken);
+        var saved = await db.Ontologies.Where(row => row.Id == id).Select(row => new { row.Document, row.Format, row.RemovedLabels }).FirstOrDefaultAsync(cancellationToken);
         if (saved is null)
         {
             return TypedResults.NotFound();
@@ -49,7 +49,7 @@ internal static class OntologyHelperEndpoints
             return TypedResults.Ok(report);
         }
 
-        var labels = OntologyLabels.SavedLabels(before, document);
+        var labels = OntologyLabels.SavedLabels(before, document, RemovedLabel.Read(saved.RemovedLabels));
         return TypedResults.Ok(report with
         {
             Links = [.. report.Links.Select(link => Stricter(labels, document, link))],
@@ -60,7 +60,7 @@ internal static class OntologyHelperEndpoints
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyPeek>>> PeekAsync(
         Guid id, OntologySampleDto input, NeuRailDbContext db, IOntologySampleChecker checker, CancellationToken cancellationToken)
     {
-        var saved = await db.Ontologies.Where(row => row.Id == id).Select(row => new { row.Document, row.Format }).FirstOrDefaultAsync(cancellationToken);
+        var saved = await db.Ontologies.Where(row => row.Id == id).Select(row => new { row.Document, row.Format, row.RemovedLabels }).FirstOrDefaultAsync(cancellationToken);
         if (saved is null)
         {
             return TypedResults.NotFound();
@@ -87,7 +87,7 @@ internal static class OntologyHelperEndpoints
                 return TypedResults.Ok(peek);
             }
 
-            var labels = OntologyLabels.SavedLabels(before, document, input.Thing);
+            var labels = OntologyLabels.SavedLabels(before, document, input.Thing, RemovedLabel.Read(saved.RemovedLabels));
             return TypedResults.Ok(peek with
             {
                 Rows = [.. peek.Rows.Select(row => (IReadOnlyList<OntologyPeekCell>)[.. row.Select(cell => Stricter(labels, cell))])],

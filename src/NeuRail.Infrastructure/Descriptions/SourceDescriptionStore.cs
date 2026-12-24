@@ -6,7 +6,6 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Infrastructure.Artifacts;
 using NeuRail.Infrastructure.Data;
-using NeuRail.Infrastructure.Ontologies;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Infrastructure.Descriptions;
@@ -30,7 +29,7 @@ public sealed class SourceDescriptionStore(FileArtifactStore contexts, TimeProvi
     /// <param name="storeName">The store's name.</param>
     /// <param name="path">The file's path.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
-    /// <returns>The hash; empty when no value of the file looked sensitive yet.</returns>
+    /// <returns>The hash; empty when no value of the file looked sensitive yet and nobody changed a tag.</returns>
     public async Task<string> StampAsync(Guid workspaceId, string storeName, string path, CancellationToken cancellationToken)
     {
         var key = OntologyTableKey.Of(ReferenceSyntax.Store.Reference(storeName), path);
@@ -40,8 +39,16 @@ public sealed class SourceDescriptionStore(FileArtifactStore contexts, TimeProvi
             .OrderBy(row => row.Object)
             .Select(row => new { row.Object, row.ValueTags })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? string.Empty
-            : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(rows.SelectMany(row => new[] { row.Object, row.ValueTags })))));
+
+        // And the tags people changed: a kept result must not show what is masked now, nor mask what shows. With what they
+        // had seen of the source, so a kept reminder goes once someone has looked.
+        var changed = (await SourceEditStore.FindAsync(db, key.Source, [key.Table], cancellationToken).ConfigureAwait(false))
+            .Where(each => each.Edits.Columns.Values.Any(column => column.Label is not null))
+            .SelectMany(each => each.Edits.Columns.OrderBy(column => column.Key, StringComparer.Ordinal)
+                .SelectMany(column => new[] { column.Key, column.Value.Label?.ToString(), column.Value.Kind, column.Value.IsGone?.ToString() })
+                .Prepend(each.Edits.Place).Prepend(each.Name));
+        List<string?> parts = [.. rows.SelectMany(row => new[] { row.Object, row.ValueTags }), .. changed];
+        return parts.Count == 0 ? string.Empty : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(parts))));
     }
 
     /// <summary>The descriptions of a source's tables or files, by the names labels are found by.</summary>
@@ -152,7 +159,7 @@ public sealed class SourceDescriptionStore(FileArtifactStore contexts, TimeProvi
         }
     }
 
-    /// <summary>Deletes every description of a source, after the credential or store it is of.</summary>
+    /// <summary>Deletes every description of a source and what people said about it, after the credential or store it is of.</summary>
     /// <param name="db">The workspace-scoped database.</param>
     /// <param name="source">The credential's name, or the store's reference.</param>
     /// <param name="cancellationToken">Cancels it.</param>
@@ -162,10 +169,11 @@ public sealed class SourceDescriptionStore(FileArtifactStore contexts, TimeProvi
         ArgumentNullException.ThrowIfNull(db);
         var key = OntologyTableKey.SourceOf(source);
         await db.SourceDescriptions.Where(row => row.Source == key).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await SourceEditStore.RemoveAsync(db, key, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Moves a source's descriptions to its new name, after the credential or store was renamed: its tags stay known, and
+    /// Moves a source's descriptions and edits to its new name, after the credential or store was renamed: its tags stay known, and
     /// a later source with the old name doesn't inherit them.
     /// </summary>
     /// <param name="db">The workspace-scoped database.</param>
@@ -190,6 +198,7 @@ public sealed class SourceDescriptionStore(FileArtifactStore contexts, TimeProvi
 
         await db.SourceDescriptions.Where(row => row.Source == old)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Source, key).SetProperty(row => row.SourceName, to), cancellationToken).ConfigureAwait(false);
+        await SourceEditStore.RenameAsync(db, old, key, to, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The value tags of a description.</summary>

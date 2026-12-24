@@ -135,9 +135,10 @@ internal static class ResultLabels
         return level == 0 && (at == item.Count || (at == item.Count - 1 && item[at].Kind is QueryTokenKind.Word or QueryTokenKind.QuotedName or QueryTokenKind.Text));
     }
 
-    // The items of the one top-level SELECT, split at its commas, and where they end; null when the query has more than one
-    // SELECT.
-    private static (List<List<QueryToken>>? Items, int End) SelectList(List<QueryToken> read)
+    /// <summary>The items of the one top-level <c>SELECT</c>, split at its commas.</summary>
+    /// <param name="read">The query's tokens, without comments.</param>
+    /// <returns>The items, <see langword="null"/> when the query has more than one <c>SELECT</c>, and where they end.</returns>
+    internal static (List<List<QueryToken>>? Items, int End) SelectList(List<QueryToken> read)
     {
         var selects = read.Select((token, i) => (token, i)).Where(pair => pair.token.Is("SELECT")).Select(pair => pair.i).ToList();
         if (selects.Count != 1)

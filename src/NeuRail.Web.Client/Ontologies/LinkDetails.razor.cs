@@ -86,6 +86,11 @@ public sealed partial class LinkDetails
     {
         get
         {
+            if (Model.IsSource)
+            {
+                return IsDraft ? "NeuRail's draft, not confirmed yet." : "Confirmed.";
+            }
+
             if (Edge.State == GraphState.Confirmed)
             {
                 return "Confirmed: Chat joins on it.";
@@ -117,7 +122,7 @@ public sealed partial class LinkDetails
         ?? (double.TryParse(Slot.Annotation(OntologyAnnotations.Match), NumberStyles.Float, CultureInfo.InvariantCulture, out var saved) ? saved : null);
 
     private string MatchedOn => Key is { } key
-        ? $"{Thing}'s {Column} with the {Edge.Role ?? Edge.Target}'s {OntologyMapEdits.ColumnOf(key, Document.SlotOf(Edge.Target, key)!)}"
+        ? $"{Thing}'s {Column} with the {Edge.Role ?? Edge.Target}'s {OntologyNames.ColumnOf(key, Document.SlotOf(Edge.Target, key)!)}"
         : $"{Thing}'s {Column}. {Edge.Target} has no ID detail to match it with.";
 
     private bool CanReset => Model.Differs(OntologyScope.Link(Link));

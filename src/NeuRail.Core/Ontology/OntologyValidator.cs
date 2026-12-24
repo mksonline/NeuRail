@@ -38,8 +38,13 @@ public sealed class OntologyValidator
         return Cap(Issues(document, context));
     }
 
-    private IEnumerable<ValidationIssue> Issues(OntologyDocument document, OntologyValidationContext? context) =>
-        Rules.SelectMany(rule => rule.Check(document, context ?? OntologyValidationContext.Empty));
+    // Rules look at every detail of every thing, so an ontology with too many, which can't be saved, gets only what
+    // must always be said: what makes it unsafe, and its lowered labels.
+    private IEnumerable<ValidationIssue> Issues(OntologyDocument document, OntologyValidationContext? context)
+    {
+        var rules = SafetyRule.IsTooWide(document) ? Rules.Where(rule => rule is SafetyRule or SensitivityRule) : Rules;
+        return rules.SelectMany(rule => rule.Check(document, context ?? OntologyValidationContext.Empty));
+    }
 
     /// <summary>Reads and checks a document, placing every issue at its line and column.</summary>
     /// <param name="text">The text.</param>

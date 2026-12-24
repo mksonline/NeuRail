@@ -534,9 +534,15 @@ public static class IssueCodes
 
     /// <summary>
     /// FCH7603: information on a run: a Data Table read with no ontology tagged columns Confidential by their names or
-    /// values, so they are masked (DEC-108). The message lists them and why; attaching an ontology changes a tag.
+    /// values, so they are masked (DEC-108). The message lists them and why; the Ontology button changes a tag.
     /// </summary>
     public const string ColumnsTaggedByHints = "FCH7603";
+
+    /// <summary>
+    /// FCH7604: a reminder on a run: a table or file whose columns a person allowed to show changed since its ontology was last
+    /// saved (a warning), or NeuRail couldn't tell its columns apart (an information). What the person set still counts.
+    /// </summary>
+    public const string SourceChangedSinceReview = "FCH7604";
 
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";

@@ -1,9 +1,8 @@
 using System.Text;
 using NeuRail.Core.Data;
-using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 
-namespace NeuRail.Infrastructure.Ontologies;
+namespace NeuRail.Core.Ontology;
 
 /// <summary>
 /// A source, a table or file, and a sheet written one way: the key every sensitivity label is found by. Two spellings a
@@ -97,13 +96,20 @@ public readonly record struct OntologyTableKey
         return table => known.TryGetValue(table, out var same) ? same : known[table] = [.. byFile[(table.Source, table.Table)].Where(table.MayBe)];
     }
 
-    // One way to write a name. Case goes first, so names a read takes for equal ignoring case are the same text from there
-    // on. Some file systems and drives also take é written as one character or as two for the same name, and SQL Server
-    // full-width letters for plain ones, so those are one here, though they can be two names elsewhere. Taking letters
-    // apart (FormKD) can leave small ones, hence the case again. What can't be normalized is replaced: a lone surrogate
-    // (by EnumerateRunes) and U+FFFE.
-    internal static string Fold(string text)
+    /// <summary>
+    /// One way to write a name, so that names a source may take for the same are the same text. It also takes some
+    /// different names for one, so it finds labels and never says that two names are surely the same.
+    /// </summary>
+    /// <param name="text">The name.</param>
+    /// <returns>The name, trimmed and folded.</returns>
+    public static string Fold(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
+
+        // Case goes first, so names a read takes for equal ignoring case are the same text from there on. Some file systems
+        // and drives also take é written as one character or as two for the same name, and SQL Server full-width letters for
+        // plain ones, so those are one here, though they can be two names elsewhere. Taking letters apart (FormKD) can leave
+        // small ones, hence the case again. What can't be normalized is replaced: a lone surrogate (by EnumerateRunes) and U+FFFE.
         text = text.Trim().ToUpperInvariant();
         return Ascii.IsValid(text) ? text
             : string.Concat(text.EnumerateRunes()).Replace('\uFFFE', '\uFFFD').Normalize(NormalizationForm.FormKD).ToUpperInvariant();

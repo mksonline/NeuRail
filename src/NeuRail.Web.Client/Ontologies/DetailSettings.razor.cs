@@ -33,9 +33,18 @@ public sealed partial class DetailSettings
 
     private bool IsFromColumn => Document.ValuesOf(Thing) is not null;
 
-    private string Column => OntologyMapEdits.ColumnOf(Detail, Slot);
+    private string Column => OntologyNames.ColumnOf(Detail, Slot);
 
     private IReadOnlyList<ThingColumn> Columns => ThingColumns.Unread(Document, Model.Suggested, Thing);
+
+    // Only what is known of a source says this: NeuRail just looked at its columns.
+    private bool IsGone => Model.IsSource && ThingColumns.Of(Document, Model.Suggested, Thing).All(each => each.Column != Column);
+
+    private string UsableLabel => Model.IsSource ? "It may be used" : "Chat may use it";
+
+    private string WhyShown => Model.IsSource
+        ? "Why may it be shown? Every Data Table here with no ontology named shows it from now on wherever it is read as it is, for later rows too, and also if the source changes. The change is audited."
+        : "Why may it be shown? The change is audited, and Check keeps warning about it (FCH7601).";
 
     private string Kind => OntologyKinds.Of(Document, Slot);
 
@@ -107,6 +116,9 @@ public sealed partial class DetailSettings
 
     private Task<string?> NameAlsoAsync(string names) => SetAsync(
         document => OntologyMapEdits.SetSlot(document, Thing, Detail, slot => slot with { Aliases = OntologyMapEdits.Words(names.Split(',')) }), $"Change what {Thing}'s {Detail} is also called");
+
+    private Task<string?> DescribeAsync(string text) => SetAsync(
+        document => OntologyMapEdits.SetSlot(document, Thing, Detail, slot => slot with { Description = text.Length == 0 ? null : text }), $"Describe {Thing}'s {Detail}");
 
     private Task<bool> SetIdAsync(bool on) => TickAsync(
         document => OntologyMapEdits.SetIdentifier(document, Thing, on ? Detail : null), on ? $"Make {Detail} the ID of {Thing}" : $"Take the ID off {Thing}'s {Detail}");

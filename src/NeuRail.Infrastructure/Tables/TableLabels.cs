@@ -3,7 +3,6 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Infrastructure.Descriptions;
-using NeuRail.Infrastructure.Ontologies;
 
 namespace NeuRail.Infrastructure.Tables;
 
@@ -20,22 +19,27 @@ internal static class TableLabels
     /// <param name="query">What was read.</param>
     /// <param name="read">The table, how <c>neurail.table</c> names it, and the ontology it was read under.</param>
     /// <param name="shared">The Confidential columns known from every read of the tables it touches.</param>
+    /// <param name="shown">The columns a person lowered the tag of, by place: they show, whatever else was found, but never below the floor.</param>
     /// <returns>The labelled table; the same one when nothing changes.</returns>
-    public static Table Apply(DataTableQuery query, TableRead read, SharedTags shared)
+    public static Table Apply(DataTableQuery query, TableRead read, SharedTags shared, IReadOnlyDictionary<int, Sensitivity>? shown = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(read);
         var table = read.Table;
         if (read.Ontology is not { } document)
         {
-            return query.TagByHints ? Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared) : Floored(table, query.Floor);
+            if (!query.TagByHints)
+            {
+                return Known(Floored(table, query.Floor), read, shared, NothingStated);
+            }
+
+            table = Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared);
+            return shown is not { Count: > 0 } ? table
+                : Relabelled(table, (column, i) => shown.TryGetValue(i, out var label) ? SensitivityHints.Stricter(label, query.Floor ?? Sensitivity.Public) : column.Sensitivity);
         }
 
         var (labels, stated) = Labels(document, read);
-        if (query.TagByHints)
-        {
-            table = Known(ValueHinted(table, stated), read, shared, stated);
-        }
+        table = Known(query.TagByHints ? ValueHinted(table, stated) : table, read, shared, stated);
 
         if (read.Tokens is { } tokens)
         {
@@ -128,38 +132,21 @@ internal static class TableLabels
             : new Table(table.Name, [.. table.Columns.Select((column, i) => column with { Sensitivity = labels[i] })], table.Rows, table.Sources) { Truncated = table.Truncated };
     }
 
-    // The ontology's labels by column, over every thing that is or may be the table read (OntologyTableKey), and the columns
-    // whose sensitivity it states.
+    // The ontology's labels by column (OntologyColumnLabels), over every thing that is or may be the table read, and the
+    // columns whose sensitivity it states.
     private static (Dictionary<string, Sensitivity> Labels, HashSet<string> Stated) Labels(OntologyDocument document, TableRead source)
     {
         OntologyTableKey? read = source.Named is null ? null : OntologyTableKey.Of(source.Source, source.Named);
+        var from = OntologyTableKey.SourceOf(source.Source);
+        var all = new OntologyColumnLabels(document);
         var labels = new Dictionary<string, Sensitivity>(StringComparer.OrdinalIgnoreCase);
         var details = new List<(string Table, string Column, bool IsStated)>();
-        foreach (var (thing, definition) in document.Classes)
+        var sure = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var column in all.Columns.Where(column => read is { } wanted ? column.Table.MayBe(wanted) : IsOfSource(column)))
         {
-            var home = OntologyTableKey.Of(document, thing);
-            if (read is { } wanted
-                ? home?.MayBe(wanted) != true
-                : definition.Annotation(OntologyAnnotations.Source) is not { } from || OntologyTableKey.SourceOf(from) != OntologyTableKey.SourceOf(source.Source))
-            {
-                continue;
-            }
-
-            foreach (var (column, label) in OntologySensitivity.Columns(document, thing))
-            {
-                labels[column] = labels.TryGetValue(column, out var known) ? SensitivityHints.Stricter(known, label) : label;
-            }
-
-            // A label only switches the value hint off where it is surely about this table: a workbook thing that names
-            // no sheet may be about another one, and hr.pay isn't sales.pay.
-            var table = definition.Annotation(OntologyAnnotations.Table) ?? string.Empty;
-            if (read is not null && (home != read || (!ReferenceSyntax.Store.HasReferences(source.Source) && SourceStructure.Named(source.Named!, [table], each => each).Count == 0)))
-            {
-                continue;
-            }
-
-            details.AddRange(document.SlotNamesOf(thing).Select(detail => (detail, slot: document.SlotOf(thing, detail))).Where(each => each.slot is not null)
-                .Select(each => (read is null ? OntologyTableKey.Fold(table) : string.Empty, each.slot!.Annotation(OntologyAnnotations.Column) ?? each.detail, OntologySensitivity.Label(each.slot) is not null)));
+            labels[column.Column] = (read is { } table ? all.On(table, column.Column) : all.OnSource(source.Source, column.Column)) ?? column.Label;
+            details.AddRange(column.Details.Where(each => IsSure(each.Thing, column.Table))
+                .Select(each => (read is null ? OntologyTableKey.Fold(TableOf(each.Thing)) : string.Empty, column.Column, each.IsStated)));
         }
 
         // A query's result doesn't say which table a column is of: a label on one table's email says nothing of another's,
@@ -169,6 +156,25 @@ internal static class TableLabels
             .Select(column => column.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return (labels, stated);
+
+        string TableOf(string thing) => document.Classes[thing].Annotation(OntologyAnnotations.Table) ?? string.Empty;
+
+        // A thing that names the source but no table yet counts for a query of the source too.
+        bool IsOfSource(OntologyColumn column) =>
+            document.Classes[column.Details[0].Thing].Annotation(OntologyAnnotations.Source) is { } own && OntologyTableKey.SourceOf(own) == from;
+
+        // A label only switches the value hint off where it is surely about this table: a workbook thing that names
+        // no sheet may be about another one, and hr.pay isn't sales.pay.
+        bool IsSure(string thing, OntologyTableKey home)
+        {
+            if (!sure.TryGetValue(thing, out var known))
+            {
+                sure[thing] = known = read is null
+                    || (home == read && (ReferenceSyntax.Store.HasReferences(source.Source) || SourceStructure.Named(source.Named!, [TableOf(thing)], each => each).Count > 0));
+            }
+
+            return known;
+        }
     }
 
     // A read whose caller labels the columns itself (DataTableQuery.TagByHints off) gets the floor and nothing else.

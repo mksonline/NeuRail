@@ -203,7 +203,7 @@ public sealed partial class OntologyGraph
         }
 
         graph = saved is null || saved.Equals(document) ? graph : graph.Since(document, saved);
-        return graph.Gathered(layout).Guessing(document, OntologySuggestions.Open(report, layout), proposals ?? []);
+        return graph.Gathered(layout).Guessing(document, OntologySuggestions.Open(report, layout, document), proposals ?? []);
     }
 
     /// <summary>The problems of a thing or a link.</summary>

@@ -12,6 +12,9 @@ public static class OntologyLimits
     /// <summary>The most slots (details and links).</summary>
     public const int MaxSlots = 2_000;
 
+    /// <summary>The most details and links counted for each thing with those it inherits, over all things: 500 things could each inherit 2,000.</summary>
+    public const int MaxInheritedSlots = 20_000;
+
     /// <summary>How deep imports may reach: an import of an import… at most this many levels.</summary>
     public const int MaxImportDepth = 5;
 

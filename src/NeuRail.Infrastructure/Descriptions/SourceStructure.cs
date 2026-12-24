@@ -97,6 +97,20 @@ internal sealed record SourceStructure(string Source, string Name, IReadOnlyList
     public DraftTable ToDraft() => new(
         Name, [.. Columns.Select(column => new DraftColumn(column.Name, column.Range, column.Key && Columns.Count(other => other.Key) == 1, column.Required))]);
 
+    /// <summary>A column's kind in words.</summary>
+    /// <param name="range">The kind; <see langword="null"/> for text.</param>
+    /// <returns>The words.</returns>
+    public static string KindName(string? range) => range switch
+    {
+        null or "string" => "text",
+        "integer" => "a whole number",
+        "decimal" or "float" or "double" => "a number",
+        "boolean" => "yes or no",
+        "date" => "a date",
+        "datetime" => "a date and time",
+        _ => range,
+    };
+
     /// <summary>The hash of the column names a whole read gave.</summary>
     /// <param name="table">The rows read.</param>
     /// <returns>The hash.</returns>
@@ -115,6 +129,11 @@ internal sealed record SourceStructure(string Source, string Name, IReadOnlyList
 
     private static string Hash(IEnumerable<DescribedColumn> columns) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DescribedColumn.Write(columns))));
+
+    /// <summary>Whether a table's name is written with its schema.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool HasSchema(string name) => Parts(name).Schema is not null;
 
     private static (string? Schema, string Table) Parts(string name)
     {

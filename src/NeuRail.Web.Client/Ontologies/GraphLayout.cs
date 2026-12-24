@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using NeuRail.Core.Ontology;
 using NeuRail.Web.Client.Api;
 
@@ -35,6 +38,9 @@ public static class GraphLayout
     private const int MaxColumns = 6;
     private const double Aspect = 1.6;
 
+    // Of a thing's home: enough that two of an ontology's 500 things never share one.
+    private const int HashLength = 12;
+
     // How far around a linked thing a free place is looked for, in layers and rows.
     private const int Reach = 12;
 
@@ -46,17 +52,48 @@ public static class GraphLayout
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(saved);
-        var layout = saved.Pruned(document);
+        var layout = Found(document, saved).Pruned(document);
         var missing = document.Classes.Keys.Where(thing => !layout.Things.ContainsKey(thing)).ToList();
         if (missing.Count == 0)
         {
-            return layout;
+            return Stamped(document, layout);
         }
 
         var links = OntologyMapEdits.Links(document);
         var places = layout.Things.Count == 0 ? Fresh(document, links) : Beside(document, links, layout, missing);
-        return missing.Aggregate(layout, (so, thing) => so.With(thing, new ThingPlace(places[thing].X, places[thing].Y, so.Things.Count % ThingColours.Count)));
+        return Stamped(document, missing.Aggregate(layout, (so, thing) => so.With(thing, new ThingPlace(places[thing].X, places[thing].Y, so.Things.Count % ThingColours.Count))));
     }
+
+    /// <summary>Where a thing lives, its table and the column it is made from, as a short hash that no renaming changes.</summary>
+    /// <param name="document">The ontology.</param>
+    /// <param name="thing">The thing.</param>
+    /// <returns>The hash, or <see langword="null"/> when it says no table.</returns>
+    public static string? Of(OntologyDocument document, string thing)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return OntologyTableKey.Of(document, thing) is { } home
+            ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[] { home.Source, home.Table, home.Sheet, document.ValuesOf(thing)?.ToUpperInvariant() }))))[..HashLength]
+            : null;
+    }
+
+    // A thing is found by its name while what it reads still fits, else by what it reads, when that says just one.
+    private static OntologyLayout Found(OntologyDocument document, OntologyLayout saved)
+    {
+        var homes = document.Classes.Keys.Select(thing => (Thing: thing, Of: Of(document, thing))).Where(each => each.Of is not null
+            && !(saved.Things.TryGetValue(each.Thing, out var place) && (place.Of is null || place.Of == each.Of))).ToLookup(each => each.Of!, each => each.Thing, StringComparer.Ordinal);
+        if (homes.Count == 0)
+        {
+            return saved;
+        }
+
+        var kept = document.Classes.Keys.Where(thing => saved.Things.TryGetValue(thing, out var place) && (place.Of is null || place.Of == Of(document, thing))).ToHashSet(StringComparer.Ordinal);
+        var free = saved.Things.Where(pair => pair.Value.Of is not null && !kept.Contains(pair.Key)).ToLookup(pair => pair.Value.Of!, pair => pair.Value, StringComparer.Ordinal);
+        return homes.Where(home => home.Count() == 1 && free[home.Key].Count() == 1).Aggregate(saved, (so, home) => so.With(home.Single(), free[home.Key].Single()));
+    }
+
+    private static OntologyLayout Stamped(OntologyDocument document, OntologyLayout layout) => layout.Things
+        .Select(pair => (pair.Key, pair.Value, Of: Of(document, pair.Key))).Where(each => each.Value.Of != each.Of)
+        .Aggregate(layout, (so, each) => so.With(each.Key, each.Value with { Of = each.Of }));
 
     private static string? SourceOf(OntologyDocument document, string thing) =>
         document.Classes[thing].Annotation(OntologyAnnotations.Source) is { } source && !string.IsNullOrWhiteSpace(source) ? source.ToUpperInvariant() : null;
