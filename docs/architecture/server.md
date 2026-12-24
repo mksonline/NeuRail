@@ -91,7 +91,7 @@
 | `Flowchemy:Limits:ImportBytes` | 5 MB | max import size |
 | `Flowchemy:Limits:UploadBytes` | 20 MB | max upload size |
 | `Flowchemy:Limits:WidgetTimeoutSeconds` | 120 | per-widget timeout |
-| `Flowchemy:Limits:ToolLoopTimeoutSeconds` | 600 | the timeout of a widget that lists tools for its model, such as an Agent (DEC-142); the time an approval waits doesn't count |
+| `Flowchemy:Limits:ToolLoopTimeoutSeconds` | 600 | the timeout of a widget that lists tools for its model, such as an Agent (DEC-142), or that calls helpers, such as a Lead Agent (DEC-145); the time an approval waits or a helper works doesn't count |
 | `Flowchemy:Limits:WidgetTimeouts` | none | seconds for one widget type, by type id, in place of the two above (DEC-143); see below the table |
 | `Flowchemy:Limits:MaxWidgetsPerRun` | 200 | run size limit |
 | `Flowchemy:Limits:MaxPreviewLength` | 1000 | characters of each output shown in run previews |

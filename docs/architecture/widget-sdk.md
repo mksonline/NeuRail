@@ -30,6 +30,8 @@ public interface IWidgetContext
     Sensitivity? Sensitivity { get; }                  // the step's label so far: its stores' and upstream steps' (default: null, DEC-099)
     ValueTask<ApprovalAnswer> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken); // a yes for one call (default: NobodyToAsk, DEC-141)
     void ReportToolCall(ToolCallEntry call);           // a model's call and its result, for the terminal (default: ignored)
+    IFrameHelpers? Helpers { get; }                    // the widgets in its frame, to call one at a time (ICallingFrameWidget, DEC-145; default: null)
+    CallBudget? Budget { get; }                        // the budget shared with the widget that called this one (default: null)
 }
 ```
 - **Declared with attributes:** `[Widget]` on the class (type id, name, category, icon, description, version); `[Input]` and `[Output]` on `Input<T>` and `Output<T>` properties; `[Property]` on settable properties. The editor is inferred from the property type (string → text, number → number, bool → toggle, enum → select, `CredentialRef` → credential picker, `FileRef` → file picker, `Dictionary<string, string>` → key/value table); `Editor =` only overrides it.

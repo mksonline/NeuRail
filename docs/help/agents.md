@@ -37,11 +37,32 @@ A run that nobody watches can't ask, so the call is refused.
 
 **Check** shows the most model calls and tokens a run could use. After a run it uses the real numbers.
 
+## Several agents: a lead and its helpers
+When a task has different parts, let a **Lead Agent** share it among Agents. The lead has no tools. It gives one helper a task, reads the answer, and goes on until it can answer.
+
+1. Add **Lead Agent** (Models). It comes with a frame. Link your question to **Task**.
+2. Drop an **Agent** into the frame for each helper, at most 20. Its two links to the lead are drawn for you.
+3. Give each helper a short name, such as *Order clerk*, its own tools, and fill in **What it is for**: "Finds an order by its number and says its status". The lead chooses by the name and this text.
+4. Run.
+
+- **Who did what:** each task shows in the terminal with the helper it went to. The cards show tasks, calls and tokens. A helper the lead didn't need is shown as not taken.
+- **A helper knows only its task.** It doesn't see your question, what the lead read or what another helper found, unless the lead writes it in the task. You can link a text to a helper's **Context** yourself.
+- **Each helper keeps its own tools and questions.** The lead can't give a helper a tool, and you are still asked before each call that may change something. The question shows on the helper's card and says for which task it is.
+- **One budget for all:** the lead's **Most steps** (20, at most 50) and **Most tokens** (100,000) count for the lead and its helpers together. Each task and each tool call is a step. A helper's own limits hold too, for each task.
+- **Time:** the lead has 10 minutes for itself. Its clock stops while a helper works; the helper has its own time.
+- **A helper that fails** doesn't stop the run: the lead is told and goes on, with a warning.
+- **A Confidential text** in one helper counts for the lead and every helper: they all need a local model, and tools that can't use the network.
+
+Start with one Agent. A lead costs more steps, tokens and time, and is worth it when the parts need different tools.
+
 ## If something goes wrong
 | You see | Do this |
 |---|---|
 | This model can't call tools | Pick one that can, such as `qwen3:4b`. |
 | The agent used up its steps | Raise **Most steps**, or ask for less at once. |
+| The agent used up the lead's steps | Raise **Most steps** on the lead. |
+| The lead never asks a helper | Say more clearly what the helper is for, or use a larger model. |
+| A helper gets no task from the lead | Link the lead's **To helpers** to its **Question**, and its **Answer** to the lead's **From helpers**. |
 | It didn't finish in time | A model on a small graphics card is slow: about 100 seconds for two lookups. Use fewer tools or a faster model, or ask the administrator for more time: `Flowchemy:Limits:WidgetTimeouts`, with `"flowchemy.agent": 900` for 15 minutes. |
 | It forgets what it found | Ollama gives a model a short memory unless it is set otherwise (often 4,096 tokens). Give the model a longer context in Ollama, or use tools with short answers. |
 | A Confidential text is refused | Use a local model, and only tools that can't use the network. On Windows NeuRail can't cut a tool off the network, so every tool counts as one that can. |
