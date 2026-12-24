@@ -3,7 +3,9 @@ using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Web.Client.Api;
+using NeuRail.Web.Client.Ontologies;
 using NeuRail.Web.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -93,7 +95,7 @@ internal static partial class OntologyEndpoints
 
     private static async Task<Results<NotFound, Ok<OntologyDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
         await db.Ontologies.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken) is { } row
-            ? TypedResults.Ok(ToDto(row))
+            ? TypedResults.Ok(await ToDtoAsync(db, row, cancellationToken))
             : TypedResults.NotFound();
 
     private static async Task<Results<ValidationProblem, Created<OntologyDto>>> CreateAsync(
@@ -145,7 +147,7 @@ internal static partial class OntologyEndpoints
 
         var read = OntologySerializer.Read(row.Document, row.Format).Document;
         await AuditLoweredAsync(audit, actor, db, row.Name, read is null ? [] : OntologyLabels.Overrides(read), null);
-        return TypedResults.Created($"/api/v1/ontologies/{row.Id}", ToDto(row));
+        return TypedResults.Created($"/api/v1/ontologies/{row.Id}", await ToDtoAsync(db, row, cancellationToken));
     }
 
     // Each lowered label its own entry (who, when, from, to and why), after the save.
@@ -228,7 +230,7 @@ internal static partial class OntologyEndpoints
             return Conflict();
         }
 
-        return TypedResults.Ok(ToDto(row));
+        return TypedResults.Ok(await ToDtoAsync(db, row, cancellationToken));
     }
 
     private static async Task<Results<NotFound, ProblemHttpResult, NoContent>> DeleteAsync(
@@ -295,6 +297,31 @@ internal static partial class OntologyEndpoints
         var saved = await db.Ontologies.Where(row => row.Id == id).ExecuteUpdateAsync(row => row.SetProperty(each => each.Layout, layout), cancellationToken);
         return saved == 0 ? TypedResults.NotFound() : TypedResults.NoContent();
     }
+
+    // With what people said on the sources of its things and of NeuRail's guess, which the editor may add next. A table
+    // that isn't on the map yet has the names they gave it in the guess.
+    private static async Task<OntologyDto> ToDtoAsync(NeuRailDbContext db, OntologyRecord row, CancellationToken cancellationToken)
+    {
+        if (!await db.SourceEdits.AnyAsync(cancellationToken))
+        {
+            return ToDto(row);
+        }
+
+        var document = OntologySerializer.Read(row.Document, row.Format).Document;
+        var suggested = row.Suggested is null ? null : OntologySerializer.Read(row.Suggested, OntologyFormat.Yaml).Document;
+        var layers = await LayersAsync(db, cancellationToken, document, suggested);
+        return layers.Classes.Count == 0 ? ToDto(row) : ToDto(row) with
+        {
+            Layers = OntologySerializer.Write(layers, OntologyFormat.Yaml),
+            Suggested = suggested is null ? null : OntologySerializer.Write(SourceNames.Given(suggested, layers, document), OntologyFormat.Yaml),
+        };
+    }
+
+    private static Task<OntologyDocument> LayersAsync(NeuRailDbContext db, CancellationToken cancellationToken, params OntologyDocument?[] documents) =>
+        WorkspaceOntologies.LayersAsync(
+            db,
+            new OntologyDocument { Classes = new OntologyMap<OntologyClass>(documents.SelectMany((document, i) => (document?.Classes ?? OntologyMap<OntologyClass>.Empty).Select(pair => KeyValuePair.Create($"{i}:{pair.Key}", pair.Value)))) },
+            cancellationToken);
 
     private static OntologyDto ToDto(OntologyRecord row) => new(
         row.Id,

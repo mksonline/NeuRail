@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.References;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
@@ -79,6 +80,54 @@ internal static class DocumentStoreFileEndpoints
         await index.RemoveFilesAsync(store.Id, [normalized], cancellationToken);
         await AuditFileAsync(AuditEventTypes.DocumentStoreFileDeleted, store, path!, context, db, audit, cancellationToken);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// One file of a store by the store's name, as a joined row names a photo (R6.13): the store's own path and type rules,
+    /// always as bytes to save, never as a page, and audited. A file of rows and a Confidential store's files are refused:
+    /// a run masks what they hold.
+    /// </summary>
+    internal static async Task<IResult> DownloadAsync(
+        string? store, string? path, HttpContext context, NeuRailDbContext db, DocumentStoreProviders providers, AuditLog audit, CancellationToken cancellationToken)
+    {
+        // Tracked: a OneDrive refresh may renew the stored token.
+        var row = await db.DocumentStores.FirstOrDefaultAsync(each => each.Name == store, cancellationToken);
+        if (row is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        StorePaths.TryNormalize(path, out var file, out _);
+        if (row.Sensitivity == Sensitivity.Confidential || StorePaths.HoldsRows(file))
+        {
+            return TypedResults.Problem(
+                row.Sensitivity == Sensitivity.Confidential ? "This store is Confidential, so NeuRail doesn't hand out its files." : "NeuRail reads this file's rows and masks what is Confidential in them, so it doesn't hand out the file.",
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "The file can't be downloaded.");
+        }
+
+        Stream content;
+        try
+        {
+            content = await providers.For(row.Kind).OpenReadAsync(row, path ?? string.Empty, cancellationToken);
+        }
+        catch (DocumentStoreException exception)
+        {
+            return DocumentStoreEndpoints.Problem(exception);
+        }
+
+        try
+        {
+            await AuditFileAsync(AuditEventTypes.DocumentStoreFileDownloaded, row, file, context, db, audit, cancellationToken);
+        }
+        catch
+        {
+            await content.DisposeAsync();
+            throw;
+        }
+
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.Stream(content, "application/octet-stream", StorePaths.Names(file)[^1]);
     }
 
     // The subject is the store's name and the file's path inside it, cut to the audit subject's length.

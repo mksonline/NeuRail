@@ -1,5 +1,7 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
+using NeuRail.Core.Data;
+using NeuRail.Infrastructure.Tables.Engines;
 
 namespace NeuRail.Infrastructure.DocumentStores;
 
@@ -100,6 +102,15 @@ public static partial class StorePaths
     /// <returns>The joined path.</returns>
     public static string Combine(string first, string second) =>
         first.Length == 0 ? second : second.Length == 0 ? first : $"{first}/{second}";
+
+    /// <summary>
+    /// Whether a file holds rows NeuRail reads and masks, as a table or as a database: handing it out whole would show
+    /// what every run hides.
+    /// </summary>
+    /// <param name="path">A path in a store.</param>
+    /// <returns><see langword="true"/> for a CSV or TSV file, an Excel workbook or a SQLite database.</returns>
+    public static bool HoldsRows(string path) =>
+        TableFiles.CanRead(path) || SqliteEngine.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether a name is hidden by convention (it starts with a dot); hidden files and folders are skipped.</summary>
     /// <param name="name">A file or folder name.</param>

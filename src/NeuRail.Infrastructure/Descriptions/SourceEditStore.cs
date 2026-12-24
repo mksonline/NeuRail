@@ -64,7 +64,7 @@ internal sealed class SourceEditStore(FileArtifactStore contexts)
     private static OntologyDocument Document(IEnumerable<EditedObject> objects)
     {
         var taken = new HashSet<string>(StringComparer.Ordinal);
-        return OntologyDocument.Empty with { Classes = OntologyMap.Of(objects.Where(each => !each.Edits.IsEmpty).Select(each => (Free(taken, each.Edits.Name ?? each.Name), Thing(each)))) };
+        return OntologyDocument.Empty with { Classes = OntologyMap.Of(objects.Where(each => !each.Edits.IsEmpty).Select(each => (each.Edits.Name is { } given ? Free(taken, given) : Unnamed(taken, each.Name), Thing(each)))) };
     }
 
     private static OntologyClass Thing(EditedObject each)
@@ -87,6 +87,18 @@ internal sealed class SourceEditStore(FileArtifactStore contexts)
         for (var n = 2; !taken.Add(name); n++)
         {
             name = string.Create(CultureInfo.InvariantCulture, $"{wanted}{n}");
+        }
+
+        return name;
+    }
+
+    // Nobody named it: a second table of the name gets a number no name has, so it isn't taken for one (SourceNames).
+    private static string Unnamed(HashSet<string> taken, string table)
+    {
+        var name = table;
+        for (var n = 2; !taken.Add(name); n++)
+        {
+            name = string.Create(CultureInfo.InvariantCulture, $"{table} ({n})");
         }
 
         return name;
