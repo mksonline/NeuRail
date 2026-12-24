@@ -92,6 +92,7 @@
 | `Flowchemy:Limits:UploadBytes` | 20 MB | max upload size |
 | `Flowchemy:Limits:WidgetTimeoutSeconds` | 120 | per-widget timeout |
 | `Flowchemy:Limits:ToolLoopTimeoutSeconds` | 600 | the timeout of a widget that lists tools for its model, such as an Agent (DEC-142); the time an approval waits doesn't count |
+| `Flowchemy:Limits:WidgetTimeouts` | none | seconds for one widget type, by type id, in place of the two above (DEC-143); see below the table |
 | `Flowchemy:Limits:MaxWidgetsPerRun` | 200 | run size limit |
 | `Flowchemy:Limits:MaxPreviewLength` | 1000 | characters of each output shown in run previews |
 | `Flowchemy:Limits:MaxOutputCharacters` | 1,000,000 | characters a step may send on one output |
@@ -117,3 +118,14 @@
 | `Flowchemy:Artifacts:TrashDays` | 7 | how long swept or cleared artifacts wait in `trash/` |
 | `Flowchemy:Limits:SensitiveRequestsPerMinute` | 20 | rate limit per user (per address when signed out) and policy for sign-in, setup, credential tests, imports, exports and runs |
 | `Flowchemy:Limits:EditingRequestsPerMinute` | 120 | rate limit per user for Check (the editor sends it while the user edits), the run-control commands and saves |
+
+**A time limit for one widget type** (DEC-143), here 15 minutes for the Agent. Restart the server after a change:
+| Where | What to write |
+|---|---|
+| `appsettings.json`, under `Flowchemy`, `Limits` | `"WidgetTimeouts": { "flowchemy.agent": 900 }` |
+| Command line | `--Flowchemy:Limits:WidgetTimeouts:flowchemy.agent=900` |
+| PowerShell | `${env:Flowchemy__Limits__WidgetTimeouts__flowchemy.agent} = '900'` |
+| Linux shell | `env 'Flowchemy__Limits__WidgetTimeouts__flowchemy.agent=900' <the start command>`; `export` refuses a name with a dot or a dash |
+| `compose.yaml`, under `environment` | `Flowchemy__Limits__WidgetTimeouts__flowchemy.agent: "900"` |
+
+A value that isn't a whole number of at least 1 stops the start. An unknown type id is a warning in the log. One call to a model still ends after 5 minutes, so more than 300 helps only a widget that makes several calls.

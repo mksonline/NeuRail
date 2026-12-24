@@ -21,6 +21,13 @@ public sealed class NeuRailLimits
     /// </summary>
     public int ToolLoopTimeoutSeconds { get; set; } = 600;
 
+    /// <summary>
+    /// How long a widget of one type may run, in seconds, by type id, such as <c>"flowchemy.agent": 900</c> (DEC-143). A
+    /// type named here uses its number in place of the two above. Empty by default; casing doesn't count, as in any
+    /// configuration key.
+    /// </summary>
+    public Dictionary<string, int> WidgetTimeouts { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The most widgets one run may have; 200 by default.</summary>
     public int MaxWidgetsPerRun { get; set; } = 200;
 

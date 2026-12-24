@@ -148,6 +148,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-140](decisions/DEC-140.md) | 2026-12-24 | Accepted | The Agent: a loop with two budgets, and a list nobody can talk it out of | Engine and runs |
 | [DEC-141](decisions/DEC-141.md) | 2026-12-24 | Accepted | An approval is a question of its own, answered by the person who started the run | Security |
 | [DEC-142](decisions/DEC-142.md) | 2026-12-24 | Accepted | A widget whose model calls tools has its own time limit | Engine and runs |
+| [DEC-143](decisions/DEC-143.md) | 2026-12-24 | Accepted | The server can set a time limit for each widget type (adds to DEC-142) | Engine and runs |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

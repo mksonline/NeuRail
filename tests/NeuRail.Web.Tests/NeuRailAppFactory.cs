@@ -60,6 +60,9 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     /// <summary>The hosting environment; Production unless a test checks Development behaviour.</summary>
     public string EnvironmentName { get; init; } = "Production";
 
+    /// <summary>More configuration, by key, as a command line or an environment variable would set it.</summary>
+    public Dictionary<string, string> Settings { get; init; } = [];
+
     /// <summary>Every message the server logged.</summary>
     public ConcurrentQueue<string> Logs { get; } = new();
 
@@ -271,6 +274,11 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         }
 
         builder.UseSetting("Flowchemy:Tools:Enabled", ToolsEnabled ? "true" : "false");
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {

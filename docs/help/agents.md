@@ -33,7 +33,7 @@ A run that nobody watches can't ask, so the call is refused.
 |---|---|---|
 | Most steps | 10, at most 50 | Each call is a step, also one that fails or is refused. The agent then answers from what it found, with a warning. |
 | Most tokens | 50,000 | The agent stops with what it has, with a warning. |
-| Time | 10 minutes, set by the administrator | The step fails. |
+| Time | 10 minutes; the administrator can set another limit for Agents | The step fails. |
 
 **Check** shows the most model calls and tokens a run could use. After a run it uses the real numbers.
 
@@ -42,7 +42,7 @@ A run that nobody watches can't ask, so the call is refused.
 |---|---|
 | This model can't call tools | Pick one that can, such as `qwen3:4b`. |
 | The agent used up its steps | Raise **Most steps**, or ask for less at once. |
-| It didn't finish in time | A model on a small graphics card is slow: about 100 seconds for two lookups. Use fewer tools or a faster model, or ask the administrator for more time. |
+| It didn't finish in time | A model on a small graphics card is slow: about 100 seconds for two lookups. Use fewer tools or a faster model, or ask the administrator for more time: `Flowchemy:Limits:WidgetTimeouts`, with `"flowchemy.agent": 900` for 15 minutes. |
 | It forgets what it found | Ollama gives a model a short memory unless it is set otherwise (often 4,096 tokens). Give the model a longer context in Ollama, or use tools with short answers. |
 | A Confidential text is refused | Use a local model, and only tools that can't use the network. On Windows NeuRail can't cut a tool off the network, so every tool counts as one that can. |
 | The same tool call is refused each time | The tool was changed. Run again and confirm it. |

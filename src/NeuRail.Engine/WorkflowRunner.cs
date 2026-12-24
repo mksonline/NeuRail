@@ -58,6 +58,7 @@ public sealed class WorkflowRunner
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxWidgetsPerRun, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.WidgetTimeoutSeconds, 1, nameof(options));
+        options.CheckWidgetTimeouts();
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxPreviewLength, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxOutputCharacters, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SlowStepSeconds, 1, nameof(options));
@@ -983,9 +984,8 @@ public sealed class WorkflowRunner
             }
         }
 
-        // A widget whose model calls tools asks it many times in one step, so the server gives it longer (DEC-142); the
-        // project's own time per widget can only lower either.
-        var serverSeconds = widget.Descriptor.MayAsk(widget.Node.Properties) ? Math.Max(_options.ToolLoopTimeoutSeconds, _options.WidgetTimeoutSeconds) : _options.WidgetTimeoutSeconds;
+        // The server's limit depends on the widget (DEC-142, DEC-143); the project's own time per widget can only lower it.
+        var serverSeconds = _options.TimeoutSecondsOf(widget.Descriptor, widget.Node.Properties);
         var timeoutSeconds = Math.Min(state.Options.WidgetTimeoutSeconds ?? serverSeconds, serverSeconds);
         using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), _time);
         var context = CreateContext(widget, state, run, timeout, step);

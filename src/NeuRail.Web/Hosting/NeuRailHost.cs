@@ -37,6 +37,12 @@ internal static class NeuRailHost
         var dataDirectory = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, configuration["Flowchemy:DataDirectory"] ?? "App_Data"));
         var limits = configuration.GetSection("Flowchemy:Limits").Get<NeuRailLimits>() ?? new NeuRailLimits();
 
+        // The binder leaves out a map's value that isn't a whole number without a word, so the limit would silently not count (DEC-143).
+        if (configuration.GetSection("Flowchemy:Limits:WidgetTimeouts").GetChildren().FirstOrDefault(entry => !limits.WidgetTimeouts.ContainsKey(entry.Key)) is { } unread)
+        {
+            throw new InvalidOperationException($"{unread.Path} is \"{unread.Value}\". Write a whole number of seconds, at least 1, or remove the line.");
+        }
+
         // HTTPS outside `dotnet run` (Q9, DEC-063): a configured certificate file, created self-signed when missing.
         if (HttpsCertificate.ResolvePath(configuration, dataDirectory) is { } certificatePath)
         {
@@ -81,6 +87,7 @@ internal static class NeuRailHost
             PauseLimitMinutes = limits.PauseLimitMinutes,
             WidgetTimeoutSeconds = limits.WidgetTimeoutSeconds,
             ToolLoopTimeoutSeconds = limits.ToolLoopTimeoutSeconds,
+            WidgetTimeouts = limits.WidgetTimeouts,
             MaxPreviewLength = limits.MaxPreviewLength,
             MaxOutputCharacters = limits.MaxOutputCharacters,
             StepCacheSize = limits.StepCacheSize,
@@ -201,6 +208,14 @@ internal static class NeuRailHost
         if (!app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<MailOptions>>().Value.PickupDirectory is { Length: > 0 } folder)
         {
             app.Logger.LogWarning("Mail is written to {Folder}, not sent; set Flowchemy:Mail:Host to send it", folder);
+        }
+
+        // A mistyped type id would change nothing without a word. It isn't a failure: a widget package may be gone for now.
+        var catalog = app.Services.GetRequiredService<IWidgetCatalog>();
+        foreach (var type in app.Services.GetRequiredService<NeuRailLimits>().WidgetTimeouts.Keys
+            .Where(type => !catalog.Descriptors.Any(widget => string.Equals(widget.TypeId, type, StringComparison.OrdinalIgnoreCase))))
+        {
+            app.Logger.LogWarning("Flowchemy:Limits:WidgetTimeouts names {WidgetType}, but no widget has that type id, so its time limit isn't used", type);
         }
 
         if (app.Environment.IsDevelopment())
