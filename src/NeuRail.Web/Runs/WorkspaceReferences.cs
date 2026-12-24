@@ -6,6 +6,7 @@ using NeuRail.Core.Widgets;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.ApiKeys;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Ontologies;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Runs;
@@ -51,11 +52,7 @@ internal sealed class WorkspaceReferences(NeuRailDbContext db, ApiKeyUsage keys)
         ArgumentNullException.ThrowIfNull(name);
         if (editor == Editors.Ontology)
         {
-            // What it confirms and how it labels columns decide what a read gives.
-            return OntologyReference.TryParse(name, out var ontology)
-                && await db.Ontologies.AsNoTracking().Where(row => row.Name == ontology!.Name).Select(row => row.Document).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) is { } document
-                ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(document)))
-                : null;
+            return OntologyReference.TryParse(name, out var ontology) ? await OntologyStampAsync(ontology!.Name, cancellationToken).ConfigureAwait(false) : null;
         }
 
         var parts = new List<string?>();
@@ -95,5 +92,21 @@ internal sealed class WorkspaceReferences(NeuRailDbContext db, ApiKeyUsage keys)
         parts.AddRange([credential?.Kind, credential?.Settings, credential?.ProtectedSecrets]);
         var text = string.Join('\u001f', parts.Select(part => part ?? "\u0000"));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    // What an ontology confirms and how it labels columns decide what a read gives, and so does what people said on its sources.
+    private async Task<string?> OntologyStampAsync(string name, CancellationToken cancellationToken)
+    {
+        var row = await db.Ontologies.AsNoTracking().Where(row => row.Name == name).Select(row => new { row.Document, row.Format }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var layers = OntologySerializer.Read(row.Document, row.Format).Document is { } document
+            ? await WorkspaceOntologies.LayersAsync(db, document, cancellationToken).ConfigureAwait(false)
+            : OntologyDocument.Empty;
+        var said = layers.Classes.Count == 0 ? string.Empty : "\u001f" + OntologySerializer.Write(layers, OntologyFormat.Json);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(row.Document + said)));
     }
 }

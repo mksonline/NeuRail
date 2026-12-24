@@ -89,6 +89,47 @@ public sealed class TableReuseApiTests : IAsyncLifetime
         Assert.True(again.FromCache);
     }
 
+    [Fact]
+    public async Task Run_ItsSourceWasEdited_ReadsTheFileAgain()
+    {
+        var created = await _client.PostAsJsonAsync("api/v1/ontologies", new OntologyInputDto("People", null, OntologyFormat.Yaml, People.ReplaceLineEndings("\n")), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var project = await NeuRailAppFactory.CreateProjectAsync(_client, "People");
+        await RunAsync(project);
+        var kept = await RunAsync(project);
+
+        await TurnOffAsync("people.csv", "team");
+        var after = await RunAsync(project);
+        var again = await RunAsync(project);
+
+        Assert.True(kept.FromCache);
+        Assert.Contains("Blue", kept.Outputs[0].Text, StringComparison.Ordinal);
+        Assert.False(after.FromCache);
+        Assert.DoesNotContain("Blue", after.Outputs[0].Text, StringComparison.Ordinal);
+        Assert.Contains("Ana", after.Outputs[0].Text, StringComparison.Ordinal);
+        Assert.True(again.FromCache);
+    }
+
+    private async Task TurnOffAsync(string path, string column)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var row = await db.SourceDescriptions.IgnoreQueryFilters().SingleAsync(row => row.Name == path, Ct);
+        db.SourceEdits.Add(new SourceEdit
+        {
+            Id = Guid.NewGuid(),
+            WorkspaceId = row.WorkspaceId,
+            Source = row.Source,
+            Table = row.Table,
+            Object = row.Object,
+            SourceName = row.SourceName,
+            Name = row.Name,
+            Edits = new SourceEdits { Columns = new Dictionary<string, ColumnEdit>(StringComparer.Ordinal) { [column] = new() { Status = SourceEdits.Hidden } } }.Write(),
+            Version = 1,
+        });
+        await db.SaveChangesAsync(Ct);
+    }
+
     private async Task TagAsync(string path, string column)
     {
         await using var scope = _factory.Services.CreateAsyncScope();

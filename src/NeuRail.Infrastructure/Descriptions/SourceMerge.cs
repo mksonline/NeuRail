@@ -235,20 +235,22 @@ internal sealed class SourceMerge
         return [.. names];
     }
 
-    private static OntologyClass Edited(OntologyClass thing, SourceEdits edits)
+    /// <summary>A thing with what people said about its table or file.</summary>
+    /// <param name="thing">The thing.</param>
+    /// <param name="edits">What they said.</param>
+    /// <returns>The thing with it.</returns>
+    public static OntologyClass Edited(OntologyClass thing, SourceEdits edits)
     {
         thing = thing with { Aliases = edits.Aliases ?? [], Description = edits.Description };
         return edits.Status is null ? thing : thing.WithAnnotation(OntologyAnnotations.Status, Written(edits.Status));
     }
 
-    private static OntologySlot Edited(Detail detail, Dictionary<string, string> renamed, ColumnEdit? edit)
+    /// <summary>A detail with what people said about its column.</summary>
+    /// <param name="slot">The detail.</param>
+    /// <param name="edit">What they said.</param>
+    /// <returns>The detail with it.</returns>
+    public static OntologySlot Edited(OntologySlot slot, ColumnEdit edit)
     {
-        var slot = Reading(Linked(detail.Found, renamed), detail.Name, detail.Column);
-        if (edit is null)
-        {
-            return slot;
-        }
-
         slot = slot with { Aliases = edit.Aliases ?? [], Description = edit.Description };
         slot = edit.Status is null ? slot : slot.WithAnnotation(OntologyAnnotations.Status, Written(edit.Status));
         slot = edit.Label is { } label ? slot.WithAnnotation(OntologyAnnotations.Sensitivity, Lower(label)) : slot;
@@ -259,6 +261,12 @@ internal sealed class SourceMerge
                     ("from", OntologyValue.Of(Lower(edit.From ?? Sensitivity.Confidential))), ("reason", OntologyValue.Of(edit.Reason ?? string.Empty))))),
             }
             : slot;
+    }
+
+    private static OntologySlot Edited(Detail detail, Dictionary<string, string> renamed, ColumnEdit? edit)
+    {
+        var slot = Reading(Linked(detail.Found, renamed), detail.Name, detail.Column);
+        return edit is null ? slot : Edited(slot, edit);
     }
 
     // Several things can have a detail of one name: what they agree on is written once, the rest on each thing.

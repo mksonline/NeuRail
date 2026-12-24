@@ -11,7 +11,7 @@ namespace NeuRail.Core.Ontology;
 /// </summary>
 /// <remarks>
 /// A tag is found however its table is written (<see cref="OntologyTableKey.MayBe"/>). A lowered tag, a description and
-/// other names count only where source, table and column are written exactly so.
+/// other names count only where table and column are written exactly so, of a source with that very name.
 /// </remarks>
 public static class OntologyLayers
 {
@@ -50,7 +50,7 @@ public static class OntologyLayers
 
     private static OntologyClass Laid(OntologyDocument map, string name, OntologyClass thing, OntologyHome home, List<Said> about)
     {
-        var exact = about.Find(each => each.Home.Source == home.Source && each.Home.Table == home.Table);
+        var exact = about.Find(each => string.Equals(each.Home.Source, home.Source, StringComparison.OrdinalIgnoreCase) && each.Home.Table == home.Table);
         var same = about.FindAll(each => MayBeOneTable(each.Home, home));
         var laid = thing;
         // What a table holds isn't what one value of its column is.

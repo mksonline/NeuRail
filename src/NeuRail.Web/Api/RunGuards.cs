@@ -11,6 +11,7 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Network;
+using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using Microsoft.EntityFrameworkCore;
@@ -69,7 +70,7 @@ internal static class RunGuards
         {
             if (OntologySerializer.Read(row.Document, row.Format).Document is { } document)
             {
-                ontologies[row.Name] = document;
+                ontologies[row.Name] = await WorkspaceOntologies.LaidAsync(db, document, cancellationToken);
             }
         }
 

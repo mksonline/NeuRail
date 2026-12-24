@@ -3,13 +3,15 @@ using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Infrastructure.Ontologies;
 
 /// <summary>
 /// The widgets' way into the workspace's ontologies (<see cref="IOntologies"/>, C5): finds an ontology by name in the
-/// caller's workspace (the DbContext's filter) and reads its saved document with <see cref="OntologySerializer"/>.
+/// caller's workspace (the DbContext's filter), reads its saved document with <see cref="OntologySerializer"/> and lays what
+/// people said on its sources under it (R6.12), so every run uses it so.
 /// </summary>
 /// <param name="db">The workspace-scoped database.</param>
 public sealed class WorkspaceOntologies(NeuRailDbContext db) : IOntologies
@@ -26,7 +28,28 @@ public sealed class WorkspaceOntologies(NeuRailDbContext db) : IOntologies
         }
 
         var read = OntologySerializer.Read(row.Document, row.Format);
-        return read.Document
-            ?? throw new WidgetException($"The ontology \"{row.Name}\" can't be read.", "Open it on the Ontologies page and fix the problems listed there.");
+        return read.Document is { } document
+            ? await LaidAsync(db, document, cancellationToken).ConfigureAwait(false)
+            : throw new WidgetException($"The ontology \"{row.Name}\" can't be read.", "Open it on the Ontologies page and fix the problems listed there.");
+    }
+
+    /// <summary>An ontology as a run uses it: with what people said on its sources where it is silent.</summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="document">The ontology as it is stored.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The ontology; the same one when nobody edited its sources.</returns>
+    public static async Task<OntologyDocument> LaidAsync(NeuRailDbContext db, OntologyDocument document, CancellationToken cancellationToken) =>
+        OntologyLayers.Over(document, await LayersAsync(db, document, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>What people said on the sources of an ontology's things, as <see cref="OntologyLayers.Over"/> takes it.</summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="document">The ontology as it is stored.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>One thing per edited table or file; an empty document when nobody edited these sources.</returns>
+    public static Task<OntologyDocument> LayersAsync(NeuRailDbContext db, OntologyDocument document, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(document);
+        return SourceEditStore.LayersAsync(db, document, cancellationToken);
     }
 }

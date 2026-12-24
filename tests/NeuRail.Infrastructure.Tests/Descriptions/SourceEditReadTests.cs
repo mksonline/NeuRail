@@ -9,12 +9,12 @@ using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.Storage;
-using NeuRail.Infrastructure.Tables;
 using NeuRail.Infrastructure.Tests.Tables;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using static NeuRail.Infrastructure.Tests.Descriptions.SourceSaying;
 
 namespace NeuRail.Infrastructure.Tests.Descriptions;
 
@@ -210,25 +210,6 @@ public sealed class SourceEditReadTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Lowered_UnderANamedOntology_ChangesNothing()
-    {
-        _ontologies.Add("Hr", """
-            name: Hr
-            classes:
-              Employee:
-                slots: [id, Email]
-                annotations: { neurail.source: hr-db, neurail.table: Employees, neurail.status: confirmed }
-            slots:
-              id: { identifier: true, range: integer }
-              Email: {}
-            """);
-        await SayAsync("hr-db", "Employees", Lower("Email"));
-
-        Assert.Equal("Email", await MaskedAsync(Employees with { Ontology = "Hr" }));
-        Assert.Equal("Email", await MaskedAsync(new DataTableQuery { Connection = new("hr-db"), Sql = "SELECT Email FROM Employees", Ontology = "Hr" }));
-    }
-
-    [Fact]
     public async Task EditsCantBeRead_RunFails()
     {
         await using (var connection = new SqliteConnection(_host.Services.GetRequiredService<IOptions<StorageOptions>>().Value.ConnectionString))
@@ -352,8 +333,6 @@ public sealed class SourceEditReadTests : IAsyncLifetime
             described.Document.Classes.Single() is var (thing, its) ? its.Slots.Select(slot => OntologySensitivity.Of(slot, described.Document.SlotOf(thing, slot)!)) : [];
     }
 
-    private static (string Column, ColumnEdit Edit) Lower(string column) => (column, new ColumnEdit { Label = Sensitivity.Internal, From = Sensitivity.Confidential, Reason = "only test data" });
-
     private static DataTableQuery File(string path) => new() { Store = "Data", Path = path };
 
     private static CredentialInput Credential(string name, string path) =>
@@ -378,22 +357,7 @@ public sealed class SourceEditReadTests : IAsyncLifetime
         return await MaskedAsync(new DataTableQuery { Connection = new("hr-db"), Sql = sql });
     }
 
-    // As a save does: on the structure and in the place the source has now.
-    private async Task SayAsync(string source, string name, params (string Column, ColumnEdit Edit)[] edits)
-    {
-        await using var scope = _host.CreateScope();
-        var tables = scope.ServiceProvider.GetRequiredService<DataTableSource>();
-        var structure = source.StartsWith('$') ? (await tables.LookAsync(source, name, Token)).Structure
-            : (await tables.StructuresAsync(source, Token)).Structures.Single(each => each.Name == name);
-        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-        var known = await SourceEditStore.FindAsync(db, structure.Key.Source, [structure.Key.Table], Token);
-        var said = new SourceEdits
-        {
-            Columns = edits.ToDictionary(each => each.Column, each => each.Edit, StringComparer.Ordinal),
-        };
-        Assert.True(await SourceEditStore.PutAsync(db, structure, said.Reviewed(structure, await tables.PlaceOfAsync(source, Token)), known.FirstOrDefault(each => each.Object == structure.Object)?.Version ?? 0, "ada", DateTime.UtcNow, Token));
-        await db.SaveChangesAsync(Token);
-    }
+    private Task SayAsync(string source, string name, params (string Column, ColumnEdit Edit)[] edits) => _host.SayAsync(source, name, edits);
 
     private async Task<Table> ReadAsync(DataTableQuery query)
     {
