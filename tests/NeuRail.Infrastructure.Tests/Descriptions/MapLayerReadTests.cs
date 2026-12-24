@@ -144,14 +144,17 @@ public sealed class MapLayerReadTests : IAsyncLifetime
     [Theory]
     [InlineData("SELECT Email FROM main.Employees", "")]
     [InlineData("SELECT e.Email FROM main . Employees e", "")]
+    [InlineData("SELECT EMAIL FROM main.Employees", "Email")]
+    [InlineData("SELECT e.Email, e.email AS other FROM main.Employees e", "Email,other")]
     [InlineData("SELECT Email FROM Employees", "Email")]
     [InlineData("SELECT Email AS x FROM Employees", "x")]
     [InlineData("SELECT e.Email FROM \"Employees\" e", "Email")]
     [InlineData("SELECT Employees.Email FROM Employees", "Email")]
     [InlineData("SELECT Email FROM main.Employees WHERE id IN (SELECT id FROM Employees)", "Email")]
-    public async Task Select_TableWithoutTheSchemaThatWasLowered_IsMasked(string sql, string masked)
+    public async Task Select_NotWrittenAsWhatWasLowered_IsMasked(string sql, string masked)
     {
         // On a server with schemas, Employees alone is the login's own table or a synonym: not surely the one that was lowered.
+        // Such a server can also tell Email from EMAIL, two columns of one table.
         await OnlyEmployeesAsync("main.Employees");
         await SayUnderASchemaAsync("main.Employees", Lower("Email"));
 

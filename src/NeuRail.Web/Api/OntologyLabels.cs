@@ -23,6 +23,9 @@ internal static class OntologyLabels
         // Both sides are looked up alike, so a workbook whose sheet isn't named, which may be any, lowers nothing by itself.
         var (old, now) = (new Labels(before, removed), new Labels(after));
         var lowered = new List<(string Change, string? Why)>();
+        // A file's place was hidden for the name it spells, so the reason to show the name is the place's too.
+        var names = now.Columns.Where(column => column.Details.Any(each => after.IsFile(each.Thing)) && IsFileName(column.Column))
+            .SelectMany(column => column.Details, (column, each) => (column.Table, each.Why)).Where(each => each.Why is not null).ToLookup(each => each.Table, each => each.Why);
         foreach (var column in now.Columns)
         {
             // Looked up once per column: hundreds of thousands of details can read one.
@@ -32,7 +35,7 @@ internal static class OntologyLabels
             // A column that is lowered is said once, by its strictest detail; a detail that was stricter elsewhere, by its name.
             lowered.AddRange(column.Details.Select(each => (Detail: each, Name: NameOf(each), Stricter: old.Stricter(earlier, NameOf(each))))
                 .Where(each => label < each.Stricter && (each.Name == NameOf(strictest) || earlier is null || each.Stricter > earlier))
-                .Select(each => ($"{each.Name} {Lower(each.Stricter!.Value)} → {Lower(label)}", each.Detail.Why)));
+                .Select(each => ($"{each.Name} {Lower(each.Stricter!.Value)} → {Lower(label)}", each.Detail.Why ?? (after.IsFile(each.Detail.Thing) ? names[column.Table].FirstOrDefault() : null))));
         }
 
         return lowered;
@@ -48,7 +51,7 @@ internal static class OntologyLabels
         var now = new Labels(after);
         var gone = before is null ? []
             : new OntologyColumnLabels(before).Columns.Where(column => column.Label == Sensitivity.Confidential)
-                .SelectMany(column => column.Details.Where(detail => detail.Label == Sensitivity.Confidential).Select(detail => RemovedLabel.Of(before, column, detail)));
+                .SelectMany(column => column.Details.Where(detail => detail.Label == Sensitivity.Confidential).SelectMany(detail => Spelled(before, RemovedLabel.Of(before, column, detail), detail.Thing)));
         return gone.Concat(known)
             .Where(each => now.On(each.Home, each.Column) is null)
             .Select(each => each.Name is { } name && now.Stricter(null, name) is not null ? each with { Name = null } : each)
@@ -143,6 +146,16 @@ internal static class OntologyLabels
     // Only a thing with a source and a table is read; any other is known by its name alone, so it can't stand in for a table.
     private static OntologyTableKey TableOf(OntologyDocument document, string thing) =>
         OntologyTableKey.Of(document, thing) ?? OntologyTableKey.Nowhere(thing);
+
+    // A file's name that was hidden is remembered for its place as well, which spells it.
+    private static IEnumerable<RemovedLabel> Spelled(OntologyDocument document, RemovedLabel label, string thing) =>
+        document.IsFile(thing) && IsFileName(label.Column)
+            ? new[] { StoreFolder.Name, StoreFolder.File, StoreFolder.Link }.Where(column => !string.Equals(column, label.Column, StringComparison.OrdinalIgnoreCase)).Select(column => label with { Column = column, Name = null }).Prepend(label)
+            : [label];
+
+    private static bool IsFile(this OntologyDocument document, string thing) => StoreFolder.IsFolder(document.HomeOf(thing)?.Table);
+
+    private static bool IsFileName(string column) => string.Equals(column, StoreFolder.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(column, StoreFolder.File, StringComparison.OrdinalIgnoreCase);
 
     // Names may hold dots, so two details can have one full name: the stricter label counts there too.
     private static string NameOf(OntologyColumnDetail detail) => $"{detail.Thing}.{detail.Detail}";

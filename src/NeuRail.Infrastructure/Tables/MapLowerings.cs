@@ -33,23 +33,24 @@ internal static class MapLowerings
         {
             if (!ReferenceEquals(thing, map.Classes[name])
                 && laid.HomeOf(name) is { } home
-                && OntologyTableKey.SourceOf(home.Source) == OntologyTableKey.SourceOf(source)
-                && !(tokens is not null ? IsOnly(tokens, home.Table) : IsSame(named!.Trim(), home.Table, isFile)))
+                && OntologyTableKey.SourceOf(home.Source) == OntologyTableKey.SourceOf(source))
             {
-                classes = classes.SetItem(name, WithoutLowered(map, laid, name));
+                var isTable = tokens is not null ? IsOnly(tokens, home.Table) : IsSame(named!.Trim(), home.Table, isFile);
+                classes = classes.SetItem(name, WithoutLowered(map, laid, name, column => isTable && (tokens is null || !HasSchema(home.Table) || IsWrittenSo(tokens, column))));
             }
         }
 
         return laid with { Classes = classes };
     }
 
-    private static OntologyClass WithoutLowered(OntologyDocument map, OntologyDocument laid, string name)
+    private static OntologyClass WithoutLowered(OntologyDocument map, OntologyDocument laid, string name, Func<string, bool> isSure)
     {
         var thing = laid.Classes[name];
         var usage = thing.SlotUsage;
         foreach (var (detail, slot) in thing.SlotUsage)
         {
-            if (OntologySensitivity.Label(slot) is < Sensitivity.Confidential && map.SlotOf(name, detail)?.Annotations.ContainsKey(OntologyAnnotations.Sensitivity) != true)
+            if (OntologySensitivity.Label(slot) is < Sensitivity.Confidential && map.SlotOf(name, detail) is { } own
+                && !own.Annotations.ContainsKey(OntologyAnnotations.Sensitivity) && !isSure(OntologyNames.ColumnOf(detail, own)))
             {
                 usage = usage.SetItem(detail, slot with
                 {
@@ -63,7 +64,13 @@ internal static class MapLowerings
 
     // A source with schemas names its tables with them. One without, such as SQLite, takes a name in any case.
     private static bool IsSame(string written, string table, bool isFile) =>
-        string.Equals(written, table, isFile || table.Contains('.', StringComparison.Ordinal) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        string.Equals(written, table, isFile || HasSchema(table) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasSchema(string table) => table.Contains('.', StringComparison.Ordinal);
+
+    // Such a source can also tell Note from note, two columns of one table; the ontology's check of a query can't.
+    private static bool IsWrittenSo(IReadOnlyList<QueryToken> tokens, string column) =>
+        tokens.All(token => token.Kind is not (QueryTokenKind.Word or QueryTokenKind.QuotedName) || token.Value == column || OntologyTableKey.Fold(token.Value) != OntologyTableKey.Fold(column));
 
     // Judged on every place the table's name stands in the query, not on what follows FROM, so none is missed: each must be
     // the table in full, or what a column is written after (pay.email), whose table stands elsewhere.
