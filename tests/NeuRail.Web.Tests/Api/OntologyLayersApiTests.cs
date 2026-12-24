@@ -110,7 +110,7 @@ public sealed class OntologyLayersApiTests : IAsyncLifetime
         async Task<List<string>> CodesAsync()
         {
             var response = await _client.PostAsJsonAsync($"api/v1/projects/{project}/workflows/main/check", new CheckRequestDto(workflow), Ct);
-            return [.. (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!.Issues.Select(issue => issue.Issue.Code)];
+            return [.. (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!.Issues.Select(issue => issue.Code)];
         }
     }
 

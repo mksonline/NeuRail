@@ -1,3 +1,4 @@
+using NeuRail.Core.Validation;
 using Microsoft.AspNetCore.Components;
 using NeuRail.Core.Runs;
 using NeuRail.Web.Client.Api;
@@ -47,7 +48,7 @@ public sealed partial class LiveTerminal
     /// and advice, each opening its widget.
     /// </summary>
     [Parameter]
-    public IReadOnlyList<CheckIssueDto> Problems { get; set; } = [];
+    public IReadOnlyList<ValidationIssue> Problems { get; set; } = [];
 
     /// <summary>Gets or sets the run's steps in order, for the timeline (R3.5).</summary>
     [Parameter]
@@ -111,17 +112,18 @@ public sealed partial class LiveTerminal
     /// <param name="problems">The open problems.</param>
     /// <param name="labelOf">A widget's label by id.</param>
     /// <returns>One line per problem.</returns>
-    public static IReadOnlyList<ConsoleEntry> ProblemLines(IReadOnlyList<CheckIssueDto> problems, Func<string, string> labelOf)
+    public static IReadOnlyList<ConsoleEntry> ProblemLines(IReadOnlyList<ValidationIssue> problems, Func<string, string> labelOf)
     {
         ArgumentNullException.ThrowIfNull(problems);
         ArgumentNullException.ThrowIfNull(labelOf);
         return [.. problems.Select((item, index) => new ConsoleEntry(
             index + 1,
-            item.WidgetId,
-            RunMonitor.LevelOf(item.Issue.Severity),
-            (item.WidgetId is { } widget ? labelOf(widget) + ": " : string.Empty) + RunMonitor.IssueLine(item.Issue))
+            item.Target?.WidgetId,
+            RunMonitor.LevelOf(item.Severity),
+            (item.Target?.WidgetId is { } widget ? labelOf(widget) + ": " : string.Empty) + RunMonitor.IssueLine(item))
         {
             Kind = LineKind.Issue,
+            Target = item.Target,
         })];
     }
 

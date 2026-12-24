@@ -36,6 +36,20 @@ public sealed partial class TerminalLine
     [Parameter]
     public EventCallback<string> OnShowStep { get; set; }
 
+    // An issue's line opens its field, port, link or frame too (R7.12).
+    private async Task ShowAsync()
+    {
+        if (Entry.WidgetId is { } widgetId)
+        {
+            await OnShowStep.InvokeAsync(widgetId);
+        }
+
+        if (Entry.Target is { } target)
+        {
+            Session?.Show(target);
+        }
+    }
+
     /// <inheritdoc />
     protected override bool ShouldRender()
     {

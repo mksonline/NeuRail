@@ -104,7 +104,7 @@ public sealed class EditorModelTests
         Assert.Null(node.Descriptor);
         Assert.Equal("acme.gone", node.DisplayName);
         Assert.Empty(_model.Links);
-        Assert.Contains("doesn't offer the widget type acme.gone", Assert.Single(_model.IssuesOf(node)).Message, StringComparison.Ordinal);
+        Assert.Contains("Unknown widget type \"acme.gone\".", Assert.Single(_model.IssuesOf(node)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public sealed class EditorModelTests
     [InlineData("out.text", "in.text", null, "Link an output")]
     [InlineData("in.missing", "out.text", null, "Link an output")]
     [InlineData("in.text", "gone.text", null, "isn't on the canvas")]
-    [InlineData("in.text", "sink.documents", null, "gives text, but Document Sink's Documents takes documents")]
+    [InlineData("in.text", "sink.documents", null, "\"in.text\" sends text, but \"sink.documents\" takes documents")]
     [InlineData("in.text", "template.input", "mood", "has no input named mood")]
     [InlineData("in.text", "out.text", "mood", "has no input named mood")]
     public void CheckLink_Refused_SaysWhy(string from, string to, string? name, string reason)

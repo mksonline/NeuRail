@@ -536,3 +536,10 @@
 ::deep .field-note.info {
     color: var(--mud-palette-info-darken);
 }
+
+/* What a click on an issue opened (R7.12). */
+.port-row.shown,
+.card ::deep .field.shown {
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px var(--mud-palette-primary);
+}

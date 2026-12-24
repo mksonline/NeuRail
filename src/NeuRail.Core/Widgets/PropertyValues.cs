@@ -125,7 +125,7 @@ internal static class PropertyValues
         return false;
     }
 
-    private static bool TryGetNumber(JsonNode node, out double number)
+    internal static bool TryGetNumber(JsonNode? node, out double number)
     {
         number = 0;
         if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.Number)

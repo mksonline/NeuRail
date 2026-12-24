@@ -18,8 +18,8 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
 {
     private readonly Dictionary<string, StepState> _steps = new(StringComparer.Ordinal);
     private readonly List<ConsoleEntry> _console = [];
-    private readonly List<RunIssue> _issues = [];
-    private readonly List<RunIssue> _refused = [];
+    private readonly List<ValidationIssue> _issues = [];
+    private readonly List<ValidationIssue> _refused = [];
     private readonly List<RunResult> _results = [];
     private readonly List<IterationState> _iterations = [];
     private readonly List<TimelineEntry> _timeline = [];
@@ -52,21 +52,15 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     public IReadOnlyList<ConsoleEntry> Console => _console;
 
     /// <summary>The Issues: the checks' issues, failures and the recommendations after each step.</summary>
-    public IReadOnlyList<RunIssue> Issues => _issues;
+    public IReadOnlyList<ValidationIssue> Issues => _issues;
 
     /// <summary>The issues that ended the last run before or as it started and that name a widget (R4.13): its card shows them.</summary>
-    public IReadOnlyList<RunIssue> Refused => _refused;
+    public IReadOnlyList<ValidationIssue> Refused => _refused;
 
     /// <summary>
     /// Takes the refused run's issues off the cards: a Check made since says what holds now. The Issues tab keeps the run's list.
     /// </summary>
     public void ClearRefused() => _refused.Clear();
-
-    /// <summary>
-    /// Reads the widget and property an issue's path points into, in the workflow the run was sent with; without it a
-    /// refused run's issues stay on the workflow as a whole, as for a stored run.
-    /// </summary>
-    public Func<string?, Api.IssueTarget>? TargetOf { get; init; }
 
     /// <summary>An issue as one terminal line (R4.14): its code, what happened and what to do.</summary>
     /// <param name="issue">The issue.</param>
@@ -339,8 +333,8 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                     $"{LabelOf(owner)}: {place} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.", LineKind.Item);
                 break;
             case IssueRaised raised:
-                _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
-                Log(raised.WidgetId, LevelOf(raised.Issue.Severity), IssueLine(raised.Issue), LineKind.Issue);
+                _issues.Add(raised.Issue.Target is null ? raised.Issue.On(raised.WidgetId) : raised.Issue);
+                Log(raised.WidgetId, LevelOf(raised.Issue.Severity), IssueLine(raised.Issue), LineKind.Issue, target: raised.Issue.Target);
                 break;
             case ResultPublished { DataType: "answer" } published when AnswerOf(published.Value) is { } answer:
                 LastAnswer = (published.WidgetId, answer);
@@ -531,9 +525,9 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     private void AddFailure(WidgetFailed failed)
     {
         var code = failed.Code ?? IssueCodes.WidgetFailure;
-        if (!_issues.Exists(item => item.WidgetId == failed.WidgetId && item.Issue.Code == code && item.Issue.Message == failed.Message))
+        if (!_issues.Exists(item => item.Target?.WidgetId == failed.WidgetId && item.Code == code && item.Message == failed.Message))
         {
-            _issues.Add(new RunIssue(failed.WidgetId, ValidationIssue.Error(code, failed.Message, failed.Recommendation)));
+            _issues.Add(ValidationIssue.Error(code, failed.Message, failed.Recommendation).On(failed.WidgetId));
         }
     }
 
@@ -544,16 +538,13 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         Approval = null;
         Status = completed.Status;
         ElapsedMilliseconds = completed.ElapsedMilliseconds;
-        // The issues of a run the server refused keep their widget and property (R4.13), so each shows on its card and
-        // under its field, and its terminal line opens that widget; one line per problem, with its advice (R4.14).
-        var placed = completed.Issues.Select(issue => TargetOf?.Invoke(issue.Path) is { WidgetId: not null } target
-            ? new RunIssue(target.WidgetId, issue) { Property = target.Property }
-            : new RunIssue(null, issue)).ToList();
-        _issues.InsertRange(0, placed);
-        _refused.AddRange(placed.Where(item => item.WidgetId is not null));
-        foreach (var item in placed)
+        // The issues of a run the server refused say what they are about (R7.12), so each shows on its card, port or field,
+        // and its terminal line opens it; one line per problem, with its advice (R4.14).
+        _issues.InsertRange(0, completed.Issues);
+        _refused.AddRange(completed.Issues.Where(issue => issue.Target?.WidgetId is not null));
+        foreach (var issue in completed.Issues)
         {
-            Log(item.WidgetId, LevelOf(item.Issue.Severity), IssueLine(item.Issue), LineKind.Issue);
+            Log(issue.Target?.WidgetId, LevelOf(issue.Severity), IssueLine(issue), LineKind.Issue, target: issue.Target);
         }
 
         Log(null, completed.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Error, completed.Status switch
@@ -606,8 +597,8 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         });
     }
 
-    private void Log(string? widgetId, RunLevel level, string text, LineKind kind = LineKind.Run) =>
-        _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text) { Kind = kind, Indent = IndentOf(widgetId) });
+    private void Log(string? widgetId, RunLevel level, string text, LineKind kind = LineKind.Run, IssueTarget? target = null) =>
+        _console.Add(new ConsoleEntry(_console.Count + 1, widgetId, level, text) { Kind = kind, Indent = IndentOf(widgetId), Target = target });
 
     // The widget whose frame an item belongs to. Run events name the frame, and a stored run's frame may be gone from the
     // canvas; but a frame's owner is always the last widget that started before the frame's first item.
@@ -807,6 +798,9 @@ public sealed record ConsoleEntry(int Number, string? WidgetId, RunLevel Level, 
 
     /// <summary>A trace entry's details (DEC-070), such as the context pack or the query; <see langword="null"/> for other lines.</summary>
     public IReadOnlyDictionary<string, string>? Details { get; init; }
+
+    /// <summary>What an issue's line is about, so a click opens it (R7.12); <see langword="null"/> for other lines.</summary>
+    public IssueTarget? Target { get; init; }
 }
 
 /// <summary>What a Console line tells: a run event or a trace entry's <see cref="TraceKind"/> (R3.3).</summary>
@@ -920,15 +914,6 @@ public sealed record StepMetrics(long? ElapsedMilliseconds, bool FromCache, Mode
         ArgumentNullException.ThrowIfNull(failed);
         return new(null, false, failed.Usage, failed.Why);
     }
-}
-
-/// <summary>An entry of the Issues tab.</summary>
-/// <param name="WidgetId">The widget it is about, or <see langword="null"/> for the workflow.</param>
-/// <param name="Issue">The issue.</param>
-public sealed record RunIssue(string? WidgetId, ValidationIssue Issue)
-{
-    /// <summary>The widget's property the issue is about, when its path points into one (R4.13).</summary>
-    public string? Property { get; init; }
 }
 
 /// <summary>A result an output widget published.</summary>

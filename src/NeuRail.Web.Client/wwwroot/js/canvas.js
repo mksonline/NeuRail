@@ -728,6 +728,33 @@ export function attach(root, dotnet, options) {
             apply();
             notifyViewport();
         },
+        /** Brings a widget's field or port, or its card, or a frame into view, and gives a field the focus. */
+        show: (node, property, port, frame) => {
+            const card = node && world.querySelector(`[data-node="${CSS.escape(node)}"]`);
+            const field = card && property && card.querySelector(`[data-field="${CSS.escape(property)}"]`);
+            const shown = field
+                || (card && port && card.querySelector(`[data-port-in="${CSS.escape(port)}"], [data-port-out="${CSS.escape(port)}"]`))
+                || card
+                || (frame && world.querySelector(`[data-frame="${CSS.escape(frame)}"]`));
+            if (!shown) {
+                return;
+            }
+
+            const [box, area, margin] = [shown.getBoundingClientRect(), root.getBoundingClientRect(), 24];
+            const fits = (start, end, from, to) => start >= from + margin && end <= to - margin;
+            if (!fits(box.left, box.right, area.left, area.right) || !fits(box.top, box.bottom, area.top, area.bottom)) {
+                // Its middle to the middle; what is taller or wider than the canvas starts at the edge.
+                view = {
+                    ...view,
+                    x: view.x + Math.max(area.left + margin, area.left + (area.width - box.width) / 2) - box.left,
+                    y: view.y + Math.max(area.top + margin, area.top + (area.height - box.height) / 2) - box.top,
+                };
+                apply();
+                notifyViewport();
+            }
+
+            field?.querySelector("input:not([type=hidden]), textarea, select, button, [tabindex]")?.focus({ preventScroll: true });
+        },
         /** The centre of the visible canvas, in world coordinates, where a clicked widget goes. */
         centre: () => toWorld(root.getBoundingClientRect().left + root.clientWidth / 2, root.getBoundingClientRect().top + root.clientHeight / 2),
         /** A point in the page in world coordinates, for a widget dropped from the panel. */

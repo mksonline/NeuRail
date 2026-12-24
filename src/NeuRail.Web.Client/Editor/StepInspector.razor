@@ -1,3 +1,4 @@
+@using NeuRail.Core.Validation
 @using NeuRail.Core.Runs
 <aside class="inspector" aria-label="Step Inspector" id="inspector">
     <header class="inspector-bar">
@@ -362,24 +363,24 @@
 
 @code {
     // The Issues list, shared by Check and the last run.
-    private RenderFragment IssueList(IReadOnlyList<RunIssue> issues, string id) => __builder =>
+    private RenderFragment IssueList(IReadOnlyList<ValidationIssue> issues, string id) => __builder =>
     {
         <ul class="issues" aria-label="Issues" id="@id">
             @foreach (var item in issues)
             {
                 <li class="issue">
-                    <MudIcon Icon="@IconOf(item.Issue.Severity)" Color="@ColorOf(item.Issue.Severity)" Size="Size.Small" aria-label="@item.Issue.Severity.ToString()" role="img" />
+                    <MudIcon Icon="@IconOf(item.Severity)" Color="@ColorOf(item.Severity)" Size="Size.Small" aria-label="@item.Severity.ToString()" role="img" />
                     <div class="issue-body">
-                        <div class="issue-head">@item.Issue.Code@(item.WidgetId is { } widget ? $" · {LabelOf(widget)}" : string.Empty)</div>
-                        <div>@item.Issue.Message</div>
-                        @if (item.Issue.Recommendation is { } recommendation)
+                        <div class="issue-head">@item.Code@(item.Target?.WidgetId is { } widget ? $" · {LabelOf(widget)}" : string.Empty)</div>
+                        <div>@item.Message</div>
+                        @if (item.Recommendation is { } recommendation)
                         {
                             <div class="mud-text-secondary">→ @recommendation</div>
                         }
                     </div>
-                    @if (item.WidgetId is { } widgetId)
+                    @if (item.Target is { } target)
                     {
-                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowStepAsync(widgetId))">Show step</MudButton>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowIssueAsync(target))">@(target.WidgetId is null ? "Show" : "Show step")</MudButton>
                     }
                 </li>
             }

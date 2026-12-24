@@ -71,7 +71,7 @@ public sealed class EditorComponentTests : ClientTestContext
 
         var cut = RenderCard("old");
 
-        Assert.Contains("doesn't offer the widget type acme.gone", cut.Find(".section").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Unknown widget type \"acme.gone\".", cut.Find(".section").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public sealed class EditorComponentTests : ClientTestContext
 
         Assert.Empty(cut.FindAll(".card.in-loop"));
         Assert.Empty(cut.FindAll("g.link.in-loop"));
-        Assert.DoesNotContain(session.IssuesOf(model.Find("llm")!), item => item.Issue.Code == NeuRail.Core.Validation.IssueCodes.Cycle);
+        Assert.DoesNotContain(session.IssuesOf(model.Find("llm")!), item => item.Code == NeuRail.Core.Validation.IssueCodes.Cycle);
     }
 
     [Fact]
@@ -434,16 +434,16 @@ public sealed class EditorComponentTests : ClientTestContext
     public void NodeCard_UpgradedOnOpening_SaysWhatChangedUntilForgotten()
     {
         // R4.17: the upgrade note of the workflow just opened shows on the widget's card.
-        _session.SetUpgrades([new CheckIssueDto("llm", NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"llm\" was version 1 and is now version 2. Its Store moved.", "None needed; save or export to keep the new version."))]);
+        _session.SetUpgrades([NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"llm\" was version 1 and is now version 2. Its Store moved.", "None needed; save or export to keep the new version.").On("llm")]);
 
         var cut = RenderCard("llm");
 
         Assert.Contains("Its Store moved.", cut.Find(".issues-badge").GetAttribute("aria-label"), StringComparison.Ordinal);
-        Assert.Contains(_session.OpenIssues(), item => item.Issue.Code == NeuRail.Core.Validation.IssueCodes.WidgetMigrated);
+        Assert.Contains(_session.OpenIssues(), item => item.Code == NeuRail.Core.Validation.IssueCodes.WidgetMigrated);
 
         _session.SetUpgrades([]);
 
-        Assert.DoesNotContain(_session.OpenIssues(), item => item.Issue.Code == NeuRail.Core.Validation.IssueCodes.WidgetMigrated);
+        Assert.DoesNotContain(_session.OpenIssues(), item => item.Code == NeuRail.Core.Validation.IssueCodes.WidgetMigrated);
         Assert.Throws<ArgumentNullException>(() => _session.SetUpgrades(null!));
     }
 

@@ -195,7 +195,7 @@ internal static class RunEndpoints
             .Select(node => new WidgetUpgradeDto(node.Id, node.Version, catalog.TryGetDescriptor(node.Type, out var descriptor) ? descriptor.Version : node.Version))
             .ToList();
         return TypedResults.Ok(new CheckResultDto(
-            [.. issues.Select(issue => CheckIssueDto.Of(workflow!, issue))],
+            [.. issues.Select(issue => issue.In(workflow!))],
             estimate,
             upgrades));
     }

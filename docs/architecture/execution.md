@@ -9,6 +9,8 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddNeuRailEngine(options)` regis
    - the graph (FCH4001–FCH4006);
    - the structural checks a run depends on.
 
+   The rules the browser runs too (required, range, references, expressions, link types, unlinked inputs, loops) are Core's, in `Validation/` (DEC-146). Each issue leaves with its target (`ValidationIssue.In(workflow)`), so a click opens the field, port, link or frame.
+
    Paths are relative to the workflow; import adds the `workflows[i].` prefix.
 2. **Order** the widgets topologically, ties in workflow order, starters first. A frame counts as one block in the outer order, its owner standing for its widgets, and its widgets get their own order inside, so the loop-back link isn't a cycle; links that cross a frame other than through its owner are FCH4010. A cycle is FCH4005 with its route (`a → b → a`), reported one at a time.
 3. **Run** with `WorkflowRunner.RunAsync(workflow, workspaceId, options, ct)`, which returns `IAsyncEnumerable<RunEvent>`. `RunOptions` says whether cached steps may be reused (`UseCache`) and, for Run this step, which widget to run (`TargetWidgetId`): then only it and the widgets it depends on run. `TargetMode = RunToHere` (DEC-091) makes it Run to here: the same steps, but the target may come from the cache too. `Scope` (the editor passes `{project}/{workflow}`) keeps one workflow's *Why did this run?* comparisons apart from another's.

@@ -27,7 +27,7 @@ internal static class PropertyCheck
         [
             .. binding,
             .. WidgetValidator.Validate(widget).Where(issue => !unreadable.Contains(issue.Path)),
-            .. ReferenceChecks.Check(descriptor, properties),
+            .. descriptor.Properties.Select(property => ReferenceRules.Check(property, properties?[property.Id])).OfType<ValidationIssue>(),
         ];
     }
 

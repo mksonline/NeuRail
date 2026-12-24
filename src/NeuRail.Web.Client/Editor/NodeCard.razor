@@ -70,7 +70,7 @@
                 <h3 class="section-title">Inputs</h3>
                 @foreach (var port in descriptor.Inputs)
                 {
-                    <div class="port-row" @key="port.Id">
+                    <div class="@InRowClass(port.Id)" @key="port.Id">
                         <span class="@InPortClass(port.Id)" data-port-in="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: takes {port.DataType}")"
                               tabindex="-1" aria-label="@($"{port.Label} input of {Node.DisplayName}")"
                               style="@PortColor(port.DataType)"></span>
@@ -78,6 +78,13 @@
                         @if (port.Description is { } description)
                         {
                             <MudTooltip Text="@description"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Class="info" aria-label="@description" role="img" /></MudTooltip>
+                        }
+                        @if (PortIssues(port.Id) is { Count: > 0 } issues)
+                        {
+                            <MudTooltip Text="@TextOf(issues)" Placement="Placement.Top">
+                                <MudIcon Icon="@IconOf(EditorIssues.Highest(issues))" Color="@ColorOf(EditorIssues.Highest(issues))" Size="Size.Small" Class="port-issue"
+                                         aria-label="@($"{port.Label}: {TextOf(issues)}")" role="img" />
+                            </MudTooltip>
                         }
                     </div>
                     @if (port.Multiple)
@@ -108,11 +115,11 @@
                 }
                 else
                 {
-                    <button type="button" class="additional" aria-expanded="@(_showAdvanced ? "true" : "false")" @onclick="ToggleAdvanced">
-                        <MudIcon Icon="@(_showAdvanced ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                    <button type="button" class="additional" aria-expanded="@(ShowsAdvanced ? "true" : "false")" @onclick="ToggleAdvanced">
+                        <MudIcon Icon="@(ShowsAdvanced ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
                         Additional parameters
                     </button>
-                    @if (_showAdvanced)
+                    @if (ShowsAdvanced)
                     {
                         @foreach (var property in AdvancedProperties)
                         {
@@ -150,7 +157,7 @@
     else
     {
         <section class="section">
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Issues[0].Issue.Message</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Issues[0].Message</MudText>
         </section>
     }
 </div>

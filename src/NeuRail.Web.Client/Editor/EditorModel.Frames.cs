@@ -198,13 +198,6 @@ public sealed partial class EditorModel
         FrameHolding(id)?.Members.Remove(id);
     }
 
-    // The link from a frame's last widget back into the frame widget's result input closes the loop by design: the
-    // engine runs the frame as one block, so it isn't a cycle (R2.17).
-    private bool IsLoopBack(PortAddress from, PortAddress to) =>
-        FrameOf(to.WidgetId) is { } frame
-        && Find(to.WidgetId)?.Descriptor?.Frame?.ResultInput == to.PortId
-        && frame.Members.Contains(from.WidgetId);
-
     private string NewFrameId()
     {
         for (var i = 1; ; i++)

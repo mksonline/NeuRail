@@ -282,7 +282,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         _model.SetProperty("fields", "store", JsonValue.Create("$store:Gone"));
         var cut = RenderField("fields", "store");
 
-        Assert.Contains("refers to the document store Gone, which doesn't exist", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("no document store named", cut.Markup, StringComparison.Ordinal);
         cut.On(".mud-select-input", each => each.MouseDown());
         Assert.Equal(["$store:Gone"], Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
     }
@@ -322,7 +322,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         cut.On("input[aria-label='Variables: name 1']", each => each.Change("who"));
         cut.On("input[aria-label='Variables: value 1']", each => each.Change("$api:OpenAIKey"));
         Assert.Equal("$api:OpenAIKey", _model.Find("prompt-template")!.Properties["variables"]!["who"]!.GetValue<string>());
-        Assert.Contains("can't hold an API key", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("refers to an API key", cut.Markup, StringComparison.Ordinal);
 
         cut.On("button[aria-label='Remove who']", each => each.Click());
         Assert.False(_model.Find("prompt-template")!.IsSet("variables"));
@@ -377,9 +377,9 @@ public sealed class PropertyEditorTests : ClientTestContext
         // R4.13: the server's issue keeps its property, and a field has a warning state beside its error state.
         _session.SetCheck(new CheckResultDto(
             [
-                new CheckIssueDto("fields", NeuRail.Core.Validation.ValidationIssue.Warning(NeuRail.Core.Validation.IssueCodes.SecretInProperty, "Path holds what looks like a secret.", "Use an API key.")) { Property = "path" },
-                new CheckIssueDto("fields", NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.QuerySelectStar, "Name the columns.")) { Property = "path" },
-                new CheckIssueDto("fields", NeuRail.Core.Validation.ValidationIssue.Warning(NeuRail.Core.Validation.IssueCodes.SecretInProperty, "Another field's.")) { Property = "authorization" },
+                NeuRail.Core.Validation.ValidationIssue.Warning(NeuRail.Core.Validation.IssueCodes.SecretInProperty, "Path holds what looks like a secret.", "Use an API key.").On("fields", "path"),
+                NeuRail.Core.Validation.ValidationIssue.Info(NeuRail.Core.Validation.IssueCodes.QuerySelectStar, "Name the columns.").On("fields", "path"),
+                NeuRail.Core.Validation.ValidationIssue.Warning(NeuRail.Core.Validation.IssueCodes.SecretInProperty, "Another field's.").On("fields", "authorization"),
             ],
             new CostEstimateDto(0, 0, 0, 0, null),
             []));
@@ -397,7 +397,7 @@ public sealed class PropertyEditorTests : ClientTestContext
     {
         _model.SetProperty("llm-chat", "model", JsonValue.Create("echo"));
         _session.SetCheck(new CheckResultDto(
-            [new CheckIssueDto("llm-chat", NeuRail.Core.Validation.ValidationIssue.Error(NeuRail.Core.Validation.IssueCodes.InvalidPropertyValue, "Set an assistant or a connection, not both.", "Clear one of them.")) { Property = "model" }],
+            [NeuRail.Core.Validation.ValidationIssue.Error(NeuRail.Core.Validation.IssueCodes.InvalidPropertyValue, "Set an assistant or a connection, not both.", "Clear one of them.").On("llm-chat", "model")],
             new CostEstimateDto(0, 0, 0, 0, null),
             []));
 

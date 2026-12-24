@@ -477,12 +477,12 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Equal(5, opened.Upgrades.Count);
         Assert.All(opened.Upgrades, note =>
         {
-            Assert.Equal(IssueCodes.WidgetMigrated, note.Issue.Code);
-            Assert.Equal(IssueSeverity.Info, note.Issue.Severity);
-            Assert.Contains("was version 1 and is now version 2.", note.Issue.Message, StringComparison.Ordinal);
-            Assert.Equal(2, opened.Document.Widgets.Single(node => node.Id == note.WidgetId).Version);
+            Assert.Equal(IssueCodes.WidgetMigrated, note.Code);
+            Assert.Equal(IssueSeverity.Info, note.Severity);
+            Assert.Contains("was version 1 and is now version 2.", note.Message, StringComparison.Ordinal);
+            Assert.Equal(2, opened.Document.Widgets.Single(node => node.Id == note.Target?.WidgetId).Version);
         });
-        Assert.Contains(opened.Upgrades, note => note.WidgetId == "deck" && note.Issue.Message.Contains("Save to Store", StringComparison.Ordinal));
+        Assert.Contains(opened.Upgrades, note => note.Target?.WidgetId == "deck" && note.Message.Contains("Save to Store", StringComparison.Ordinal));
         Assert.Equal(WorkflowSerializer.Write(old), storedAfterOpen);
         Assert.Equal(5, again.Upgrades.Count);
 
@@ -513,9 +513,9 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         var response = await _client.PostAsJsonAsync($"api/v1/projects/{id}/workflows/main/check", new CheckRequestDto(old), Ct);
         var check = (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!;
 
-        var notes = check.Issues.Where(item => item.Issue.Code == IssueCodes.WidgetMigrated).ToList();
+        var notes = check.Issues.Where(item => item.Code == IssueCodes.WidgetMigrated).ToList();
         Assert.Equal(5, notes.Count);
-        Assert.Contains(notes, note => note.WidgetId == "deck");
+        Assert.Contains(notes, note => note.Target?.WidgetId == "deck");
         Assert.Equal(5, check.Upgrades.Count);
     }
 
@@ -535,8 +535,8 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         var check = (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!;
 
         Assert.Equal(ProjectReadOptions.Default.MaxIssues + 1, check.Issues.Count);
-        Assert.Equal(IssueCodes.TooLargeOrTooDeep, check.Issues[^1].Issue.Code);
-        Assert.Contains(check.Issues, item => item.Issue.Code == IssueCodes.WidgetMigrated);
+        Assert.Equal(IssueCodes.TooLargeOrTooDeep, check.Issues[^1].Code);
+        Assert.Contains(check.Issues, item => item.Code == IssueCodes.WidgetMigrated);
     }
 
     [Fact]
@@ -557,8 +557,8 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Equal(IssueSeverity.Warning, atImport.Severity);
         Assert.Equal("workflows[0].widgets[0]", atImport.Path);
         Assert.StartsWith($"Widget \"{first.Id}\" was saved by version 7 of ", atImport.Message, StringComparison.Ordinal);
-        var atCheck = Assert.Single(check.Issues, item => item.Issue.Code == IssueCodes.WidgetNewerVersion);
-        Assert.Equal(first.Id, atCheck.WidgetId);
+        var atCheck = Assert.Single(check.Issues, item => item.Code == IssueCodes.WidgetNewerVersion);
+        Assert.Equal(first.Id, atCheck.Target?.WidgetId);
         Assert.Equal(7, stored.Document.Widgets[0].Version);
         Assert.Empty(stored.Upgrades);
     }

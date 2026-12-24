@@ -1,5 +1,6 @@
 using System.Reflection;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Descriptors;
 
 namespace NeuRail.Core.Widgets;
 
@@ -13,6 +14,24 @@ namespace NeuRail.Core.Widgets;
 internal sealed record PropertyMetadata(
     string Id, PropertyInfo Property, PropertyAttribute Attribute, PropertyKind Kind, Type ValueType, string Editor)
 {
+    /// <summary>What the browser and the shared rules see of the property, without its default, which needs a widget.</summary>
+    public PropertyDescriptor Descriptor { get; } = new()
+    {
+        Id = Id,
+        Label = Attribute.Label,
+        Editor = Editor,
+        ValueType = Kind.ToString().ToLowerInvariant(),
+        Required = Attribute.Required,
+        Group = Attribute.Group,
+        Min = double.IsNaN(Attribute.Min) ? null : Attribute.Min,
+        Max = double.IsNaN(Attribute.Max) ? null : Attribute.Max,
+        Placeholder = Attribute.Placeholder,
+        Description = Attribute.Description,
+        Options = Kind == PropertyKind.Enum ? PropertyValues.EnumNames(ValueType) : null,
+        SendsToServer = Attribute.SendsToServer,
+        TargetHostProperty = Attribute.TargetHostProperty is { } target ? WidgetMetadata.ToId(target) : null,
+    };
+
     /// <summary>Checks a property and describes it.</summary>
     /// <param name="widgetType">The widget class.</param>
     /// <param name="property">The property.</param>

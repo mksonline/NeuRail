@@ -6,7 +6,7 @@
 - `Widgets/WidgetBase.cs` (the sealed run lifecycle), `Widgets/IWidgetContext.cs`, the attributes in `Widgets/`.
 - `Descriptors/` (what the UI renders from), `Catalog/` (`AddNeuRailWidgets`).
 - `Serialization/ProjectSerializer.cs` and `WorkflowSerializer.cs` (the file format, `docs/WORKFLOW_FORMAT.md`).
-- `Validation/` (issue codes), `Runs/` (the run events: the contract with the browser), `Security/SecretText.cs`.
+- `Validation/` (issue codes, `ValidationIssue` with its target, and the rules the browser and the server share: `PropertyRules`, `ReferenceRules`, `LinkRules`, `WorkflowLoops`, DEC-146), `Runs/` (the run events: the contract with the browser), `Security/SecretText.cs`.
 
 **Invariants.**
 - WebAssembly-safe: no ASP.NET Core, EF Core, UI library or provider SDK (`DependencyRulesTests`).

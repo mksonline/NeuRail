@@ -40,8 +40,8 @@ public sealed class CheckApiTests : IAsyncLifetime
     {
         var result = await CheckAsync(HelloWorld);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.CredentialNotFound);
-        Assert.Equal(("llm", IssueSeverity.Error), (issue.WidgetId, issue.Issue.Severity));
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.CredentialNotFound);
+        Assert.Equal(("llm", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Severity));
     }
 
     [Fact]
@@ -54,9 +54,9 @@ public sealed class CheckApiTests : IAsyncLifetime
         var body = await response.Content.ReadAsStringAsync(Ct);
         var result = JsonSerializer.Deserialize<CheckResultDto>(body, JsonSerializerOptions.Web)!;
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.SecretInProperty);
-        Assert.Equal(("in", IssueSeverity.Warning), (issue.WidgetId, issue.Issue.Severity));
-        Assert.Equal("widgets[0].properties.value", issue.Issue.Path);
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.SecretInProperty);
+        Assert.Equal(("in", IssueSeverity.Warning), (issue.Target?.WidgetId, issue.Severity));
+        Assert.Equal("widgets[0].properties.value", issue.Path);
         Assert.DoesNotContain(key, body, StringComparison.Ordinal);
     }
 
@@ -73,7 +73,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         var result = await CheckAsync(workflow);
 
         Assert.Equal(ProjectReadOptions.DefaultMaxIssues + 1, result.Issues.Count);
-        Assert.Equal((IssueCodes.TooLargeOrTooDeep, IssueSeverity.Error), (result.Issues[^1].Issue.Code, result.Issues[^1].Issue.Severity));
+        Assert.Equal((IssueCodes.TooLargeOrTooDeep, IssueSeverity.Error), (result.Issues[^1].Code, result.Issues[^1].Severity));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(HelloWorld);
 
-        Assert.DoesNotContain(result.Issues, issue => issue.Issue.Severity == IssueSeverity.Error);
+        Assert.DoesNotContain(result.Issues, issue => issue.Severity == IssueSeverity.Error);
         Assert.Equal((1, 0, (int?)null, (DateTime?)null), (result.Estimate.ModelCalls, result.Estimate.ExternalCalls, result.Estimate.InputTokens, result.Estimate.FromRunAt));
         Assert.Empty(result.Upgrades);
     }
@@ -98,12 +98,12 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(WithModel(new JsonObject { ["temperature"] = temperature }));
 
-        var found = result.Issues.Where(issue => issue.Issue.Message.Contains("temperature", StringComparison.Ordinal)).ToList();
+        var found = result.Issues.Where(issue => issue.Message.Contains("temperature", StringComparison.Ordinal)).ToList();
         Assert.Equal(notices, found.Count);
         Assert.All(found, issue =>
         {
-            Assert.Equal(("llm", IssueSeverity.Info), (issue.WidgetId, issue.Issue.Severity));
-            Assert.EndsWith(".properties.temperature", issue.Issue.Path, StringComparison.Ordinal);
+            Assert.Equal(("llm", IssueSeverity.Info), (issue.Target?.WidgetId, issue.Severity));
+            Assert.EndsWith(".properties.temperature", issue.Path, StringComparison.Ordinal);
         });
     }
 
@@ -115,9 +115,9 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(WithModel(new JsonObject { ["assistant"] = "Writer", ["credential"] = null, ["model"] = null }));
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Message.Contains("temperature", StringComparison.Ordinal));
-        Assert.Contains("\"Writer\"", issue.Issue.Message, StringComparison.Ordinal);
-        Assert.EndsWith(".properties.assistant", issue.Issue.Path, StringComparison.Ordinal);
+        var issue = Assert.Single(result.Issues, issue => issue.Message.Contains("temperature", StringComparison.Ordinal));
+        Assert.Contains("\"Writer\"", issue.Message, StringComparison.Ordinal);
+        Assert.EndsWith(".properties.assistant", issue.Path, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -136,7 +136,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.Equal(refused, result.Issues.Any(issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal && issue.WidgetId == "llm"));
+        Assert.Equal(refused, result.Issues.Any(issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "llm"));
     }
 
     [Fact]
@@ -170,8 +170,8 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal);
-        Assert.Equal(("save", IssueSeverity.Error), (issue.WidgetId, issue.Issue.Severity));
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal);
+        Assert.Equal(("save", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Severity));
     }
 
     [Fact]
@@ -197,8 +197,8 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal);
-        Assert.Equal(("chat", IssueSeverity.Error), (issue.WidgetId, issue.Issue.Severity));
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal);
+        Assert.Equal(("chat", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Severity));
     }
 
     [Fact]
@@ -221,9 +221,9 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.NotAllowedInProject);
-        Assert.Equal(("invoices", "widgets[0].properties.connection"), (issue.WidgetId, issue.Issue.Path));
-        Assert.Contains("Ledgers", issue.Issue.Message, StringComparison.Ordinal);
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.NotAllowedInProject);
+        Assert.Equal(("invoices", "widgets[0].properties.connection"), (issue.Target?.WidgetId, issue.Path));
+        Assert.Contains("Ledgers", issue.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -245,7 +245,7 @@ public sealed class CheckApiTests : IAsyncLifetime
             Links = isJoined ? [new Link("map.joined", "chat.prompt")] : [],
         });
 
-        Assert.Equal(isRefused ? ["chat"] : [], result.Issues.Where(issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal).Select(issue => issue.WidgetId));
+        Assert.Equal(isRefused ? ["chat"] : [], result.Issues.Where(issue => issue.Code == IssueCodes.ConfidentialToExternal).Select(issue => issue.Target?.WidgetId));
     }
 
     [Fact]
@@ -260,12 +260,12 @@ public sealed class CheckApiTests : IAsyncLifetime
         var joined = await CheckAsync(HelloWorld with { Widgets = [map, Node("shown", "flowchemy.text-output")], Links = [new Link("map.joined", "shown.text")] });
         var unread = await CheckAsync(HelloWorld with { Widgets = [map], Links = [] });
 
-        var issues = joined.Issues.Where(issue => issue.Issue.Code == IssueCodes.NotAllowedInProject).ToList();
+        var issues = joined.Issues.Where(issue => issue.Code == IssueCodes.NotAllowedInProject).ToList();
         Assert.Equal(2, issues.Count);
-        Assert.All(issues, issue => Assert.Equal(("map", "widgets[0].properties.ontologyName"), (issue.WidgetId, issue.Issue.Path)));
-        Assert.Contains(issues, issue => issue.Issue.Message.Contains("credential \"Ledger\"", StringComparison.Ordinal));
-        Assert.Contains(issues, issue => issue.Issue.Message.Contains("document store \"Secret\"", StringComparison.Ordinal));
-        Assert.DoesNotContain(unread.Issues, issue => issue.Issue.Code == IssueCodes.NotAllowedInProject);
+        Assert.All(issues, issue => Assert.Equal(("map", "widgets[0].properties.ontologyName"), (issue.Target?.WidgetId, issue.Path)));
+        Assert.Contains(issues, issue => issue.Message.Contains("credential \"Ledger\"", StringComparison.Ordinal));
+        Assert.Contains(issues, issue => issue.Message.Contains("document store \"Secret\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(unread.Issues, issue => issue.Code == IssueCodes.NotAllowedInProject);
     }
 
     // A map of one thing, and a SQLite database in the store Secret.
@@ -296,8 +296,8 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.QueryNotARead);
-        Assert.Equal(("invoices", IssueSeverity.Error, "widgets[0].properties.query"), (issue.WidgetId, issue.Issue.Severity, issue.Issue.Path));
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.QueryNotARead);
+        Assert.Equal(("invoices", IssueSeverity.Error, "widgets[0].properties.query"), (issue.Target?.WidgetId, issue.Severity, issue.Path));
     }
 
     [Fact]
@@ -312,8 +312,8 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.QuerySelectStar);
-        Assert.Equal(IssueSeverity.Warning, issue.Issue.Severity);
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.QuerySelectStar);
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.Contains(result.Issues, issue => issue.Issue.Code == IssueCodes.QueryFillAsName && issue.Issue.Path == "widgets[0].properties.query");
+        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.QueryFillAsName && issue.Path == "widgets[0].properties.query");
     }
 
     private async Task CreateSqliteDatabaseAsync()
@@ -392,7 +392,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.Contains(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal && issue.WidgetId == "chat");
+        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "chat");
     }
 
     [Fact]
@@ -415,7 +415,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.Contains(result.Issues, issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal && issue.WidgetId == "chat");
+        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "chat");
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.DoesNotContain(result.Issues, issue => issue.Issue.Code == IssueCodes.VariableNotFound);
+        Assert.DoesNotContain(result.Issues, issue => issue.Code == IssueCodes.VariableNotFound);
     }
 
     [Fact]
@@ -444,14 +444,14 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Issue.Code == IssueCodes.RequiredPropertyMissing);
-        Assert.Equal(("in", "value"), (issue.WidgetId, issue.Property));
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.RequiredPropertyMissing);
+        Assert.Equal(("in", "value"), (issue.Target?.WidgetId, issue.Target?.Property));
     }
 
     [Fact]
     public async Task Check_WhatTheBrowserFindsItself_HasTheServersCodeWordingAndPlace()
     {
-        // ServerWordingTests: the editor's own checks (a required field, a number's range, an unlinked input) say what
+        // The editor's own checks (a required field, a number's range, an unlinked input) say what
         // the server says, word for word, so the two merge into one issue on the card instead of showing twice.
         var workflow = new WorkflowDocument
         {
@@ -475,9 +475,9 @@ public sealed class CheckApiTests : IAsyncLifetime
             browser.Select(found => found.Issue.Code).Where(code => code != IssueCodes.CredentialNotFound).Distinct());
         Assert.All(browser, found => Assert.Contains(
             server,
-            issue => issue.WidgetId == found.Widget
-                && (issue.Issue.Code, issue.Issue.Message, issue.Issue.Recommendation) == (found.Issue.Code, found.Issue.Message, found.Issue.Recommendation)
-                && (found.Issue.Path is null || issue.Property == found.Issue.Path)));
+            issue => issue.Target?.WidgetId == found.Widget
+                && (issue.Code, issue.Message, issue.Recommendation) == (found.Issue.Code, found.Issue.Message, found.Issue.Recommendation)
+                && issue.Target == found.Issue.Target));
     }
 
     private static CredentialInputDto Claude(string name, string baseUrl = "https://api.anthropic.com") => new(

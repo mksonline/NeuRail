@@ -564,7 +564,7 @@ public sealed partial class ProjectPage : IDisposable
         await RunWorkflowAsync(null, new ChatRequestDto(message, session.Chat.History, session.Chat.Id));
         var answer = session.Run.LastAnswer;
         var failure = session.Run.Steps.Values.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Message
-            ?? session.Run.Issues.FirstOrDefault()?.Issue.Message
+            ?? session.Run.Issues.FirstOrDefault()?.Message
             ?? "No Chat widget answered. Check that Chat's Question isn't linked.";
         session.Chat.Add(new ChatEntry(message, answer?.WidgetId, answer?.Answer, answer is null ? failure : null));
         _inspectorTab = StepInspector.ChatTab;

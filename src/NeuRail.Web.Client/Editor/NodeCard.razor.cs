@@ -1,7 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Validation;
-using NeuRail.Web.Client.Api;
 using NeuRail.Core.Widgets;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -103,21 +102,37 @@ public sealed partial class NodeCard
 
 
     // The card's issues (R4.13): the browser's checks, the server's Check and a refused run's, each problem once.
-    private IReadOnlyList<CheckIssueDto> Issues => Session.IssuesOf(Node);
+    private IReadOnlyList<ValidationIssue> Issues => Session.IssuesOf(Node);
 
     private IssueSeverity? Level => EditorIssues.Highest(Issues);
 
     // One line per problem, with its advice and code, in Check's words.
-    private string IssuesText => string.Join(" ", Issues.Select(item => EditorIssues.Text(item.Issue)));
+    private string IssuesText => TextOf(Issues);
 
-    private string IssuesIcon => Level switch
+    private string IssuesIcon => IconOf(Level);
+
+    private MudBlazor.Color IssuesColor => ColorOf(Level);
+
+    // An issue about a port, such as a missing link or a type that doesn't fit, shows at the port too (R7.13).
+    private List<ValidationIssue> PortIssues(string port) => [.. Issues.Where(issue => issue.Target?.Port == port)];
+
+    private string InRowClass(string port) =>
+        Session.Shown is { } shown && shown.WidgetId == Node.Id && shown.Port == port ? "port-row shown" : "port-row";
+
+    // A click on an issue of an advanced setting opens its field.
+    private bool ShowsAdvanced => _showAdvanced
+        || (Session.Shown is { Property: { } property } shown && shown.WidgetId == Node.Id && AdvancedProperties.Any(each => each.Id == property));
+
+    private static string TextOf(IEnumerable<ValidationIssue> issues) => string.Join(" ", issues.Select(EditorIssues.Text));
+
+    private static string IconOf(IssueSeverity? level) => level switch
     {
         IssueSeverity.Error => MudBlazor.Icons.Material.Filled.Error,
         IssueSeverity.Warning => MudBlazor.Icons.Material.Filled.Warning,
         _ => MudBlazor.Icons.Material.Filled.Info,
     };
 
-    private MudBlazor.Color IssuesColor => Level switch
+    private static MudBlazor.Color ColorOf(IssueSeverity? level) => level switch
     {
         IssueSeverity.Error => MudBlazor.Color.Error,
         IssueSeverity.Warning => MudBlazor.Color.Warning,

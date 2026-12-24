@@ -17,7 +17,7 @@ public sealed partial class FakeNeuRailApi
     public List<WorkflowSaveDto> SavedWorkflows { get; } = [];
 
     /// <summary>What opening a project's workflow upgraded (R4.17), by project; none unless set.</summary>
-    public Dictionary<Guid, IReadOnlyList<CheckIssueDto>> WorkflowUpgrades { get; } = [];
+    public Dictionary<Guid, IReadOnlyList<NeuRail.Core.Validation.ValidationIssue>> WorkflowUpgrades { get; } = [];
 
     /// <summary>Holds each save until it completes, to test the Saving state.</summary>
     public Task SaveWorkflowHold { get; set; } = Task.CompletedTask;

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Model;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Web.Client.Editor;
@@ -321,9 +322,9 @@ public sealed partial class EditorModel
             return "A widget can't feed itself. Link it to another widget.";
         }
 
-        if (!_dataTypes.CanLink(output.DataType, input.DataType))
+        if (LinkRules.Types(from, output, to, input, _dataTypes) is { } misfit)
         {
-            return $"{source.DisplayName}'s {output.Label} gives {output.DataType}, but {target.DisplayName}'s {input.Label} takes {input.DataType}. Link it to an input that takes {output.DataType}.";
+            return $"{misfit.Message} {misfit.Recommendation}";
         }
 
         if (name is not null && (!input.Multiple || !target.NamesOf(to.PortId).Contains(name)))

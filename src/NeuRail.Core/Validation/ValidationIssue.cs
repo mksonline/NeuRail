@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using NeuRail.Core.Model;
+
 namespace NeuRail.Core.Validation;
 
 /// <summary>
@@ -18,6 +21,22 @@ public sealed record ValidationIssue(string Code, IssueSeverity Severity, string
 
     /// <summary>The 1-based column in the source file, when known.</summary>
     public int? Column { get; init; }
+
+    /// <summary>What the issue is about, by the ids on the canvas (R7.12); <see langword="null"/> for the workflow as a whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IssueTarget? Target { get; init; }
+
+    /// <summary>Returns a copy of this issue about a widget.</summary>
+    /// <param name="widgetId">The widget's id; <see langword="null"/> for the workflow as a whole.</param>
+    /// <param name="property">The widget's property, by id.</param>
+    /// <returns>The issue with its <see cref="Target"/>.</returns>
+    public ValidationIssue On(string? widgetId, string? property = null) =>
+        this with { Target = widgetId is null ? null : new IssueTarget { WidgetId = widgetId, Property = property } };
+
+    /// <summary>Returns a copy of this issue with the target its <see cref="Path"/> points at, unless it has one already.</summary>
+    /// <param name="workflow">The workflow the path is in.</param>
+    /// <returns>The issue.</returns>
+    public ValidationIssue In(WorkflowDocument workflow) => Target is null ? this with { Target = IssueTarget.Of(workflow, Path) } : this;
 
     /// <summary>Returns a copy of this issue located at <paramref name="path"/>.</summary>
     /// <param name="path">A JSON path such as <c>workflows[0].widgets[1].type</c>.</param>

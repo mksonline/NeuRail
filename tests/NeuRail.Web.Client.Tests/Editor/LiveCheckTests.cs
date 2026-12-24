@@ -39,8 +39,8 @@ public sealed class LiveCheckTests
         _answers[^1].SetResult(Result(_node.Id, "credential"));
         await _check.Current;
 
-        var issue = Assert.Single(_session.IssuesOf(_node, "credential"), item => item.Issue.Code == IssueCodes.CredentialNotFound);
-        Assert.Equal("Pick another.", issue.Issue.Recommendation);
+        var issue = Assert.Single(_session.IssuesOf(_node, "credential"), item => item.Code == IssueCodes.CredentialNotFound);
+        Assert.Equal("Pick another.", issue.Recommendation);
         Assert.Equal(1, _check.Sent);
     }
 
@@ -185,7 +185,7 @@ public sealed class LiveCheckTests
     }
 
     private static CheckResultDto Result(string? widgetId = null, string? property = null) => new(
-        widgetId is null ? [] : [new CheckIssueDto(widgetId, ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.", "Pick another.")) { Property = property }],
+        widgetId is null ? [] : [ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.", "Pick another.").On(widgetId, property)],
         new CostEstimateDto(0, 0, 0, 0, null),
         []);
 

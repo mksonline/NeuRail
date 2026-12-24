@@ -225,16 +225,16 @@ public sealed partial class StepInspector : IDisposable
     /// <summary>Check's issues, then the widgets with a newer version, as Issues lines.</summary>
     /// <param name="check">What Check found.</param>
     /// <returns>The lines.</returns>
-    public static IReadOnlyList<RunIssue> CheckIssues(CheckResultDto check)
+    public static IReadOnlyList<ValidationIssue> CheckIssues(CheckResultDto check)
     {
         ArgumentNullException.ThrowIfNull(check);
         return [
-            .. check.Issues.Select(item => new RunIssue(item.WidgetId, item.Issue)),
-            .. check.Upgrades.Where(upgrade => !check.Issues.Any(item => item.WidgetId == upgrade.WidgetId && item.Issue.Code == IssueCodes.WidgetMigrated))
-                .Select(upgrade => new RunIssue(upgrade.WidgetId, ValidationIssue.Info(
+            .. check.Issues,
+            .. check.Upgrades.Where(upgrade => !check.Issues.Any(item => item.Target?.WidgetId == upgrade.WidgetId && item.Code == IssueCodes.WidgetMigrated))
+                .Select(upgrade => ValidationIssue.Info(
                 IssueCodes.WidgetMigrated,
                 $"This widget is version {upgrade.From}; this server has version {upgrade.To}.",
-                "Runs upgrade it on the server; open the workflow again to see and save the new version."))),
+                "Runs upgrade it on the server; open the workflow again to see and save the new version.").On(upgrade.WidgetId)),
         ];
     }
 
@@ -244,8 +244,8 @@ public sealed partial class StepInspector : IDisposable
     public static string CheckSummary(CheckResultDto check)
     {
         ArgumentNullException.ThrowIfNull(check);
-        var errors = check.Issues.Count(item => item.Issue.Severity == IssueSeverity.Error);
-        var warnings = check.Issues.Count(item => item.Issue.Severity == IssueSeverity.Warning);
+        var errors = check.Issues.Count(item => item.Severity == IssueSeverity.Error);
+        var warnings = check.Issues.Count(item => item.Severity == IssueSeverity.Warning);
         return (errors, warnings) switch
         {
             (0, 0) => "No problems found: the workflow is ready to run.",
@@ -354,6 +354,12 @@ public sealed partial class StepInspector : IDisposable
 
         Session.Selected = widgetId;
         await TabChanged.InvokeAsync(StepTab);
+    }
+
+    private async Task ShowIssueAsync(IssueTarget target)
+    {
+        await ShowStepAsync(target.WidgetId);
+        Session.Show(target);
     }
 
     private void SetWidgetFilter(string? widgetId) => _widgetFilter = string.IsNullOrEmpty(widgetId) ? null : widgetId;

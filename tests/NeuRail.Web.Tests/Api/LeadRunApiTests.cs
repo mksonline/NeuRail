@@ -175,9 +175,9 @@ public sealed class LeadRunApiTests : IAsyncLifetime
         var response = await _client.PostAsJsonAsync(
             $"api/v1/projects/{_projectId}/workflows/main/check", new CheckRequestDto(team with { Links = [.. team.Links.Where(link => link.From != "writer.answer")] }), Ct);
 
-        var issue = Assert.Single((await response.Content.ReadFromJsonAsync<CheckResultDto>(Ct))!.Issues, each => each.Issue.Code == IssueCodes.InvalidFrame);
+        var issue = Assert.Single((await response.Content.ReadFromJsonAsync<CheckResultDto>(Ct))!.Issues, each => each.Code == IssueCodes.InvalidFrame);
 
-        Assert.Equal(("writer", "Note writer can't give its answer to Lead."), (issue.WidgetId, issue.Issue.Message));
+        Assert.Equal(("writer", "Note writer can't give its answer to Lead."), (issue.Target?.WidgetId, issue.Message));
     }
 
     private async Task CreateSecretStoreAsync()

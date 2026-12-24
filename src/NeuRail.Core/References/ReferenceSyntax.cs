@@ -112,6 +112,11 @@ public sealed class ReferenceSyntax
     public IReadOnlyList<string> ReferencedNames(string text) =>
         [.. Tokenize(text).Where(token => token.Kind == ReferenceTokenKind.Reference).Select(token => token.Name!).Distinct(ReferenceNames.Comparer)];
 
+    /// <summary>Whether a text can hold any reference: every sign starts with <c>$</c>. A quick no for most texts, checked on every key press.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns><see langword="true"/> when the text is worth reading with <see cref="Tokenize"/>.</returns>
+    internal static bool MayRefer(string text) => text.Contains('$', StringComparison.Ordinal);
+
     /// <summary>Whether a text has this sign at all, valid or not.</summary>
     /// <param name="text">The text.</param>
     /// <returns><see langword="true"/> when the text contains <see cref="Prefix"/> in any case.</returns>

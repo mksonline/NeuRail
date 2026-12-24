@@ -160,7 +160,7 @@ public sealed record WidgetDescriptor
             CategoryOrder = WidgetCategories.OrderOf(metadata.Widget.Category),
             Inputs = [.. metadata.Inputs.Select(port => Describe(widgetType, port, dataTypes))],
             Outputs = [.. metadata.Outputs.Select(port => Describe(widgetType, port, dataTypes))],
-            Properties = [.. metadata.Properties.Select(property => Describe(property, prototype))],
+            Properties = [.. metadata.Properties.Select(property => property.Descriptor with { Default = PropertyValues.ToJson(property, property.Property.GetValue(prototype)) })],
             Requirements = DescribeRequirements(widgetType),
             VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
             Frame = DescribeFrame(metadata, prototype),
@@ -199,27 +199,5 @@ public sealed record WidgetDescriptor
         var dataType = dataTypes.Find(port.ValueType)
             ?? throw WidgetMetadata.Invalid(widgetType, $"port {port.Property.Name} carries {port.ValueType.Name}, which has no registered data type");
         return new PortDescriptor(port.Id, port.Label, dataType.Id, port.Required, port.Multiple, port.Description) { Branch = port.Branch };
-    }
-
-    private static PropertyDescriptor Describe(PropertyMetadata property, WidgetBase prototype)
-    {
-        var attribute = property.Attribute;
-        return new PropertyDescriptor
-        {
-            Id = property.Id,
-            Label = attribute.Label,
-            Editor = property.Editor,
-            ValueType = property.Kind.ToString().ToLowerInvariant(),
-            Required = attribute.Required,
-            Group = attribute.Group,
-            Default = PropertyValues.ToJson(property, property.Property.GetValue(prototype)),
-            Min = double.IsNaN(attribute.Min) ? null : attribute.Min,
-            Max = double.IsNaN(attribute.Max) ? null : attribute.Max,
-            Placeholder = attribute.Placeholder,
-            Description = attribute.Description,
-            Options = property.Kind == PropertyKind.Enum ? PropertyValues.EnumNames(property.ValueType) : null,
-            SendsToServer = attribute.SendsToServer,
-            TargetHostProperty = attribute.TargetHostProperty is { } target ? WidgetMetadata.ToId(target) : null,
-        };
     }
 }

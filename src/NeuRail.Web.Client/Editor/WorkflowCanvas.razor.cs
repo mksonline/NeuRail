@@ -24,6 +24,7 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     private DotNetObjectReference<WorkflowCanvas>? _self;
     private string? _selectedLink;
     private LoopRoute? _refusedRoute;
+    private int _showings;
     private int _refusedAt;
     private LinkPicker? _picker;
     private ElementReference _pickerSearch;
@@ -221,6 +222,16 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         }
 
         await CallAsync("refresh");
+        if (_showings != Session.Showings)
+        {
+            // An issue was opened (R7.12): its field, port, link or card comes into view, and a field takes the focus.
+            _showings = Session.Showings;
+            if (Session.Shown is { } shown)
+            {
+                await CallAsync("show", shown.WidgetId, shown.Property, shown.Port, shown.Frame);
+            }
+        }
+
         if (_focusPicker && _picker is { Widgets.Count: > 0 })
         {
             _focusPicker = false;
@@ -347,7 +358,10 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     private string LinkClass(EditorLink link) =>
         (link.Key == _selectedLink ? "link selected" : "link")
         + (Session.Model.Loops().Links.Contains(link) ? " in-loop" : string.Empty)
-        + (RefusedRoute?.Links.Contains(link) == true ? " loop-route" : string.Empty);
+        + (RefusedRoute?.Links.Contains(link) == true ? " loop-route" : string.Empty)
+        + (Session.Shown?.Link is { } shown && shown.From == link.From.ToString() && shown.To == link.To.ToString() && shown.Name == link.Name ? " shown" : string.Empty);
+
+    private string FrameClass(EditorFrame frame) => Session.Shown?.Frame == frame.Id ? "frame shown" : "frame";
 
     // A card's loop state (R4.16): on a loop the workflow holds, or on the route a refused link would close.
     private string? LoopOf(EditorNode node) =>
