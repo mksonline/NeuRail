@@ -41,6 +41,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     {
         // A model step is one with a credential or assistant field; which one it uses decides where it goes.
         var steps = new List<(string Id, string? Credential, long? MaxOutputTokens, int Calls)>();
+        var leads = Leads(workflow, catalog);
         var rounds = Rounds(workflow, catalog);
         var assistants = await db.Assistants.AsNoTracking()
             .Select(assistant => new { assistant.Name, assistant.CredentialName, assistant.MaxOutputTokens })
@@ -72,12 +73,33 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
                 ? Math.Clamp(Number(node.Properties?[MaxTokensProperty]) ?? Number(most.Default) ?? int.MaxValue, 0, (int)(most.Max ?? int.MaxValue))
                 : (int?)null;
             long? output = perCall is { } limit ? Math.Min((long)limit * calls, budget ?? long.MaxValue) : budget;
+            if (leads.ContainsValue(node.Id))
+            {
+                // A lead's budget is for its helpers too (DEC-145), so its own limits say nothing about the whole.
+                output = budget;
+            }
+            else if (leads.ContainsKey(node.Id))
+            {
+                output = null;
+            }
+
             steps.Add((node.Id, assistant is not null ? assistant.CredentialName : credential, output, calls));
         }
 
         var summaries = await credentials.ListAsync(cancellationToken);
-        var outside = steps.Where(step => step.Credential is { } name
-            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true }).ToList();
+        bool IsOutside(string? credential) => credential is { } name
+            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true };
+
+        // Each request of a helper takes one step of its lead: a task given, or a call it made. So all helpers of a lead
+        // together make at most as many requests as it has steps; they count on one that isn't local, when there is one.
+        foreach (var team in steps.Where(step => leads.ContainsKey(step.Id)).GroupBy(step => leads[step.Id]).ToList())
+        {
+            var busiest = team.OrderByDescending(step => IsOutside(step.Credential)).First().Id;
+            var shared = steps.Where(step => step.Id == team.Key).Select(step => step.Calls - 1).FirstOrDefault(1);
+            steps = [.. steps.Select(step => leads.GetValueOrDefault(step.Id) != team.Key ? step : step with { Calls = step.Id == busiest ? shared : 0 })];
+        }
+
+        var outside = steps.Where(step => IsOutside(step.Credential)).ToList();
         if (steps.Count == 0)
         {
             return new CostEstimateDto(0, 0, 0, 0, null);
@@ -114,10 +136,29 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
         };
     }
 
-    // The most requests one run of the step makes: a widget that lets its model call tools (R7.5) asks once per step of its
-    // budget, and once more for the last answer; any other widget asks once.
+    // The lead of each helper (R7.10): the owner of a frame that calls the widgets inside it.
+    private static Dictionary<string, string> Leads(WorkflowDocument workflow, IWidgetCatalog catalog)
+    {
+        var leads = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var frame in workflow.Frames ?? [])
+        {
+            if (workflow.Widgets.FirstOrDefault(node => node.Id == frame.Owner) is { } owner
+                && catalog.TryGetDescriptor(owner.Type, out var descriptor) && descriptor.Frame is { CallsHelpers: true })
+            {
+                foreach (var member in frame.Widgets)
+                {
+                    leads[member] = owner.Id;
+                }
+            }
+        }
+
+        return leads;
+    }
+
+    // The most requests one run of the step makes: a widget that lets its model call tools (R7.5) or helpers (R7.10) asks
+    // once per step of its budget, and once more for the last answer; any other widget asks once.
     private static int Calls(WidgetNode node, Core.Descriptors.WidgetDescriptor descriptor) =>
-        descriptor.MayAsk(node.Properties) && descriptor.Properties.FirstOrDefault(property => property.Id == MaxStepsProperty) is { } property
+        (descriptor.MayAsk(node.Properties) || descriptor.Frame is { CallsHelpers: true }) && descriptor.Properties.FirstOrDefault(property => property.Id == MaxStepsProperty) is { } property
             ? Math.Clamp(Number(node.Properties?[MaxStepsProperty]) ?? Number(property.Default) ?? 1, 1, (int)(property.Max ?? 50)) + 1
             : 1;
 
