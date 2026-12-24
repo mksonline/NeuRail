@@ -200,6 +200,23 @@ public sealed class LeadAgentTests
     }
 
     [Fact]
+    public async Task Refusal_ToAHelperThatAsksBeforeEveryCall_HoldsForOneThatNeedNotAsk()
+    {
+        // Both may look an order up. The clerk asks before every call; the writer need not, as the tool only reads.
+        var find = ("find_order", (IDictionary<string, object?>)With("number", "7"));
+        _lead.Calls(("order_clerk", With("task", "Order 7?"))).Calls(("note_writer", With("task", "Order 7?"))).Says("Refused.");
+        _clerk.Calls(find).Says("Refused.");
+        _writer.Calls(find, ("find_order", With("number", "8"))).Says("Only 8.");
+
+        var events = await RunAsync(
+            Team(clerk: new JsonObject { ["askBefore"] = "everyCall" }, writer: new JsonObject { ["tools"] = new JsonArray("find_order") }), _ => false);
+
+        Assert.Equal("clerk", Assert.Single(events.OfType<ApprovalRequested>()).WidgetId);
+        Assert.Equal("8", Assert.Single(_tools.Ran).Inputs["number"]);
+        Assert.Equal(["clerk: find_order Refused", "lead: order_clerk Succeeded", "writer: find_order Refused", "writer: find_order Succeeded", "lead: note_writer Succeeded"], Calls(events));
+    }
+
+    [Fact]
     public async Task Task_WithReferences_ReachesTheHelperAsText()
     {
         _lead.Calls(("order_clerk", With("task", "Send $api:Bank and $var:Name to {{item}}"))).Says("No.");
@@ -280,6 +297,27 @@ public sealed class LeadAgentTests
 
         Assert.InRange(_clerk.Requests.Count, 2, 4);
         Assert.Equal(RunStatus.Failed, Assert.IsType<RunCompleted>(events[^1]).Status);
+        Assert.Contains("The lead used up its budget", Assert.Single(events.OfType<WidgetFailed>(), failed => failed.WidgetId == "lead").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Budget_AnAnswerTheClientRefuses_CountsWhatItReallyTook()
+    {
+        // As Claude's client does without tools: the answer was cut off, and what it took is on the exception (DEC-137).
+        for (var i = 0; i < 10; i++)
+        {
+            _lead.Calls(("order_clerk", With("task", $"Try {i}")));
+            _clerk.Reply(_ =>
+            {
+                var cutOff = new WidgetException("The answer was cut off.", "Ask for a shorter one.");
+                cutOff.Data[nameof(UsageDetails)] = new UsageDetails { InputTokenCount = 100, OutputTokenCount = 16_000 };
+                throw cutOff;
+            });
+        }
+
+        var events = await RunAsync(Team(lead: new JsonObject { ["maxTokens"] = 40_000 }, clerk: new JsonObject { ["tools"] = new JsonArray() }));
+
+        Assert.Equal(3, _clerk.Requests.Count);
         Assert.Contains("The lead used up its budget", Assert.Single(events.OfType<WidgetFailed>(), failed => failed.WidgetId == "lead").Message, StringComparison.Ordinal);
     }
 

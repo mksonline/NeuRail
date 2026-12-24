@@ -145,7 +145,15 @@ internal sealed class CallLoop
             return error;
         }
 
-        if ((_askBeforeEveryCall || !target.OnlyReads) && await AskAsync(call, target, cancellationToken) is { } no)
+        // A no holds for every loop on this budget, also for a helper that wouldn't have to ask (DEC-145). And a model that
+        // insists doesn't get to ask the same thing until somebody gives in.
+        var same = JsonSerializer.Serialize(new object[] { call.Name, call.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal) });
+        if (_budget.WasRefused(same))
+        {
+            return Refuse("The user already refused exactly this call. Don't ask for it again.");
+        }
+
+        if ((_askBeforeEveryCall || !target.OnlyReads) && await AskAsync(call, target, same, cancellationToken) is { } no)
         {
             return Refuse(no);
         }
@@ -183,16 +191,9 @@ internal sealed class CallLoop
     }
 
     // Asks the person who started the run; null when they allow this one call, else what the model and the terminal are told.
-    private async Task<string?> AskAsync(ModelCall call, IModelCallable target, CancellationToken cancellationToken)
+    private async Task<string?> AskAsync(ModelCall call, IModelCallable target, string same, CancellationToken cancellationToken)
     {
-        // A model that insists doesn't get to ask the same thing until somebody gives in, nor to wait again and again for
-        // somebody who isn't there.
-        var same = JsonSerializer.Serialize(new object[] { call.Name, call.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal) });
-        if (_budget.WasRefused(same))
-        {
-            return "The user already refused exactly this call. Don't ask for it again.";
-        }
-
+        // Nobody waits again and again for somebody who isn't there.
         if (_nobodyAnswers)
         {
             return "This call needs the user's answer, and nobody answered before, so it was not made.";
@@ -243,9 +244,11 @@ internal sealed class CallLoop
         {
             return await request();
         }
-        catch
+        catch (Exception exception)
         {
-            Spend(unusable?.Invoke()?.Usage, sent, Tokens(unusable?.Invoke()?.Text.Length ?? 0));
+            // A client that refuses an answer itself, as Claude's does without tools, says on the exception what it took (DEC-137).
+            var answer = unusable?.Invoke();
+            Spend(answer?.Usage ?? exception.Data[nameof(UsageDetails)] as UsageDetails, sent, Tokens(answer?.Text.Length ?? 0));
             throw;
         }
     }
