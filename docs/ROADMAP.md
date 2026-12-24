@@ -26,7 +26,7 @@ Iteration 4, Hardening: **done 2026-12-21** (✔ below; merged and tagged `itera
 
 ### Demo first (M18–M35)
 Iteration 5, database engines and the ontology graph editor: **done 2026-12-23** (✔ below). What it left is under Platform, "From Iteration 5".
-Iteration 6, the ontology's layers (M19 to M21): **in progress**, `docs/iteration/iteration_6_2026-12-23.md` (approved the same day).
+Iteration 6, the ontology's layers (M19 to M21): **done** 2026-12-23, `docs/iteration/iteration_6_2026-12-23.md`.
 Suggested iterations: 5 database engines and the ontology graph editor · 6 the ontology's layers · 7 assistants and guidance while editing · 8 runs that outlive the page · 9 reuse, parallel steps and the background ontology.
 | M | It. | Milestone | Adds | Demo | Review | Needs |
 |---|---|---|---|---|---|---|
@@ -251,6 +251,7 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
   - **Files:** a workbook's shared strings are streamed but have no limit of their own; a column whose header has no letters or digits is named by its position; a CSV cut at 2,000,000 characters isn't reported as cut.
   - **Graph:** Esc in the panel doesn't end a tried question or the focus; proposals keep their accent while a question is tried; with the "in use" warning the page scrolls slightly.
 - From Iteration 6 (follow-ups, 2026-12-23):
+  - **First, from the audit (owner, 2026-12-23):** saving, creating or importing an ontology that states a label below Confidential for a column whose values looked personal asks for a reason, audits it and warns, as a personal-looking name does (`OntologyLabels.Lowered`, `Overrides`). What existing ontologies show doesn't change.
   - **From M19's security review:** SQLite reads `@p1('…)` as one parameter's name and `SqliteQueryDialect` doesn't, so QueryGuard may take what follows for something else (older than M19; not shown to run: refuse a parameter followed by `(`); a database's catalog has no limit on the characters it reads, only on rows; a query that writes a name another way than the source (`cóntact`, `ss` for `ß`) finds no tag, though the database may take it.
   - **From M19's architecture review:** under an ontology, a column the catalog doesn't list makes every run read the catalog again; a file read a second time for its first tags can report its cells without a value twice.
   - **From M20 (DEC-133):** moving the edits of a renamed column to its new name; edits in an export; a pin made before a column was marked Confidential keeps its values, and one of a lowered column its mask; a table written without its schema keeps its lowered columns masked on SQL Server (reading `sys.synonyms` could tell); one list of a kind's words for the server and the browser (`SourceStructure.KindName`, `OntologyKinds.Words`).
