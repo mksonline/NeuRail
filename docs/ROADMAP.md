@@ -2,10 +2,12 @@
 
 Candidate work grouped by theme. `/iteration-new` pulls items from here and marks them "→ Iteration N". The order is a suggestion; the owner decides.
 
-## Milestones from M14: the architecture review as milestones, demos first (draft, 2026-12-20; re-ordered 2026-12-21; the ontology graph editor added 2026-12-22)
+## Milestones from M14: the architecture review as milestones, demos first (draft, 2026-12-20; re-ordered 2026-12-21; the ontology graph editor added 2026-12-22; workflows as widgets taken out 2026-12-24)
 `docs/architecture-review.md` §6 cut into 53 milestones, numbered on from M13.4. After Iteration 4 (M14–M17) the order is the owner's of 2026-12-21: what a demo can show comes first (M18–M35), then the foundations (M36–M48), then opening up (M49–M66). F*n* and D*n* are the review's findings and decisions (AR-F*n* in iteration documents). A number is firm once an iteration document takes it. Until then a change of order renumbers the rows and the "→ M*n* (planned)" marks below.
 
 **The ontology graph editor (owner, 2026-12-21; DEC-124 to DEC-126).** The owner approved its design, `docs/superpowers/specs/2026-12-21-ontology-graph-editor-design.md`. It is M18.1 to M18.4, after M18 in Iteration 5, with dotted numbers as M11.2 was added, so no number below changes. M19 to M21 open Iteration 6 and the later suggested iterations moved one on. Iteration 5's document is `docs/iteration/iteration_5_2026-12-22.md`; each of the four milestones has its plan in `docs/superpowers/plans/`.
+
+**Workflows as widgets are out of the plan (owner, 2026-12-24; DEC-135).** M32 (Workflow widget) and M33 (Reuse that travels) are gone from the table below, and no milestone builds a workflow used as a widget inside another. Their numbers aren't given to other work, so no other number changes. The idea is a candidate again, under "Later (after M10)", and the owner comes back to it if it is needed.
 
 **Size of a milestone (owner, 2026-12-20):** what one session of Fable 5.2 at medium effort covers in five hours, with its full check, review, docs, demo and commit.
 - The measure is Iteration 3's log and commits: each named session closed one milestone, about five hours after the one before. `it3-m13-4` (M13.4a–d) added about 2,600 lines of source and 2,500 of tests, mostly inside existing code. `it3-m13-1` (M13.1a–c) added about 6,300 and 3,500 of new code.
@@ -27,7 +29,7 @@ Iteration 4, Hardening: **done 2026-12-21** (✔ below; merged and tagged `itera
 ### Demo first (M18–M35)
 Iteration 5, database engines and the ontology graph editor: **done 2026-12-23** (✔ below). What it left is under Platform, "From Iteration 5".
 Iteration 6, the ontology's layers (M19 to M21): **done** 2026-12-23, `docs/iteration/iteration_6_2026-12-23.md`.
-Suggested iterations: 5 database engines and the ontology graph editor · 6 the ontology's layers · 7 assistants and guidance while editing · 8 runs that outlive the page · 9 reuse, parallel steps and the background ontology.
+Suggested iterations: 5 database engines and the ontology graph editor · 6 the ontology's layers · 7 assistants and guidance while editing · 8 runs that outlive the page · 9 parallel steps and the background ontology. M32 and M33 aren't used (DEC-135).
 | M | It. | Milestone | Adds | Demo | Review | Needs |
 |---|---|---|---|---|---|---|
 | M18 | 5 | Database engines I ✔ 2026-12-22 | `DatabaseEngine` (internal, DEC-128): credential fields, open read-only, quoting, dialect, introspection, change token; SQLite and SQL Server move onto it; Excel sheets as a table source | Iteration 2's data demo runs unchanged; a Data Table reads a workbook | F15 | — |
@@ -48,8 +50,6 @@ Suggested iterations: 5 database engines and the ontology graph editor · 6 the 
 | M29 | 8 | Run service I: jobs | A run is a saved request (who, version, inputs, trigger, privileges), queued and executed by a worker; closing the page no longer cancels; stop is a command | Start a long render, close the tab, come back: it has finished | F17 | M27, M28 |
 | M30 | 8 | Run service II: the run log | Events appended to a run log; the editor subscribes and reconnects where it left off; live and replay share one path; a run cut by a restart says so | Reload the page mid-run: the terminal catches up and goes on | F17 | M29 |
 | M31 | 8 | Run service III: control and limits | Pause, step and continue as commands on the run; caps on running and paused runs per user, workspace and server; Executions shows queued and running runs | Pause in one tab and continue in another; a run over the cap waits its turn | F17 | M30 |
-| M32 | 9 | Workflow widget | A widget that holds a pinned version of another workflow: an explicit interface proposed from its unconnected inputs, ports that follow it, one designated output, a bundle data type, a nested run on the run service, a depth cap and a loop check across workflows | A cleaning workflow used inside a report workflow, with its steps nested in the terminal | F22, F8 | M31, D8 |
-| M33 | 9 | Reuse that travels | An export bundles the pinned version; a newer version is offered with what changed in the interface; the user's workflows in the widget panel | Export, import on another install and run; change the source and choose whether to take it | F22 | M32 |
 | M34 | 9 | Parallel steps | Ready steps run together under resource classes: one slot for the local GPU, N for each cloud provider; steps for the loaded local model go first; a warning when a workflow's local models can't fit together | Two branches run side by side; with two local models, the steps of the loaded one run before the other loads | F20 | M31 |
 | M35 | 9 | Ontology: background stages | Keys, relationships and suggested names found in the background on the run service: catalog reads only, rate-limited, samples only with consent; the user confirms or corrects, with M18.4's detectors (`OntologySuggestionFinder`) and its accept-or-dismiss screen | The table works at once; links arrive later as suggestions to confirm | F21 | M18.4, M19, M31 |
 
@@ -95,26 +95,27 @@ Suggested iterations: 13 members, roles and the hosted install · 14 publishing 
 | M66 | 15 | Names; `formatVersion` 2 | Both names read; the new one written at `formatVersion` 2: type ids, setting keys, file names | A version 1 file opens, saves as version 2 and opens again; old setting keys still work | F29 | D17, `formatVersion` |
 
 **Notes on the order**
-- **Demos first (owner, 2026-12-21).** Data and ontology, assistants, guidance while editing, then runs and reuse come first. Brokers, labels, the memo, upgrades, the audit trail, members, roles, single sign-on, publishing, the sandbox and the SDK follow. The rows are the review's; only M22–M24 changed. The review's own order is in its §6.
+- **Demos first (owner, 2026-12-21).** Data and ontology, assistants, guidance while editing, then runs come first. Brokers, labels, the memo, upgrades, the audit trail, members, roles, single sign-on, publishing, the sandbox and the SDK follow. The rows are the review's; only M22–M24 changed. The review's own order is in its §6.
 - **M22–M24 come before the label policy (M39–M40), budgets (M42) and the sandbox (M61–M62).** Until those land, Confidential data still needs a local model (today's guard), an agent's tools are the project's approved tools and stay administrator-only, and agents are for local installs, not a hosted one. M40 adds the label policy's prompt-injection tests for agents; M62 moves their tools into the sandbox.
-- **What the order costs.** Every widget built before M38 is migrated when the context breaks there, the Agent widget included. The runner split and versions (M27, M28) sit in the demo block because the run service (M29–M31) needs them, and M32–M35 need the run service.
-- **Open decisions.** M18–M26 wait on none; M22 needs the package's licence check. D2 comes before M27, D8 before M32 and D4 before M39.
+- **What the order costs.** Every widget built before M38 is migrated when the context breaks there, the Agent widget included. The runner split and versions (M27, M28) sit in the demo block because the run service (M29–M31) needs them, and M34 and M35 need the run service.
+- **Without workflows as widgets (owner, 2026-12-24; DEC-135).** Versions (M28) and the run service (M29–M31) keep their place: parallel steps (M34), the background ontology (M35), the audit viewer (M48) and publishing (M55–M59) build on them. Suggested Iteration 9 is two milestones, M34 and M35; its own plan may join it to a neighbour.
+- **Open decisions.** M18–M26 wait on none; M22 needs the package's licence check. D2 comes before M27 and D4 before M39. D8 waits with the Workflow widget (DEC-135).
 - The shortest path to a hosted install, by the conditions the review's D1 lists, is M14–M17, M27, M36–M42, M49–M51 and M53–M54: 17 milestones. It moves forward as a block if hosting becomes urgent.
 - Hosting before community widgets (M53–M54 before M60–M65) is the review's recommendation on D1. The other answer swaps them.
 - The provisioning service that creates, backs up, upgrades and bills installs is outside this repository and has no milestone. It needs the owner's choice of cloud and billing provider, and a plan of its own.
-- **No new widget family is in the plan** (review D14, the owner's call). The widget work here is Excel as a table source (M18), the Agent widget (M23), the Workflow widget (M32), the media base (M43) and the merges (M47). A new family gets its rows after M26 once the owner names it. Candidates below without a mark stay candidates; so do a graph source (F15) and more kinds of source (F21).
-- M66 moves earlier if another row needs `formatVersion` 2 first. M33's bundled export is the likely one.
+- **No new widget family is in the plan** (review D14, the owner's call). The widget work here is Excel as a table source (M18), the Agent widget (M23), the media base (M43) and the merges (M47). A new family gets its rows after M26 once the owner names it. Candidates below without a mark stay candidates; so do a graph source (F15) and more kinds of source (F21).
+- M66 moves earlier if another row needs `formatVersion` 2 first. None does now: the likely one was M33's bundled export (DEC-135).
 - Rows from M18 are sized from the review, not from a design. Each iteration's own plan may split or merge them. M18.1 to M18.4 are the exception: they are sized from their design.
 - **The graph editor comes before the ontology's layers (owner, 2026-12-21; DEC-126).** M19 to M21 land on it: a Data Table's own ontology is drawn by the same component, M20 changes how its save is stored, and M21's maps are its documents (the spec's §5.10). The other answer was after M21: the picture four milestones later, and screens added to the card map that M18.3 replaced.
 
-**Every finding has a row:** F1 M14, M38 · F2 M14, M19 · F3 M14 · F4 M14 · F5 M14, M15, M51 · F6 M16, M47 · F7 M16 · F8 M32 · F9 M17, M63 · F10 M27, M36–M38, M60 · F11 M39, M40, M51 · F12 M15, M48, M55 · F13 M15, M16, M25, M26 · F14 M41, M42, M44 · F15 M18, M44 · F16 M28, M55–M59 · F17 M29–M31 · F18 M60–M62, M64, M65 · F19 M49–M52 · F20 M22–M24, M34, M36 · F21 M18.1–M18.4, M19–M21, M35 · F22 M32, M33 · F23 M27 · F24 M43 · F25 M16, M45, M46 · F26 M47 · F27 M42, M53 · F28 M63 · F29 M66
+**Every finding has a row, but F22 and the rest of F8, which are out of the plan (DEC-135):** F1 M14, M38 · F2 M14, M19 · F3 M14 · F4 M14 · F5 M14, M15, M51 · F6 M16, M47 · F7 M16 · F8 decided (DEC-102); its bundle data type waits with F22 · F9 M17, M63 · F10 M27, M36–M38, M60 · F11 M39, M40, M51 · F12 M15, M48, M55 · F13 M15, M16, M25, M26 · F14 M41, M42, M44 · F15 M18, M44 · F16 M28, M55–M59 · F17 M29–M31 · F18 M60–M62, M64, M65 · F19 M49–M52 · F20 M22–M24, M34, M36 · F21 M18.1–M18.4, M19–M21, M35 · F22 no row (DEC-135) · F23 M27 · F24 M43 · F25 M16, M45, M46 · F26 M47 · F27 M42, M53 · F28 M63 · F29 M66
 
 ## Suggested for Iteration 2
 - Document formats: PDF (PdfPig, Apache-2.0) and Word (DocumentFormat.OpenXml, MIT) parsers. Proves "new format = new parser, no widget change". → Iteration 1 (M7, R1.56)
 - Canvas productivity: undo/redo, copy/paste, multi-select, duplicate, auto-layout, minimap.
 - Streaming LLM responses into the output panel.
 - Templates gallery: starter workflows (hello world, summarize a document) importable in one click. → Iteration 1 (Marketplace, R1.42)
-- Dynamic ports, e.g. one input per prompt-template variable. Run Tool used named inputs instead (Iteration 1 M7, DEC-059), so ports that follow a property, and per-variable ports, stay here. Ports that follow an interface → M32 (planned).
+- Dynamic ports, e.g. one input per prompt-template variable. Run Tool used named inputs instead (Iteration 1 M7, DEC-059), so ports that follow a property, and per-variable ports, stay here. Ports that follow an interface wait with workflows as widgets (DEC-135).
 - Tools (M7 security review, low): a memory limit and a cap on runs at once (cgroups or `prlimit` on Linux, Job Objects on Windows), killing detached processes with the run (a Job Object with kill-on-close, `unshare --pid --fork --kill-child`), a file-system sandbox, network isolation on Windows, and binding a tool's API keys to hosts through a proxy (Iteration 1 M7 refuses keys without hosts but doesn't limit where a tool sends them). → M61, M62 (planned).
 - OCR for scanned PDF pages through a user-installed Tesseract (`[Requires("ocr")]` already reports it, R1.54), and LibreOffice for older Office formats (.doc, .ppt, .xls).
 - Store files: default file types that follow the parsers (stores made before M7 offer `.md` and `.txt` unless edited), and a cap on the files and bytes one uploaded-files store may hold, for uploads and Save to Store (M7 security review, low).
@@ -181,7 +182,7 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 **Later (after M10):**
 - Business mode: the Ask layer and the Planner.
 - Recipes.
-- Projects as widgets: a project's Start inputs and End results become ports, reusable in other projects. The artifact workspace already stores by definition and traces by call path, with corrections per use (`docs/superpowers/specs/2026-12-19-artifact-workspace-design.md` §13). → M32, M33 (planned).
+- Projects as widgets: a project's Start inputs and End results become ports, reusable in other projects. The artifact workspace already stores by definition and traces by call path, with corrections per use (`docs/superpowers/specs/2026-12-19-artifact-workspace-design.md` §13). Out of the plan since 2026-12-24 (owner, DEC-135): it was M32 and M33, and the owner comes back to it if it is needed. A design then starts from `docs/architecture-review.md`, F22 and D8, and needs workflow versions (M28) and the run service (M31) first.
 - Agent and Tool widgets. → M23, M24 (planned).
 - The Switch, Parallel, On Error and Wait shapes.
 - Image Generator.

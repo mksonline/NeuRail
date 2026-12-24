@@ -11,6 +11,7 @@
 - **Your answers before the review:** one output per widget, per-table or shared ontology, and what publishing means are open, for this review to recommend. A hosted multi-tenant version is planned, so isolation between tenants is treated as a first-class requirement.
 - **Your answers after the review (2026-12-20):** flow widgets keep several outputs; every Data Table has its own generated ontology, which grows progressively; upgrades are offered and may be declined; each customer has its own hosted install. Section 5 records them. F8, F16, F18, F19, F21 and F25, and the roadmap, carry a dated note where an answer changes them.
 - **Added on 2026-12-21:** the owner approved the ontology graph editor (`docs/superpowers/specs/2026-12-21-ontology-graph-editor-design.md`, DEC-124 to DEC-126). F21 and section 6 carry a dated note.
+- **Added on 2026-12-24:** the owner took workflows as widgets (F22) out of the plan, to come back to if they are needed (DEC-135). F8, F22, D8 and section 6 carry a dated note.
 - Findings are numbered in ranked order (impact against cost). The order to build them in is section 6.
 - **Corrected the same day, while planning Iteration 4:** F7. Import already refuses a file with a cycle, so its impact is Low. It keeps its number so references hold.
 
@@ -172,6 +173,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 - **Instead.** "One result per step, with several exits or facets." Two rules for new widgets: extra ports are either flow exits or facets of the same result, never unrelated values; the first output is the primary one. Add a bundle data type so a reusable workflow can return several named things through its one designated output. Strict "exactly one output" applies at the reusable-workflow boundary only (F22).
 - **Why.** The engine already treats the step as the unit for cache, label and lineage. The rule needs no migration and keeps the simple picture: one step, one result.
 - **Decided (owner, 2026-12-20).** "Yes there can be widgets like if-else, loops with multiple outputs. Generally not the last widget." Flow exits stay, and a workflow's result comes from one output. That fits End, and the one designated output of a reusable workflow (F22). My reading, to confirm: "generally" leaves room for the file families, which often come last, so they keep their outputs and no migration follows. For new widgets: one that is meant to end a workflow has one primary output.
+- **Added (owner, 2026-12-24).** Workflows as widgets are out of the plan (DEC-135). The bundle data type and the strict one output at a reusable workflow's boundary wait with them; several outputs for flow widgets stand (DEC-102).
 
 ### F9. The docs are accurate and too dense to load cheaply
 **Area** Cost of AI-assisted work · **Impact** M · **Cost** L · **Risk** Low. Moving decisions changes links in code comments (`DEC-nnn` ids stay the same).
@@ -401,6 +403,8 @@ From scratch I would build three seams, in this order. Almost every goal in the 
   - A Data Table's own ontology is drawn by the same component: one circle and its panel.
 
 ### F22. Workflows as widgets
+> **Out of the plan (owner, 2026-12-24; DEC-135):** no milestone builds this. M32 and M33 left the roadmap, and the owner comes back to it if it is needed. What follows is where a later design starts.
+
 **Area** Widgets · **Impact** H · **Cost** H · **Risk** High. It needs F16 and F17 first.
 
 - **Now.** Not built. The roadmap plans Start inputs and End results as ports. The artifact design already separates where an artifact is defined from where it was called (`docs/superpowers/specs/2026-12-19-artifact-workspace-design.md` §13).
@@ -516,7 +520,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 | D5 | What must a server have before it runs untrusted code? | Linux containers. Without them, untrusted widgets and tools are refused in server and hosted mode. A single-user machine keeps the labelled weaker mode. |
 | D6 | Who may write tools once they are sandboxed, and does PowerShell stay? | A "tool author" right, separate from administrator. Python only for that right. PowerShell stays administrator-only on single-user installs, or goes. |
 | D7 | One output: do you accept "one result, several exits or facets", strict only for reusable workflows? | Yes. **Decided (2026-12-20):** flow widgets such as If / Else and loops have several outputs; the last widget generally has one (F8). |
-| D8 | Workflow widget: a pinned reference with an explicit interface, in place of an embedded copy and implicit inputs? | Yes. |
+| D8 | Workflow widget: a pinned reference with an explicit interface, in place of an embedded copy and implicit inputs? | Yes. **Not asked for now (owner, 2026-12-24):** workflows as widgets are out of the plan (DEC-135); D8 waits with them. |
 | D9 | Ontology: per-source generated layer, edit patch, shared maps? This replaces part of DEC-069. | Yes. **Decided (2026-12-20):** every Data Table has its own generated ontology, edited by advanced users under validated rules, combined by a Data Map, and progressive (F21). |
 | D10 | Publishing: a versioned release in the same server, a lean runtime later? | Yes. Design the release bundle now so the runtime needs no new format. **Added by the owner (2026-12-20):** upgrades are offered and may be declined, as with .NET versions (F25, D18). |
 | D11 | Tenant storage: a database per workspace, or one PostgreSQL database with row-level security or a schema per tenant? | **Decided (2026-12-20): neither. Each customer has its own install.** SQLite per install to start; PostgreSQL where one customer outgrows it. My earlier answer, a data root per workspace, is withdrawn (F19). |
@@ -541,7 +545,7 @@ Still open: D2, D4 to D6, D8, D12 to D18, and the order in D1. Two readings of m
 
 ## 6. Roadmap
 
-**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17. On 2026-12-21 the owner re-ordered the rest so that what a demo can show comes first: M18–M35 demos, M36–M48 foundations, M49–M66 opening up. The roadmap has that order and what it costs. The same day the owner approved the ontology graph editor: it is M18.1 to M18.4, between the first database-engine milestone and the ontology's layers (DEC-126). The lists below are the source and keep the review's order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the second database engine (M44).
+**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17. On 2026-12-21 the owner re-ordered the rest so that what a demo can show comes first: M18–M35 demos, M36–M48 foundations, M49–M66 opening up. The roadmap has that order and what it costs. The same day the owner approved the ontology graph editor: it is M18.1 to M18.4, between the first database-engine milestone and the ontology's layers (DEC-126). On 2026-12-24 the owner took workflows as widgets out of the plan (DEC-135): M32 and M33 left the roadmap, and their numbers stay unused. The lists below are the source and keep the review's order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the second database engine (M44).
 
 ### Phase 0: quick wins
 
@@ -576,7 +580,7 @@ Reordered on 2026-12-20, after the owner's answers.
 2. **The hosted version:** one install per customer, built-in widgets only. A provisioning service outside the product creates, backs up, upgrades and bills installs. It holds no workflow data.
 3. **Publishing** (F16): releases that pin their widget versions, service identities, schedules, API runs, the lean runtime.
 4. **Sandbox and packages** (F18), with the SDK split (F28). Python tools move into it first, because they exist today. Community widgets follow.
-5. **Workflows as widgets** (F22).
+5. **Workflows as widgets** (F22). Out of the plan since 2026-12-24 (owner, DEC-135).
 6. **Parallel steps, agents, the Claude provider** (F20).
 7. **An ontology per Data Table** (F21): the later stages, background generation, Data Map joins, more sources. Stage 1 is in Phase 0.
 8. **Names** (F29), with `formatVersion` 2.

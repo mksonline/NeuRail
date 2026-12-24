@@ -16,6 +16,8 @@ This document is the owner's brief for widget development in NeuRail (repo `mkso
 
 > **Media update (owner, 2026-12-19; DEC-084–DEC-087, Proposed).** NeuRail has no Storyboard widget and no built-in review step. Wherever this catalog shows Storyboard, Storyboard Writer, the `Storyboard` port type, Human Review, the review loop, Slide Builder, Speech, Audio Mixer, Doodle Renderer or Video Composer as palette widgets, the **media widgets spec** (`docs/superpowers/specs/2026-12-19-media-widgets-design.md`) wins: users write storyboards outside NeuRail with an AI assistant, and the Presentation, Doodle Video and Audio Narration widgets build from them, chained by a deck package. Those sections stay as background for the engine design.
 
+> **Workflow as widget update (owner, 2026-12-24; DEC-135).** A workflow used as a widget inside another is out of the plan. Wherever this catalog shows Subflow (Tier 4, the Composite row of the patterns table, "Defaults that remove wiring"), no milestone builds it, and the owner comes back to it if it is needed. Those lines stay as background.
+
 **Notation.** For readability this document writes placeholders as `{{...}}` in prose and examples. In the product they are the repo's reserved signs: `$var:Name` for static and runtime variables, `$api:Name` for API keys (only in properties that send the value to a server), and `$store:Name` for document stores (with the path in a separate field). Math and conditions live in Expression fields (see **Variables and expressions**).
 
 ## Two views: Designer and Expert
