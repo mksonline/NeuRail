@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ namespace NeuRail.Infrastructure.Descriptions;
 public sealed class PersonalColumns
 {
     private static readonly HashSet<string> Nothing = [];
+    private static readonly string[] FileNames = [StoreFolder.Name, StoreFolder.File];
 
     private readonly ILookup<OntologyTableKey, (SharedTags Tags, IReadOnlySet<string> Lowered)> _objects;
     private readonly Func<OntologyTableKey, IEnumerable<OntologyTableKey>> _same;
@@ -58,7 +60,12 @@ public sealed class PersonalColumns
     /// <summary>Whether a column's values looked personal, in any table or sheet the name may mean.</summary>
     /// <param name="table">The table.</param>
     /// <param name="column">The column, as the ontology names it.</param>
+    /// <param name="isFolder">Whether the table is a folder of files; its key alone doesn't say.</param>
     /// <returns><see langword="true"/> when they did, and nobody lowered it on the source.</returns>
-    public bool Has(OntologyTableKey table, string column) =>
-        _same(table).SelectMany(key => _objects[key]).Any(each => each.Tags.Holds(column, each.Lowered, isPart: true));
+    /// <remarks>A file's name with its ending spells the one without, so in a folder what one looked like counts for both.</remarks>
+    public bool Has(OntologyTableKey table, string column, bool isFolder)
+    {
+        string[] spelled = isFolder && FileNames.Contains(column, StringComparer.OrdinalIgnoreCase) ? FileNames : [column];
+        return _same(table).SelectMany(key => _objects[key]).Any(each => spelled.Any(name => each.Tags.Holds(name, each.Lowered, isPart: true)));
+    }
 }

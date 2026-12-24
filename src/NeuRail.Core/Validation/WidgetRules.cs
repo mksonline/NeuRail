@@ -44,7 +44,7 @@ public static class WidgetRules
         bool IsSet(string id) => !PropertyRules.IsEmpty(valueOf(id));
 
         PropertyRequirement? Unmet(PropertyDescriptor property) =>
-            property.RequiredWhen is { } when && Text(valueOf(when.Properties[0])) == when.Value ? when
+            property.RequiredWhen is { } when && string.Equals(Text(valueOf(when.Properties[0])), when.Value, StringComparison.OrdinalIgnoreCase) ? when
             : property.RequiredUnless is { } unless && !unless.Properties.Any(IsSet) ? unless
             : null;
 
@@ -55,7 +55,7 @@ public static class WidgetRules
             };
     }
 
-    // An enum's or a switch's value as a descriptor writes it.
+    // An enum's or a switch's value as a file writes it; the binder reads an enum in any case, so its case doesn't count.
     private static string? Text(JsonNode? value) => value?.GetValueKind() switch
     {
         JsonValueKind.String => value.GetValue<string>(),

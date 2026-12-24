@@ -84,6 +84,33 @@ public sealed class IssueFixTests : ClientTestContext
     }
 
     [Fact]
+    public void Undo_TheValueWasTypedAndClearedByHand_StaysCleared()
+    {
+        _model.Apply(Fix("credential"));
+        _model.SetProperty("llm", "credential", "Typed");
+        _model.SetProperty("llm", "credential", null);
+
+        Assert.False(_model.Undo());
+        Assert.False(Llm.IsSet("credential"));
+    }
+
+    [Fact]
+    public void Undo_ANewWidgetGotTheRemovedOnesId_LeavesItAlone()
+    {
+        _model.RemoveNode("llm");
+        var first = _model.AddNode(Chat.TypeId, 0, 0);
+        _model.SetProperty(first.Id, "credential", "Local");
+        Assert.True(_model.Apply(new IssueFix("Clear it", first.Id, "credential")));
+
+        _model.RemoveNode(first.Id);
+        var second = _model.AddNode(Chat.TypeId, 0, 0);
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.False(_model.Undo());
+        Assert.False(second.IsSet("credential"));
+    }
+
+    [Fact]
     public void Undo_AfterTheWidgetWasRemovedOrAnotherWorkflowLoaded_HasNothing()
     {
         _model.Apply(Fix("credential"));

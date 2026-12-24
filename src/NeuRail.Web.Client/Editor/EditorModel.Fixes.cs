@@ -6,8 +6,8 @@ namespace NeuRail.Web.Client.Editor;
 
 /// <summary>
 /// One-click fixes and their Undo (R7.16, DEC-148). A fix sets or clears one property of one widget, on the user's click,
-/// as one step. Undo takes back the last fix whose property still has the value the fix gave it, so it never overwrites
-/// something typed since. Other edits aren't in this list.
+/// as one step. An edit of the same property, or removing the widget, forgets its fixes, so Undo never overwrites
+/// something typed since and never reaches another widget that got the same id. Other edits aren't in this list.
 /// </summary>
 public sealed partial class EditorModel
 {
@@ -16,7 +16,7 @@ public sealed partial class EditorModel
 
     private readonly List<FixStep> _fixes = [];
 
-    private sealed record FixStep(IssueFix Fix, JsonNode? Before, JsonNode? After);
+    private sealed record FixStep(IssueFix Fix, JsonNode? Before);
 
     /// <summary>Whether a fix would change the workflow: its widget has the property, and the property isn't already as the fix leaves it.</summary>
     /// <param name="fix">The fix.</param>
@@ -46,35 +46,39 @@ public sealed partial class EditorModel
 
         // Parsed, so the number reads as an integer or a double, whichever the property takes.
         var after = fix.Value is { } number ? JsonNode.Parse(number.ToString("R", CultureInfo.InvariantCulture)) : null;
-        _fixes.Add(new FixStep(fix, before, after));
+        _fixes.Add(new FixStep(fix, before));
         if (_fixes.Count > MaxUndo)
         {
             _fixes.RemoveAt(0);
         }
 
-        SetProperty(fix.WidgetId, fix.Property, after?.DeepClone());
+        Write(fix.WidgetId, fix.Property, after);
+        Touch(Find(fix.WidgetId));
         return true;
     }
 
     /// <summary>Whether there is a fix to take back.</summary>
-    public bool CanUndo => LastFix() is not null;
+    public bool CanUndo => _fixes.Count > 0;
 
     /// <summary>What Undo does, for its button.</summary>
-    public string UndoLabel => LastFix() is { } step ? $"Undo: {step.Fix.Label}" : "Undo a fix";
+    public string UndoLabel => _fixes is [.., var step] ? $"Undo: {step.Fix.Label}" : "Undo a fix";
 
     /// <summary>Takes back the last fix.</summary>
     /// <returns><see langword="true"/> when it changed the workflow.</returns>
     public bool Undo()
     {
-        if (LastFix() is not { } step)
+        if (_fixes is not [.., var step])
         {
             return false;
         }
 
-        _fixes.RemoveRange(_fixes.IndexOf(step), _fixes.Count - _fixes.IndexOf(step));
-        SetProperty(step.Fix.WidgetId, step.Fix.Property, step.Before?.DeepClone());
+        _fixes.RemoveAt(_fixes.Count - 1);
+        Write(step.Fix.WidgetId, step.Fix.Property, step.Before);
+        Touch(Find(step.Fix.WidgetId));
         return true;
     }
 
-    private FixStep? LastFix() => _fixes.FindLast(step => Find(step.Fix.WidgetId) is { } node && JsonNode.DeepEquals(node.Properties[step.Fix.Property], step.After));
+    // Ids are given out again: a new widget must not get what a fix took from a removed one.
+    private void ForgetFixes(string widgetId, string? propertyId = null) =>
+        _fixes.RemoveAll(step => step.Fix.WidgetId == widgetId && (propertyId is null || step.Fix.Property == propertyId));
 }

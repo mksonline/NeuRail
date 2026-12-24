@@ -218,6 +218,7 @@ public sealed partial class EditorModel
 
         _nodes.Remove(node);
         RemovedNode(id);
+        ForgetFixes(id);
         foreach (var link in _links.Where(link => link.From.WidgetId == id || link.To.WidgetId == id).ToList())
         {
             _links.Remove(link);
@@ -272,29 +273,33 @@ public sealed partial class EditorModel
     /// <param name="value">The value, or <see langword="null"/> for the default.</param>
     public void SetProperty(string id, string propertyId, JsonNode? value)
     {
+        if (Write(id, propertyId, value))
+        {
+            ForgetFixes(id, propertyId);
+            Touch(Find(id));
+        }
+    }
+
+    // Sets or removes the value; false when that changes nothing. The caller touches the widget.
+    private bool Write(string id, string propertyId, JsonNode? value)
+    {
         if (Find(id) is not { } node)
         {
-            return;
+            return false;
         }
 
         if (value is null)
         {
-            if (!node.Properties.Remove(propertyId))
-            {
-                return;
-            }
+            return node.Properties.Remove(propertyId);
         }
-        else
+
+        if (node.Properties.TryGetPropertyValue(propertyId, out var current) && JsonNode.DeepEquals(current, value))
         {
-            if (node.Properties.TryGetPropertyValue(propertyId, out var current) && JsonNode.DeepEquals(current, value))
-            {
-                return;
-            }
-
-            node.Properties[propertyId] = value.Parent is null ? value : value.DeepClone();
+            return false;
         }
 
-        Touch(node);
+        node.Properties[propertyId] = value.Parent is null ? value : value.DeepClone();
+        return true;
     }
 
     /// <summary>

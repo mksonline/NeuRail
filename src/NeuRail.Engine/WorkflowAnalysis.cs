@@ -303,7 +303,7 @@ internal sealed class WorkflowAnalysis
             _issues.Add(ValidationIssue.Error(
                     IssueCodes.InvalidFrame,
                     frame.Members.Count == 0 ? $"{owner.Label} has no helper in its frame." : $"{owner.Label} has {frame.Members.Count} helpers, but a frame holds at most {ICallingFrameWidget.MaxHelpers}.",
-                    frame.Members.Count == 0 ? "Drop an Agent into its frame." : "Take some of them out of the frame.")
+                    frame.Members.Count == 0 ? "Drop a helper, such as an Agent, into its frame." : "Take some of them out of the frame.")
                 .AtPath($"widgets[{owner.Index}]"));
         }
 
@@ -315,7 +315,7 @@ internal sealed class WorkflowAnalysis
                 _issues.Add(ValidationIssue.Error(
                         IssueCodes.InvalidFrame,
                         $"{member.Label} can't be a helper of {owner.Label}.",
-                        "Move it out of the frame. From there it can still link into a helper. Only an Agent can be a helper.")
+                        "Move it out of the frame. From there it can still link into a helper. Only a widget made for it, such as an Agent, can be a helper.")
                     .AtPath(path));
                 continue;
             }

@@ -9,6 +9,14 @@ public sealed class WorkflowValidatorTests
     private static readonly WorkflowValidator Validator = new(Catalog);
 
     [Fact]
+    public void Validate_AWidgetsFixForAnotherWidget_IsItsOwnOrGone()
+    {
+        var issues = Validator.Validate(Workflow([Node("a", "test.reporter", new JsonObject { ["count"] = -1 }), Node("other", "test.reporter")]));
+
+        Assert.Equal([("a", new IssueFix("Clear it", "a", "count")), ("a", null)], issues.Select(issue => (issue.Target!.WidgetId!, issue.Fix)));
+    }
+
+    [Fact]
     public void Validate_ValidChain_FindsNothing()
     {
         var workflow = Workflow([Node("a", "test.source"), Node("u", "test.upper"), Node("s", "test.sink")], ("a.text", "u.text"), ("u.upper", "s.text"));

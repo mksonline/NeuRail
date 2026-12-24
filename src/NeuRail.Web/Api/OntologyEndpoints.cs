@@ -172,9 +172,12 @@ internal static partial class OntologyEndpoints
     {
         foreach (var (change, why) in lowered)
         {
-            var because = reason ?? why;
+            // The log cuts a long subject at its end, where the reason is: shorten what comes before it instead.
+            var because = (reason ?? why) is { } given ? $" ({given})" : string.Empty;
+            var said = $"{name}: {change}";
+            var room = Math.Max(AuditEvent.MaxSubjectLength - because.Length, 40);
             await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, $"{name}: {change}{(because is null ? string.Empty : $" ({because})")}"),
+                new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, (said.Length > room ? said[..(room - 1)] + "…" : said) + because),
                 CancellationToken.None);
         }
     }

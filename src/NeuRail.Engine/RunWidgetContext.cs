@@ -115,7 +115,7 @@ internal sealed class RunWidgetContext(
     }
 
     /// <inheritdoc />
-    /// <remarks>Named after the widget, with the run's secrets redacted, at most <see cref="MaxReportedIssues"/> per step; the runner raises them after the step (DEC-092).</remarks>
+    /// <remarks>Named after the widget, with the run's secrets redacted and without a target or a fix, at most <see cref="MaxReportedIssues"/> per step; the runner raises them after the step (DEC-092).</remarks>
     public void ReportIssue(ValidationIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
@@ -128,6 +128,10 @@ internal sealed class RunWidgetContext(
             Code = FailureText.Code(issue.Code, _references.Secrets),
             Message = Mask(message),
             Recommendation = issue.Recommendation is null ? null : Mask(issue.Recommendation),
+
+            // A step speaks for its own widget, and what it read must not come back as a button (DEC-148).
+            Target = null,
+            Fix = null,
         };
         lock (_reported)
         {

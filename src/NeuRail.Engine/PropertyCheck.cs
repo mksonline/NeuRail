@@ -26,10 +26,17 @@ internal static class PropertyCheck
         return
         [
             .. binding,
-            .. WidgetValidator.Validate(widget).Where(issue => !unreadable.Contains(issue.Path)),
+            .. WidgetValidator.Validate(widget).Where(issue => !unreadable.Contains(issue.Path)).Select(issue => OfThisWidget(issue, descriptor)),
             .. descriptor.Properties.Select(property => ReferenceRules.Check(property, properties?[property.Id])).OfType<ValidationIssue>(),
         ];
     }
+
+    // A widget speaks for itself only: its issue is placed by its path, and its fix sets one of its own properties.
+    private static ValidationIssue OfThisWidget(ValidationIssue issue, WidgetDescriptor descriptor) => issue with
+    {
+        Target = null,
+        Fix = issue.Fix is { } fix && descriptor.Properties.Any(property => property.Id == fix.Property) ? fix with { WidgetId = string.Empty } : null,
+    };
 
     /// <summary>A fresh widget of the descriptor's type with <paramref name="properties"/> bound, and the errors in them.</summary>
     /// <param name="catalog">The widget catalog.</param>

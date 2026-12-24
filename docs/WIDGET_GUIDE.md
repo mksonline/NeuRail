@@ -246,7 +246,7 @@ and Extract asks for its entity only while it makes one row per entity (`src/Neu
         Message = "Say what an entity is, for one row per entity.", Recommendation = "Type what each row is, such as invoice line.")]
     public string? Entity { get; set; }
 ```
-`[OneOf]` and a range offer a one-click fix by themselves. Your own issue can too: `issue with { Fix = new IssueFix("Clear the title", string.Empty, "title") }` clears one property, or sets a number with a fourth argument. The engine fills in the widget. A fix can't hold a text, runs only on the user's click and is one step in Undo.
+`[OneOf]` and a range offer a one-click fix by themselves. Your own issue can too: `issue with { Fix = new IssueFix("Clear the title", string.Empty, "title") }` clears one property, or sets a number with a fourth argument. The engine fills in the widget, always the one that is checked. A fix's value can't be a text; it runs only on the user's click and is one step in Undo.
 
 Override `Validate()` for what needs code, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
 ```csharp

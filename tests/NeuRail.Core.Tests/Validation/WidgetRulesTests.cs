@@ -51,6 +51,7 @@ public sealed class WidgetRulesTests
     [InlineData("""{ "saved": "A", "music": "a.ogg" }""", "FCH3003 music \"a.ogg\" isn't a .mp3, .wav file.")]
     [InlineData("""{ "saved": "A", "music": "folder" }""", "FCH3003 music \"folder\" isn't a .mp3, .wav file.")]
     [InlineData("""{ "saved": "A", "mode": "words" }""", "FCH3004 words Say it in words.")]
+    [InlineData("""{ "saved": "A", "mode": "Words" }""", "FCH3004 words Say it in words.")]
     [InlineData("""{ "saved": "A", "mode": "words", "words": "short" }""", "")]
     [InlineData("""{ "saved": "A", "withSound": true }""", "FCH3004 loudness \"Loudness\" is required when \"With sound\" is on.")]
     [InlineData("""{ "saved": "A", "withSound": true, "loudness": 3 }""", "")]
@@ -82,6 +83,17 @@ public sealed class WidgetRulesTests
         var issue = Assert.Single(PropertyRules.Check(Of(Descriptor, "port"), JsonValue.Create(port)));
 
         Assert.Equal(new IssueFix($"Set the port to {nearest}", "", "port", nearest), issue.Fix);
+    }
+
+    [Theory]
+    [InlineData("1e999")]
+    [InlineData("-1e999")]
+    public void Range_ANumberTooLargeToHold_IsReportedNotThrown(string number)
+    {
+        var widget = new RuledWidget<int>();
+        var issues = WidgetPropertyBinder.Bind(widget, JsonNode.Parse($$"""{ "saved": "A", "pace": {{number}} }""")!.AsObject());
+
+        Assert.Contains([.. issues, .. WidgetValidator.Validate(widget)], issue => issue.Path == "pace" && issue.Code == IssueCodes.InvalidPropertyValue);
     }
 
     [Fact]
@@ -141,6 +153,9 @@ public sealed class WidgetRulesTests
 
         [Property("Port", Min = 1, Max = 65535)]
         public int? Port { get; set; }
+
+        [Property("Pace", Min = 0.5, Max = 60)]
+        public double? Pace { get; set; }
 
         [Property("Title", MaxLength = 5)]
         public string? Title { get; set; }

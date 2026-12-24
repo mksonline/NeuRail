@@ -96,7 +96,7 @@ public sealed class LeadAgentEditorTests : ClientTestContext
 
         var headers = cut.FindAll(".frame-header");
         Assert.Equal(["Boss: it asks these helpers when it needs them", "For Each: these widgets run once per item"], headers.Select(header => header.TextContent));
-        Assert.Contains("Drop an Agent in the frame", headers[0].GetAttribute("title"), StringComparison.Ordinal);
+        Assert.Contains("Drop a helper, such as an Agent, in the frame.", headers[0].GetAttribute("title"), StringComparison.Ordinal);
     }
 
     // The clerk gets tasks 1 and 3, the writer task 2, which it asks about.

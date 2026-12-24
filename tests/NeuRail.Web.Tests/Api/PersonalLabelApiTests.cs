@@ -31,7 +31,7 @@ public sealed class PersonalLabelApiTests : IAsyncLifetime
         var folder = Path.Join(_factory.DocumentsDirectory, "Data");
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Join(folder, "people.csv"), "name,contact\nAna,ana@example.com\nBo,bo@example.com\nCy,cy@example.com\n", Ct);
-        await OkAsync(await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Data", null, DocumentStoreKind.Local, "Documents", "Data", false, false, [".csv"]), Ct));
+        await OkAsync(await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Data", null, DocumentStoreKind.Local, "Documents", "Data", true, false, [".csv"]), Ct));
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -117,6 +117,48 @@ public sealed class PersonalLabelApiTests : IAsyncLifetime
             Ct));
 
         await OkAsync(await CreateAsync(People("internal")));
+    }
+
+    [Fact]
+    public async Task Create_AFileNamedAfterAPerson_AsksForTheNameWithItsEndingToo()
+    {
+        var photos = Path.Join(_factory.DocumentsDirectory, "Data", "photos");
+        Directory.CreateDirectory(photos);
+        foreach (var id in new[] { "123-45-6789", "234-56-7890", "345-67-8901" })
+        {
+            await File.WriteAllTextAsync(Path.Join(photos, id + ".csv"), "a\n1\n", Ct);
+        }
+
+        await OkAsync(await _client.PostAsJsonAsync("api/v1/source-descriptions", new SourceDescriptionRequestDto("$store:Data", Path: "photos/"), Ct));
+        var document = string.Join('\n', "name: People", "classes:", "  Photo:", "    annotations:", "      neurail.source: $store:Data", "      neurail.table: photos/", "    slots: [file]",
+            "slots:", "  file:", "    annotations:", "      neurail.column: file", "      neurail.sensitivity: internal");
+
+        Assert.Contains("Photo.file confidential → internal, though its values looked personal", await ReasonAsync(await CreateAsync(document)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_AnotherDetailsReason_DoesNotSpeakForThisOne()
+    {
+        await FindPersonalAsync();
+        var document = string.Join('\n', "name: People", "classes:", "  Person:", "    annotations:", "      neurail.source: $store:Data", "      neurail.table: people.csv", "    slots: [contact, reach]",
+            "slots:", "  contact:", "    annotations:", "      neurail.column: contact", "      neurail.sensitivity: internal",
+            "  reach:", "    annotations:", "      neurail.column: contact", "      neurail.sensitivity: internal", "      neurail.sensitivity_override: { from: confidential, reason: demo data }");
+
+        Assert.Contains("Person.contact", await ReasonAsync(await CreateAsync(document)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Audit_ALongReason_IsKeptWhole()
+    {
+        await FindPersonalAsync();
+        var reason = new string('r', 195) + " end.";
+
+        await OkAsync(await CreateAsync(People("internal"), reason));
+
+        var subject = Assert.Single(await AuditAsync())!;
+        Assert.StartsWith("People: Person.contact confidential", subject, StringComparison.Ordinal);
+        Assert.EndsWith($"… ({reason})", subject, StringComparison.Ordinal);
+        Assert.Equal(AuditEvent.MaxSubjectLength, subject.Length);
     }
 
     [Fact]

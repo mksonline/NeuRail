@@ -119,8 +119,8 @@ internal static class OntologyLabels
         var stated = before is null ? [] : StatedLow(before).Select(column => (column.Table, column.Column.ToUpperInvariant())).ToHashSet();
         return [.. PersonalAndLow(after, personal)
             .Where(column => !stated.Contains((column.Table, column.Column.ToUpperInvariant())))
-            .Select(column => ($"{NameOf(column.Details.First(each => each.IsStated))} confidential → {Lower(column.Label)}, though its values looked personal",
-                column.Details.Select(each => each.Why).FirstOrDefault(why => why is not null)))];
+            .Select(column => (Detail: Unexplained(column), column.Label))
+            .Select(each => ($"{NameOf(each.Detail)} confidential → {Lower(each.Label)}, though its values looked personal", each.Detail.Why))];
     }
 
     /// <summary>All lowerings of a save, each detail once: what its values say is the fuller reason to ask.</summary>
@@ -141,8 +141,8 @@ internal static class OntologyLabels
     /// <param name="personal">The columns whose values looked personal.</param>
     /// <returns>One warning per column, on its first detail that states a label.</returns>
     public static IEnumerable<ValidationIssue> Warnings(OntologyDocument document, PersonalColumns personal) => PersonalAndLow(document, personal)
-        .Where(column => column.Details.All(each => each.Why is null))
-        .Select(column => (column.Label, Detail: column.Details.First(each => each.IsStated)))
+        .Select(column => (column.Label, Detail: Unexplained(column)))
+        .Where(each => each.Detail.Why is null)
         .Select(each => ValidationIssue.Warning(
             IssueCodes.SensitivityLowered,
             $"{NameOf(each.Detail)} is labelled {Lower(each.Label)}, but its values looked personal in an earlier read.",
@@ -152,7 +152,11 @@ internal static class OntologyLabels
                 : $"slots.{each.Detail.Detail}.annotations.{OntologyAnnotations.Sensitivity}"));
 
     private static IEnumerable<OntologyColumn> PersonalAndLow(OntologyDocument document, PersonalColumns personal) =>
-        StatedLow(document).Where(column => personal.Has(column.Table, column.Column));
+        StatedLow(document).Where(column => personal.Has(column.Table, column.Column, column.Details.Any(each => document.IsFile(each.Thing))));
+
+    // Each detail that states a label needs a reason of its own: another's doesn't speak for it.
+    private static OntologyColumnDetail Unexplained(OntologyColumn column) =>
+        column.Details.FirstOrDefault(each => each.IsStated && each.Why is null) ?? column.Details.First(each => each.IsStated);
 
     // A column nothing is stated of keeps the tag its values gave it, so only a stated label shows it.
     private static IEnumerable<OntologyColumn> StatedLow(OntologyDocument document) =>
