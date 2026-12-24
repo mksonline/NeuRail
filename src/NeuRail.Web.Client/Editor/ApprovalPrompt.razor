@@ -9,7 +9,7 @@
         <p class="approval-tool"><bdi>@Visible(Request.Name)</bdi></p>
         @if (Request.Item is { } item)
         {
-            <p>For item @(item + 1).</p>
+            <p>For @Session.Run.PlaceOf(item).</p>
         }
         @if (Request.Description is { } description)
         {

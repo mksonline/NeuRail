@@ -96,7 +96,15 @@ public static class TestWidgets
     public static WidgetDescriptor Agent { get; } = Widget("flowchemy.agent", "Agent", "Models", "SupportAgent",
         inputs: [Port("question", "Question", "text")],
         outputs: [Port("answer", "Answer", "text")],
-        properties: [Property("tools", "Tools", Editors.Tools, "tools")]);
+        properties: [Property("tools", "Tools", Editors.Tools, "tools")]) with
+    { IsHelper = true };
+
+    /// <summary>Lead Agent (R7.10), which calls the Agents in its frame. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Lead { get; } = Widget("flowchemy.lead-agent", "Lead Agent", "Models", "Groups",
+        inputs: [Port("task", "Task", "text"), Port("fromHelpers", "From helpers", "text", required: false, multiple: true)],
+        outputs: [Port("answer", "Answer", "text"), Port("toHelpers", "To helpers", "text")],
+        properties: []) with
+    { Frame = new FrameDescriptor("toHelpers", "fromHelpers") { CallsHelpers = true } };
 
     /// <summary>Data Map (C6) with its ontology field. Not in <see cref="All"/>.</summary>
     public static WidgetDescriptor DataMap { get; } = Widget("flowchemy.data-map", "Data Map", "Data", "Hub",

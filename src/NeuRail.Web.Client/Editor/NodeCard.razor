@@ -57,6 +57,11 @@
         <ApprovalPrompt @key="asked.Id" Request="asked" WidgetLabel="@Node.DisplayName" />
     }
 
+    @if (Session.Run.TallyOf(Node.Id) is { } tally)
+    {
+        <p class="tally">@tally</p>
+    }
+
     @if (Node.Descriptor is { } descriptor)
     {
         @if (descriptor.Inputs.Count > 0 || BasicProperties.Count > 0)

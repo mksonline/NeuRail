@@ -145,6 +145,13 @@
     border-bottom: 0;
 }
 
+.tally {
+    margin: 0;
+    padding: 4px 12px 0;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+}
+
 .section-title {
     margin: 0 0 4px;
     color: var(--mud-palette-text-secondary);

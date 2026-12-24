@@ -244,7 +244,12 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         FormattableString.Invariant($"left: {frame.X}px; top: {frame.Y}px; width: {frame.Width}px; height: {frame.Height}px;");
 
     private string FrameTitle(EditorFrame frame) =>
-        $"{Session.Model.Find(frame.Owner)?.DisplayName ?? frame.Owner}: these widgets run once per item";
+        $"{Session.Model.Find(frame.Owner)?.DisplayName ?? frame.Owner}: {(CallsHelpers(frame) ? "it asks these helpers when it needs them" : "these widgets run once per item")}";
+
+    private string FrameHint(EditorFrame frame) => "Drag to move the frame and its widgets. "
+        + (CallsHelpers(frame) ? "Drop an Agent in the frame to make it a helper." : "Drop widgets in the frame to run them once per item.");
+
+    private bool CallsHelpers(EditorFrame frame) => Session.Model.Find(frame.Owner)?.Descriptor?.Frame is { CallsHelpers: true };
 
     private void Add(string typeId, double x, double y)
     {

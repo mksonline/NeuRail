@@ -126,10 +126,10 @@ public sealed partial class StepInspector : IDisposable
     private StepState? SelectedStep => Session.Selected is { } id ? Run.StepOf(id) : null;
 
     // A For Each shows every item it ran; a widget in its frame shows its step for each item (R2.17).
-    private List<(int Index, RunStatus? Status, StepState? Step)> SelectedItems => Session.Selected is { } id
+    private List<(int Index, RunStatus? Status, StepState? Step, string? HelperId)> SelectedItems => Session.Selected is { } id
         ? [.. Run.Iterations
             .Where(item => item.OwnerId == id || item.Steps.ContainsKey(id))
-            .Select(item => (item.Index, item.OwnerId == id ? item.Status : null, item.OwnerId == id ? null : item.Steps[id]))]
+            .Select(item => (item.Index, item.OwnerId == id ? item.Status : null, item.OwnerId == id ? null : item.Steps[id], item.HelperId))]
         : [];
 
     private string? SelectedLabel => Session.Selected is { } id ? LabelOf(id) : null;
@@ -164,10 +164,18 @@ public sealed partial class StepInspector : IDisposable
         _ => Severity.Warning,
     };
 
-    private static string ItemClass((int Index, RunStatus? Status, StepState? Step) item) =>
+    // A lead's list says who each task went to; a helper's own list doesn't need to.
+    private string ItemName((int Index, RunStatus? Status, StepState? Step, string? HelperId) item) => item switch
+    {
+        { HelperId: null } => $"Item {item.Index + 1}",
+        { Step: null } => $"Task {item.Index + 1} to {LabelOf(item.HelperId)}",
+        _ => $"Task {item.Index + 1}",
+    };
+
+    private static string ItemClass((int Index, RunStatus? Status, StepState? Step, string? HelperId) item) =>
         item.Status == RunStatus.Failed || item.Step?.Status == StepStatus.Failed ? "item failed" : "item";
 
-    private static string ItemText((int Index, RunStatus? Status, StepState? Step) item) => item.Step switch
+    private static string ItemText((int Index, RunStatus? Status, StepState? Step, string? HelperId) item) => item.Step switch
     {
         { } step => StatusName(step.Status) + (step.Message is { } message ? ": " + message : step.ElapsedMilliseconds is { } ms ? " in " + Seconds(ms) : string.Empty),
         null => item.Status?.ToString() ?? "Running",

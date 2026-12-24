@@ -299,7 +299,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                     Metrics = StepMetrics.From(succeeded),
                     ToolCalls = CallsOf(succeeded.WidgetId),
                 };
-                _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, StepMetrics.From(succeeded)));
+                _timeline.Add(new TimelineEntry(succeeded.WidgetId, ItemOf(succeeded.WidgetId), StepStatus.Succeeded, StepMetrics.From(succeeded)) { IsTask = _current?.HelperId is not null });
                 Log(succeeded.WidgetId, RunLevel.Info, (succeeded.FromCache
                     ? $"{LabelOf(succeeded.WidgetId)} reused its cached result."
                     : $"{LabelOf(succeeded.WidgetId)} finished in {succeeded.ElapsedMilliseconds} ms.") + TokensSuffix(succeeded.Usage), LineKind.Finish);
@@ -308,7 +308,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
             case WidgetFailed failed:
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed), ToolCalls = CallsOf(failed.WidgetId) };
                 AddFailure(failed);
-                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)));
+                _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)) { IsTask = _current?.HelperId is not null });
                 Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed ({failed.Code ?? IssueCodes.WidgetFailure}): {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail);
                 LogWhy(failed.WidgetId, failed.Why, fromCache: false);
                 break;
@@ -321,12 +321,14 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 Log(skipped.WidgetId, RunLevel.Warning, $"{LabelOf(skipped.WidgetId)} was skipped: {skipped.Reason}", LineKind.Skip);
                 break;
             case IterationStarted iteration:
-                _current = new IterationState(OwnerOf(iteration.FrameId), iteration.Index);
+                _current = new IterationState(OwnerOf(iteration.FrameId), iteration.Index) { HelperId = iteration.WidgetId };
                 _iterations.Add(_current);
-                Log(_current.OwnerId, RunLevel.Info, $"{LabelOf(_current.OwnerId)}: item {iteration.Index + 1} started.", LineKind.Item);
+                Log(_current.OwnerId, RunLevel.Info,
+                    $"{LabelOf(_current.OwnerId)}: {_current.Place} {(iteration.WidgetId is { } helper ? $"goes to {LabelOf(helper)}" : "started")}.", LineKind.Item);
                 break;
             case IterationCompleted iteration:
                 var owner = OwnerOf(iteration.FrameId);
+                var place = PlaceOf(iteration.Index);
                 if (_current is { } item && item.OwnerId == owner && item.Index == iteration.Index)
                 {
                     item.Status = iteration.Status;
@@ -334,7 +336,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
 
                 _current = null;
                 Log(owner, iteration.Status == RunStatus.Succeeded ? RunLevel.Info : RunLevel.Warning,
-                    $"{LabelOf(owner)}: item {iteration.Index + 1} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.", LineKind.Item);
+                    $"{LabelOf(owner)}: {place} {(iteration.Status == RunStatus.Succeeded ? "finished" : "failed")}.", LineKind.Item);
                 break;
             case IssueRaised raised:
                 _issues.Add(new RunIssue(raised.WidgetId, raised.Issue));
@@ -409,6 +411,35 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     /// <returns>The step.</returns>
     public StepState? StepOf(string widgetId) => _steps.GetValueOrDefault(widgetId);
 
+    /// <summary>What to call a part of the frame that runs now: an item, or a task a lead gave a helper (DEC-145).</summary>
+    /// <param name="index">Its position, from 0.</param>
+    /// <returns>Such as <c>item 3</c> or <c>task 2</c>.</returns>
+    public string PlaceOf(int index) => IterationState.PlaceText(index, _current?.HelperId is not null);
+
+    /// <summary>
+    /// What a lead and each of its helpers did in the last run (R7.10): the tasks, the calls their models made and the
+    /// tokens. For a lead the tokens are everybody's, as its budget counts them.
+    /// </summary>
+    /// <param name="widgetId">The lead or a helper.</param>
+    /// <returns>Such as <c>2 tasks · 3 calls · 4,310 tokens</c>; <see langword="null"/> for any other widget.</returns>
+    public string? TallyOf(string widgetId)
+    {
+        var tasks = _iterations.Where(item => item.HelperId is not null && (item.HelperId == widgetId || item.OwnerId == widgetId)).ToList();
+        if (tasks.Count == 0)
+        {
+            return null;
+        }
+
+        var isLead = tasks[0].OwnerId == widgetId;
+        var steps = tasks.Select(item => item.Steps.GetValueOrDefault(item.HelperId!)).OfType<StepState>().ToList();
+        var calls = isLead ? 0 : steps.Sum(step => step.ToolCalls);
+        var tokens = steps.Sum(step => step.Metrics.Usage?.TotalTokens ?? 0) + (isLead ? StepOf(widgetId)?.Metrics.Usage?.TotalTokens ?? 0 : 0);
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return string.Create(culture, $"{tasks.Count} {(tasks.Count == 1 ? "task" : "tasks")}")
+            + (calls == 0 ? string.Empty : string.Create(culture, $" · {calls} {(calls == 1 ? "call" : "calls")}"))
+            + (tokens == 0 ? string.Empty : string.Create(culture, $" · {tokens:N0} tokens"));
+    }
+
     private void SetStatus(string widgetId, StepStatus status) =>
         _steps[widgetId] = (_steps.GetValueOrDefault(widgetId) ?? new StepState(widgetId, status)) with { Status = status };
 
@@ -464,7 +495,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         _pausedBefore = paused.Breakpoint == WidgetBase.BreakpointBefore && !_steps.ContainsKey(paused.WidgetId) ? paused.WidgetId : null;
         _steps[paused.WidgetId] = (_steps.GetValueOrDefault(paused.WidgetId) ?? new StepState(paused.WidgetId, StepStatus.Paused)) with { Status = StepStatus.Paused };
         var where = paused.Breakpoint == WidgetBase.BreakpointBefore ? $"before {LabelOf(paused.WidgetId)}" : $"at {LabelOf(paused.WidgetId)}'s checkpoint \"{paused.Breakpoint}\"";
-        var item = paused.Item is { } index ? $" (item {index + 1})" : string.Empty;
+        var item = paused.Item is { } index ? $" ({PlaceOf(index)})" : string.Empty;
         Log(paused.WidgetId, RunLevel.Warning, $"Paused {where}{item}.", LineKind.Pause);
     }
 
@@ -725,7 +756,7 @@ public sealed record StepState(string WidgetId, StepStatus Status)
     public string? Recommendation { get; init; }
 }
 
-/// <summary>One item a For Each ran (R2.17).</summary>
+/// <summary>One item a For Each ran (R2.17), or one task a lead gave a helper (R7.10).</summary>
 /// <param name="ownerId">The id of the widget that owns the frame, such as a For Each.</param>
 /// <param name="index">The item's position, from 0.</param>
 public sealed class IterationState(string ownerId, int index)
@@ -735,6 +766,18 @@ public sealed class IterationState(string ownerId, int index)
 
     /// <summary>The item's position, from 0.</summary>
     public int Index { get; } = index;
+
+    /// <summary>The helper the task went to; <see langword="null"/> for an item, which every widget in the frame runs for.</summary>
+    public string? HelperId { get; init; }
+
+    /// <summary>What to call it: <c>item 3</c>, or <c>task 2</c> for a helper's.</summary>
+    public string Place => PlaceText(Index, HelperId is not null);
+
+    /// <summary>Names a part of a frame.</summary>
+    /// <param name="index">Its position, from 0.</param>
+    /// <param name="isTask">Whether it is a task of a helper.</param>
+    /// <returns>The words.</returns>
+    public static string PlaceText(int index, bool isTask) => $"{(isTask ? "task" : "item")} {index + 1}";
 
     /// <summary>How the item ended; <see langword="null"/> while it runs.</summary>
     public RunStatus? Status { get; set; }
@@ -837,6 +880,9 @@ public enum LineKind
 /// <param name="Metrics">Its time and whether it came from the cache; a failed step's time isn't reported.</param>
 public sealed record TimelineEntry(string WidgetId, int? Item, StepStatus Status, StepMetrics Metrics)
 {
+    /// <summary>Whether <see cref="Item"/> is a task a lead gave this helper (R7.10).</summary>
+    public bool IsTask { get; init; }
+
     /// <summary>How long it ran; <see langword="null"/> for a failed step.</summary>
     public long? ElapsedMilliseconds => Metrics.ElapsedMilliseconds;
 

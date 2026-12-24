@@ -111,7 +111,7 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" Waiting="@(Run.Approval is not null)" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" Waiting="@(Run.Approval is not null)" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" PlaceOf="Run.PlaceOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
                           OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">
@@ -158,12 +158,12 @@
                     }
                     @if (SelectedItems.Count > 0)
                     {
-                        <h4 class="sub">By item</h4>
-                        <ol class="items" id="step-items" aria-label="Steps by item">
+                        <h4 class="sub">@(SelectedItems[0].HelperId is null ? "By item" : "By task")</h4>
+                        <ol class="items" id="step-items" aria-label="@(SelectedItems[0].HelperId is null ? "Steps by item" : "Steps by task")">
                             @foreach (var item in SelectedItems)
                             {
                                 <li @key="item.Index" class="@ItemClass(item)">
-                                    <strong>Item @(item.Index + 1)</strong> · @ItemText(item)
+                                    <strong>@ItemName(item)</strong> · @ItemText(item)
                                 </li>
                             }
                         </ol>
