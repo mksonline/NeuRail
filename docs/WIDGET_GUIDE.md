@@ -71,7 +71,7 @@ public sealed class TextInputWidgetTests
 
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
-- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
+- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `MaxLength` and `Extensions` for text (§6), `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
 - Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `QueryText` → multi-line query field (a database query: its `{{item}}` and `$var:` fills arrive as parameters in `Parameters`, never in `Text`, and Check runs QueryGuard on it) · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`). A widget that reads a table marks the field that names it with `Editors.Table`, and a workbook's sheet with `Editors.Sheet`: both are text boxes, and a `table-source` output then gives the card its Ontology button (DEC-132).
 - **Requirements** (R1.54, DEC-051): a widget that needs something outside .NET says so on its class, for example `[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.", Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]` on Document Loader. A required component that the server lacks fails the step with FCH5008 before it runs; the Environment page lists the widget under the component. Known ids: `python`, `pwsh`, `ocr`, `libreoffice`, `network-isolation`.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
@@ -217,7 +217,38 @@ A widget runs inside the server, with the server's rights, and .NET has no in-pr
 - Don't suppress these errors. If a widget truly needs something the context doesn't offer, add a brokered service in Infrastructure behind a Core contract (golden rule 1), with the owner's OK.
 
 ## 6. Validation
-Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
+Declare the usual rules (DEC-148). They travel in the descriptor, so the browser checks them while the user types, with no request, and the server checks them again in the same code:
+
+| To say | Declare | Code |
+|---|---|---|
+| required, a number's range | `[Property(…, Required = true, Min = …, Max = …)]` | FCH3004, FCH3003 |
+| the longest text, the file types a path may end in | `[Property(…, MaxLength = 200)]`, `[Property(…, Extensions = [".mp3", ".wav", ".m4a"])]` | FCH3003 |
+| required while another property has a value (an enum or a switch) | `[RequiredWhen(nameof(Other), value)]` | FCH3004 |
+| required unless one of the others is set | `[RequiredUnless(nameof(Other), …)]` | FCH3004 |
+| two ways to set the widget up, never both | `[OneOf(nameof(One), nameof(Other), …)]` on the class | FCH3003 |
+
+`Message` and `Recommendation` replace the sentence made from the labels. The model widgets' base class declares an assistant, or a connection and a model (`src/NeuRail.Widgets/Models/ModelWidgetBase.cs`):
+```csharp
+[OneOf(nameof(Assistant), nameof(Credential), nameof(Model),
+    Message = "Choose an assistant, or a connection and a model, not both.", Recommendation = "Clear the assistant, or clear the connection and the model.")]
+public abstract class ModelWidgetBase : WidgetBase
+{
+    private const string SetEither = "Pick an assistant, or set the connection and the model.";
+
+    [Property("Connection")]
+    [RequiredUnless(nameof(Assistant), Message = "Choose an assistant, or a connection.", Recommendation = SetEither)]
+    public CredentialRef Credential { get; set; }
+```
+and Extract asks for its entity only while it makes one row per entity (`src/NeuRail.Widgets/Data/ExtractWidget.cs`):
+```csharp
+    [Property("Entity", Placeholder = "e.g. invoice line", Description = "For one row per entity: what each row is.")]
+    [RequiredWhen(nameof(RowPer), ExtractRows.Entity,
+        Message = "Say what an entity is, for one row per entity.", Recommendation = "Type what each row is, such as invoice line.")]
+    public string? Entity { get; set; }
+```
+`[OneOf]` and a range offer a one-click fix by themselves. Your own issue can too: `issue with { Fix = new IssueFix("Clear the title", string.Empty, "title") }` clears one property, or sets a number with a fourth argument. The engine fills in the widget. A fix can't hold a text, runs only on the user's click and is one step in Undo.
+
+Override `Validate()` for what needs code, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
 ```csharp
 public override IEnumerable<ValidationIssue> Validate() =>
     TemplateText.Placeholders(Template)
@@ -253,6 +284,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 - [ ] XML docs on the class, ports and properties
 - [ ] No secrets in properties; services from the context, no NR10xx errors; cancellation passed through
 - [ ] Shared logic moved to the base class or a helper when another widget has it (rule of two)
+- [ ] Usual rules declared, `Validate()` only for what needs code (§6)
 - [ ] Tests: descriptor, JSON round-trip, happy path, expected failures, cancellation
 - [ ] Row added to the catalog below
 

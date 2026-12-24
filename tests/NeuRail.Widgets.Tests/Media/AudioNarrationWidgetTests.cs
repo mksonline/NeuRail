@@ -592,10 +592,10 @@ public sealed class AudioNarrationWidgetTests
     [Fact]
     public void Validate_RejectsBadValues()
     {
-        var issues = new AudioNarrationWidget { Store = "Steering", Document = "a.rtf", NarrationNotes = "n.pdf", Music = "m.ogg", Range = "verses 1-2", TargetMinutes = 90, FileName = "a.mp4" }.Validate().ToList();
+        var issues = WidgetValidator.Validate(new AudioNarrationWidget { Store = "Steering", Document = "a.rtf", NarrationNotes = "n.pdf", Music = "m.ogg", Range = "verses 1-2", TargetMinutes = 90, FileName = "a.mp4" }).ToList();
 
-        Assert.Equal(["store", "document", "narrationNotes", "music", "range", "targetMinutes", "fileName"], issues.Select(issue => issue.Path));
-        Assert.Empty(new AudioNarrationWidget { Store = "$store:Steering", Document = "r.pdf", NarrationNotes = "n.docx", Music = "m.mp3", Range = "pages 1–10", TargetMinutes = 6, FileName = "r.mp3" }.Validate());
+        Assert.Equal(["document", "narrationNotes", "targetMinutes", "music", "store", "range", "fileName"], issues.Select(issue => issue.Path));
+        Assert.Empty(WidgetValidator.Validate(new AudioNarrationWidget { Store = "$store:Steering", Document = "r.pdf", NarrationNotes = "n.docx", Music = "m.mp3", Range = "pages 1–10", TargetMinutes = 6, FileName = "r.mp3" }));
     }
 
     [Fact]

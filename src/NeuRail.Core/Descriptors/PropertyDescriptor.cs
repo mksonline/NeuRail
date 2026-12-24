@@ -34,6 +34,22 @@ public sealed record PropertyDescriptor
     /// <summary>The largest allowed number, if limited.</summary>
     public double? Max { get; init; }
 
+    /// <summary>The most characters a text may have, if limited (R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxLength { get; init; }
+
+    /// <summary>The file types a path may end in, such as <c>.docx</c>, if limited (R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Extensions { get; init; }
+
+    /// <summary>When the property needs a value because another has a given one (<see cref="RequiredWhenAttribute"/>, R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyRequirement? RequiredWhen { get; init; }
+
+    /// <summary>The properties of which one must be set when this one isn't (<see cref="RequiredUnlessAttribute"/>, R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyRequirement? RequiredUnless { get; init; }
+
     /// <summary>A hint shown in an empty field.</summary>
     public string? Placeholder { get; init; }
 

@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
-using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
@@ -30,7 +29,7 @@ public sealed partial class ChatWidget : ModelWidgetBase
     /// <summary>The most rows Chat reads from each table (spec §5.6); the model sees them all as text.</summary>
     public const int MaxDataRows = TableLimits.TextRows;
 
-    /// <summary>The checkpoint before each table read (DEC-070): a breakpoint there pauses before the query from M12.</summary>
+    /// <summary>The checkpoint before each table read (DEC-070): a breakpoint there pauses before the query.</summary>
     public const string BeforeQuery = "before-query";
 
     /// <summary>What to search: one or more Data Sources.</summary>
@@ -71,21 +70,6 @@ public sealed partial class ChatWidget : ModelWidgetBase
     /// <summary>Whether to say so, instead of guessing, when the sources don't cover the question.</summary>
     [Property("Refuse without a source", Editor = Editors.Toggle, Description = "Say so when the sources don't answer, instead of guessing.")]
     public bool RefuseWithoutSource { get; set; } = true;
-
-    /// <inheritdoc />
-    public override IEnumerable<ValidationIssue> Validate()
-    {
-        foreach (var issue in base.Validate())
-        {
-            yield return issue;
-        }
-
-        if (TopK is < 1 or > 20)
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "\"Passages\" is from 1 to 20.", "Set it to 6, or another number from 1 to 20.")
-                .AtPath("topK");
-        }
-    }
 
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)

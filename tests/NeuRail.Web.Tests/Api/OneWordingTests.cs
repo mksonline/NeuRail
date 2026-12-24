@@ -44,6 +44,12 @@ public sealed class OneWordingTests : IAsyncLifetime
         { "loop-in-frame", "FCH4005", "links[0]", "b :input" },
         { "loop-through-frame", "FCH4005", "links[0]", "b :input" },
         { "unknown-type", "FCH3001", "widgets[1].type", "x" },
+        { "max-length", "FCH3003", "widgets[1].properties.title", "chart title" },
+        { "file-type", "FCH3003", "widgets[1].properties.music", "audio music" },
+        { "required-when", "FCH3004", "widgets[1].properties.entity", "extract entity" },
+        { "required-unless", "FCH3004", "widgets[1].properties.model", "llm model" },
+        { "one-of-first", "FCH3003", "widgets[1].properties.connection", "table connection" },
+        { "one-of-second", "FCH3003", "widgets[1].properties.store", "table store" },
     };
 
     /// <inheritdoc />
@@ -66,8 +72,8 @@ public sealed class OneWordingTests : IAsyncLifetime
     {
         var workflow = Of(name);
 
-        var check = Assert.Single((await CheckAsync(workflow)).Issues, issue => issue.Code == code);
-        var refused = Assert.Single(await RefusedAsync(workflow), issue => issue.Code == code);
+        var check = Said((await CheckAsync(workflow)).Issues, name, code, opens);
+        var refused = Said(await RefusedAsync(workflow), name, code, opens);
         var editor = (await EditorAsync(workflow)).Where(issue => issue.Code == code).ToList();
 
         // The code and the place in the file are the ones of before; the target is what a click opens.
@@ -75,6 +81,14 @@ public sealed class OneWordingTests : IAsyncLifetime
         Assert.Equal(check, refused);
         Assert.Contains(check with { Path = null }, editor.Select(issue => issue with { Path = null }));
         Assert.Single(editor.Select(issue => (issue.Message, issue.Recommendation)).Distinct());
+    }
+
+    // Once in each list; two ways of which only one may be used say it once at each side.
+    private static ValidationIssue Said(IEnumerable<ValidationIssue> issues, string name, string code, string opens)
+    {
+        var said = issues.Where(issue => issue.Code == code).ToList();
+        Assert.Equal(name.StartsWith("one-of", StringComparison.Ordinal) ? 2 : 1, said.Count);
+        return Assert.Single(said, issue => said.Count == 1 || Opens(issue) == opens);
     }
 
     private static string Opens(ValidationIssue issue) => issue.Target is not { } target ? string.Empty
@@ -139,6 +153,11 @@ public sealed class OneWordingTests : IAsyncLifetime
                 [new("a.prompt", "b.input"), new("b.prompt", "a.input"), new("in.text", "each.list"), new("b.prompt", "each.result")], [Around("each", "a", "b")]),
             "loop-through-frame" => ([text("a"), text("b"), Node("each", "flowchemy.for-each")],
                 [new("each.results", "b.input"), new("b.prompt", "a.input"), new("in.text", "each.list"), new("a.prompt", "each.result")], [Around("each", "a")]),
+            "max-length" => ([Node("chart", "flowchemy.chart", new JsonObject { ["title"] = new string('t', 201) })], [], []),
+            "file-type" => ([Node("audio", "flowchemy.audio-narration", new JsonObject { ["music"] = "song.ogg" })], [], []),
+            "required-when" => ([Node("extract", "flowchemy.extract", new JsonObject { ["credential"] = "Echo", ["model"] = "echo", ["rowPer"] = "entity", ["fields"] = new JsonObject { ["amount"] = "number" } })], [], []),
+            "required-unless" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Echo" })], [new("in.text", "llm.prompt")], []),
+            "one-of-first" or "one-of-second" => ([Node("table", "flowchemy.data-table", new JsonObject { ["connection"] = "Echo", ["store"] = "Data" })], [], []),
             _ => ([Node("x", "flowchemy.nope")], [], []),
         };
         return new WorkflowDocument

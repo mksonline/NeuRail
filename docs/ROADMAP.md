@@ -113,7 +113,7 @@ Suggested iterations: 13 members, roles and the hosted install · 14 publishing 
 
 ## Suggested for Iteration 2
 - Document formats: PDF (PdfPig, Apache-2.0) and Word (DocumentFormat.OpenXml, MIT) parsers. Proves "new format = new parser, no widget change". → Iteration 1 (M7, R1.56)
-- Canvas productivity: undo/redo, copy/paste, multi-select, duplicate, auto-layout, minimap.
+- Canvas productivity: undo/redo for every edit (today Undo takes back one-click fixes only, DEC-148), copy/paste, multi-select, duplicate, auto-layout, minimap.
 - Streaming LLM responses into the output panel.
 - Templates gallery: starter workflows (hello world, summarize a document) importable in one click. → Iteration 1 (Marketplace, R1.42)
 - Dynamic ports, e.g. one input per prompt-template variable. Run Tool used named inputs instead (Iteration 1 M7, DEC-059), so ports that follow a property, and per-variable ports, stay here. Ports that follow an interface wait with workflows as widgets (DEC-135).

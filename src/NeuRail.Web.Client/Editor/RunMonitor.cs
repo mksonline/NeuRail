@@ -801,6 +801,9 @@ public sealed record ConsoleEntry(int Number, string? WidgetId, RunLevel Level, 
 
     /// <summary>What an issue's line is about, so a click opens it (R7.12); <see langword="null"/> for other lines.</summary>
     public IssueTarget? Target { get; init; }
+
+    /// <summary>What one click can do about it (R7.16), on an open problem's line.</summary>
+    public IssueFix? Fix { get; init; }
 }
 
 /// <summary>What a Console line tells: a run event or a trace entry's <see cref="TraceKind"/> (R3.3).</summary>

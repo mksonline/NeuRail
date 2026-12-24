@@ -2,6 +2,7 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -105,6 +106,12 @@ public sealed partial class NodeCard
     private IReadOnlyList<ValidationIssue> Issues => Session.IssuesOf(Node);
 
     private IssueSeverity? Level => EditorIssues.Highest(Issues);
+
+    // The fixes whose field the card doesn't show now, such as an advanced setting in the Designer view; a field shows its own.
+    private List<IssueFix> HiddenFixes =>
+        [.. Issues.Select(issue => issue.Fix).OfType<IssueFix>().Distinct()
+            .Where(fix => !BasicProperties.Any(property => property.Id == fix.Property)
+                && (Session.View == EditorView.Designer || !ShowsAdvanced || !AdvancedProperties.Any(property => property.Id == fix.Property)))];
 
     // One line per problem, with its advice and code, in Check's words.
     private string IssuesText => TextOf(Issues);

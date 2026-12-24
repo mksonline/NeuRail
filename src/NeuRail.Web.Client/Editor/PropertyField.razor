@@ -9,6 +9,10 @@
     </div>
     <DynamicComponent Type="@Registry.Find(Property.Editor)" Parameters="@Parameters" />
     @* The editor shows errors itself; warnings and advice show here, so every editor has the three levels (R4.13). *@
+    @foreach (var fix in Issues.Select(issue => issue.Fix).Distinct())
+    {
+        <FixButton Fix="fix" />
+    }
     @if (WarningText is { } warning)
     {
         <div class="field-note warning" role="status" id="@($"{Node.Id}-{Property.Id}-warning")">

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Model;
 
 namespace NeuRail.Core.Widgets;
@@ -21,7 +22,8 @@ internal sealed class WidgetMetadata
         ConstructorInfo constructor,
         IReadOnlyList<PortMetadata> inputs,
         IReadOnlyList<PortMetadata> outputs,
-        IReadOnlyList<PropertyMetadata> properties)
+        IReadOnlyList<PropertyMetadata> properties,
+        IReadOnlyList<PropertyChoice> choices)
     {
         WidgetType = widgetType;
         Widget = widget;
@@ -29,6 +31,8 @@ internal sealed class WidgetMetadata
         Inputs = inputs;
         Outputs = outputs;
         Properties = properties;
+        Choices = choices;
+        Descriptors = [.. properties.Select(property => property.Descriptor)];
     }
 
     /// <summary>The widget class.</summary>
@@ -45,6 +49,12 @@ internal sealed class WidgetMetadata
 
     /// <summary>The configurable properties, in declaration order.</summary>
     public IReadOnlyList<PropertyMetadata> Properties { get; }
+
+    /// <summary>The ways of which only one may be used (<see cref="OneOfAttribute"/>), base classes included.</summary>
+    public IReadOnlyList<PropertyChoice> Choices { get; }
+
+    /// <summary>What the shared rules see of the properties, without their defaults.</summary>
+    public IReadOnlyList<PropertyDescriptor> Descriptors { get; }
 
     /// <summary>Gets the metadata of a widget class, building and checking it on first use.</summary>
     /// <param name="widgetType">A class deriving from <see cref="WidgetBase"/>.</param>
@@ -146,7 +156,7 @@ internal sealed class WidgetMetadata
         // Checked last, so a broken port or property is reported before a missing constructor.
         var constructor = widgetType.GetConstructor(Type.EmptyTypes)
             ?? throw Invalid(widgetType, "needs a public parameterless constructor");
-        return new WidgetMetadata(widgetType, widget, constructor, inputs, outputs, properties);
+        return new WidgetMetadata(widgetType, widget, constructor, inputs, outputs, PropertyConditions.Resolve(widgetType, properties), PropertyConditions.Choices(widgetType, properties));
     }
 
     /// <summary>Public instance properties, base classes first, each class in declaration order.</summary>

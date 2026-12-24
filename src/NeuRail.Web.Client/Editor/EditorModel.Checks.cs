@@ -10,7 +10,7 @@ namespace NeuRail.Web.Client.Editor;
 
 /// <summary>
 /// The browser's own checks behind a card's badge (R1.27): what a widget still needs before it can run, found at once,
-/// without the server. The rules are Core's, the ones the server runs (R7.13, DEC-146): <see cref="PropertyRules"/>,
+/// without the server. The rules are Core's, the ones the server runs (R7.13, DEC-146): <see cref="PropertyRules"/>, <see cref="WidgetRules"/>,
 /// <see cref="ReferenceRules"/>, <see cref="LinkRules"/> and <see cref="WorkflowLoops"/>, so both say the same thing.
 /// </summary>
 public sealed partial class EditorModel
@@ -52,6 +52,8 @@ public sealed partial class EditorModel
             issues.AddRange(IssuesOf(property, node.ValueOf(property)).Select(issue => issue.On(node.Id, property.Id)));
         }
 
+        issues.AddRange(WidgetRules.Check(descriptor.Properties, descriptor.OneOf, id => descriptor.Properties.FirstOrDefault(property => property.Id == id) is { } property ? node.ValueOf(property) : null)
+            .Select(issue => issue.On(node.Id, issue.Path)));
         issues.AddRange(LoopIssues(node));
         return issues;
     }

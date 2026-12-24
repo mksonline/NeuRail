@@ -1,0 +1,19 @@
+@* An issue's one-click fix (R7.16): the card, the field, the terminal and the Issues tab offer it with this button. *@
+@if (Fix is { } fix && Session?.Offers(fix) == true)
+{
+    <button type="button" class="fix nodrag" @onclick="() => Session.Model.Apply(fix)" @onclick:stopPropagation="true"
+            data-fix="@fix.Property" title="Changes this one setting. Undo takes it back.">
+        <MudIcon Icon="@Icons.Material.Filled.AutoFixHigh" Size="Size.Small" aria-hidden="true" />@fix.Label
+    </button>
+}
+
+@code {
+    /// <summary>The fix; <see langword="null"/> shows nothing.</summary>
+    [Parameter]
+    [EditorRequired]
+    public NeuRail.Core.Validation.IssueFix? Fix { get; set; }
+
+    /// <summary>The editor's shared state; without it there is nothing to press.</summary>
+    [CascadingParameter]
+    public EditorSession? Session { get; set; }
+}

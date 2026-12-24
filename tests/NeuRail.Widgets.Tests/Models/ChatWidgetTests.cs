@@ -121,7 +121,7 @@ public sealed class ChatWidgetTests
     {
         var widget = new ChatWidget { Credential = new CredentialRef("Echo"), Model = "m", TopK = topK };
 
-        Assert.Equal(errors, widget.Validate().Count());
+        Assert.Equal(errors, WidgetValidator.Validate(widget).Count());
     }
 
     [Fact]

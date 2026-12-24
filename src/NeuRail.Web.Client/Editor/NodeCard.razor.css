@@ -332,6 +332,10 @@
     font-size: 0.8125rem;
 }
 
+.card-fixes {
+    padding: 0 12px 4px;
+}
+
 .additional {
     display: flex;
     align-items: center;

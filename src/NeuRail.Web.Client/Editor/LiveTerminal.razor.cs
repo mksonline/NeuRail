@@ -124,6 +124,7 @@ public sealed partial class LiveTerminal
         {
             Kind = LineKind.Issue,
             Target = item.Target,
+            Fix = item.Fix,
         })];
     }
 

@@ -58,6 +58,9 @@ public sealed record WidgetDescriptor
     /// <summary>The configurable properties, in declaration order.</summary>
     public required IReadOnlyList<PropertyDescriptor> Properties { get; init; }
 
+    /// <summary>The ways to set the widget up of which only one may be used (<see cref="OneOfAttribute"/>, R7.15); empty for none.</summary>
+    public IReadOnlyList<PropertyChoice> OneOf { get; init; } = [];
+
     /// <summary>The external components the widget needs on the server, from its <see cref="RequiresAttribute"/>s (R1.54); empty when it needs none.</summary>
     public IReadOnlyList<RequirementDescriptor> Requirements { get; init; } = [];
 
@@ -161,6 +164,7 @@ public sealed record WidgetDescriptor
             Inputs = [.. metadata.Inputs.Select(port => Describe(widgetType, port, dataTypes))],
             Outputs = [.. metadata.Outputs.Select(port => Describe(widgetType, port, dataTypes))],
             Properties = [.. metadata.Properties.Select(property => property.Descriptor with { Default = PropertyValues.ToJson(property, property.Property.GetValue(prototype)) })],
+            OneOf = metadata.Choices,
             Requirements = DescribeRequirements(widgetType),
             VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
             Frame = DescribeFrame(metadata, prototype),

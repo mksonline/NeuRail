@@ -241,7 +241,7 @@ public sealed class RepeatUntilWidgetTests
         {
             var widget = new RepeatUntilWidget();
             configure(widget);
-            return [.. widget.Validate().Select(issue => issue.Path)];
+            return [.. WidgetValidator.Validate(widget).Select(issue => issue.Path)];
         }
 
         Assert.Equal(["condition"], Paths(_ => { }));

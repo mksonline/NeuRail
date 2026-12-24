@@ -75,10 +75,13 @@ public static class EditorIssues
     }
 
     // The browser and the server run the same rules, so the words settle it. The code on the same property settles the
-    // rest: a problem that only the server can word fully, such as a value it couldn't read.
+    // rest: a problem that only the server can word fully, such as a value it couldn't read. The same words on two
+    // properties are two issues: each side of a [OneOf] has its own fix.
     private static bool Same(ValidationIssue known, ValidationIssue other) =>
         known.Code == other.Code
-        && (known.Message == other.Message || (known.Target?.Property is { } property && property == other.Target?.Property));
+        && (known.Target?.Property is { } property && other.Target?.Property is { } otherProperty
+            ? property == otherProperty
+            : known.Message == other.Message);
 
     private static int Rank(IssueSeverity severity) => severity switch
     {

@@ -125,9 +125,10 @@ public sealed class DocumentLoaderWidgetTests
     [Fact]
     public void Validate_FileAndStore_AsksForOne()
     {
-        var issue = Assert.Single(new DocumentLoaderWidget { File = new FileRef("f", "a.md"), Store = "$store:Docs" }.Validate());
+        var issues = WidgetValidator.Validate(new DocumentLoaderWidget { File = new FileRef("f", "a.md"), Store = "$store:Docs" });
 
-        Assert.Equal("Choose an uploaded file or a store, not both.", issue.Message);
+        Assert.Equal(["file", "store"], issues.Select(issue => issue.Path));
+        Assert.All(issues, issue => Assert.Equal("Choose an uploaded file or a store, not both.", issue.Message));
     }
 
     private static WidgetTestHarness<DocumentLoaderWidget> FromStore(FakeDocumentStores stores, string? path) =>

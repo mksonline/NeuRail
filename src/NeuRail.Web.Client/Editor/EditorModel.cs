@@ -79,6 +79,7 @@ public sealed partial class EditorModel
         _name = workflow.Name;
         _nodes.Clear();
         _links.Clear();
+        _fixes.Clear();
         _loops = null;
         foreach (var widget in workflow.Widgets)
         {

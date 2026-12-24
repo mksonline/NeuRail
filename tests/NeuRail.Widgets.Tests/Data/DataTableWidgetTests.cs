@@ -210,17 +210,17 @@ public sealed class DataTableWidgetTests
 
     [Fact]
     public void Validate_DatabaseWithSelect_IsFine() =>
-        Assert.Empty(new DataTableWidget { Connection = new("Db"), Query = new QueryText("SELECT 1") }.Validate());
+        Assert.Empty(WidgetValidator.Validate(new DataTableWidget { Connection = new("Db"), Query = new QueryText("SELECT 1") }));
 
     [Fact]
     public void Validate_CsvFile_IsFine() =>
-        Assert.Empty(new DataTableWidget { Store = "$store:Data", Path = "sales.csv" }.Validate());
+        Assert.Empty(WidgetValidator.Validate(new DataTableWidget { Store = "$store:Data", Path = "sales.csv" }));
 
     [Theory]
     [InlineData("book.XLSX")]
     [InlineData("$var:Book")]
     public void Validate_SheetOfAWorkbookOrAPathAVariableFills_IsFine(string path) =>
-        Assert.Empty(new DataTableWidget { Store = "$store:Data", Path = path, Sheet = "Orders" }.Validate());
+        Assert.Empty(WidgetValidator.Validate(new DataTableWidget { Store = "$store:Data", Path = path, Sheet = "Orders" }));
 
     [Fact]
     public void Widget_Sheet_RoundTripsThroughJson() =>
@@ -247,11 +247,11 @@ public sealed class DataTableWidgetTests
     [Theory]
     [MemberData(nameof(Problems))]
     public void Validate_Problem_PointsToTheProperty(DataTableWidget widget, string code, string path) =>
-        Assert.Contains(widget.Validate(), issue => issue.Code == code && issue.Path == path);
+        Assert.Contains(WidgetValidator.Validate(widget), issue => issue.Code == code && issue.Path == path);
 
     [Fact]
     public void Validate_CsvWithTableOrSelect_IsAnError() =>
-        Assert.Contains(new DataTableWidget { Store = "$store:Data", Path = "a.csv", Query = new QueryText("SELECT 1") }.Validate(), issue => issue.Path == "query");
+        Assert.Contains(WidgetValidator.Validate(new DataTableWidget { Store = "$store:Data", Path = "a.csv", Query = new QueryText("SELECT 1") }), issue => issue.Path == "query");
 
     [Fact]
     public void Widget_Database_RoundTripsThroughJson() =>

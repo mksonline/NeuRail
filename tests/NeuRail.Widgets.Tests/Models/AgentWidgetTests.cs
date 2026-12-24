@@ -424,7 +424,7 @@ public sealed class AgentWidgetTests
     {
         var widget = new AgentWidget { Assistant = new AssistantRef("Helper"), Tools = [new(first), new(second)] };
 
-        var issue = Assert.Single(widget.Validate());
+        var issue = Assert.Single(WidgetValidator.Validate(widget));
 
         Assert.Equal((IssueCodes.InvalidPropertyValue, "tools"), (issue.Code, issue.Path));
         Assert.Contains(expected, issue.Message, StringComparison.Ordinal);

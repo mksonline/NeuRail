@@ -7,8 +7,8 @@ using NeuRail.Core.Widgets;
 namespace NeuRail.Core.Validation;
 
 /// <summary>
-/// The rules a property declares, checked on its JSON value (R7.13, DEC-146): a required value (FCH3004) and a number's
-/// range (FCH3003). The browser runs them while you type and the server before a save, a Check and a run, so both say the
+/// The rules a property declares, checked on its JSON value (R7.13, DEC-146): a required value (FCH3004), a number's
+/// range, a text's length and a file's type (FCH3003). The browser runs them while you type and the server before a save, a Check and a run, so both say the
 /// same.
 /// </summary>
 public static class PropertyRules
@@ -32,7 +32,24 @@ public static class PropertyRules
             yield return ValidationIssue.Error(
                 IssueCodes.InvalidPropertyValue,
                 $"\"{property.Label}\" must be {Range(property)}.",
-                "Choose a value in that range.").AtPath(property.Id);
+                "Choose a value in that range.").AtPath(property.Id) with
+            { Fix = Nearest(property, number) };
+        }
+
+        if (property.MaxLength is { } most && Text(value) is { } text && text.Length > most)
+        {
+            yield return ValidationIssue.Error(
+                IssueCodes.InvalidPropertyValue,
+                string.Create(CultureInfo.InvariantCulture, $"Keep the {Noun(property.Label)} to {most} characters."),
+                $"Shorten the {Noun(property.Label)}.").AtPath(property.Id);
+        }
+
+        if (property.Extensions is { } extensions && Text(value)?.Trim() is { Length: > 0 } path && !extensions.Contains(Path.GetExtension(path).ToLowerInvariant()))
+        {
+            yield return ValidationIssue.Error(
+                IssueCodes.InvalidPropertyValue,
+                $"\"{path}\" isn't a {string.Join(", ", extensions)} file.",
+                $"Pick a {string.Join(" or ", extensions)} file.").AtPath(property.Id);
         }
     }
 
@@ -47,6 +64,23 @@ public static class PropertyRules
         JsonArray list => list.All(item => item is null or JsonValue && IsEmpty(item)),
         _ => false,
     };
+
+    /// <summary>A property's label inside a sentence: <c>Connection</c> is "connection", <c>SELECT</c> stays.</summary>
+    /// <param name="label">The label.</param>
+    /// <returns>The words.</returns>
+    internal static string Noun(string label) =>
+        label.Length > 1 && char.IsUpper(label[0]) && !char.IsUpper(label[1]) ? char.ToLowerInvariant(label[0]) + label[1..] : label;
+
+    private static string? Text(JsonNode? value) => value?.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
+
+    // The nearest number that is allowed; none for a value that isn't a number.
+    private static IssueFix? Nearest(PropertyDescriptor property, double number)
+    {
+        var nearest = number < property.Min ? property.Min : property.Max;
+        return nearest is { } value && double.IsFinite(value)
+            ? new IssueFix(string.Create(CultureInfo.InvariantCulture, $"Set the {Noun(property.Label)} to {value}"), string.Empty, property.Id, value)
+            : null;
+    }
 
     private static string Range(PropertyDescriptor property) => (property.Min, property.Max) switch
     {

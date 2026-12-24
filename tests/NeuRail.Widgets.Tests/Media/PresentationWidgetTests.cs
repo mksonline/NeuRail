@@ -404,15 +404,15 @@ public sealed class PresentationWidgetTests
             Logo = "logo.gif",
         };
 
-        var issues = widget.Validate().ToList();
+        var issues = WidgetValidator.Validate(widget).ToList();
 
-        Assert.Equal(["store", "storyboard", "template", "logo", "fileName"], issues.Select(issue => issue.Path));
+        Assert.Equal(["storyboard", "template", "logo", "store", "fileName"], issues.Select(issue => issue.Path));
         Assert.All(issues, issue => Assert.Equal(IssueSeverity.Error, issue.Severity));
     }
 
     [Fact]
     public void Validate_GoodSettings_HasNoIssues() =>
-        Assert.Empty(new PresentationWidget { Store = "$store:Steering", FileName = "q3", Storyboard = "s.docx", Template = "c.potx", Logo = "l.png" }.Validate());
+        Assert.Empty(WidgetValidator.Validate(new PresentationWidget { Store = "$store:Steering", FileName = "q3", Storyboard = "s.docx", Template = "c.potx", Logo = "l.png" }));
 
     [Fact]
     public void Properties_RoundTrip() =>

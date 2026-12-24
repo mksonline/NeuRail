@@ -229,9 +229,10 @@ public sealed class LlmChatWidgetTests
     {
         var widget = new LlmChatWidget { Assistant = new AssistantRef("Reviewer"), Model = "llama3.2" };
 
-        var issue = Assert.Single(widget.Validate());
+        var issues = WidgetValidator.Validate(widget);
 
-        Assert.Equal("assistant", issue.Path);
+        Assert.Equal([("assistant", "Clear the assistant"), ("model", "Clear the model")], issues.Select(issue => (issue.Path!, issue.Fix!.Label)));
+        Assert.All(issues, issue => Assert.Equal("Choose an assistant, or a connection and a model, not both.", issue.Message));
     }
 
     [Fact]
@@ -239,7 +240,7 @@ public sealed class LlmChatWidgetTests
     {
         var widget = new LlmChatWidget { Assistant = new AssistantRef("Reviewer"), Role = "wizard" };
 
-        Assert.Equal("role", Assert.Single(widget.Validate()).Path);
+        Assert.Equal("role", Assert.Single(WidgetValidator.Validate(widget)).Path);
     }
 
     [Fact]

@@ -271,6 +271,20 @@ public sealed class EditorSession
         [.. IssuesOf(node).Where(item => item.Target?.Property == propertyId)];
 
     /// <summary>
+    /// Whether an issue's fix is worth a button (R7.16): a click would change something, and the problem still stands by
+    /// the browser's own checks or by a Check of the workflow as it is now. So an old line never offers an old fix.
+    /// </summary>
+    /// <param name="fix">The fix.</param>
+    /// <returns><see langword="true"/> to offer it.</returns>
+    public bool Offers(IssueFix fix)
+    {
+        ArgumentNullException.ThrowIfNull(fix);
+        return Model.CanApply(fix)
+            && (Model.IssuesOf(Model.Find(fix.WidgetId)!).Any(issue => issue.Fix == fix)
+                || (_checkedChanges == Model.Changes && Check?.Issues.Any(issue => issue.Fix == fix) == true));
+    }
+
+    /// <summary>
     /// Every open problem of the workflow (R4.14), as the terminal lists them while nothing runs: each widget's issues in
     /// canvas order, then what Check found about the workflow as a whole.
     /// </summary>

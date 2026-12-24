@@ -57,6 +57,16 @@
         <ApprovalPrompt @key="asked.Id" Request="asked" WidgetLabel="@Node.DisplayName" />
     }
 
+    @if (HiddenFixes is { Count: > 0 } fixes)
+    {
+        <div class="card-fixes">
+            @foreach (var fix in fixes)
+            {
+                <FixButton Fix="fix" @key="fix" />
+            }
+        </div>
+    }
+
     @if (Session.Run.TallyOf(Node.Id) is { } tally)
     {
         <p class="tally">@tally</p>

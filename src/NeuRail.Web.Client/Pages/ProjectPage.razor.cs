@@ -467,6 +467,9 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
+    // Takes back the last one-click fix (R7.16).
+    private void UndoFix() => Session?.Model.Undo();
+
     private Task ToggleLockAsync() => _canvas!.SetLockedAsync(!_canvas.Locked);
 
     private Task SetPanelModeAsync(WidgetPanelMode mode) => SavePreferenceAsync(new PreferencesChangeDto(WidgetPanel: mode));

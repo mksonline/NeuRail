@@ -15,7 +15,7 @@ internal sealed record PropertyMetadata(
     string Id, PropertyInfo Property, PropertyAttribute Attribute, PropertyKind Kind, Type ValueType, string Editor)
 {
     /// <summary>What the browser and the shared rules see of the property, without its default, which needs a widget.</summary>
-    public PropertyDescriptor Descriptor { get; } = new()
+    public PropertyDescriptor Descriptor { get; init; } = new()
     {
         Id = Id,
         Label = Attribute.Label,
@@ -25,6 +25,8 @@ internal sealed record PropertyMetadata(
         Group = Attribute.Group,
         Min = double.IsNaN(Attribute.Min) ? null : Attribute.Min,
         Max = double.IsNaN(Attribute.Max) ? null : Attribute.Max,
+        MaxLength = Attribute.MaxLength > 0 ? Attribute.MaxLength : null,
+        Extensions = Attribute.Extensions,
         Placeholder = Attribute.Placeholder,
         Description = Attribute.Description,
         Options = Kind == PropertyKind.Enum ? PropertyValues.EnumNames(ValueType) : null,
@@ -68,6 +70,17 @@ internal sealed record PropertyMetadata(
             && (kind is PropertyKind.Tool or PropertyKind.Tools || attribute.Editor == Editors.Tools))
         {
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs the {Editors.Tool} editor with the type ToolRef, or the {Editors.Tools} editor with IReadOnlyList<ToolRef>");
+        }
+
+        if ((attribute.MaxLength != 0 && kind is not (PropertyKind.String or PropertyKind.Query)) || attribute.MaxLength < 0)
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has a MaxLength, which needs a string property and a positive number");
+        }
+
+        if (attribute.Extensions is { } extensions
+            && (kind != PropertyKind.String || extensions.Length == 0 || extensions.Any(each => each.Length < 2 || each[0] != '.' || each != each.ToLowerInvariant())))
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has Extensions, which needs a string property and endings such as \".docx\" in lower case");
         }
 
         if (attribute.SendsToServer && kind != PropertyKind.String)
