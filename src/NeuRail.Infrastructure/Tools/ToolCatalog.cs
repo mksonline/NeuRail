@@ -1,6 +1,7 @@
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Readiness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -13,19 +14,22 @@ namespace NeuRail.Infrastructure.Tools;
 /// </summary>
 /// <param name="db">The workspace-scoped database.</param>
 /// <param name="gate">The tools this request may run.</param>
+/// <param name="environment">Knows whether this server can keep a tool off the network.</param>
 /// <param name="options">The server's tool settings.</param>
-public sealed class ToolCatalog(NeuRailDbContext db, ToolRunGate gate, IOptions<ToolOptions> options) : IToolCatalog
+public sealed class ToolCatalog(NeuRailDbContext db, ToolRunGate gate, EnvironmentDetector environment, IOptions<ToolOptions> options) : IToolCatalog
 {
     /// <inheritdoc />
     public async Task<ToolDescription> DescribeAsync(ToolRef tool, CancellationToken cancellationToken)
     {
         var row = await GetAsync(tool, cancellationToken).ConfigureAwait(false);
+        var isolated = await environment.FindAsync(EnvironmentDetector.NetworkIsolation, cancellationToken).ConfigureAwait(false) is { Found: true };
         return new ToolDescription
         {
             Name = row.Name,
             Description = row.Description ?? string.Empty,
             Inputs = [.. ToolDeclarations.ReadPorts(row.Inputs).Select(port => new ToolInput(port.Name, port.Description))],
             OnlyReads = row.OnlyReads,
+            MayUseNetwork = row.AllowNetwork || !isolated,
         };
     }
 

@@ -12,7 +12,7 @@ public interface IToolCatalog
     /// <summary>Describes a tool.</summary>
     /// <param name="tool">The tool.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
-    /// <returns>Its name, description, inputs and whether it only reads; never its script, keys or outputs.</returns>
+    /// <returns>Its name, description, inputs, whether it only reads and whether it may use the network; never its script, keys or outputs.</returns>
     /// <exception cref="WidgetException">Tools are off, the tool doesn't exist, or the project hasn't confirmed it as it is now.</exception>
     Task<ToolDescription> DescribeAsync(ToolRef tool, CancellationToken cancellationToken);
 }
@@ -31,6 +31,12 @@ public sealed record ToolDescription
 
     /// <summary>Whether an administrator says it changes nothing. Otherwise treat it as changing something.</summary>
     public bool OnlyReads { get; init; }
+
+    /// <summary>
+    /// Whether it may use the network: it has the permission, or this server can't keep it off. A description that doesn't
+    /// say counts as yes, so an approval never promises less than can happen.
+    /// </summary>
+    public bool MayUseNetwork { get; init; } = true;
 }
 
 /// <summary>One declared input of a tool.</summary>

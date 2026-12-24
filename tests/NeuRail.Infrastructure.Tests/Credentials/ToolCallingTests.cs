@@ -241,6 +241,8 @@ public sealed class ToolCallingTests : IAsyncLifetime
 
         public bool OnlyReads => true;
 
+        public bool MayUseNetwork => false;
+
         public Task<ModelCallResult> CallAsync(IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
         {
             Calls.Add(inputs);

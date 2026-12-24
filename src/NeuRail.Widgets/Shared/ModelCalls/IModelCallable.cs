@@ -20,6 +20,9 @@ internal interface IModelCallable
     /// <summary>Whether it changes nothing outside the run. When not, the caller asks the user first (M23).</summary>
     bool OnlyReads { get; }
 
+    /// <summary>Whether it may send something over the network, which the question to the user says (M23).</summary>
+    bool MayUseNetwork { get; }
+
     /// <summary>Does it. Only <see cref="ModelCall.RunAsync"/> calls this, with values that were checked.</summary>
     /// <param name="inputs">One value per declared input, by its declared name.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

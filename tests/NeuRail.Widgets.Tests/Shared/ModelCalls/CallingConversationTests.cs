@@ -198,6 +198,8 @@ public sealed class CallingConversationTests
 
         public bool OnlyReads => false;
 
+        public bool MayUseNetwork => false;
+
         public Task<ModelCallResult> CallAsync(IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
         {
             Calls.Add(inputs);

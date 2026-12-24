@@ -20,7 +20,15 @@ public sealed class CallableToolTests
     {
         var tool = await FindAsync();
 
-        Assert.Equal(("Count", "Counts words", true, "text"), (tool.Name, tool.Description, tool.OnlyReads, Assert.Single(tool.Inputs).Name));
+        Assert.Equal(("Count", "Counts words", true, false, "text"), (tool.Name, tool.Description, tool.OnlyReads, tool.MayUseNetwork, Assert.Single(tool.Inputs).Name));
+    }
+
+    [Fact]
+    public void ToolDescription_ThatSaysNothing_ChangesSomethingAndUsesTheNetwork()
+    {
+        var tool = new ToolDescription { Name = "Count" };
+
+        Assert.Equal((false, true), (tool.OnlyReads, tool.MayUseNetwork));
     }
 
     [Fact]
@@ -71,7 +79,7 @@ public sealed class CallableToolTests
         public ToolRunRequest? Request { get; private set; }
 
         public Task<ToolDescription> DescribeAsync(ToolRef tool, CancellationToken cancellationToken) => Refuses is null
-            ? Task.FromResult(new ToolDescription { Name = "Count", Description = "Counts words", Inputs = [new("text")], OnlyReads = true })
+            ? Task.FromResult(new ToolDescription { Name = "Count", Description = "Counts words", Inputs = [new("text")], OnlyReads = true, MayUseNetwork = false })
             : throw Refuses;
 
         public Task<ToolRunResult> RunAsync(ToolRunRequest request, CancellationToken cancellationToken)

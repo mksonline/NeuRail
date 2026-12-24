@@ -248,7 +248,7 @@ public sealed class ToolRunnerTests : IDisposable
         var audit = new AuditLog(db, _time);
         var settings = Options.Create(options ?? new ToolOptions { Enabled = true });
         var runner = new ToolRunner(
-            new ToolCatalog(db, _gate, settings), _environment, new ApiKeyUsage(db, _vault, audit, _time), audit, settings, NullLogger<ToolRunner>.Instance);
+            new ToolCatalog(db, _gate, _environment, settings), _environment, new ApiKeyUsage(db, _vault, audit, _time), audit, settings, NullLogger<ToolRunner>.Instance);
         return await runner.RunAsync(new ToolRunRequest(new ToolRef(name), inputs ?? new Dictionary<string, string>(), new RunInfo("run-1", _workspace.ToString(), "tool")), Token);
     }
 }

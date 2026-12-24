@@ -26,6 +26,9 @@ internal sealed class CallableTool : IModelCallable
     /// <inheritdoc />
     public bool OnlyReads => _tool.OnlyReads;
 
+    /// <inheritdoc />
+    public bool MayUseNetwork => _tool.MayUseNetwork;
+
     /// <summary>Looks up a tool the project confirmed.</summary>
     /// <param name="tool">The tool, from the widget's own settings; never a name a model gave.</param>
     /// <param name="context">The run context.</param>

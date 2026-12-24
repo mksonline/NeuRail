@@ -1,6 +1,7 @@
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using Microsoft.Extensions.Options;
 
@@ -11,9 +12,14 @@ public sealed class ToolCatalogTests : IDisposable
 {
     private readonly TestDatabase _database = new();
     private readonly ToolRunGate _gate = new();
+    private readonly EnvironmentDetector _environment = new(TimeProvider.System);
     private readonly Guid _workspace;
 
-    public ToolCatalogTests() => _workspace = _database.AddWorkspace();
+    public ToolCatalogTests()
+    {
+        _workspace = _database.AddWorkspace();
+        PinIsolation(true);
+    }
 
     public void Dispose() => _database.Dispose();
 
@@ -35,6 +41,20 @@ public sealed class ToolCatalogTests : IDisposable
         Confirm(Add());
 
         Assert.False((await DescribeAsync("Count")).OnlyReads);
+    }
+
+    // The rule of the Confidential guard: the permission, or a server that can't cut the network.
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    public async Task DescribeAsync_Network_CountsWhatTheServerCantPrevent(bool allowed, bool isolation, bool expected)
+    {
+        PinIsolation(isolation);
+        Confirm(Add(tool => tool.AllowNetwork = allowed));
+
+        Assert.Equal(expected, (await DescribeAsync("Count")).MayUseNetwork);
     }
 
     [Theory]
@@ -66,6 +86,12 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
     }
 
+    private void PinIsolation(bool found)
+    {
+        var component = EnvironmentDetector.Components.Single(each => each.Id == EnvironmentDetector.NetworkIsolation);
+        _environment.Pin([new ComponentStatus(component, found, null, null, found ? "isolate" : null)]);
+    }
+
     private void Confirm(Tool tool) => _gate.Allow(tool.Id, ToolDeclarations.Hash(tool));
 
     private Tool Add(Action<Tool>? change = null, Guid? workspace = null)
@@ -90,6 +116,6 @@ public sealed class ToolCatalogTests : IDisposable
     private async Task<ToolDescription> DescribeAsync(string name, bool enabled = true)
     {
         await using var db = _database.CreateContext(_workspace);
-        return await new ToolCatalog(db, _gate, Options.Create(new ToolOptions { Enabled = enabled })).DescribeAsync(new ToolRef(name), TestContext.Current.CancellationToken);
+        return await new ToolCatalog(db, _gate, _environment, Options.Create(new ToolOptions { Enabled = enabled })).DescribeAsync(new ToolRef(name), TestContext.Current.CancellationToken);
     }
 }
