@@ -1,3 +1,4 @@
+using NeuRail.Core.Catalog;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
@@ -95,7 +96,7 @@ internal static class ToolEndpoints
     private static async Task<Results<NotFound, Ok<ToolDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
         await db.Tools.AsNoTracking().FirstOrDefaultAsync(tool => tool.Id == id, cancellationToken) is { } tool ? TypedResults.Ok(ToDto(tool)) : TypedResults.NotFound();
 
-    private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)
+    private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
         var tool = await db.Tools.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (tool is null)
@@ -103,8 +104,8 @@ internal static class ToolEndpoints
             return TypedResults.NotFound();
         }
 
-        var projects = (await WorkspaceWorkflows.WidgetsAsync(db, cancellationToken))
-            .Where(widget => string.Equals(widget.Tool, tool.Name, StringComparison.OrdinalIgnoreCase))
+        var projects = (await WorkspaceWorkflows.WidgetsAsync(db, catalog, cancellationToken))
+            .Where(widget => widget.Tools.Contains(tool.Name, StringComparer.OrdinalIgnoreCase))
             .Select(widget => widget.Project)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.OrdinalIgnoreCase)

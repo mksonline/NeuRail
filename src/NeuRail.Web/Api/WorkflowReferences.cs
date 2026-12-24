@@ -117,15 +117,12 @@ internal static class WorkflowReferences
                 .AtPath(pathPrefix + found.Path)));
         }
 
-        var tools = Find(workflow, catalog, Editors.Tool)
-            .Select(found => (found.Path, Name: Text(found.Value)))
-            .Where(found => !string.IsNullOrWhiteSpace(found.Name))
-            .ToList();
+        var tools = NamedTools(workflow, catalog).ToList();
         if (tools.Count > 0)
         {
-            var names = tools.Select(found => found.Name!).Distinct().ToList();
+            var names = tools.Select(found => found.Name).Distinct().ToList();
             var known = await db.Tools.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(tools.Where(found => !known.Contains(found.Name!, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+            issues.AddRange(tools.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
                     IssueCodes.ToolNotFound,
                     severity,
                     $"This workspace has no tool named \"{found.Name}\".",
@@ -298,6 +295,15 @@ internal static class WorkflowReferences
             })],
         };
     }
+
+    /// <summary>Every tool the workflow's widgets name (<see cref="Core.Descriptors.WidgetDescriptor.NamedTools"/>), with its path in the workflow.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <returns>The path and the name of each.</returns>
+    internal static IEnumerable<(string Path, string Name)> NamedTools(WorkflowDocument workflow, IWidgetCatalog catalog) => workflow.Widgets
+        .SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
+            ? descriptor.NamedTools(node.Properties).Select(tool => ($"widgets[{i}].properties.{tool.Path}", tool.Name))
+            : []);
 
     internal static string? Text(JsonNode? node) =>
         node?.GetValueKind() == System.Text.Json.JsonValueKind.String ? node.GetValue<string>() : null;

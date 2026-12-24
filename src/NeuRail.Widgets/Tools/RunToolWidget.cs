@@ -15,7 +15,7 @@ namespace NeuRail.Widgets.Tools;
     Description = "Runs a PowerShell or Python tool from the Tools page with the inputs linked to it, and passes on its output.")]
 public sealed class RunToolWidget : WidgetBase
 {
-    /// <summary>The widget's type id, for the server's checks that know which workflows run a tool.</summary>
+    /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.run-tool";
 
     /// <summary>The tool's inputs, one named link per declared input.</summary>

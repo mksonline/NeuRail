@@ -106,6 +106,19 @@ public sealed record WidgetDescriptor
         return names.Select(name => name.Trim()).Where(name => name.Length > 0);
     }
 
+    /// <summary>
+    /// Every workspace tool a node of this widget names, whichever property names it (§7 of Iteration 7). The checks before
+    /// a run, the lists of who uses a tool and the editor's confirmation all ask here, so none of them can miss one.
+    /// </summary>
+    /// <param name="properties">The node's property values; a property that isn't set counts with its default.</param>
+    /// <returns>The tools, in the order the widget names them; names that are empty are left out.</returns>
+    public IEnumerable<NamedTool> NamedTools(JsonObject? properties) => Properties
+        .Where(property => property.Editor == Editors.Tool)
+        .Select(property => (property.Id, Value: properties?[property.Id] ?? property.Default))
+        .Where(named => named.Value?.GetValueKind() == JsonValueKind.String)
+        .Select(named => new NamedTool(named.Value!.GetValue<string>(), named.Id, named.Id))
+        .Where(named => !string.IsNullOrWhiteSpace(named.Name));
+
     /// <summary>Describes a widget class.</summary>
     /// <typeparam name="TWidget">The widget class.</typeparam>
     /// <param name="dataTypes">The data types to map ports to; <see cref="DataTypeRegistry.Default"/> when <see langword="null"/>.</param>

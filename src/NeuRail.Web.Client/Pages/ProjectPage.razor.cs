@@ -1,7 +1,6 @@
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
-using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Components;
 using NeuRail.Web.Client.Editor;
@@ -742,14 +741,12 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
-    // The tools the workflow's Run Tool widgets name.
+    // The tools the workflow's widgets name.
     private static List<string> ToolNames(EditorSession session) =>
     [
         .. session.Model.Nodes
-            .SelectMany(node => (node.Descriptor?.Properties ?? []).Where(property => property.Editor == Editors.Tool).Select(property => node.ValueOf(property)))
-            .Select(value => value is System.Text.Json.Nodes.JsonValue text && text.TryGetValue<string>(out var name) ? name : null)
-            .OfType<string>()
-            .Where(name => name.Length > 0)
+            .SelectMany(node => node.Descriptor?.NamedTools(node.Properties) ?? [])
+            .Select(tool => tool.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase),
     ];
 

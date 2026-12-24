@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using NeuRail.Core.Catalog;
 using NeuRail.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,17 +11,18 @@ namespace NeuRail.Web.Api;
 /// <param name="ProjectId">The project.</param>
 /// <param name="Workflow">The workflow's name.</param>
 /// <param name="Type">The widget's type id.</param>
-/// <param name="Tool">Its <c>tool</c> property, for Run Tool.</param>
-internal sealed record SavedWidget(string Project, Guid ProjectId, string Workflow, string Type, string? Tool);
+/// <param name="Tools">The tools it names.</param>
+internal sealed record SavedWidget(string Project, Guid ProjectId, string Workflow, string Type, IReadOnlyList<string> Tools);
 
 /// <summary>Reads the widgets of the workspace's saved workflows, for usage lists (section K, R1.54).</summary>
 internal static class WorkspaceWorkflows
 {
     /// <summary>Every widget of every saved workflow in the caller's workspace; a document that can't be read is skipped.</summary>
     /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="catalog">The widget catalog, which knows the properties that name tools.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>The widgets.</returns>
-    public static async Task<IReadOnlyList<SavedWidget>> WidgetsAsync(NeuRailDbContext db, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<SavedWidget>> WidgetsAsync(NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
         var projects = await db.Projects.AsNoTracking().ToDictionaryAsync(project => project.Id, project => project.Name, cancellationToken);
         var rows = await db.Workflows.AsNoTracking().Select(row => new { row.ProjectId, row.WorkflowId, row.Document }).ToListAsync(cancellationToken);
@@ -43,11 +46,10 @@ internal static class WorkspaceWorkflows
                         continue;
                     }
 
-                    var tool = widget.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
-                        && properties.TryGetProperty("tool", out var toolName) && toolName.ValueKind == JsonValueKind.String
-                            ? toolName.GetString()
-                            : null;
-                    widgets.Add(new SavedWidget(projects.GetValueOrDefault(row.ProjectId, "?"), row.ProjectId, name, type.GetString()!, tool));
+                    IReadOnlyList<string> tools = catalog.TryGetDescriptor(type.GetString()!, out var descriptor)
+                        ? [.. descriptor.NamedTools(widget.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object ? JsonObject.Create(properties) : null).Select(tool => tool.Name)]
+                        : [];
+                    widgets.Add(new SavedWidget(projects.GetValueOrDefault(row.ProjectId, "?"), row.ProjectId, name, type.GetString()!, tools));
                 }
             }
             catch (JsonException)
