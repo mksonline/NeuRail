@@ -102,8 +102,8 @@ internal sealed record PlainSelect(IReadOnlyList<string> Tables, IReadOnlyList<S
                 at += 2;
             }
 
-            // Another database, or a name whose own dots would be taken for its schema's.
-            if (parts.Count > 2 || parts.Exists(part => part.Contains('.', StringComparison.Ordinal)))
+            // Another database, or a name whose own dots would be taken for its schema's, or that is another without its spaces.
+            if (parts.Count > 2 || parts.Exists(part => part.Contains('.', StringComparison.Ordinal) || part.Trim() != part))
             {
                 return null;
             }

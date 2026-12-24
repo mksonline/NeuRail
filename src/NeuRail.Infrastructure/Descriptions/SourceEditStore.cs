@@ -32,7 +32,7 @@ internal sealed class SourceEditStore(FileArtifactStore contexts)
     {
         var rows = await db.SourceEdits.AsNoTracking().Where(row => row.Source == source && tables.Contains(row.Table)).OrderBy(row => row.Object)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(row => new EditedObject(OntologyTableKey.Of(row.SourceName, row.Name), row.Object, row.Name, SourceEdits.Read(row.Edits), row.Version))];
+        return [.. rows.Select(row => new EditedObject(OntologyTableKey.Of(row.SourceName, row.Name), row.Object, row.Name, SourceEdits.Read(row.Edits), row.Version) { Source = row.SourceName })];
     }
 
     /// <summary>
@@ -96,13 +96,21 @@ internal sealed class SourceEditStore(FileArtifactStore contexts)
 /// <param name="Version">The version to save on.</param>
 internal sealed record EditedObject(OntologyTableKey Key, string Object, string Name, SourceEdits Edits, int Version)
 {
+    /// <summary>Its source as it was named when it was saved; <see langword="null"/> when that isn't known.</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Whether a lowered tag of it holds for an object: only for the one it was given to, in the source it was given in.</summary>
+    /// <param name="structure">The object.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    public bool IsOf(SourceStructure structure) => Name == structure.Name && (Source is null || string.Equals(Source, structure.Source, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
-    /// The edits as they count for an object of this name. Two that differ only in case share them, but a lowered tag holds
-    /// only for the one it was given to.
+    /// The edits as they count for an object. Two that differ only in case share them, but a lowered tag holds
+    /// only for its own (<see cref="IsOf"/>).
     /// </summary>
-    /// <param name="name">The object's name, as its source writes it.</param>
+    /// <param name="structure">The object.</param>
     /// <returns>The edits.</returns>
-    public EditedObject For(string name) => name == Name ? this : this with
+    public EditedObject For(SourceStructure structure) => IsOf(structure) ? this : this with
     {
         Edits = Edits with
         {

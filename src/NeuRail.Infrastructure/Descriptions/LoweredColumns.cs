@@ -41,7 +41,7 @@ internal static class LoweredColumns
         foreach (var table in shape.Tables)
         {
             var named = looks.Named(table);
-            if (named.Count == 0 || named.Any(look => !SaysWhich(table, look.Structure) || edited.Any(each => each.Object == look.Structure.Object && each.Name != look.Structure.Name)) || (looks.IsCut && !(named.Count == 1 && named[0].Structure.Name == table.Trim())))
+            if (named.Count == 0 || named.Any(look => !SaysWhich(table, look.Structure) || edited.Any(each => each.Object == look.Structure.Object && !each.IsOf(look.Structure))) || (looks.IsCut && !(named.Count == 1 && named[0].Structure.Name == table.Trim())))
             {
                 // Not in the catalog, such as a synonym or a function, or with no schema, when a synonym may be meant that
                 // the catalog doesn't list; a file written another way (pay.csv and Pay.csv can be two); or a catalog too

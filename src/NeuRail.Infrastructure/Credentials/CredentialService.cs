@@ -1,4 +1,5 @@
 using NeuRail.Core.Ontology;
+using NeuRail.Core.References;
 using System.Text.Json;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
@@ -190,7 +191,12 @@ public sealed class CredentialService(
             // Also a name that only looks another one (HR² and HR2): what is known of a source is found by a looser key.
             var all = await db.Credentials.Select(row => new { row.Id, row.Name }).ToListAsync(cancellationToken).ConfigureAwait(false);
             var isNew = !all.Exists(row => row.Id == id && row.Name == name);
-            if (all.Exists(row => row.Id != id
+            if (isNew && ReferenceSyntax.FindAny(name) is not null)
+            {
+                // What is known of a source is kept by its name, and a store's is its reference.
+                problems.Add(new CredentialProblem("name", "A name can't hold a reference such as $store:Data. Pick another one."));
+            }
+            else if (all.Exists(row => row.Id != id
                 && (string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase) || (isNew && OntologyTableKey.SourceOf(row.Name) == OntologyTableKey.SourceOf(name)))))
             {
                 problems.Add(new CredentialProblem("name", $"A credential named \"{name}\" already exists."));

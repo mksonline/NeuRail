@@ -10,9 +10,10 @@ namespace NeuRail.Core.Ontology;
 /// </summary>
 public sealed class OntologyColumnLabels
 {
-    private readonly Dictionary<(OntologyTableKey Table, string Column), Found> _columns = [];
+    private readonly Dictionary<OntologyTableKey, Dictionary<string, Sensitivity>> _byTable = [];
     private readonly Dictionary<(OntologyTableKey Table, string Column), Sensitivity?> _onAnySheet = [];
-    private readonly Dictionary<(string Source, string Column), Sensitivity> _bySource = [];
+    private readonly Dictionary<string, Dictionary<string, Sensitivity>> _bySource = new(StringComparer.Ordinal);
+    private readonly Lazy<IReadOnlyCollection<OntologyColumn>> _columns;
     private readonly Func<OntologyTableKey, IEnumerable<OntologyTableKey>> _same;
 
     /// <summary>Works out the labels of a document.</summary>
@@ -20,25 +21,27 @@ public sealed class OntologyColumnLabels
     public OntologyColumnLabels(OntologyDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        foreach (var (thing, definition) in document.Classes)
+        var seen = new Dictionary<string, Reading>(StringComparer.Ordinal);
+        foreach (var (thing, table, details) in Readings(document, seen))
         {
-            var table = OntologyTableKey.Of(document, thing) ?? OntologyTableKey.Nowhere(thing);
-            var source = definition.Annotation(OntologyAnnotations.Source) is { } from ? OntologyTableKey.SourceOf(from) : null;
-            foreach (var detail in document.SlotNamesOf(thing))
+            var labels = In(_byTable, table);
+            var ofSource = document.Classes[thing].Annotation(OntologyAnnotations.Source) is { } from ? In(_bySource, OntologyTableKey.SourceOf(from)) : null;
+            foreach (var (_, reading) in details)
             {
-                if (document.SlotOf(thing, detail) is { } slot)
+                Add(labels, reading);
+                if (ofSource is not null)
                 {
-                    Add(table, source, thing, detail, slot);
+                    Add(ofSource, reading);
                 }
             }
         }
 
-        Columns = [.. _columns.Select(pair => new OntologyColumn(pair.Key.Table, pair.Value.Column, pair.Value.Label, pair.Value.Details))];
-        _same = OntologyTableKey.Finder(_columns.Keys.Select(key => key.Table));
+        _columns = new(() => ColumnsOf(document, seen));
+        _same = OntologyTableKey.Finder(_byTable.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key));
     }
 
     /// <summary>Every column a detail or a link reads, in the document's order; those of a thing with no table are <see cref="OntologyTableKey.Nowhere"/>.</summary>
-    public IReadOnlyCollection<OntologyColumn> Columns { get; }
+    public IReadOnlyCollection<OntologyColumn> Columns => _columns.Value;
 
     /// <summary>A column's label.</summary>
     /// <param name="table">The table; a workbook with no sheet named may be any of its sheets, so the strictest counts.</param>
@@ -56,7 +59,7 @@ public sealed class OntologyColumnLabels
         // A blank sheet can be any of hundreds, and hundreds of things can leave it blank, so its answer is remembered.
         return _onAnySheet.TryGetValue(key, out var known) ? known : _onAnySheet[key] = Strictest();
 
-        Sensitivity? Strictest() => _same(table).Max(same => _columns.TryGetValue((same, key.Item2), out var found) ? found.Label : (Sensitivity?)null);
+        Sensitivity? Strictest() => _same(table).Max(same => _byTable.TryGetValue(same, out var columns) && columns.TryGetValue(key.Item2, out var label) ? label : (Sensitivity?)null);
     }
 
     /// <summary>A column's label when only the source is known, as for a query's result: the strictest over its tables.</summary>
@@ -67,38 +70,72 @@ public sealed class OntologyColumnLabels
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(column);
-        return _bySource.TryGetValue((OntologyTableKey.SourceOf(source), Upper(column)), out var label) ? label : null;
+        return _bySource.TryGetValue(OntologyTableKey.SourceOf(source), out var columns) && columns.TryGetValue(Upper(column), out var label) ? label : null;
     }
 
     // As a read finds a column in the table: by its name, ignoring case.
     private static string Upper(string column) => column.ToUpperInvariant();
 
-    private void Add(OntologyTableKey table, string? source, string thing, string detail, OntologySlot slot)
+    private static void Add(Dictionary<string, Sensitivity> labels, Reading reading) =>
+        labels[reading.Key] = labels.TryGetValue(reading.Key, out var known) ? SensitivityHints.Stricter(known, reading.Label) : reading.Label;
+
+    private static Dictionary<string, Sensitivity> In<TKey>(Dictionary<TKey, Dictionary<string, Sensitivity>> all, TKey key)
+        where TKey : notnull => all.TryGetValue(key, out var labels) ? labels : all[key] = new(StringComparer.Ordinal);
+
+    // Hundreds of things can inherit the same thousands of details, so what a detail says is worked out once.
+    private static IEnumerable<(string Thing, OntologyTableKey Table, IEnumerable<(string Detail, Reading Reading)> Details)> Readings(OntologyDocument document, Dictionary<string, Reading> seen)
     {
-        var column = OntologyNames.ColumnOf(detail, slot);
-        var label = OntologySensitivity.Of(detail, slot);
-        var why = slot.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim();
-        if (!_columns.TryGetValue((table, Upper(column)), out var found))
+        foreach (var thing in document.Classes.Keys)
         {
-            _columns[(table, Upper(column))] = found = new Found(column);
+            yield return (thing, OntologyTableKey.Of(document, thing) ?? OntologyTableKey.Nowhere(thing), Of(thing));
         }
 
-        found.Label = SensitivityHints.Stricter(found.Label, label);
-        found.Details.Add(new OntologyColumnDetail(thing, detail, label, OntologySensitivity.Label(slot) is not null, string.IsNullOrEmpty(why) ? null : why));
-        if (source is not null)
+        IEnumerable<(string, Reading)> Of(string thing)
         {
-            var key = (source, Upper(column));
-            _bySource[key] = _bySource.TryGetValue(key, out var known) ? SensitivityHints.Stricter(known, label) : label;
+            foreach (var detail in document.SlotNamesOf(thing))
+            {
+                if (document.SlotOf(thing, detail) is { } slot)
+                {
+                    yield return (detail, seen.TryGetValue(detail, out var known) && ReferenceEquals(known.Slot, slot) ? known : seen[detail] = new Reading(detail, slot));
+                }
+            }
         }
     }
 
-    private sealed class Found(string column)
+    // Who reads each column: only a save and a question ask, so only then.
+    private static List<OntologyColumn> ColumnsOf(OntologyDocument document, Dictionary<string, Reading> seen)
     {
-        public string Column { get; } = column;
+        var columns = new Dictionary<(OntologyTableKey Table, string Column), (string Name, List<OntologyColumnDetail> Details)>();
+        foreach (var (thing, table, details) in Readings(document, seen))
+        {
+            foreach (var (detail, reading) in details)
+            {
+                if (!columns.TryGetValue((table, reading.Key), out var found))
+                {
+                    columns[(table, reading.Key)] = found = (reading.Column, []);
+                }
 
-        public Sensitivity Label { get; set; } = Sensitivity.Public;
+                found.Details.Add(new OntologyColumnDetail(thing, detail, reading.Label, reading.IsStated, reading.Why));
+            }
+        }
 
-        public List<OntologyColumnDetail> Details { get; } = [];
+        return [.. columns.Select(pair => new OntologyColumn(pair.Key.Table, pair.Value.Name, pair.Value.Details.Max(detail => detail.Label), pair.Value.Details))];
+    }
+
+    // What a detail says of the column it reads.
+    private sealed class Reading(string detail, OntologySlot slot)
+    {
+        public OntologySlot Slot { get; } = slot;
+
+        public string Column { get; } = OntologyNames.ColumnOf(detail, slot);
+
+        public string Key { get; } = Upper(OntologyNames.ColumnOf(detail, slot));
+
+        public Sensitivity Label { get; } = OntologySensitivity.Of(detail, slot);
+
+        public bool IsStated { get; } = OntologySensitivity.Label(slot) is not null;
+
+        public string? Why { get; } = slot.Annotations.Find(OntologyAnnotations.SensitivityOverride)?.Entries.Find("reason")?.Text?.Trim() is { Length: > 0 } why ? why : null;
     }
 }
 

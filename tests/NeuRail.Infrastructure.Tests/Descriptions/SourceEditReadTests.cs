@@ -309,7 +309,31 @@ public sealed class SourceEditReadTests : IAsyncLifetime
 
         // What is known of a source is found by a key that takes these for one name.
         Assert.Empty((await credentials.CreateAsync(Credential("HR2", "hr.db"), new AuditActor("user-1"), Token)).Problems);
+        Assert.Equal("name", Assert.Single((await credentials.CreateAsync(Credential("x $store:Data", "hr.db"), new AuditActor("user-1"), Token)).Problems).Field);
         Assert.Equal("name", Assert.Single((await credentials.CreateAsync(Credential("HR²", "hr.db"), new AuditActor("user-1"), Token)).Problems).Field);
+    }
+
+    [Fact]
+    public async Task Select_ATableNamedTheSameButForASpace_IsMasked()
+    {
+        _stores.Files["hr.db"] = InvoicesDb.Create("CREATE TABLE Employees (Email TEXT); CREATE TABLE \" Employees\" (Email TEXT); INSERT INTO \" Employees\" VALUES ('di@example.com');");
+
+        Assert.Equal("Email", await SelectAsync("SELECT Email FROM \" Employees\""));
+        Assert.Equal(string.Empty, await MaskedAsync(Employees));
+    }
+
+    [Fact]
+    public async Task TwoCredentialsWhoseNamesReadAlike_ALoweredTagHoldsForItsOwn()
+    {
+        await SayAsync("hr-db", "Employees", Lower("Email"));
+        await using (var scope = _host.CreateScope())
+        {
+            // As two made before such names were refused.
+            var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+            await db.Credentials.ExecuteUpdateAsync(set => set.SetProperty(row => row.Name, "ｈr-db"), Token);
+        }
+
+        Assert.Equal("Email,Salary,contact", await MaskedAsync(Employees with { Connection = new("ｈr-db") }));
     }
 
     [Fact]

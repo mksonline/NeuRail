@@ -205,7 +205,7 @@ public sealed class SourceDescriber
         return (
             structure.Columns.Select(column => (column.Name, Reason: tags.ReasonOf(column.Name))).Where(column => column.Reason is not null)
                 .DistinctBy(column => column.Name).ToDictionary(column => column.Name, column => column.Reason!.Value),
-            edited.FirstOrDefault(each => each.Object == structure.Object) is { } found ? found.For(structure.Name) : null);
+            edited.FirstOrDefault(each => each.Object == structure.Object) is { } found ? found.For(structure) : null);
     }
 
     private async Task<SourceDescriptions> SaveAsync(Guid workspaceId, IReadOnlyList<SourceLook> looks, CancellationToken cancellationToken, int more = 0)
