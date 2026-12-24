@@ -1,5 +1,7 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Validation;
+using NeuRail.Infrastructure.Descriptions;
 
 namespace NeuRail.Web.Api;
 
@@ -103,6 +105,58 @@ internal static class OntologyLabels
         };
         return Lowered(unlabelled, document);
     }
+
+    /// <summary>
+    /// The labels a document newly states below Confidential for columns whose values looked personal (R7.14), as
+    /// <see cref="Lowered"/> words them. What the saved document already stated isn't asked again.
+    /// </summary>
+    /// <param name="before">The saved document; <see langword="null"/> for a new one.</param>
+    /// <param name="after">The document being saved.</param>
+    /// <param name="personal">The columns whose values looked personal.</param>
+    /// <returns>The lowerings, possibly none.</returns>
+    public static List<(string Change, string? Why)> Personal(OntologyDocument? before, OntologyDocument after, PersonalColumns personal)
+    {
+        var stated = before is null ? [] : StatedLow(before).Select(column => (column.Table, column.Column.ToUpperInvariant())).ToHashSet();
+        return [.. PersonalAndLow(after, personal)
+            .Where(column => !stated.Contains((column.Table, column.Column.ToUpperInvariant())))
+            .Select(column => ($"{NameOf(column.Details.First(each => each.IsStated))} confidential → {Lower(column.Label)}, though its values looked personal",
+                column.Details.Select(each => each.Why).FirstOrDefault(why => why is not null)))];
+    }
+
+    /// <summary>All lowerings of a save, each detail once: what its values say is the fuller reason to ask.</summary>
+    /// <param name="lowered">What <see cref="Lowered"/> or <see cref="Overrides"/> found.</param>
+    /// <param name="personal">What <see cref="Personal"/> found.</param>
+    /// <returns>Both.</returns>
+    public static List<(string Change, string? Why)> Together(List<(string Change, string? Why)> lowered, List<(string Change, string? Why)> personal)
+    {
+        var said = personal.Select(each => Detail(each.Change)).ToHashSet(StringComparer.Ordinal);
+        return [.. lowered.Where(each => !said.Contains(Detail(each.Change))), .. personal];
+
+        // "Thing.detail confidential → internal": names may hold spaces, the labels don't.
+        static string Detail(string change) => change[..change[..change.LastIndexOf(" → ", StringComparison.Ordinal)].LastIndexOf(' ')];
+    }
+
+    /// <summary>The warnings for columns whose values looked personal and that a document states lower with no override (FCH7601).</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="personal">The columns whose values looked personal.</param>
+    /// <returns>One warning per column, on its first detail that states a label.</returns>
+    public static IEnumerable<ValidationIssue> Warnings(OntologyDocument document, PersonalColumns personal) => PersonalAndLow(document, personal)
+        .Where(column => column.Details.All(each => each.Why is null))
+        .Select(column => (column.Label, Detail: column.Details.First(each => each.IsStated)))
+        .Select(each => ValidationIssue.Warning(
+            IssueCodes.SensitivityLowered,
+            $"{NameOf(each.Detail)} is labelled {Lower(each.Label)}, but its values looked personal in an earlier read.",
+            "Mark it Confidential, or say why it may be shown: untick Confidential on the detail in the graph, which asks.")
+            .AtPath(document.Classes[each.Detail.Thing].SlotUsage.Find(each.Detail.Detail)?.Annotations.ContainsKey(OntologyAnnotations.Sensitivity) == true
+                ? $"classes.{each.Detail.Thing}.slot_usage.{each.Detail.Detail}.annotations.{OntologyAnnotations.Sensitivity}"
+                : $"slots.{each.Detail.Detail}.annotations.{OntologyAnnotations.Sensitivity}"));
+
+    private static IEnumerable<OntologyColumn> PersonalAndLow(OntologyDocument document, PersonalColumns personal) =>
+        StatedLow(document).Where(column => personal.Has(column.Table, column.Column));
+
+    // A column nothing is stated of keeps the tag its values gave it, so only a stated label shows it.
+    private static IEnumerable<OntologyColumn> StatedLow(OntologyDocument document) =>
+        new OntologyColumnLabels(document).Columns.Where(column => column.Label < Sensitivity.Confidential && column.Details.Any(each => each.IsStated));
 
     /// <summary>
     /// The labels the saved document gives the columns a thing's details read in the sent document, or the details of the

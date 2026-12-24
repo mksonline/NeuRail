@@ -30,10 +30,11 @@ internal static partial class OntologyEndpoints
         }
 
         var suggested = row.Suggested is null ? null : OntologySerializer.Read(row.Suggested, OntologyFormat.Yaml).Document;
-        var context = await ContextAsync(db, OntologySerializer.Read(row.Document, row.Format).Document, suggested, cancellationToken);
+        var document = OntologySerializer.Read(row.Document, row.Format).Document;
+        var context = await ContextAsync(db, document, suggested, cancellationToken);
         var result = OntologyValidator.Default.Check(row.Document, row.Format, context);
         var file = FileName(row.Name) + (row.Format == OntologyFormat.Json ? ".ontology.json" : ".ontology.yaml");
-        List<(ValidationIssue Issue, OntologySpan? Span)> issues = [.. result.Issues.Select(issue => (issue, result.Positions.Find(issue.Path)))];
+        List<(ValidationIssue Issue, OntologySpan? Span)> issues = [.. result.Issues.Concat(await PersonalWarningsAsync(db, document, cancellationToken)).Select(issue => (issue, result.Positions.Find(issue.Path)))];
         return sarif
             ? TypedResults.File(Encoding.UTF8.GetBytes(OntologyCheckReport.Sarif(file, issues)), "application/sarif+json", FileName(row.Name) + ".check.sarif")
             : TypedResults.File(Encoding.UTF8.GetBytes(OntologyCheckReport.Json(file, issues)), "application/json", FileName(row.Name) + ".check.json");
@@ -106,7 +107,7 @@ internal static partial class OntologyEndpoints
         stem = stem.EndsWith(".ontology", StringComparison.OrdinalIgnoreCase) ? stem[..^".ontology".Length] : stem;
         var name = ApiEndpoints.Optional(input.Name) ?? (ReferenceNames.IsValid(read.Document.Name ?? string.Empty) ? read.Document.Name! : stem);
         var text = OntologySerializer.Write(read.Document, format.Value);
-        var create = new OntologyInputDto(name, read.Document.Description is { Length: <= OntologyRecord.MaxDescriptionLength } description ? description : null, format.Value, text);
+        var create = new OntologyInputDto(name, read.Document.Description is { Length: <= OntologyRecord.MaxDescriptionLength } description ? description : null, format.Value, text, Reason: input.Reason);
         if (await ValidateAsync(create, null, db, cancellationToken) is { } problem)
         {
             return problem;
