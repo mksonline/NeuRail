@@ -12,7 +12,7 @@ public sealed class OntologyColumnLabels
 {
     private readonly Dictionary<OntologyTableKey, Dictionary<string, Sensitivity>> _byTable = [];
     private readonly Dictionary<(OntologyTableKey Table, string Column), Sensitivity?> _onAnySheet = [];
-    private readonly Dictionary<string, Dictionary<string, Sensitivity>> _bySource = new(StringComparer.Ordinal);
+    private readonly Lazy<Dictionary<string, Dictionary<string, Sensitivity>>> _bySource;
     private readonly Lazy<IReadOnlyCollection<OntologyColumn>> _columns;
     private readonly Func<OntologyTableKey, IEnumerable<OntologyTableKey>> _same;
 
@@ -22,20 +22,16 @@ public sealed class OntologyColumnLabels
     {
         ArgumentNullException.ThrowIfNull(document);
         var seen = new Dictionary<string, Reading>(StringComparer.Ordinal);
-        foreach (var (thing, table, details) in Readings(document, seen))
+        foreach (var (_, table, details) in Readings(document, seen))
         {
             var labels = In(_byTable, table);
-            var ofSource = document.Classes[thing].Annotation(OntologyAnnotations.Source) is { } from ? In(_bySource, OntologyTableKey.SourceOf(from)) : null;
             foreach (var (_, reading) in details)
             {
                 Add(labels, reading);
-                if (ofSource is not null)
-                {
-                    Add(ofSource, reading);
-                }
             }
         }
 
+        _bySource = new(() => BySource(document, seen));
         _columns = new(() => ColumnsOf(document, seen));
         _same = OntologyTableKey.Finder(_byTable.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key));
     }
@@ -70,7 +66,7 @@ public sealed class OntologyColumnLabels
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(column);
-        return _bySource.TryGetValue(OntologyTableKey.SourceOf(source), out var columns) && columns.TryGetValue(Upper(column), out var label) ? label : null;
+        return _bySource.Value.TryGetValue(OntologyTableKey.SourceOf(source), out var columns) && columns.TryGetValue(Upper(column), out var label) ? label : null;
     }
 
     // As a read finds a column in the table: by its name, ignoring case.
@@ -82,6 +78,25 @@ public sealed class OntologyColumnLabels
     private static Dictionary<string, Sensitivity> In<TKey>(Dictionary<TKey, Dictionary<string, Sensitivity>> all, TKey key)
         where TKey : notnull => all.TryGetValue(key, out var labels) ? labels : all[key] = new(StringComparer.Ordinal);
 
+    // Only a query's result asks for these.
+    private static Dictionary<string, Dictionary<string, Sensitivity>> BySource(OntologyDocument document, Dictionary<string, Reading> seen)
+    {
+        var all = new Dictionary<string, Dictionary<string, Sensitivity>>(StringComparer.Ordinal);
+        foreach (var (thing, _, details) in Readings(document, seen))
+        {
+            if (document.Classes[thing].Annotation(OntologyAnnotations.Source) is { } source)
+            {
+                var labels = In(all, OntologyTableKey.SourceOf(source));
+                foreach (var (_, reading) in details)
+                {
+                    Add(labels, reading);
+                }
+            }
+        }
+
+        return all;
+    }
+
     // Hundreds of things can inherit the same thousands of details, so what a detail says is worked out once.
     private static IEnumerable<(string Thing, OntologyTableKey Table, IEnumerable<(string Detail, Reading Reading)> Details)> Readings(OntologyDocument document, Dictionary<string, Reading> seen)
     {
@@ -92,11 +107,21 @@ public sealed class OntologyColumnLabels
 
         IEnumerable<(string, Reading)> Of(string thing)
         {
+            var usage = document.Classes[thing].SlotUsage;
             foreach (var detail in document.SlotNamesOf(thing))
             {
-                if (document.SlotOf(thing, detail) is { } slot)
+                // What a thing says of a detail itself holds for that thing only.
+                if (usage.ContainsKey(detail))
                 {
-                    yield return (detail, seen.TryGetValue(detail, out var known) && ReferenceEquals(known.Slot, slot) ? known : seen[detail] = new Reading(detail, slot));
+                    yield return (detail, new Reading(detail, document.SlotOf(thing, detail)!));
+                }
+                else if (seen.TryGetValue(detail, out var known))
+                {
+                    yield return (detail, known);
+                }
+                else if (document.Slots.Find(detail) is { } slot)
+                {
+                    yield return (detail, seen[detail] = new Reading(detail, slot));
                 }
             }
         }
@@ -125,8 +150,6 @@ public sealed class OntologyColumnLabels
     // What a detail says of the column it reads.
     private sealed class Reading(string detail, OntologySlot slot)
     {
-        public OntologySlot Slot { get; } = slot;
-
         public string Column { get; } = OntologyNames.ColumnOf(detail, slot);
 
         public string Key { get; } = Upper(OntologyNames.ColumnOf(detail, slot));
