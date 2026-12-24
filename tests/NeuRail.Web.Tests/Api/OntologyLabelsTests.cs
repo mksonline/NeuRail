@@ -77,11 +77,12 @@ public sealed class OntologyLabelsTests
         var before = Files("name: confidential");
         var gone = Files();
         var removed = OntologyLabels.Removed([], before, gone).ToList();
+        string? noReason = null;
 
         // In one save, and in two: the place comes back when the name is long gone.
         Assert.Equal(["Passport.link confidential → internal"], OntologyLabels.Lowered(Files("name: confidential", "link"), Files("link")).Select(each => each.Change));
-        Assert.Contains(("Passport.link confidential → internal", (string?)null), OntologyLabels.Lowered(gone, Files("link"), removed));
-        Assert.Contains(("Passport.file confidential → internal", (string?)null), OntologyLabels.Lowered(gone, Files("file"), removed));
+        Assert.Contains(("Passport.link confidential → internal", noReason), OntologyLabels.Lowered(gone, Files("link"), removed));
+        Assert.Contains(("Passport.file confidential → internal", noReason), OntologyLabels.Lowered(gone, Files("file"), removed));
     }
 
     private static OntologyDocument Files(params string[] details) => new()

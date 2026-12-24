@@ -166,12 +166,9 @@ public static class OntologyLayers
             }
 
             var said = new Said(sources.Classes[name], home);
-            foreach (var detail in sources.SlotNamesOf(name))
+            foreach (var (detail, slot) in sources.SlotNamesOf(name).Select(detail => (detail, Slot: sources.SlotOf(name, detail))).Where(each => each.Slot is not null))
             {
-                if (sources.SlotOf(name, detail) is { } slot)
-                {
-                    said.Add(OntologyNames.ColumnOf(detail, slot), slot);
-                }
+                said.Add(OntologyNames.ColumnOf(detail, slot!), slot!);
             }
 
             return said;

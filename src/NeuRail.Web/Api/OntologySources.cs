@@ -38,13 +38,11 @@ internal static class OntologySources
                 continue;
             }
 
-            foreach (var property in descriptor.Properties.Where(property => property.Editor == Editors.Ontology))
-            {
-                if (OntologyReference.TryParse(WorkflowReferences.Text(node.Properties?[property.Id])?.Trim(), out var reference))
-                {
-                    named.Add((node.Id, $"widgets[{i}].properties.{property.Id}", reference!.Name));
-                }
-            }
+            var at = i;
+            named.AddRange(descriptor.Properties.Where(property => property.Editor == Editors.Ontology)
+                .Select(property => (property.Id, Name: OntologyReference.TryParse(WorkflowReferences.Text(node.Properties?[property.Id])?.Trim(), out var reference) ? reference!.Name : null))
+                .Where(found => found.Name is not null)
+                .Select(found => (node.Id, $"widgets[{at}].properties.{found.Id}", found.Name!)));
         }
 
         if (named.Count == 0)
@@ -63,8 +61,8 @@ internal static class OntologySources
         .. document.Classes.Values.Where(thing => thing.IsConfirmed)
             .Select(thing => thing.Annotation(OntologyAnnotations.Source)?.Trim())
             .Where(source => source is { Length: > 0 })
-            .SelectMany(source => ReferenceSyntax.Store.HasReferences(source!)
-                ? ReferenceSyntax.Store.ReferencedNames(source!).Select(store => ((string?)store, (string?)null))
+            .SelectMany(IEnumerable<(string? Store, string? Credential)> (source) => ReferenceSyntax.Store.HasReferences(source!)
+                ? ReferenceSyntax.Store.ReferencedNames(source!).Select<string, (string?, string?)>(store => (store, null))
                 : [(null, source)])
             .Distinct(),
     ];

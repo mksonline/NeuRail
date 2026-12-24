@@ -26,14 +26,11 @@ public static partial class StoreLinks
         ArgumentNullException.ThrowIfNull(text);
         var pieces = new List<StoreLinkPiece>();
         var at = 0;
-        foreach (Match cell in Cell().Matches(text))
+        foreach (var (cell, address) in Cell().Matches(text).Select(cell => (cell, Address: AddressOf(cell.Value))).Where(each => each.Address is not null))
         {
-            if (AddressOf(cell.Value) is { } address)
-            {
-                pieces.Add(new StoreLinkPiece(text[at..cell.Index], null));
-                pieces.Add(new StoreLinkPiece(cell.Value, address));
-                at = cell.Index + cell.Length;
-            }
+            pieces.Add(new StoreLinkPiece(text[at..cell.Index], null));
+            pieces.Add(new StoreLinkPiece(cell.Value, address));
+            at = cell.Index + cell.Length;
         }
 
         pieces.Add(new StoreLinkPiece(text[at..], null));

@@ -78,7 +78,8 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
                 var (from, to) = (link.By is null ? root : parts[link.By], parts[link]);
                 var (key, id) = (from.Read.IndexOf(link.Column), to.Read.IndexOf(link.To.IdColumn!));
                 var label = Stricter(from.LabelOf(key), to.LabelOf(id));
-                changed |= from.Raise(key, label) | to.Raise(id, label);
+                changed |= from.Raise(key, label);
+                changed |= to.Raise(id, label);
             }
 
             foreach (var files in parts.Values.Append(root).Where(part => part.Read.Thing.IsFolder))
@@ -86,7 +87,9 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
                 // A file's name is its name without the ending too, and its place spells both.
                 var (name, file) = (files.Read.IndexOf(StoreFolder.Name), files.Read.IndexOf(StoreFolder.File));
                 var label = Stricter(files.LabelOf(name), files.LabelOf(file));
-                changed |= files.Raise(name, label) | files.Raise(file, label) | files.Raise(files.Read.IndexOf(StoreFolder.Link), label);
+                changed |= files.Raise(name, label);
+                changed |= files.Raise(file, label);
+                changed |= files.Raise(files.Read.IndexOf(StoreFolder.Link), label);
             }
         }
     }

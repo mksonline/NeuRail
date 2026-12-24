@@ -9,7 +9,7 @@ public sealed class JoinedRowsTests
 {
     private static readonly JoinPlan Plan = JoinPlan.Of(JoinPlanTests.Read(JoinPlanTests.Hr), null, "Employee");
 
-    private static Table Of(string name, string columns, params object?[][] rows) => Labelled(name, [.. columns.Split(',').Select(column => (column, (Sensitivity?)null))], rows);
+    private static Table Of(string name, string columns, params object?[][] rows) => Labelled(name, [.. columns.Split(',').Select<string, (string, Sensitivity?)>(column => (column, null))], rows);
 
     private static Table Labelled(string name, (string Name, Sensitivity? Label)[] columns, params object?[][] rows) => new(
         name,
@@ -214,7 +214,7 @@ public sealed class JoinedRowsTests
     }
 
     // No label is the source's own, which Public would lower.
-    private static Sensitivity? Raised(Sensitivity? from, Sensitivity? to) => to is Sensitivity.Internal or Sensitivity.Confidential && !(from > to) ? to : from;
+    private static Sensitivity? Raised(Sensitivity? from, Sensitivity? to) => to is Sensitivity.Internal or Sensitivity.Confidential && (from is null || from <= to) ? to : from;
 
     [Fact]
     public void Join_TargetCut_SaysSo()
