@@ -40,7 +40,7 @@ public enum StepWhyKind
     [JsonStringEnumMemberName("runThisStep")]
     RunThisStep,
 
-    /// <summary>Its result is never reused: it uses a key, a tool or a store, searches Knowledge, owns a frame or sets variables.</summary>
+    /// <summary>Its result is never reused: it acts outside the run, uses a key or a store, searches Knowledge, owns a frame or sets variables.</summary>
     [JsonStringEnumMemberName("notCacheable")]
     NotCacheable,
 

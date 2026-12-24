@@ -36,6 +36,10 @@ public sealed class RunToolWidget : WidgetBase
     public string Output { get; set; } = string.Empty;
 
     /// <inheritdoc />
+    /// <remarks>Always: NeuRail can't see what a script does, so it runs each time.</remarks>
+    public override bool ActsOutsideRun => true;
+
+    /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var inputs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

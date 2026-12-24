@@ -910,8 +910,8 @@ public sealed class WorkflowRunner
             WidgetPropertyBinder.SetQueryParameters(widget.Widget, query.Key, query.ToDictionary(parameter => parameter.Name, parameter => (object?)parameter.Value, StringComparer.Ordinal));
         }
 
-        // A step that sends a key reaches a server each time, within the key's limits; a step that runs a tool acts on
-        // the world outside the run, whose state the key can't see. A step with a store property may be kept only when
+        // A step that sends a key reaches a server each time, within the key's limits; a step that acts outside the run
+        // (a tool, an HTTP write) must act each time (DEC-136). A step with a store property may be kept only when
         // its reads were recorded and it wrote nothing (DEC-092, checked after it runs). A step that searches Knowledge
         // reads a store's index, which isn't fingerprinted, and Chat also answers the Chat tab's message, which isn't an input.
         // A frame's owner gets its results outside its inputs, so its key can't see them. A widget that sets run
@@ -919,7 +919,7 @@ public sealed class WorkflowRunner
         var cacheable = !fill.UsesKeys
             && widget.OwnedFrame is null
             && widget.Descriptor.VariablesProperty is null
-            && !widget.Descriptor.Properties.Any(property => property.Editor is Editors.Tool)
+            && !widget.Widget.ActsOutsideRun
             && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
         var inputs = RunWidgetContext.Inputs(widget, state.Outputs);
         var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
@@ -1272,7 +1272,7 @@ public sealed class WorkflowRunner
         /// <summary>It is the target of "Run this step", which always runs.</summary>
         Target,
 
-        /// <summary>Its result is never cached: it uses a key, a tool or a store, searches Knowledge, owns a frame or sets variables.</summary>
+        /// <summary>Its result is never cached: it acts outside the run, uses a key or a store, searches Knowledge, owns a frame or sets variables.</summary>
         NotCacheable,
 
         /// <summary>It has a breakpoint, or is being stepped into, while the run can pause.</summary>

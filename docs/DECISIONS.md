@@ -141,6 +141,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-133](decisions/DEC-133.md) | 2026-12-23 | Accepted | What people say about a source is kept apart, holds when the source changes, and only then asks for a look | Data |
 | [DEC-134](decisions/DEC-134.md) | 2026-12-23 | Accepted | A named ontology is a map laid over its sources' edits, and Data Map joins what it links | Data |
 | [DEC-135](decisions/DEC-135.md) | 2026-12-24 | Accepted | Workflows as widgets are out of the plan | Process |
+| [DEC-136](decisions/DEC-136.md) | 2026-12-24 | Accepted | A widget says when it acts outside the run, and that step always runs | Execution |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.
