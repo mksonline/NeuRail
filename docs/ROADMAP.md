@@ -29,6 +29,7 @@ Iteration 4, Hardening: **done 2026-12-21** (✔ below; merged and tagged `itera
 ### Demo first (M18–M35)
 Iteration 5, database engines and the ontology graph editor: **done 2026-12-23** (✔ below). What it left is under Platform, "From Iteration 5".
 Iteration 6, the ontology's layers (M19 to M21): **done** 2026-12-23, `docs/iteration/iteration_6_2026-12-23.md`.
+Iteration 7, assistants and guidance while editing (M22 to M26): in progress since 2026-12-24, `docs/iteration/iteration_7_2026-12-24.md`.
 Suggested iterations: 5 database engines and the ontology graph editor · 6 the ontology's layers · 7 assistants and guidance while editing · 8 runs that outlive the page · 9 parallel steps and the background ontology. M32 and M33 aren't used (DEC-135).
 | M | It. | Milestone | Adds | Demo | Review | Needs |
 |---|---|---|---|---|---|---|
@@ -183,7 +184,7 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - Business mode: the Ask layer and the Planner.
 - Recipes.
 - Projects as widgets: a project's Start inputs and End results become ports, reusable in other projects. The artifact workspace already stores by definition and traces by call path, with corrections per use (`docs/superpowers/specs/2026-12-19-artifact-workspace-design.md` §13). Out of the plan since 2026-12-24 (owner, DEC-135): it was M32 and M33, and the owner comes back to it if it is needed. A design then starts from `docs/architecture-review.md`, F22 and D8, and needs workflow versions (M28) and the run service (M31) first.
-- Agent and Tool widgets. → M23, M24 (planned).
+- Agent and Tool widgets. → Iteration 7 (M23, M24).
 - The Switch, Parallel, On Error and Wait shapes.
 - Image Generator.
 - Cloud rendering.
@@ -215,8 +216,8 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - Embeddings and a local vector store; retrieval (RAG) chains. → Iteration 2 (M10)
 - A chat interface for a workflow, with opt-in memory (P12): view and delete memories. → Iteration 2 (M10, M10.1)
 - The Embedding Model widget (Expert view): a workflow that searches a store with another embedding model than the store's. A question's vector only matches vectors from the same model, so this needs one index per store and model. Moved from Iteration 2, M10.1 (owner, 2026-12-15).
-- Agents and tools, only with allowlists, approvals and sandboxing (`SECURITY.md` §4). → M23, M24 (planned).
-- More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock. Anthropic → M22 (planned).
+- Agents and tools, only with allowlists, approvals and sandboxing (`SECURITY.md` §4). → Iteration 7 (M23, M24); the sandbox → M61, M62 (planned).
+- More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock. Anthropic → Iteration 7 (M22).
 
 ## From the owner's screenshots → Iteration 1 (Q11, R1.36–R1.42)
 Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M6–M8). What stays here:
@@ -252,7 +253,7 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
   - **Files:** a workbook's shared strings are streamed but have no limit of their own; a column whose header has no letters or digits is named by its position; a CSV cut at 2,000,000 characters isn't reported as cut.
   - **Graph:** Esc in the panel doesn't end a tried question or the focus; proposals keep their accent while a question is tried; with the "in use" warning the page scrolls slightly.
 - From Iteration 6 (follow-ups, 2026-12-23):
-  - **First, from the audit (owner, 2026-12-23):** saving, creating or importing an ontology that states a label below Confidential for a column whose values looked personal asks for a reason, audits it and warns, as a personal-looking name does (`OntologyLabels.Lowered`, `Overrides`). What existing ontologies show doesn't change.
+  - **First, from the audit (owner, 2026-12-23):** saving, creating or importing an ontology that states a label below Confidential for a column whose values looked personal asks for a reason, audits it and warns, as a personal-looking name does (`OntologyLabels.Lowered`, `Overrides`). What existing ontologies show doesn't change. → Iteration 7 (M25, its Q9).
   - **From M19's security review:** SQLite reads `@p1('…)` as one parameter's name and `SqliteQueryDialect` doesn't, so QueryGuard may take what follows for something else (older than M19; not shown to run: refuse a parameter followed by `(`); a database's catalog has no limit on the characters it reads, only on rows; a query that writes a name another way than the source (`cóntact`, `ss` for `ß`) finds no tag, though the database may take it.
   - **From M19's architecture review:** under an ontology, a column the catalog doesn't list makes every run read the catalog again; a file read a second time for its first tags can report its cells without a value twice.
   - **From M20 (DEC-133):** moving the edits of a renamed column to its new name; edits in an export; a pin made before a column was marked Confidential keeps its values, and one of a lowered column its mask; a table written without its schema keeps its lowered columns masked on SQL Server (reading `sys.synonyms` could tell); one list of a kind's words for the server and the browser (`SourceStructure.KindName`, `OntologyKinds.Words`).
