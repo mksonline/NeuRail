@@ -67,6 +67,12 @@
     color: var(--mud-palette-text-secondary);
 }
 
+/* What the source says of a thing or detail, a sentence a line. */
+.panel ::deep .said {
+    padding: 0;
+    list-style: none;
+}
+
 .group,
 .panel ::deep h3 {
     margin: 20px 0 6px;

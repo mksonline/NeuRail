@@ -1,6 +1,8 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using NeuRail.Core.Data;
+using NeuRail.Core.References;
+using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.DocumentStores;
 using NeuRail.Infrastructure.Parsers;
@@ -8,7 +10,8 @@ using NeuRail.Infrastructure.Parsers;
 namespace NeuRail.Infrastructure.Tables;
 
 /// <summary>
-/// The one reader of table files in document stores (DEC-129): CSV and TSV files, and the sheets of Excel workbooks.
+/// The one reader of table files in document stores (DEC-129): CSV and TSV files, the sheets of Excel workbooks, and a
+/// folder as a list of its files (<see cref="StoreFolder"/>).
 /// Data Table and the ontology draft both read through it, so a draft names the columns a read returns.
 /// </summary>
 /// <param name="files">Reads store files, up to the store file limit.</param>
@@ -24,9 +27,20 @@ internal sealed class TableFileReader(StoreFileReader files)
     private const int MaxListed = 20;
     private const int MaxListedName = 40;
 
-    /// <summary>Reads a CSV file, or one sheet of a workbook with its header checked.</summary>
+    /// <summary>Reads the fields that name a table in a store: a CSV file or a workbook, or a folder, whose path ends in a slash.</summary>
+    /// <param name="store">The store, as <c>$store:Name</c> or its plain name.</param>
+    /// <param name="path">The path in it.</param>
+    /// <returns>The store's name and the path; a folder's still ends in a slash.</returns>
+    /// <exception cref="WidgetException">A field is empty, or the file is of another type.</exception>
+    public static (string Store, string Path) Locate(string? store, string? path)
+    {
+        var name = ReferenceSyntax.Store.HasReferences(store ?? string.Empty) ? ReferenceSyntax.Store.ReferencedNames(store!).FirstOrDefault() : store?.Trim();
+        return StoreFolder.IsFolder(path) && !string.IsNullOrEmpty(name) ? (name, StoreFolder.Of(path!)) : StoreFileReader.Locate(store, path, TableFiles.Extensions, "a CSV or .xlsx file");
+    }
+
+    /// <summary>Reads a CSV file, one sheet of a workbook with its header checked, or a folder's list of files.</summary>
     /// <param name="store">The store's name.</param>
-    /// <param name="path">The file inside the store.</param>
+    /// <param name="path">The file inside the store, or the folder, ending in a slash.</param>
     /// <param name="sheet">The sheet's name, in any case; empty for the first sheet.</param>
     /// <param name="maxRows">The most rows under the header.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -36,6 +50,11 @@ internal sealed class TableFileReader(StoreFileReader files)
     {
         ArgumentNullException.ThrowIfNull(path);
         CheckName(path);
+        if (StoreFolder.IsFolder(path))
+        {
+            return await FolderAsync(store, path, maxRows, cancellationToken).ConfigureAwait(false);
+        }
+
         if (SheetPath.IsWorkbook(path))
         {
             return await WorkbookAsync(store, path, (workbook, token) => Named(workbook, path, sheet, maxRows, token), cancellationToken).ConfigureAwait(false);
@@ -127,6 +146,23 @@ internal sealed class TableFileReader(StoreFileReader files)
             .Select(sheet => (sheet.Name?.Value ?? "Sheet", Part: sheet.Id?.Value is { } id ? workbook.WorkbookPart!.GetPartById(id) as WorksheetPart : null))
             .Where(sheet => sheet.Part is not null)
             .Select(sheet => (sheet.Item1, sheet.Part!))];
+    }
+
+    // Text throughout: 007.jpg belongs to 007, not to 7.
+    private async Task<TableFile> FolderAsync(string store, string path, int maxRows, CancellationToken cancellationToken)
+    {
+        var (items, isCut) = await files.ListAsync(store, path.Trim('/'), cancellationToken).ConfigureAwait(false);
+        return new TableFile(path, path, [StoreFolder.Name, StoreFolder.File, StoreFolder.Link], [.. items.Take(maxRows).Select(Row)])
+        {
+            Hints = [ColumnType.Text, ColumnType.Text, ColumnType.Text],
+            Truncated = isCut || items.Count > maxRows,
+        };
+
+        object?[] Row(StoreItem item)
+        {
+            var file = item.Path[(item.Path.LastIndexOf('/') + 1)..];
+            return [Path.GetFileNameWithoutExtension(file), file, $"{ReferenceSyntax.Store.Reference(store)}/{item.Path}"];
+        }
     }
 
     private async Task<TableFile?> CsvAsync(string store, string path, int maxRows, CancellationToken cancellationToken)

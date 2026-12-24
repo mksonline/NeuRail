@@ -87,6 +87,9 @@ public static class AuditEventTypes
     /// <summary>A file of an uploaded-files store was deleted; the subject is the store's name and the file's path.</summary>
     public const string DocumentStoreFileDeleted = "document-store.file-deleted";
 
+    /// <summary>Someone downloaded a file of a document store, from a joined row that names it.</summary>
+    public const string DocumentStoreFileDownloaded = "document-store.file-downloaded";
+
     /// <summary>A tool was added (DEC-033); the subject is its name.</summary>
     public const string ToolCreated = "tool.created";
 

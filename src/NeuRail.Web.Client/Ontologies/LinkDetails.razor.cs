@@ -96,8 +96,14 @@ public sealed partial class LinkDetails
                 return "Confirmed: Chat joins on it.";
             }
 
+            var used = Model.Effective ?? Document;
+            if (SourceSays.IsOff(Document, used, Thing, Link))
+            {
+                return $"{SourceSays.Name(Document, Thing)} turned its column off: Chat ignores it.";
+            }
+
             // The link may be confirmed itself and still wait for a thing that isn't.
-            var waits = new[] { Thing, Edge.Target }.Distinct().Where(thing => !Document.Classes[thing].IsConfirmed).ToList();
+            var waits = new[] { Thing, Edge.Target }.Distinct().Where(thing => !used.Classes[thing].IsConfirmed).ToList();
             return IsDraft || waits.Count == 0 ? "A draft: Chat ignores it." : $"Chat ignores it while {string.Join(" and ", waits)} {(waits.Count == 1 ? "is a draft" : "are drafts")}.";
         }
     }

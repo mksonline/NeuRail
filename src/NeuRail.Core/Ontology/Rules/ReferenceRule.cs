@@ -1,3 +1,5 @@
+using NeuRail.Core.Data;
+using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 
 namespace NeuRail.Core.Ontology.Rules;
@@ -203,6 +205,11 @@ internal sealed class ReferenceRule : IOntologyRule
             }
 
             var match = found.Where(each => string.Equals(each.Annotation(OntologyAnnotations.Table), table, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (match.Count == 0 && found.Exists(each => IsEarlierCard(each, source, table)))
+            {
+                continue;
+            }
+
             if (match.Count == 0)
             {
                 issues.Add(ValidationIssue.Warning(
@@ -232,6 +239,19 @@ internal sealed class ReferenceRule : IOntologyRule
                 }
             }
         }
+    }
+
+    // Before a folder could be read (M21), its card was named after it with no slash, or after its store, and a person wrote
+    // its details: the folder NeuRail finds now is the same place, and says nothing of those details.
+    private static bool IsEarlierCard(OntologyClass found, string source, string table)
+    {
+        if (found.Annotation(OntologyAnnotations.Table) is not { } folder || !StoreFolder.IsFolder(folder) || StoreFolder.IsFolder(table))
+        {
+            return false;
+        }
+
+        var name = folder == "/" ? ReferenceSyntax.Store.ReferencedNames(source).FirstOrDefault() : folder.Trim('/').Split('/')[^1];
+        return string.Equals(name, table, StringComparison.OrdinalIgnoreCase) || string.Equals(folder.Trim('/'), table.Trim('/'), StringComparison.OrdinalIgnoreCase);
     }
 
     private static int IndexOf(IReadOnlyList<string> items, string item)

@@ -57,6 +57,18 @@ public sealed partial class OntologyEditorModel
     /// <summary>The document read from <see cref="Text"/>; <see langword="null"/> when it doesn't read.</summary>
     public OntologyDocument? Document { get; private set; }
 
+    /// <summary>
+    /// What people said on the sources of its things, one thing per table or file; <see langword="null"/> when nobody said
+    /// anything. It isn't part of the text.
+    /// </summary>
+    public OntologyDocument? Layers { get; private set; }
+
+    /// <summary>
+    /// The ontology as a run uses it (<see cref="OntologyLayers.Over"/>): <see cref="Document"/> with <see cref="Layers"/>
+    /// where it is silent, and the same object without them. For showing only; every edit is one of <see cref="Document"/>.
+    /// </summary>
+    public OntologyDocument? Effective { get; private set; }
+
     /// <summary>The problems, errors first.</summary>
     public IReadOnlyList<OntologyProblem> Problems { get; private set; } = [];
 
@@ -81,7 +93,7 @@ public sealed partial class OntologyEditorModel
     {
         ArgumentNullException.ThrowIfNull(ontology);
         (SavedText, SavedFormat, _savedDocument) = (ontology.Document, ontology.Format, null);
-        Suggested = ontology.Suggested is null ? null : OntologySerializer.Read(ontology.Suggested, OntologyFormat.Yaml).Document;
+        Take(ontology);
         Layout = OntologyLayout.Read(ontology.Layout);
         Forget();
         LastReset = null;
@@ -237,7 +249,7 @@ public sealed partial class OntologyEditorModel
     public void UseSuggested(OntologyDto ontology)
     {
         ArgumentNullException.ThrowIfNull(ontology);
-        Suggested = ontology.Suggested is null ? null : OntologySerializer.Read(ontology.Suggested, OntologyFormat.Yaml).Document;
+        Take(ontology);
         Recheck();
     }
 
@@ -248,7 +260,7 @@ public sealed partial class OntologyEditorModel
         ArgumentNullException.ThrowIfNull(ontology);
         EndTyping();
         (SavedText, SavedFormat, _savedDocument) = (ontology.Document, ontology.Format, null);
-        Suggested = ontology.Suggested is null ? null : OntologySerializer.Read(ontology.Suggested, OntologyFormat.Yaml).Document;
+        Take(ontology);
         LastReset = null;
         Set(ontology.Document, ontology.Format);
     }
@@ -312,6 +324,13 @@ public sealed partial class OntologyEditorModel
         _ => $"source {scope.Name}",
     };
 
+    // What the server says beside the document: NeuRail's guess, and what people said on the sources.
+    private void Take(OntologyDto ontology)
+    {
+        Suggested = ontology.Suggested is null ? null : OntologySerializer.Read(ontology.Suggested, OntologyFormat.Yaml).Document;
+        Layers = ontology.Layers is null ? null : OntologySerializer.Read(ontology.Layers, OntologyFormat.Yaml).Document;
+    }
+
     private void Set(string text, OntologyFormat format)
     {
         Text = text;
@@ -319,6 +338,7 @@ public sealed partial class OntologyEditorModel
         var context = new OntologyValidationContext { Sources = Sources, Suggested = Suggested };
         var result = OntologyValidator.Default.Check(text, format, context);
         Document = result.Document;
+        Effective = Document is { } document && Layers is { } layers ? OntologyLayers.Over(document, layers) : Document;
         Positions = result.Positions;
 
         // On a source, a tag someone lowered with a reason is settled: it isn't said again each time.

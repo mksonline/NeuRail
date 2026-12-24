@@ -1,0 +1,24 @@
+== sales.ontology.yaml
+Data the question may need (confirmed by people; anything else is unknown): ontology sales.
+- Customer (also client, account holder): One person or company that buys from us. Details: customer_number (identifier), name, city. In sales-db, dbo.cust_mstr.
+- Order: One purchase by one customer. Details: order_number (identifier), total (decimal). In sales-db, dbo.orders.
+Links (join only on these):
+- Each Order customer → one Customer (match Order.customer with Customer.cust_no)
+== invoices.ontology.yaml
+Data the question may need (confirmed by people; anything else is unknown): ontology invoices.
+- Customer: One customer we bill. Details: id (identifier, integer), name, email (confidential: values masked). In invoices, customers.
+- Invoice: One bill sent to one customer. Details: invoice_id (identifier, integer), amount (decimal), issued (date). In invoices, invoices.
+Links (join only on these):
+- Each Invoice customer → one Customer (match Invoice.customer_id with Customer.id)
+== kitchen-sink.ontology.yaml
+Data the question may need (confirmed by people; anything else is unknown): ontology kitchen.
+- Party: Anyone we deal with. Details: party_code (identifier, code).
+- Ünïcode thing: Names may hold letters of any script, and spaces.
+== minimal.ontology.json
+Data the question may need (confirmed by people; anything else is unknown): ontology minimal.
+- Thing. Details: label (string).
+== hr.ontology.yaml
+Data the question may need (confirmed by people; anything else is unknown): ontology hr.
+- Employee (also staff, worker): One person we employ. Details: emp_id (identifier, integer; also employee number), first_name, last_name, salary (decimal, confidential: values masked). In hr-db, Employees.
+Links (join only on these):
+- Each Employee reports to (also boss, line manager) → one Employee, the Manager (match an Employee's MgrID with the Manager's EmpID)

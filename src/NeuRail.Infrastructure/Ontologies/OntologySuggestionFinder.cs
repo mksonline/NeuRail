@@ -228,7 +228,7 @@ internal static class OntologySuggestionFinder
         public static Facts Of(Table table, int column)
         {
             var cells = table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).ToList();
-            var values = cells.ConvertAll(Key);
+            var values = cells.ConvertAll(value => OntologyLinkKey.Of(value)!);
             var numbers = cells.OfType<decimal>().ToList();
             return new Facts(
                 values,

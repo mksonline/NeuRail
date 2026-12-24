@@ -12,6 +12,7 @@ using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using SourceNames = NeuRail.Web.Client.Ontologies.SourceNames;
 
 namespace NeuRail.Web.Api;
 
@@ -96,7 +97,8 @@ internal static partial class OntologyEndpoints
         {
             // What was Confidential before it was emptied still is.
             var removed = RemovedLabel.Read(row.RemovedLabels);
-            var filled = OntologyLabels.PutBack(draft with { Name = row.Name }, removed);
+            var named = SourceNames.Given(draft, await LayersAsync(db, cancellationToken, draft), null);
+            var filled = OntologyLabels.PutBack(named with { Name = row.Name }, removed);
             row.Document = OntologySerializer.Write(filled, row.Format);
             row.RemovedLabels = RemovedLabel.Write(OntologyLabels.Removed(removed, null, filled));
             row.Version++;
@@ -106,7 +108,7 @@ internal static partial class OntologyEndpoints
 
         var actor = ApiEndpoints.Actor(context);
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.OntologySuggestionsRefreshed, actor.UserId, db.CurrentWorkspaceId, row.Name), cancellationToken);
-        return TypedResults.Ok(ToDto(row));
+        return TypedResults.Ok(await ToDtoAsync(db, row, cancellationToken));
     }
 
     // A store's CSV or Excel file is a table; anything else in a store is documents; a credential is a database.

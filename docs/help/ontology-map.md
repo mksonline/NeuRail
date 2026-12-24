@@ -27,7 +27,9 @@ name or its values look personal, and it is then masked in every Data Table on t
 NeuRail describes the table again and says what is different.
 
 You can correct it there and press **Save**:
-- give a table or a column another name, say what it holds, or confirm it. These are kept, and change no run yet;
+- give a table or a column another name, say what it holds, or confirm it. An ontology that reads the source follows it
+  where it says nothing itself, and takes the names when you add the table to it;
+- untick **It may be used** on a table's column nobody needs: no ontology, answer or joined table uses it;
 - tick **Confidential** on a column NeuRail missed: it is masked everywhere from now on. A table you
   pinned before keeps what it showed: pin it again;
 - untick it on one that isn't confidential after all. NeuRail asks why, and every workflow here shows the column from then
@@ -38,8 +40,9 @@ You can correct it there and press **Save**:
 different. Save, or press **Keep it as it is**, and the reminder stops. A column that is gone is underlined in
 the text and marked on the graph; remove its detail, or leave it for when the column comes back.
 
-To tell Chat what your data means, make an ontology as below and name it in the widget's **Ontology** field. That ontology
-then says what may be shown; a column you marked Confidential here stays masked there too.
+To tell Chat what your data means, make an ontology as below and name it in the widget's **Ontology** field. What
+that ontology says counts before what you said here, except that a column you marked Confidential or turned off here stays so
+there too. Its panel says what comes from the source: *hr-db says this may be shown: only test data.*
 
 ## Start
 1. Open **Ontologies**, press **Add New**, then **Blank ontology**.
@@ -89,6 +92,21 @@ If the other table holds the value, NeuRail turns the link round and says so.
 
 **From the keyboard:** choose a circle with Enter, press Tab to reach its dot, Enter to start, the arrow keys to choose the
 other circle, Enter to finish. Esc stops.
+
+## Get the rows together
+Link a **Data Map**'s **Joined table** to a Text Output, a Calculate or a Spreadsheet Writer. It gives one row per thing, with
+what its confirmed links find beside it, from any mix of databases and files. No model is asked.
+- **One row per** says what each row is, such as *Employee*. Left empty, NeuRail takes the thing whose links reach the most.
+- Columns from a link carry its name: *department_name*, *department_location_city*.
+- A row whose link finds nothing stays, with empty cells. When two rows share an ID, none is picked, and the run says so.
+- What is Confidential stays masked, also in the column that matches it on the other side. What such a match finds keeps
+  its own mark: hide a diagnosis' title by marking the title Confidential too, not only its code.
+
+**Photos and other files:** link a Data Source on a folder into the Data Map, or add the store as a source, and the folder
+becomes a thing with one row per file. Its ID is the file's name without its ending, so employee 101 finds `101.jpg`. The
+joined row holds the file's place, and in the widget's step it is a link that downloads it. Files in subfolders aren't read,
+nor what is beyond the first 500 entries of a folder. CSV, Excel and database files aren't handed out, and nothing of a store
+marked Confidential is.
 
 ## Ask what Chat would do
 Type a question under **Try a question**, such as *who reports to Priya Shah?* What Chat would use stays in colour, with dots

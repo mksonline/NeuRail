@@ -544,6 +544,12 @@ public static class IssueCodes
     /// </summary>
     public const string SourceChangedSinceReview = "FCH7604";
 
+    /// <summary>
+    /// FCH7605: on a run, a joined table (Data Map) may hold less than it seems: a source had more rows than were read, or
+    /// several rows share an ID, so none was picked (a warning); or links of the map couldn't be followed (an information).
+    /// </summary>
+    public const string JoinedDataIncomplete = "FCH7605";
+
     /// <summary>FCH7401: QueryGuard: the query isn't a read (it writes, changes the schema, a setting or a transaction).</summary>
     public const string QueryNotARead = "FCH7401";
 

@@ -153,6 +153,27 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
+    public void RunThisStep_ATableNamesAPhoto_OffersItsDownload()
+    {
+        var index = Api.RunEvents.FindIndex(runEvent => runEvent is WidgetSucceeded { WidgetId: "llm" });
+        Api.RunEvents[index] = ((WidgetSucceeded)Api.RunEvents[index]) with
+        {
+            Outputs = [new OutputPreview("joined", "table", "| photo |\n|---|\n| $store:HR/photos/101.jpg |\n| •••• |"), new OutputPreview("text", "text", "| $store:HR/photos/101.jpg |")],
+        };
+        var cut = RenderPage();
+        cut.On("#run", each => each.Click());
+        cut.On("[data-node=llm]", each => each.Click());
+        cut.On(screen => StepTab(screen).Click());
+
+        cut.On("#run-step", each => each.Click());
+
+        // Only a table's own cell is a link; what a text says is text, and so is a masked place.
+        cut.WaitForAssertion(() => Assert.Equal("api/v1/store-files?store=HR&path=photos%2F101.jpg", Assert.Single(cut.FindAll("[data-kind=output] .preview a")).GetAttribute("href")));
+        Assert.True(cut.Find("[data-kind=output] .preview a").HasAttribute("download"));
+        Assert.Contains("| •••• |", cut.Find("[data-kind=output] .preview").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RunToHere_OnACard_RunsUpToItsWidgetAndMayReuseIt()
     {
         var cut = RenderPage();

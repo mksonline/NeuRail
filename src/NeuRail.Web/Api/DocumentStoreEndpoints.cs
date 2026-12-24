@@ -56,6 +56,7 @@ internal static class DocumentStoreEndpoints
             .RequireRateLimiting(RateLimits.DocumentStore)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(UploadRequestLimit));
         api.MapDelete("/document-stores/{id:guid}/files", DocumentStoreFileEndpoints.DeleteFileAsync);
+        api.MapGet("/store-files", DocumentStoreFileEndpoints.DownloadAsync).RequireRateLimiting(RateLimits.DocumentStore);
         api.MapDocumentStoreIndexEndpoints();
     }
 

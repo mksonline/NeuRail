@@ -46,8 +46,14 @@ public sealed partial class ThingDetails
 
     private OntologyClass Definition => Document.Classes[Thing];
 
+    // As a run uses it: with what people said on its source.
+    private OntologyDocument Used => Model.Effective ?? Document;
+
+    private IReadOnlyList<string> Said => SourceSays.Of(Document, Used, Thing);
+
     private string StateText => (Model.IsSource, Definition.IsConfirmed) switch
     {
+        _ when SourceSays.IsOff(Document, Used, Thing) => $"{SourceSays.Name(Document, Thing)} turned it off: Chat ignores it.",
         (true, true) => "Confirmed.",
         (true, false) => "NeuRail's draft, not confirmed yet.",
         (_, true) => "Confirmed: Chat uses it.",
@@ -62,7 +68,7 @@ public sealed partial class ThingDetails
     private List<Row> Details =>
     [
         .. Document.SlotNamesOf(Thing).Select(name => (name, slot: Document.SlotOf(Thing, name))).Where(each => each.slot is not null && !Document.IsLink(each.slot))
-            .Select(each => new Row(each.name, OntologyNames.ColumnOf(each.name, each.slot!), OntologyKinds.Words(OntologyKinds.Of(Document, each.slot!)), Marks(each.name, each.slot!))),
+            .Select(each => new Row(each.name, OntologyNames.ColumnOf(each.name, each.slot!), OntologyKinds.Words(OntologyKinds.Of(Document, each.slot!)), Marks(each.name, Used.SlotOf(Thing, each.name) ?? each.slot!))),
     ];
 
     private List<GraphEdge> Links => [.. Graph.Edges.Where(edge => edge.Thing == Thing || edge.Target == Thing)];

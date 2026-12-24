@@ -197,7 +197,14 @@
                                     <a class="download" href="@NeuRailApi.DownloadUri(Session.ProjectId, fileId)" download>Download</a>
                                 }
                             </div>
-                            <pre class="preview">@output.Text</pre>
+                            @if (output.DataType == "table")
+                            {
+                                <pre class="preview">@foreach (var piece in StoreLinks.Pieces(output.Text)) { if (piece.Address is { } address) { <a href="@address" download>@piece.Text</a> } else { @piece.Text } }</pre>
+                            }
+                            else
+                            {
+                                <pre class="preview">@output.Text</pre>
+                            }
                         </div>
                     }
                 }

@@ -32,6 +32,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "PUT", $"/api/v1/projects/{Missing}/workflows/main/pins/a/text" },
         { "DELETE", $"/api/v1/projects/{Missing}/workflows/main/pins/a/text" },
         { "POST", $"/api/v1/projects/{Missing}/workflows/main/check" },
+        { "GET", "/api/v1/store-files?store=Data&path=photo.jpg" },
         { "GET", "/api/v1/runs" },
         { "GET", $"/api/v1/runs/{Missing}" },
         { "DELETE", $"/api/v1/runs/{Missing}" },

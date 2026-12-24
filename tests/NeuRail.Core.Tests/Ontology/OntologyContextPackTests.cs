@@ -96,6 +96,14 @@ public sealed class OntologyContextPackTests
     }
 
     [Fact]
+    public void Reads_TwoLinkedTablesOnOneSource_TakeTheStricterFloor()
+    {
+        var one = OntologyContextPackBuilder.Reads(Invoices, ["Customer"], [new TableSource("invoices", "a", "Sales"), new TableSource("Invoices", "b") { Floor = Sensitivity.Confidential }, new TableSource("invoices", "c") { Floor = Sensitivity.Internal }], null, 10);
+
+        Assert.Equal(("Sales", Sensitivity.Confidential), (one.Reads.Single().Query.Ontology, one.Reads.Single().Query.Floor));
+    }
+
+    [Fact]
     public void Reads_NoSourceNoDetailsOrNotATable_Skipped()
     {
         var yaml = """
@@ -120,7 +128,7 @@ public sealed class OntologyContextPackTests
 
         var (reads, skipped) = OntologyContextPackBuilder.Reads(document, ["Loose", "Empty", "Doc", "Sheet"], null, "o", 10);
 
-        Assert.Equal(["Loose: no source or table", "Empty: no confirmed details", "Doc: only CSV files and Excel sheets are read as tables"], skipped);
+        Assert.Equal(["Loose: no source or table", "Empty: no confirmed details", "Doc: only CSV files, Excel sheets and folders are read as tables"], skipped);
         var sheet = Assert.Single(reads);
         Assert.Equal("Docs", sheet.Query.Store);
         Assert.Equal("data/sales.CSV", sheet.Query.Path);

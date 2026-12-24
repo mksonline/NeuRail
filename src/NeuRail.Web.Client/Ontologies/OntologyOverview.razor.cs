@@ -94,7 +94,7 @@ public sealed partial class OntologyOverview
 
     private IReadOnlyList<GraphBox> Sources => Graph.Boxes;
 
-    private int Confirmed => Document.Classes.Values.Count(thing => thing.IsConfirmed);
+    private int Confirmed => (Model.Effective ?? Document).Classes.Values.Count(thing => thing.IsConfirmed);
 
     private string CoverageText => Document.Classes.Count == 0 ? "Nothing described yet" : $"Chat understands {Confirmed} of {OntologyGraph.Count(Document.Classes.Count, "thing")}";
 

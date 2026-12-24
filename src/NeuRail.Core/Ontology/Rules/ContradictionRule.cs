@@ -1,3 +1,4 @@
+using NeuRail.Core.Data;
 using NeuRail.Core.Validation;
 
 namespace NeuRail.Core.Ontology.Rules;
@@ -171,13 +172,15 @@ internal sealed class ContradictionRule : IOntologyRule
         }
     }
 
-    // A link is matched on its column against the target's identifier: a number never equals text.
+    // A link is matched on its column against the target's identifier: a number never equals text. A file's name is text that
+    // may be a number, so a link into a folder can join either.
     private static void Joins(OntologyDocument document, OntologyValidationContext context, string name, OntologyClass thing, List<ValidationIssue> issues)
     {
         var slots = document.SlotNamesOf(name);
         foreach (var slotName in slots)
         {
-            if (document.SlotOf(name, slotName) is not { Range: { } target } link || !document.IsLink(link) || link.Annotation(OntologyAnnotations.Column) is not { } column)
+            if (document.SlotOf(name, slotName) is not { Range: { } target } link || !document.IsLink(link) || link.Annotation(OntologyAnnotations.Column) is not { } column
+                || StoreFolder.IsFolder(document.HomeOf(target)?.Table))
             {
                 continue;
             }

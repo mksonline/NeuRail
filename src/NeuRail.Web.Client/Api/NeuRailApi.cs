@@ -515,6 +515,12 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
     /// <returns>The relative address.</returns>
     public static string DownloadUri(Guid projectId, string artifactId) => Root + ArtifactPath(projectId, artifactId) + "/download";
 
+    /// <summary>The address that downloads a file of a document store (R6.13), relative to the app's base, for a link.</summary>
+    /// <param name="store">The store's name.</param>
+    /// <param name="path">The file inside the store.</param>
+    /// <returns>The relative address.</returns>
+    public static string StoreFileUri(string store, string path) => $"{Root}store-files?store={Uri.EscapeDataString(store)}&path={Uri.EscapeDataString(path)}";
+
     private static string ArtifactPath(Guid projectId, string artifactId) => $"projects/{projectId}/artifacts/{Uri.EscapeDataString(artifactId)}";
 
     /// <inheritdoc />

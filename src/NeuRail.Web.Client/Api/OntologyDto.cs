@@ -27,4 +27,11 @@ public sealed record OntologyDto(
     DateTime UpdatedAt,
     string? UpdatedBy,
     int Version,
-    string? Layout = null);
+    string? Layout = null)
+{
+    /// <summary>
+    /// What people said on the ontology's sources, as YAML: one thing per table or file (<see cref="OntologyLayers.Over"/>
+    /// lays it under the document); <see langword="null"/> when nobody said anything.
+    /// </summary>
+    public string? Layers { get; init; }
+}

@@ -69,6 +69,22 @@ public sealed class LabelFlowTests
     }
 
     [Fact]
+    public async Task Folder_NewFile_StepRunsAgain()
+    {
+        _stores.Write("photos/101.jpg", "one");
+        var workflow = Workflow([Node("r", "test.file-table", new JsonObject { ["path"] = "photos/" })]);
+        await _harness.RunAsync(workflow, Cached, Token);
+        var kept = Assert.Single((await _harness.RunAsync(workflow, Cached, Token)).OfType<WidgetSucceeded>());
+        _stores.Write("photos/102.jpg", "two");
+
+        var after = Assert.Single((await _harness.RunAsync(workflow, Cached, Token)).OfType<WidgetSucceeded>());
+
+        Assert.True(kept.FromCache);
+        Assert.False(after.FromCache);
+        Assert.Equal(0, _stores.Opened);
+    }
+
+    [Fact]
     public async Task RunAsync_ATagOfTheFileWasAdded_ReadsItAgain()
     {
         var workflow = Workflow([Node("r", "test.file-table")]);

@@ -61,6 +61,43 @@ public sealed class OntologyLabelsTests
             Task.FromResult(new Table("t", [new(column(query), ColumnType.Text)], [["x"]]));
     }
 
+    [Fact]
+    public void Lowered_AFilesNameWithAReason_CountsForItsPlace()
+    {
+        var lowered = OntologyLabels.Lowered(Files("name: confidential", "link"), Files("name: lowered", "link"));
+
+        // One reason for one name: the place only spelled it.
+        Assert.NotEmpty(lowered);
+        Assert.All(lowered, each => Assert.Equal("test data", each.Why));
+    }
+
+    [Fact]
+    public void Lowered_AFilesHiddenNameRemoved_ItsPlaceNeedsAReason()
+    {
+        var before = Files("name: confidential");
+        var gone = Files();
+        var removed = OntologyLabels.Removed([], before, gone).ToList();
+        string? noReason = null;
+
+        // In one save, and in two: the place comes back when the name is long gone.
+        Assert.Equal(["Passport.link confidential → internal"], OntologyLabels.Lowered(Files("name: confidential", "link"), Files("link")).Select(each => each.Change));
+        Assert.Contains(("Passport.link confidential → internal", noReason), OntologyLabels.Lowered(gone, Files("link"), removed));
+        Assert.Contains(("Passport.file confidential → internal", noReason), OntologyLabels.Lowered(gone, Files("file"), removed));
+    }
+
+    private static OntologyDocument Files(params string[] details) => new()
+    {
+        Name = "Files",
+        Classes = OntologyMap.Of(("Passport", new OntologyClass
+        {
+            Slots = [.. details.Select(each => each.Split(':')[0])],
+            Annotations = OntologyMap.Of((OntologyAnnotations.Source, OntologyValue.Of("$store:HR")), (OntologyAnnotations.Table, OntologyValue.Of("passports/"))),
+        })),
+        Slots = OntologyMap.Of([.. details.Select(each => (each.Split(':')[0], each.EndsWith("confidential", StringComparison.Ordinal) ? new OntologySlot().WithAnnotation(OntologyAnnotations.Sensitivity, "confidential")
+            : each.EndsWith("lowered", StringComparison.Ordinal) ? OntologySerializer.Read("slots:\n  name: { annotations: { neurail.sensitivity: internal, neurail.sensitivity_override: { from: confidential, reason: test data } } }", OntologyFormat.Yaml).Document!.Slots["name"]
+            : new OntologySlot()))]),
+    };
+
     [Theory]
     [InlineData("$store:Data", "jan.csv", "feb.csv")]
     [InlineData("$store:Data", "jan.xlsx#Orders", "feb.xlsx#Orders")]

@@ -30,6 +30,10 @@ public sealed partial class CheckField
     [Parameter]
     public bool Disabled { get; set; }
 
+    /// <summary>The id of what says why it can't be changed; <see langword="null"/> for nothing.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
     private async Task ChangeAsync(ChangeEventArgs args)
     {
         if (!await Commit(args.Value is true))

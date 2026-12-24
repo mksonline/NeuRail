@@ -4,14 +4,15 @@
 // to try the graph's speed). For what NeuRail finds out by itself (M19): staff.db (Employees with a key, an Email column and a
 // contact column that only its values give away), staff-changed.db (the same after a schema change: Grade is new, Designation
 // is gone; copy it over staff.db), staff-retyped.db (contact holds whole numbers and Grade is new: what you said about contact still
-// counts, and the run reminds you to look at it) and contacts.csv. Point a document store at the folder,
-// offer .db and .csv in it, add a SQLite database credential named hr-db for hr.db, and follow the demo in the M18.1 plan.
+// counts, and the run reminds you to look at it) and contacts.csv. For a joined table (M21): photos/101.jpg to photos/111.jpg, a picture for everyone but 112. Point a document store at the folder,
+// offer .db, .csv and .jpg in it with its subfolders, add a SQLite database credential named hr-db for hr.db, and follow the demo in the M18.1 plan.
 // Usage: dotnet run scripts/make-ontology-demo.cs <folder>
 #:project ../src/NeuRail.Infrastructure/NeuRail.Infrastructure.csproj
 #:project ../tests/NeuRail.TestKit/NeuRail.TestKit.csproj
 using NeuRail.TestKit;
 using NeuRail.TestKit.Ontology;
 using Microsoft.Data.Sqlite;
+using SkiaSharp;
 
 if (args.Length != 1)
 {
@@ -28,12 +29,35 @@ Write("staff.db", path => WriteStaff(path, "Designation"));
 Write("staff-changed.db", path => WriteStaff(path, "Grade"));
 Write("staff-retyped.db", path => WriteStaff(path, "Designation", isRetyped: true));
 Write("contacts.csv", path => File.WriteAllLines(path, ["name,contact", .. HrSample.Rows().Select(each => $"{each.FirstName},{Email(each)}")]));
+Directory.CreateDirectory(Path.Join(folder, "photos"));
+foreach (var each in HrSample.Rows().Where(each => each.EmpID != 112))
+{
+    Write($"photos/{each.EmpID}.jpg", path => WritePhoto(path, each));
+}
+
 Write("hr.ontology.yaml", path => File.WriteAllText(path, Fixtures.ReadOntology("hr.ontology.yaml")));
 Write("big.ontology.yaml", path => File.WriteAllText(path, BigOntology.Yaml(150, 300)));
 Console.WriteLine($"Done: {folder}.");
 return 0;
 
 static void WriteDb(string path, int rows) => Run(path, HrSample.CreateSql(rows));
+
+// A plain face on a colour of its own.
+static void WritePhoto(string path, HrEmployee each)
+{
+    using var picture = new SKBitmap(160, 160);
+    using (var canvas = new SKCanvas(picture))
+    using (var paint = new SKPaint { IsAntialias = true })
+    {
+        canvas.Clear(SKColor.FromHsl(each.EmpID * 47 % 360, 45, 70));
+        paint.Color = SKColors.White;
+        canvas.DrawCircle(80, 62, 30, paint);
+        canvas.DrawOval(80, 150, 56, 46, paint);
+    }
+
+    using var file = File.Create(path);
+    picture.Encode(file, SKEncodedImageFormat.Jpeg, 85);
+}
 
 static string Email(HrEmployee each) => $"{each.FirstName}.{each.LastName}@example.com".ToLowerInvariant();
 

@@ -57,12 +57,15 @@ public sealed class AmountReaderWidget : WidgetBase
 [Widget("test.file-table", "File table", "Testing")]
 public sealed class FileTableWidget : WidgetBase
 {
+    [Property("Path")]
+    public string Path { get; set; } = "a.txt";
+
     [Output("Text")]
     public Output<string> Text { get; } = new();
 
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var table = await context.Services.GetRequiredService<IDataTableSource>().ReadAsync(new DataTableQuery { Store = "Docs", Path = "a.txt" }, cancellationToken);
+        var table = await context.Services.GetRequiredService<IDataTableSource>().ReadAsync(new DataTableQuery { Store = "Docs", Path = Path }, cancellationToken);
         context.Set(Text, $"{table.Rows.Count} rows");
     }
 }

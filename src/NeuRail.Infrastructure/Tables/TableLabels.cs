@@ -15,6 +15,9 @@ internal static class TableLabels
 {
     private static readonly HashSet<string> NothingStated = [];
 
+    // The two spellings of a file's name in a folder's rows.
+    private static readonly HashSet<string> FileNames = new(StringComparer.OrdinalIgnoreCase) { StoreFolder.Name, StoreFolder.File };
+
     /// <summary>Labels a table's columns.</summary>
     /// <param name="query">What was read.</param>
     /// <param name="read">The table, how <c>neurail.table</c> names it, and the ontology it was read under.</param>
@@ -30,12 +33,13 @@ internal static class TableLabels
         {
             if (!query.TagByHints)
             {
-                return Known(Floored(table, query.Floor), read, shared, NothingStated);
+                return Spelled(Known(Floored(table, query.Floor), read, shared, NothingStated), query, read, shared, NothingStated);
             }
 
             table = Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared);
-            return shown is not { Count: > 0 } ? table
+            table = shown is not { Count: > 0 } ? table
                 : Relabelled(table, (column, i) => shown.TryGetValue(i, out var label) ? SensitivityHints.Stricter(label, query.Floor ?? Sensitivity.Public) : column.Sensitivity);
+            return Spelled(table, query, read, shared, NothingStated, shown);
         }
 
         var (labels, stated) = Labels(document, read);
@@ -48,7 +52,33 @@ internal static class TableLabels
             table = ResultLabels.MarkConfidential(table, tokens, confidential);
         }
 
-        return OntologySensitivity.Apply(table, labels, query.Floor);
+        return Spelled(OntologySensitivity.Apply(table, labels, query.Floor), query, read, shared, stated);
+    }
+
+    // A file's name is its name without the ending too, and its place spells both: hidden in one, it can't show in another,
+    // nor when the ontology keeps the hidden one out of the read. OntologyColumnLabels says so of what an ontology states;
+    // this is for what was found by the values and by earlier reads. What a person or the ontology shows on purpose stays
+    // shown when it was only found: a name of either kind, and with no ontology also the place.
+    private static Table Spelled(Table table, DataTableQuery query, TableRead read, SharedTags shared, HashSet<string> stated, IReadOnlyDictionary<int, Sensitivity>? shown = null)
+    {
+        if (!ReferenceSyntax.Store.HasReferences(read.Source) || !StoreFolder.IsFolder(read.Named))
+        {
+            return table;
+        }
+
+        var hidden = FileNames.Any(name =>
+            shared.Holds(name, stated, isPart: false) || (table.IndexOf(name) is >= 0 and var at && table.Columns[at].Sensitivity == Sensitivity.Confidential));
+        if (!hidden && query.TagByHints && !stated.Contains(StoreFolder.Name) && table.Columns.Count > 0)
+        {
+            // Any column gives the names: 101, 101.jpg and $store:HR/photos/101.jpg.
+            hidden = SensitivityHints.LookSensitive(table.Rows.Select(row => Path.GetFileNameWithoutExtension(Table.CellText(row[0]))).Where(name => name.Length > 0).Take(SensitivityHints.MaxSampleValues));
+        }
+
+        // Marked by a person, either one, it stays masked in every spelling, whatever else says that one may show.
+        var isMarked = FileNames.Any(name => shared.Holds(name, FileNames, isPart: false));
+        return !hidden ? table : Relabelled(table, (column, i) => !isMarked && IsShown(column, i) ? column.Sensitivity : Sensitivity.Confidential);
+
+        bool IsShown(TableColumn column, int i) => shown?.ContainsKey(i) == true || (stated.Contains(column.Name) && FileNames.Contains(column.Name));
     }
 
     /// <summary>
@@ -188,4 +218,8 @@ internal static class TableLabels
 /// <param name="Named">How <c>neurail.table</c> names it; <see langword="null"/> for a query's result.</param>
 /// <param name="Tokens">For a query the user wrote, its tokens, so its result is labelled by where its values come from (<see cref="ResultLabels"/>).</param>
 /// <param name="Ontology">The ontology it was read under, if any.</param>
-internal sealed record TableRead(Table Table, string Source, string? Named, IReadOnlyList<QueryToken>? Tokens, OntologyDocument? Ontology);
+internal sealed record TableRead(Table Table, string Source, string? Named, IReadOnlyList<QueryToken>? Tokens, OntologyDocument? Ontology)
+{
+    /// <summary>The tables whose lowered tags count in this read because the ontology says nothing about the column (DEC-134).</summary>
+    public IReadOnlyList<OntologyTableKey> Lowered { get; init; } = [];
+}

@@ -50,6 +50,18 @@ internal sealed class StoreFileReader(IDocumentStores stores, IOptions<DocumentS
         return (name, file);
     }
 
+    /// <summary>Lists the files directly in a folder; its subfolders are left out.</summary>
+    /// <param name="store">The store's name.</param>
+    /// <param name="folder">The folder inside the store; empty for its top.</param>
+    /// <param name="cancellationToken">Cancels the listing.</param>
+    /// <returns>The files, and whether the folder may hold more than a listing gives.</returns>
+    /// <exception cref="WidgetException">The store or folder doesn't exist, or the store doesn't offer it.</exception>
+    public async Task<(IReadOnlyList<StoreItem> Files, bool IsCut)> ListAsync(string store, string folder, CancellationToken cancellationToken)
+    {
+        var items = await stores.ListAsync(store, folder, cancellationToken).ConfigureAwait(false);
+        return ([.. items.Where(item => !item.IsFolder)], items.Count >= DocumentStoreProvider.MaxEntries);
+    }
+
     /// <summary>Reads a file whole into memory.</summary>
     /// <param name="store">The store's name.</param>
     /// <param name="path">The file inside the store.</param>

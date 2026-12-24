@@ -24,16 +24,16 @@ internal sealed partial class OntologySampleChecker
         {
             foreach (var row in targetTable.Rows.Where(row => !IsEmpty(row[keyColumn])))
             {
-                targets.TryAdd(Key(row[keyColumn]), row);
+                targets.TryAdd(OntologyLinkKey.Of(row[keyColumn])!, row);
             }
         }
 
         var values = table.Rows.Select(row => row[column]).Where(value => !IsEmpty(value)).ToList();
-        var matched = values.Count(value => targets.ContainsKey(Key(value)));
-        var first = values.FirstOrDefault(value => targets.ContainsKey(Key(value)));
+        var matched = values.Count(value => targets.ContainsKey(OntologyLinkKey.Of(value)!));
+        var first = values.FirstOrDefault(value => targets.ContainsKey(OntologyLinkKey.Of(value)!));
         IReadOnlyList<OntologyPeekCell>? pair = first is null
             ? null
-            : [Shown(first), .. Cells(document, labels, target, targetTable, targets[Key(first)])];
+            : [Shown(first), .. Cells(document, labels, target, targetTable, targets[OntologyLinkKey.Of(first)!])];
         var match = new OntologyLinkMatch(thing, link, target, values.Count, matched, pair) { Empty = table.Rows.Count - values.Count, Always = always };
 
         // The link's value is the target's identifier: it shows only where both columns may.
@@ -51,7 +51,7 @@ internal sealed partial class OntologySampleChecker
             var next = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in table.Rows.Where(row => !IsEmpty(row[keyColumn]) && !IsEmpty(row[column])))
             {
-                next.TryAdd(Key(row[keyColumn]), Key(row[column]));
+                next.TryAdd(OntologyLinkKey.Of(row[keyColumn])!, OntologyLinkKey.Of(row[column])!);
             }
 
             if (CountInLoops(next) is > 0 and var looped)

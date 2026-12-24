@@ -7,7 +7,8 @@ namespace NeuRail.Infrastructure.Ontologies;
 /// <summary>A table or sheet an introspector found.</summary>
 /// <param name="Table">Its name as the source writes it, such as <c>dbo.orders</c> or <c>sales.csv</c>.</param>
 /// <param name="Columns">Its columns in order.</param>
-internal sealed record DraftTable(string Table, IReadOnlyList<DraftColumn> Columns);
+/// <param name="Name">What to name its thing after, when its own name says nothing, as for a store's top folder.</param>
+internal sealed record DraftTable(string Table, IReadOnlyList<DraftColumn> Columns, string? Name = null);
 
 /// <summary>A column an introspector found.</summary>
 /// <param name="Name">The column's name.</param>
@@ -77,7 +78,7 @@ internal sealed class OntologyDraftBuilder
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var table in tables.Take(OntologyLimits.MaxClasses - _classes.Count))
         {
-            names[table.Table] = Unique(ClassName(table.Table), _classes.ContainsKey);
+            names[table.Table] = Unique(ClassName(table.Name ?? table.Table), _classes.ContainsKey);
             _classes[names[table.Table]] = new OntologyClass();
             _order.Add(names[table.Table]);
         }

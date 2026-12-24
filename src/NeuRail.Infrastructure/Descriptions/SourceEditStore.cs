@@ -1,3 +1,4 @@
+using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Infrastructure.Artifacts;
@@ -32,8 +33,79 @@ internal sealed class SourceEditStore(FileArtifactStore contexts)
     {
         var rows = await db.SourceEdits.AsNoTracking().Where(row => row.Source == source && tables.Contains(row.Table)).OrderBy(row => row.Object)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(row => new EditedObject(OntologyTableKey.Of(row.SourceName, row.Name), row.Object, row.Name, SourceEdits.Read(row.Edits), row.Version) { Source = row.SourceName })];
+        return [.. rows.Select(Read)];
     }
+
+    /// <summary>
+    /// What people said on the sources of an ontology's things, to lay under it (<see cref="OntologyLayers"/>): one thing per
+    /// edited table or file, by its name in the source unless they gave one, and one detail per edited column.
+    /// </summary>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="map">The ontology.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The edits as a document; an empty one when nobody edited these sources.</returns>
+    public static async Task<OntologyDocument> LayersAsync(NeuRailDbContext db, OntologyDocument map, CancellationToken cancellationToken)
+    {
+        var keys = map.Classes.Keys.Select(thing => OntologyTableKey.Of(map, thing)).OfType<OntologyTableKey>().ToHashSet();
+        var sources = keys.Select(key => key.Source).Distinct(StringComparer.Ordinal).ToList();
+        var tables = keys.Select(key => key.Table).Distinct(StringComparer.Ordinal).ToList();
+        if (sources.Count == 0)
+        {
+            return OntologyDocument.Empty;
+        }
+
+        // As one parameter each: an ontology can name more tables than a statement may have parameters.
+        var rows = await db.SourceEdits.AsNoTracking().Where(row => EF.Parameter(sources).Contains(row.Source) && EF.Parameter(tables).Contains(row.Table))
+            .OrderBy(row => row.Source).ThenBy(row => row.Object).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var homes = keys.Select(key => (key.Source, key.Table)).ToHashSet();
+        return Document(rows.Where(row => homes.Contains((row.Source, row.Table))).Select(Read));
+    }
+
+    private static OntologyDocument Document(IEnumerable<EditedObject> objects)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        return OntologyDocument.Empty with { Classes = OntologyMap.Of(objects.Where(each => !each.Edits.IsEmpty).Select(each => (each.Edits.Name is { } given ? Free(taken, given) : Unnamed(taken, each.Name), Thing(each)))) };
+    }
+
+    private static OntologyClass Thing(EditedObject each)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var details = each.Edits.Columns.OrderBy(column => column.Key, StringComparer.Ordinal).Select(column =>
+        {
+            var name = Free(taken, column.Value.Name ?? column.Key);
+            var slot = name == column.Key ? new OntologySlot() : new OntologySlot().WithAnnotation(OntologyAnnotations.Column, column.Key);
+            return (name, SourceMerge.Edited(slot, column.Value));
+        }).ToList();
+        var thing = new OntologyClass { Slots = [.. details.Select(detail => detail.name)], SlotUsage = OntologyMap.Of(details) }
+            .WithAnnotation(OntologyAnnotations.Source, each.Source).WithAnnotation(OntologyAnnotations.Table, each.Name);
+        return SourceMerge.Edited(thing, each.Edits);
+    }
+
+    private static string Free(HashSet<string> taken, string wanted)
+    {
+        var name = wanted;
+        for (var n = 2; !taken.Add(name); n++)
+        {
+            name = string.Create(CultureInfo.InvariantCulture, $"{wanted}{n}");
+        }
+
+        return name;
+    }
+
+    // Nobody named it: a second table of the name gets a number no name has, so it isn't taken for one (SourceNames).
+    private static string Unnamed(HashSet<string> taken, string table)
+    {
+        var name = table;
+        for (var n = 2; !taken.Add(name); n++)
+        {
+            name = string.Create(CultureInfo.InvariantCulture, $"{table} ({n})");
+        }
+
+        return name;
+    }
+
+    private static EditedObject Read(SourceEdit row) =>
+        new(OntologyTableKey.Of(row.SourceName, row.Name), row.Object, row.Name, SourceEdits.Read(row.Edits), row.Version) { Source = row.SourceName };
 
     /// <summary>
     /// Sets the edits of one object in a database that is saved afterwards, together with the audit's entries. A row with no

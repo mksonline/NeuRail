@@ -65,6 +65,28 @@ public sealed class OntologyColumnLabelsTests
         Assert.Equal(Sensitivity.Confidential, labels.On(OntologyTableKey.Of("db", "hr.pay"), "note"));
     }
 
+    [Theory]
+    [InlineData("name", "name,file,link")]
+    [InlineData("file", "name,file,link")]
+    [InlineData("link", "link")]
+    public void On_Folder_AFilesPlaceIsNoLessThanItsName(string confidential, string expected)
+    {
+        var labels = new OntologyColumnLabels(OntologySerializer.Read($$"""
+            classes:
+              Passport: { slots: [name, file, link], annotations: { neurail.source: "$store:HR", neurail.table: passports/ } }
+              List: { slots: [name, link], annotations: { neurail.source: "$store:HR", neurail.table: passports.csv } }
+            slots:
+              name: {}
+              file: {}
+              link: {}
+            """.ReplaceLineEndings("\n").Replace($"  {confidential}: {{}}", $"  {confidential}: {{ annotations: {{ neurail.sensitivity: confidential }} }}", StringComparison.Ordinal), OntologyFormat.Yaml).Document!);
+
+        var folder = OntologyTableKey.Of("$store:HR", "passports/");
+        Assert.Equal(expected, string.Join(',', new[] { "name", "file", "link" }.Where(column => labels.On(folder, column) == Sensitivity.Confidential)));
+        // A file's columns of those names are plain columns.
+        Assert.Equal(confidential == "link", labels.On(OntologyTableKey.Of("$store:HR", "passports.csv"), "link") == Sensitivity.Confidential);
+    }
+
     [Fact]
     public void Columns_LinkKeyColumn_IsListed()
     {

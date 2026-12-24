@@ -175,15 +175,5 @@ internal sealed partial class OntologySampleChecker(IDataTableSource tables) : I
 
     internal static bool IsEmpty(object? value) => value is null || (value is string text && string.IsNullOrWhiteSpace(text));
 
-    // Numbers compare by value ("7" and 7.0 match), text by its trimmed form.
-    internal static string Key(object? value) => value switch
-    {
-        decimal number => number.ToString("G29", CultureInfo.InvariantCulture),
-        double number => ((decimal)number).ToString("G29", CultureInfo.InvariantCulture),
-        long or int => Convert.ToDecimal(value, CultureInfo.InvariantCulture).ToString("G29", CultureInfo.InvariantCulture),
-        string text when decimal.TryParse(text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number) => number.ToString("G29", CultureInfo.InvariantCulture),
-        _ => Table.CellText(value).Trim(),
-    };
-
     private static string Percent(int part, int whole) => (Math.Round(100.0 * part / whole)).ToString("0", CultureInfo.InvariantCulture) + "%";
 }

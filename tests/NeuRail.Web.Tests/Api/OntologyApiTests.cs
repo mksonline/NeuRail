@@ -558,6 +558,28 @@ public sealed class OntologyApiTests : IAsyncLifetime
         await SaveAsync(refreshed, OntologySerializer.Write(confirmed, OntologyFormat.Yaml));
         var allowed = await WorkflowCheckAsync(project, workflow);
         Assert.DoesNotContain(allowed.Issues, issue => issue.Issue.Code is IssueCodes.QueryOutsideOntology or IssueCodes.OntologyNotFound);
+
+        // Turned off on its source, it is used nowhere (R6.12): Check says so before a run does.
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+            db.SourceEdits.Add(new SourceEdit
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = await db.Ontologies.IgnoreQueryFilters().Where(row => row.Id == created.Id).Select(row => row.WorkspaceId).SingleAsync(Ct),
+                Source = "INVOICES",
+                Table = "CUSTOMERS",
+                Object = "customers",
+                SourceName = "Invoices",
+                Name = "customers",
+                Edits = """{"columns":{"name":{"status":"hidden"}}}""",
+                Version = 1,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var off = await WorkflowCheckAsync(project, workflow);
+        Assert.Contains(off.Issues, issue => issue.Issue.Code == IssueCodes.QueryOutsideOntology && issue.Issue.Severity == IssueSeverity.Error);
     }
 
     [Fact]

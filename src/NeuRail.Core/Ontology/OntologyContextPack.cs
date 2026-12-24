@@ -215,14 +215,14 @@ public static class OntologyContextPackBuilder
             var query = QueryFor(source, table, maxRows);
             if (query is null)
             {
-                skipped.Add($"{thing}: only CSV files and Excel sheets are read as tables");
+                skipped.Add($"{thing}: only CSV files, Excel sheets and folders are read as tables");
                 continue;
             }
 
             reads.Add(new OntologyPlannedRead(
                 thing,
                 source,
-                query with { Ontology = name, Thing = thing, Name = thing, Floor = linked?.Floor },
+                query with { Ontology = name, Thing = thing, Name = thing, Floor = Floor(sources, source) },
                 document.ValuesOf(thing) is not null
                     ? string.Create(CultureInfo.InvariantCulture, $"SELECT DISTINCT {columns[0]} FROM {table} (at most {maxRows} values)")
                     : string.Create(CultureInfo.InvariantCulture, $"SELECT {string.Join(", ", columns)} FROM {table} (at most {maxRows} rows, confirmed details only)")));
@@ -231,9 +231,14 @@ public static class OntologyContextPackBuilder
         return (reads, skipped);
     }
 
+    // Two Data Tables on one source may set different floors: the stricter one holds for every read of it.
+    private static Sensitivity? Floor(IReadOnlyCollection<TableSource>? sources, string source) =>
+        sources?.Where(each => string.Equals(each.Source, source, StringComparison.OrdinalIgnoreCase)).Max(each => each.Floor);
+
     /// <summary>
     /// How a thing's table is read, as <c>neurail.source</c> and <c>neurail.table</c> name it: a database table, or a CSV
-    /// or TSV file or an Excel sheet in a document store; <see langword="null"/> for a document that isn't a table.
+    /// or TSV file, an Excel sheet or a folder's files (<see cref="StoreFolder"/>) in a document store; <see langword="null"/>
+    /// for a document that isn't a table.
     /// </summary>
     /// <param name="source">The source: a database credential's name or a <c>$store:</c> reference.</param>
     /// <param name="table">The table, or the file's path in the store, with its sheet for a workbook (<see cref="SheetPath"/>).</param>
@@ -245,6 +250,11 @@ public static class OntologyContextPackBuilder
         ArgumentNullException.ThrowIfNull(table);
         if (ReferenceSyntax.Store.ReferencedNames(source) is [var store])
         {
+            if (StoreFolder.IsFolder(table))
+            {
+                return new DataTableQuery { Store = store, Path = StoreFolder.Of(table), MaxRows = maxRows };
+            }
+
             // A workbook with no sheet isn't one table, so it is skipped rather than guessed.
             var (path, sheet) = SheetPath.Split(table);
             return sheet is not null || (TableFiles.CanRead(path) && !SheetPath.IsWorkbook(path))
