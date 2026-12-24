@@ -15,6 +15,9 @@ internal static class TableLabels
 {
     private static readonly HashSet<string> NothingStated = [];
 
+    // The two spellings of a file's name in a folder's rows.
+    private static readonly HashSet<string> FileNames = new(StringComparer.OrdinalIgnoreCase) { StoreFolder.Name, StoreFolder.File };
+
     /// <summary>Labels a table's columns.</summary>
     /// <param name="query">What was read.</param>
     /// <param name="read">The table, how <c>neurail.table</c> names it, and the ontology it was read under.</param>
@@ -55,7 +58,7 @@ internal static class TableLabels
     // A file's name is its name without the ending too, and its place spells both: hidden in one, it can't show in another,
     // nor when the ontology keeps the hidden one out of the read. OntologyColumnLabels says so of what an ontology states;
     // this is for what was found by the values and by earlier reads. What a person or the ontology shows on purpose stays
-    // shown: a name of either kind, and with no ontology also the place.
+    // shown when it was only found: a name of either kind, and with no ontology also the place.
     private static Table Spelled(Table table, DataTableQuery query, TableRead read, SharedTags shared, HashSet<string> stated, IReadOnlyDictionary<int, Sensitivity>? shown = null)
     {
         if (!ReferenceSyntax.Store.HasReferences(read.Source) || !StoreFolder.IsFolder(read.Named))
@@ -63,7 +66,7 @@ internal static class TableLabels
             return table;
         }
 
-        var hidden = new[] { StoreFolder.Name, StoreFolder.File }.Any(name =>
+        var hidden = FileNames.Any(name =>
             shared.Holds(name, stated, isPart: false) || (table.IndexOf(name) is >= 0 and var at && table.Columns[at].Sensitivity == Sensitivity.Confidential));
         if (!hidden && query.TagByHints && !stated.Contains(StoreFolder.Name) && table.Columns.Count > 0)
         {
@@ -71,8 +74,11 @@ internal static class TableLabels
             hidden = SensitivityHints.LookSensitive(table.Rows.Select(row => Path.GetFileNameWithoutExtension(Table.CellText(row[0]))).Where(name => name.Length > 0).Take(SensitivityHints.MaxSampleValues));
         }
 
-        return !hidden ? table
-            : Relabelled(table, (column, i) => shown?.ContainsKey(i) == true || (stated.Contains(column.Name) && !string.Equals(column.Name, StoreFolder.Link, StringComparison.OrdinalIgnoreCase)) ? column.Sensitivity : Sensitivity.Confidential);
+        // Marked by a person, either one, it stays masked in every spelling, whatever else says that one may show.
+        var isMarked = FileNames.Any(name => shared.Holds(name, FileNames, isPart: false));
+        return !hidden ? table : Relabelled(table, (column, i) => !isMarked && IsShown(column, i) ? column.Sensitivity : Sensitivity.Confidential);
+
+        bool IsShown(TableColumn column, int i) => shown?.ContainsKey(i) == true || (stated.Contains(column.Name) && FileNames.Contains(column.Name));
     }
 
     /// <summary>

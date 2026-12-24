@@ -166,6 +166,21 @@ public sealed class FolderReadTests : IAsyncLifetime
         Assert.Equal(["file", "link"], await MaskedAsync(Photos with { Path = "people/", Ontology = "Shown" }));
     }
 
+    /// <summary>What a person marks Confidential stays masked whatever else says it may show, so no other column spells it.</summary>
+    [Theory]
+    [InlineData("name", "file")]
+    [InlineData("file", "name")]
+    public async Task Read_Folder_APersonMarkedOneSpelling_TheOtherStaysMasked(string marked, string shown)
+    {
+        await AddPeopleAsync("ana", "bo");
+        await AddAsync("One", $"slots: [{shown}]", $"{shown}: {{ annotations: {{ neurail.sensitivity: internal }} }}", "people/");
+
+        await _host.SayAsync("$store:HR", "people/", SourceSaying.Raise(marked), SourceSaying.Lower(shown), SourceSaying.Lower("link"));
+
+        Assert.Equal(["name", "file", "link"], await MaskedAsync(Photos with { Path = "people/" }));
+        Assert.Equal([shown], await MaskedAsync(Photos with { Path = "people/", Ontology = "One" }));
+    }
+
     [Fact]
     public async Task Read_Folder_LongerThanAListing_IsTruncated()
     {
