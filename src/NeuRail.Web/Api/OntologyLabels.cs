@@ -30,13 +30,9 @@ internal static class OntologyLabels
             var earlier = old.On(column.Table, column.Column);
             var strictest = column.Details.First(each => each.Label == column.Label);
             // A column that is lowered is said once, by its strictest detail; a detail that was stricter elsewhere, by its name.
-            foreach (var each in column.Details)
-            {
-                if (old.Stricter(earlier, NameOf(each)) is { } stricter && label < stricter && (NameOf(each) == NameOf(strictest) || earlier is null || stricter > earlier))
-                {
-                    lowered.Add(($"{NameOf(each)} {Lower(stricter)} → {Lower(label)}", each.Why));
-                }
-            }
+            lowered.AddRange(column.Details.Select(each => (Detail: each, Name: NameOf(each), Stricter: old.Stricter(earlier, NameOf(each))))
+                .Where(each => label < each.Stricter && (each.Name == NameOf(strictest) || earlier is null || each.Stricter > earlier))
+                .Select(each => ($"{each.Name} {Lower(each.Stricter!.Value)} → {Lower(label)}", each.Detail.Why)));
         }
 
         return lowered;

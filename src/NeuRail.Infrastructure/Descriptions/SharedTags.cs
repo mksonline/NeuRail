@@ -105,10 +105,19 @@ internal sealed class SharedTags
     /// <returns><see langword="true"/> when none is new.</returns>
     public bool Knows(Table table) => table.Columns.All(column => _byReadName.ContainsKey(column.Name));
 
-    // Also a column the read numbered (Unit_Price_2), or named by its place, when no description says which it is.
-    private bool IsRaised(string column) => _raised.Count > 0 && (Sources(column).Any(_raised.Contains)
-        || (TableBuilder.IsPlace(column) && _raised.Any(name => TableBuilder.IsPlace(TableBuilder.NameOf(name))))
-        || (column.LastIndexOf('_') is > 0 and var at && column[(at + 1)..].All(char.IsAsciiDigit) && _raised.Any(name => string.Equals(TableBuilder.NameOf(name), column[..at], StringComparison.OrdinalIgnoreCase))));
+    private bool IsRaised(string column) => Sources(column).Any(_raised.Contains) || MayBeRaisedByPlace(column) || MayBeRaisedByNumber(column);
+
+    // A column the read named by its place, when no description says which it is.
+    private bool MayBeRaisedByPlace(string column) =>
+        TableBuilder.IsPlace(column) && _raised.Any(name => TableBuilder.IsPlace(TableBuilder.NameOf(name)));
+
+    // A column the read numbered: Unit_Price_2 may be any that reads as Unit_Price.
+    private bool MayBeRaisedByNumber(string column)
+    {
+        var at = column.LastIndexOf('_');
+        return at > 0 && column[(at + 1)..].All(char.IsAsciiDigit)
+            && _raised.Any(name => string.Equals(TableBuilder.NameOf(name), column[..at], StringComparison.OrdinalIgnoreCase));
+    }
 
     private void AddNames(IReadOnlyList<string> columns)
     {
