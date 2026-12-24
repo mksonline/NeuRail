@@ -90,7 +90,7 @@ public sealed class HostileWidgetTests(NeuRailAppFactory factory) : IClassFixtur
         [
             "DataTypeRegistry", "DocumentParserRegistry", "IAssistantProvider", "IAudioEncoder", "IChatClientProvider", "IChatSession",
             "IDataTableSource", "IDeckWriter", "IDocumentStores", "IDocumentWriter", "IFileStore", "IFrameRenderer", "IKnowledgeSearch",
-            "IOntologies", "ISpeechEngines", "ISpreadsheetWriter", "IStoryboardFileReader", "IToolRunner", "IVideoEncoder", "IWidgetHttp",
+            "IOntologies", "ISpeechEngines", "ISpreadsheetWriter", "IStoryboardFileReader", "IToolCatalog", "IToolRunner", "IVideoEncoder", "IWidgetHttp",
             "IWorkbookReader",
         ];
 

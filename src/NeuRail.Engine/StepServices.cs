@@ -71,9 +71,18 @@ internal sealed class StepServices(RunServices inner, UsageCounter usage, StepRe
         public override async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
-            var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-            usage.Add(response.Usage);
-            return response;
+            try
+            {
+                var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                usage.Add(response.Usage);
+                return response;
+            }
+            catch (WidgetException exception) when (exception.Data[nameof(UsageDetails)] is UsageDetails spent)
+            {
+                // A reply that was refused after it came back, such as one cut off, was still paid for (DEC-137).
+                usage.Add(spent);
+                throw;
+            }
         }
 
         public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

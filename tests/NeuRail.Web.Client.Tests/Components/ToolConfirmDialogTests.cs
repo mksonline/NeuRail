@@ -50,6 +50,21 @@ public sealed class ToolConfirmDialogTests : ClientTestContext
         Assert.False(await ToolConfirmDialog.ConfirmAsync(Services.GetRequiredService<IDialogService>(), Api, ProjectId, [], Xunit.TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(true, "only reads")]
+    [InlineData(false, "may change something")]
+    public async Task ConfirmAsync_Tool_SaysWhetherItOnlyReads(bool onlyReads, string expected)
+    {
+        Api.PendingTools[Api.PendingTools.IndexOf(Pending("print(1)"))] = Api.PendingTools[^1] with { OnlyReads = onlyReads };
+        var dialogs = RenderHosts();
+
+        var confirming = InvokeConfirm();
+
+        dialogs.WaitForAssertion(() => Assert.Contains(expected, dialogs.Markup, StringComparison.Ordinal));
+        dialogs.On("#tool-confirm-cancel", each => each.Click());
+        Assert.False(await confirming);
+    }
+
     private Task<bool> InvokeConfirm() =>
         ToolConfirmDialog.ConfirmAsync(Services.GetRequiredService<IDialogService>(), Api, ProjectId, ["Count"], Xunit.TestContext.Current.CancellationToken);
 

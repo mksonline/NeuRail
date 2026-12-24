@@ -7,7 +7,7 @@ namespace NeuRail.Web.Client.Components;
 
 /// <summary>
 /// Adds, edits or shows a tool (R1.37): its name, language, time limit, script, declared inputs and outputs, the API
-/// keys it gets as environment variables and whether it may use the network. The administrator saves it and runs the
+/// keys it gets as environment variables, whether it may use the network and whether it only reads. The administrator saves it and runs the
 /// saved tool with sample input (Test run); anyone else reads it. Open it with <see cref="ShowAsync"/>.
 /// </summary>
 public sealed partial class ToolDialog : ApiPageBase
@@ -42,6 +42,8 @@ public sealed partial class ToolDialog : ApiPageBase
     private string EnvironmentText { get; set; } = string.Empty;
 
     private bool AllowNetwork { get; set; }
+
+    private bool OnlyReads { get; set; }
 
     private bool Saved { get; set; }
 
@@ -138,6 +140,7 @@ public sealed partial class ToolDialog : ApiPageBase
         OutputsText = FormatPorts(tool.Outputs);
         EnvironmentText = string.Join('\n', tool.Environment.Select(pair => $"{pair.Key}={pair.Value}"));
         AllowNetwork = tool.AllowNetwork;
+        OnlyReads = tool.OnlyReads;
     }
 
     private ToolInputDto Input() => new(
@@ -149,11 +152,12 @@ public sealed partial class ToolDialog : ApiPageBase
         ParsePorts(OutputsText),
         ParseEnvironment(EnvironmentText),
         TimeoutSeconds,
-        AllowNetwork);
+        AllowNetwork,
+        OnlyReads);
 
     private bool Matches(ToolDto tool) =>
         (Description.Trim() is { Length: > 0 } description ? description : null) == tool.Description
-        && Language == tool.Language && TimeoutSeconds == tool.TimeoutSeconds && AllowNetwork == tool.AllowNetwork
+        && Language == tool.Language && TimeoutSeconds == tool.TimeoutSeconds && AllowNetwork == tool.AllowNetwork && OnlyReads == tool.OnlyReads
         && Script.Replace("\r\n", "\n", StringComparison.Ordinal) == tool.Script
         && FormatPorts(ParsePorts(InputsText)) == FormatPorts(tool.Inputs)
         && FormatPorts(ParsePorts(OutputsText)) == FormatPorts(tool.Outputs)

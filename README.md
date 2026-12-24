@@ -33,7 +33,7 @@ Data is kept in `src/NeuRail.Web/App_Data`; delete that folder to start over.
 ### First steps
 The first visit asks you to create the administrator account. Then:
 - add projects (tiles or a list, each with an optional category) and upload files to them;
-- add credentials (Echo works offline; Ollama for local models; any OpenAI-compatible server);
+- add credentials (Echo works offline; Ollama for local models; Claude with your own API key; any OpenAI-compatible server);
 - open a workflow, drag widgets from the panel onto the canvas, link them and run the chain; or start from a template in the Marketplace;
 - see past runs under Executions, and use the gear for **Security**, **Profile** and the light and dark themes.
 

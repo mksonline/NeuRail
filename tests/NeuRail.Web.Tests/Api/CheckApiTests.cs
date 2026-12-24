@@ -16,7 +16,7 @@ namespace NeuRail.Web.Tests.Api;
 /// <summary>Check (R1.24, R1.58, demo step 24): every issue a run would stop on, without running, and a cost estimate.</summary>
 public sealed class CheckApiTests : IAsyncLifetime
 {
-    private readonly NeuRailAppFactory _factory = new() { ImportBytes = 64 * 1024 };
+    private readonly NeuRailAppFactory _factory = new() { ImportBytes = 64 * 1024, AllowPrivateNetworks = true };
     private HttpClient _client = null!;
     private Guid _projectId;
 
@@ -85,6 +85,57 @@ public sealed class CheckApiTests : IAsyncLifetime
         Assert.DoesNotContain(result.Issues, issue => issue.Issue.Severity == IssueSeverity.Error);
         Assert.Equal((1, 0, (int?)null, (DateTime?)null), (result.Estimate.ModelCalls, result.Estimate.ExternalCalls, result.Estimate.InputTokens, result.Estimate.FromRunAt));
         Assert.Empty(result.Upgrades);
+    }
+
+    [Theory]
+    [InlineData("claude", 0.2, 1)]
+    [InlineData("claude", 0.7, 0)]
+    [InlineData("echo", 0.2, 0)]
+    public async Task Check_TemperatureSetForClaude_SaysOnceThatItIsntSent(string kind, double temperature, int notices)
+    {
+        await _client.PostAsJsonAsync("api/v1/credentials", kind == "claude" ? Claude("Local Ollama") : CredentialApiTests.Echo("Local Ollama"), Ct);
+
+        var result = await CheckAsync(WithModel(new JsonObject { ["temperature"] = temperature }));
+
+        var found = result.Issues.Where(issue => issue.Issue.Message.Contains("temperature", StringComparison.Ordinal)).ToList();
+        Assert.Equal(notices, found.Count);
+        Assert.All(found, issue =>
+        {
+            Assert.Equal(("llm", IssueSeverity.Info), (issue.WidgetId, issue.Issue.Severity));
+            Assert.EndsWith(".properties.temperature", issue.Issue.Path, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task Check_AssistantWithATemperatureOnClaude_SaysItIsntSent()
+    {
+        await _client.PostAsJsonAsync("api/v1/credentials", Claude("Hosted"), Ct);
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/assistants", Assistant("Writer", "Hosted", 0.3), Ct)).StatusCode);
+
+        var result = await CheckAsync(WithModel(new JsonObject { ["assistant"] = "Writer", ["credential"] = null, ["model"] = null }));
+
+        var issue = Assert.Single(result.Issues, issue => issue.Issue.Message.Contains("temperature", StringComparison.Ordinal));
+        Assert.Contains("\"Writer\"", issue.Issue.Message, StringComparison.Ordinal);
+        Assert.EndsWith(".properties.assistant", issue.Issue.Path, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("https://api.anthropic.com", true)]
+    [InlineData("http://127.0.0.1:8099", false)]
+    public async Task Check_ConfidentialStoreIntoClaude_IsRefusedUnlessItsAddressIsLocal(string baseUrl, bool refused)
+    {
+        await CreateStoreAsync("Secret", Sensitivity.Confidential);
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", Claude("Local Ollama", baseUrl), Ct)).StatusCode);
+        var workflow = WithModel([]);
+        workflow = workflow with
+        {
+            Widgets = [Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }), .. workflow.Widgets.Where(widget => widget.Id == "llm")],
+            Links = [new Link("loader.documents", "llm.prompt")],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.Equal(refused, result.Issues.Any(issue => issue.Issue.Code == IssueCodes.ConfidentialToExternal && issue.WidgetId == "llm"));
     }
 
     [Fact]
@@ -430,6 +481,39 @@ public sealed class CheckApiTests : IAsyncLifetime
 
     private static WidgetNode Node(string id, string type, JsonObject? properties = null) =>
         new() { Id = id, Type = type, Version = 1, Position = new Position(0, 0), Properties = properties };
+
+    private static CredentialInputDto Claude(string name, string baseUrl = "https://api.anthropic.com") => new(
+        name, "claude", new Dictionary<string, string?> { ["baseUrl"] = baseUrl }, new Dictionary<string, string?> { ["apiKey"] = "made-up-key" });
+
+    private static AssistantInputDto Assistant(string name, string credential, double temperature) =>
+        new(name, null, credential, "claude-opus-5-6", null, null, null, temperature, null);
+
+    // Hello World with other settings on its LLM Chat; null takes one away.
+    private static WorkflowDocument WithModel(JsonObject settings) => HelloWorld with
+    {
+        Widgets =
+        [
+            .. HelloWorld.Widgets.Select(widget =>
+            {
+                if (widget.Id != "llm")
+                {
+                    return widget;
+                }
+
+                var properties = (JsonObject)widget.Properties!.DeepClone();
+                foreach (var (name, value) in settings)
+                {
+                    properties.Remove(name);
+                    if (value is not null)
+                    {
+                        properties[name] = value.DeepClone();
+                    }
+                }
+
+                return widget with { Properties = properties };
+            }),
+        ],
+    };
 
     private string CheckPath() => $"api/v1/projects/{_projectId}/workflows/main/check";
 

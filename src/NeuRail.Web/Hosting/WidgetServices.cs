@@ -32,6 +32,7 @@ internal static class WidgetServices
         typeof(ISpeechEngines),
         typeof(ISpreadsheetWriter),
         typeof(IStoryboardFileReader),
+        typeof(IToolCatalog),
         typeof(IToolRunner),
         typeof(IVideoEncoder),
         typeof(IWidgetHttp),

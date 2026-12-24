@@ -29,7 +29,7 @@ Iteration 4, Hardening: **done 2026-12-21** (✔ below; merged and tagged `itera
 ### Demo first (M18–M35)
 Iteration 5, database engines and the ontology graph editor: **done 2026-12-23** (✔ below). What it left is under Platform, "From Iteration 5".
 Iteration 6, the ontology's layers (M19 to M21): **done** 2026-12-23, `docs/iteration/iteration_6_2026-12-23.md`.
-Iteration 7, assistants and guidance while editing (M22 to M26): in progress since 2026-12-24, `docs/iteration/iteration_7_2026-12-24.md`.
+Iteration 7, assistants and guidance while editing (M22 to M26): in progress since 2026-12-24, `docs/iteration/iteration_7_2026-12-24.md`. M22 is done; next is M23.
 Suggested iterations: 5 database engines and the ontology graph editor · 6 the ontology's layers · 7 assistants and guidance while editing · 8 runs that outlive the page · 9 parallel steps and the background ontology. M32 and M33 aren't used (DEC-135).
 | M | It. | Milestone | Adds | Demo | Review | Needs |
 |---|---|---|---|---|---|---|
@@ -41,7 +41,7 @@ Suggested iterations: 5 database engines and the ontology graph editor · 6 the 
 | M19 | 6 | Ontology: generated layer ✔ 2026-12-23 | One generated description per source object, kept per source with a schema fingerprint and made on first use; every Data Table shows it; two tables on one source share their tags | A new Data Table shows its ontology with no setup; a schema change regenerates it | F21, F2 | M18 |
 | M20 | 6 | Ontology: edit layer ✔ 2026-12-23 | The user's changes as a patch keyed by stable ids; when the source changes, the edits hold and the user is reminded to review them; the YAML editor shows the merged document and saves the difference | Rename a column and lower a tag with a reason: a schema change keeps both, reminds, and marks the column | F21 | M19 |
 | M21 | 6 | Data Map joins ✔ 2026-12-23 | Today's ontologies are maps laid over what was said on their sources; Data Map also gives a joined table on confirmed links, and a folder of files is a thing (DEC-134) | An employee row with its photo as a file link, joined with no model | F21 | M20 |
-| M22 | 7 | Claude provider; tool calls | A Claude provider behind `IChatClient`, after the licence check on its package; tool calling for model widgets | LLM Chat answers through Claude, with tokens counted; Confidential data still needs a local model | F20 | package |
+| M22 | 7 | Claude provider; tool calls ✔ 2026-12-24 | A Claude provider behind `IChatClient`, after the licence check on its package; tool calling for model widgets | LLM Chat answers through Claude, with tokens counted; Confidential data still needs a local model | F20 | package |
 | M23 | 7 | Agent widget | A bounded tool loop: tools from an allow-list of the project's approved tools, a step budget and a token budget, approval before a side effect, every call in the terminal. For local installs; tools stay administrator-only | An agent answers after two tool calls, stops at its budget, and waits for approval before it writes | F20 | M22 |
 | M24 | 7 | Lead and helpers | A lead agent with helpers as a frame the lead owns, so the canvas shows who did what; prompt-injection tests against the allow-list and the approvals | A document that tells the agent to use a tool outside its list, or to skip an approval, is refused | F20 | M23 |
 | M25 | 7 | One issue record; shared rules | One issue record with a structured target, everywhere; the rules that need only descriptors (required, range, references, link types, loops) move to Core and run in the browser and on the server; one expression parser | A problem reads the same in the editor, in Check and in a run, and these rules need no round trip | F13 | M16 |
@@ -217,7 +217,7 @@ The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the mileston
 - A chat interface for a workflow, with opt-in memory (P12): view and delete memories. → Iteration 2 (M10, M10.1)
 - The Embedding Model widget (Expert view): a workflow that searches a store with another embedding model than the store's. A question's vector only matches vectors from the same model, so this needs one index per store and model. Moved from Iteration 2, M10.1 (owner, 2026-12-15).
 - Agents and tools, only with allowlists, approvals and sandboxing (`SECURITY.md` §4). → Iteration 7 (M23, M24); the sandbox → M61, M62 (planned).
-- More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock. Anthropic → Iteration 7 (M22).
+- More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Google, AWS Bedrock. Anthropic: done in M22 (DEC-137).
 
 ## From the owner's screenshots → Iteration 1 (Q11, R1.36–R1.42)
 Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M6–M8). What stays here:

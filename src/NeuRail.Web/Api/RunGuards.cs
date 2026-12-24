@@ -97,6 +97,60 @@ internal static class RunGuards
         return issues;
     }
 
+    /// <summary>
+    /// The settings someone chose that the model behind them doesn't take, today a temperature for Claude (R7.2, DEC-137):
+    /// it isn't sent, and Check says so, once per widget. A widget's default isn't a choice, so it says nothing.
+    /// </summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="kinds">The credential kinds, which know what their models take.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>Advice only; it never stops a run.</returns>
+    public static async Task<List<ValidationIssue>> UnusedSettingsAsync(
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialKindRegistry kinds, CancellationToken cancellationToken)
+    {
+        var without = kinds.Kinds.Where(kind => !kind.TakesTemperature).ToDictionary(kind => kind.Id, kind => kind.Name, StringComparer.Ordinal);
+        var credentials = (await db.Credentials.AsNoTracking().Where(row => without.Keys.Contains(row.Kind)).Select(row => new { row.Name, row.Kind }).ToListAsync(cancellationToken))
+            .ToDictionary(row => row.Name, row => without[row.Kind], StringComparer.OrdinalIgnoreCase);
+        if (credentials.Count == 0)
+        {
+            return [];
+        }
+
+        var assistants = await db.Assistants.AsNoTracking().Where(row => row.Temperature != null).Select(row => new { row.Name, row.CredentialName }).ToListAsync(cancellationToken);
+        var issues = new List<ValidationIssue>();
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            var found = Find(workflow.Widgets[i], catalog).ToList();
+            foreach (var (property, value) in found)
+            {
+                var name = Text(value)?.Trim() ?? string.Empty;
+                if (property.Editor == Editors.Credential && credentials.TryGetValue(name, out var provider)
+                    && found.FirstOrDefault(each => each.Property.Id == TemperatureProperty) is { Property: { } temperature, Value: { } set }
+                    && !JsonNode.DeepEquals(set, temperature.Default))
+                {
+                    issues.Add(NotSent($"{provider} takes no temperature, so the one set here isn't sent.", temperature.Id));
+                }
+                else if (property.Editor == Editors.Assistant
+                    && assistants.FirstOrDefault(row => string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase)) is { } assistant
+                    && credentials.TryGetValue(assistant.CredentialName, out provider))
+                {
+                    issues.Add(NotSent($"{provider} takes no temperature, so the one the assistant \"{assistant.Name}\" sets isn't sent.", property.Id));
+                }
+            }
+
+            ValidationIssue NotSent(string message, string property) =>
+                ValidationIssue.Info(IssueCodes.InvalidPropertyValue, message, "Clear it, and say in the prompt how free or strict the answer should be.")
+                    .AtPath($"widgets[{i}].properties.{property}");
+        }
+
+        return issues;
+    }
+
+    // The property of the widgets that call a model (ModelWidgetBase).
+    private const string TemperatureProperty = "temperature";
+
     /// <summary>Checks the workflow's tools and allows the confirmed ones.</summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog.</param>

@@ -1,6 +1,6 @@
-using System.Text.Json;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Shared.ModelCalls;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tools;
@@ -77,11 +77,6 @@ public sealed class RunToolWidget : WidgetBase
                     outputs.Count == 0 ? "Clear Output: this tool declares no outputs." : $"Use one of: {string.Join(", ", outputs.Keys)}.");
         }
 
-        return outputs.Count switch
-        {
-            0 => string.Empty,
-            1 => outputs.First().Value,
-            _ => JsonSerializer.Serialize(outputs),
-        };
+        return CallableTool.Text(outputs);
     }
 }

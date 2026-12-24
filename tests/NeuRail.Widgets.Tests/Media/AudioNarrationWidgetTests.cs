@@ -405,12 +405,12 @@ public sealed class AudioNarrationWidgetTests
         var harness = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), chat);
 
         await harness.RunAsync(Token);
-        var asked = chat.Calls;
+        var asked = chat.Requests.Count;
         var again = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), chat);
         await again.RunAsync(Token);
 
         Assert.True(asked > 0);
-        Assert.Equal(asked, chat.Calls);
+        Assert.Equal(asked, chat.Requests.Count);
         Assert.Contains(Local.Requests, request => request.Text == "The team visited 40 sites this quarter.");
         Assert.Contains(_artifacts.Puts, draft => draft.Kind == "narration-narrated" && draft.Folder == ArtifactFolder.Inferences);
         Assert.Contains(again.Traces, trace => trace.Message == $"Assistant: 0 chapters written, {asked} reused from earlier runs.");
@@ -467,7 +467,7 @@ public sealed class AudioNarrationWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(0, chat.Calls);
+        Assert.Empty(chat.Requests);
         Assert.Contains(harness.Traces, trace => trace.Message.Contains("doesn't go to the assistant", StringComparison.Ordinal));
     }
 
@@ -481,7 +481,7 @@ public sealed class AudioNarrationWidgetTests
 
         await harness.RunAsync(Token);
 
-        Assert.Equal(0, chat.Calls);
+        Assert.Empty(chat.Requests);
         Assert.All(_artifacts.Puts, draft => Assert.Equal(Sensitivity.Confidential, draft.Sensitivity));
     }
 
@@ -697,28 +697,6 @@ public sealed class AudioNarrationWidgetTests
     {
         public Task<AssistantSettings> GetAsync(AssistantRef assistant, CancellationToken cancellationToken) =>
             Task.FromResult(new AssistantSettings { Credential = new CredentialRef("Local Ollama"), Model = "llama3.2" });
-    }
-
-    // Answers every prompt with the given function of the user message.
-    private sealed class ScriptedChatClient(Func<string, string> answer) : IChatClient
-    {
-        public int Calls { get; private set; }
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, answer(messages.Last().Text))));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
-            // Nothing to release.
-        }
     }
 }
 

@@ -62,6 +62,21 @@ public sealed class ToolDeclarationsTests
         Assert.NotEqual(hash, ToolDeclarations.Hash(Tool(t => t.Environment = "{\"KEY\":\"Other\"}")));
     }
 
+    // A hash that a project confirmed before "only reads" existed. If this fails, every confirmed tool asks again.
+    [Fact]
+    public void Hash_ToolThatMayChangeSomething_IsTheHashOfBeforeTheSetting() =>
+        Assert.Equal("60BE800729696418EB2B6658BA376A5C89FBB2D5F8D3BA14D16B72AF446F6B08", ToolDeclarations.Hash(Tool()));
+
+    [Fact]
+    public void Hash_OnlyReads_AsksAgainWhenTurnedOn()
+    {
+        var hash = ToolDeclarations.Hash(Tool());
+        var reads = ToolDeclarations.Hash(Tool(t => t.OnlyReads = true));
+
+        Assert.NotEqual(hash, reads);
+        Assert.NotEqual(reads, ToolDeclarations.Hash(Tool(t => (t.OnlyReads, t.Script) = (true, "print(2)"))));
+    }
+
     internal static Tool Tool(Action<Tool>? change = null)
     {
         var tool = new Tool { Id = Guid.NewGuid(), Name = "Count", Language = ToolLanguage.Python, Script = "print(1)", Environment = "{\"KEY\":\"OpenAIKey\"}" };

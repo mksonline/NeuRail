@@ -40,6 +40,9 @@
             <MudSwitch T="bool" @bind-Value="AllowNetwork" Color="Color.Warning" ReadOnly="@(!CanEdit)" id="tool-network">
                 Allow the network (otherwise the tool runs cut off from it where the server can do that)
             </MudSwitch>
+            <MudSwitch T="bool" @bind-Value="OnlyReads" Color="Color.Primary" ReadOnly="@(!CanEdit)" id="tool-only-reads">
+                Only reads: the script changes nothing, here or anywhere else. Leave it off if you aren't sure. Turning it on asks each project to confirm the tool again.
+            </MudSwitch>
 
             @if (Existing is not null && CanEdit)
             {

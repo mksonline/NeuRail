@@ -147,7 +147,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH2010 | error | Start declares the same run input twice (names compare ignoring case) | Rename one of them. |
 | FCH3001 | error | Unknown widget type | Did you mean …? Or install the plugin that provides it. |
 | FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
-| FCH3003 | error | Property value has the wrong type or is out of range | e.g. "Expected a number from 0 to 2." |
+| FCH3003 | error, info | Property value has the wrong type or is out of range. As info, in Check only: a temperature someone set for Claude, which takes none (DEC-137) | e.g. "Expected a number from 0 to 2." |
 | FCH3004 | error | Required property missing or empty | Set it in the widget or in the file. |
 | FCH3005 | info | Older widget version, migrated; the message says what changed, such as the Save to Store added beside it (DEC-099). A warning when the upgrade would pass the 500-widget limit, which leaves the widget as it was | None needed; save or export to keep the new version. |
 | FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
@@ -184,7 +184,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH5014 | error | A widget's ontology field (`$onto:Name`) names an ontology that doesn't exist in this workspace (M11.2b) | Add it on the Ontologies page, or pick another one. |
 | FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
-| FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
+| FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick the credential of a real model: Ollama, Claude or an OpenAI-compatible server. |
 | FCH6004 | warning | A table whose cells cite their sources, such as Extract's, has empty values: the documents didn't state them; the message counts them (runs only, R2.11) | Check that the fields' descriptions match the documents' words, or fill the gaps by hand. Empty values are never guessed. |
 | FCH6005 | warning | A table built from input tables, such as Calculate's, has empty values in the columns it added (its formulas'), because a cell they use is empty; the message counts them (runs only, DEC-075, M12e) | Fill the gaps in the source. An empty cell gives an empty result, never 0; rows kept without a match have empty cells too. |
 | FCH6006 | warning | A correction of yours no longer applies: the document or input behind it changed, or its decision is gone, so it isn't applied (runs only, DEC-093) | Open the Decisions tab to re-attach it to the decision as it stands, or drop it. |

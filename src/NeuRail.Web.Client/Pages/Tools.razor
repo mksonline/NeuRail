@@ -82,6 +82,7 @@
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(tool.AllowNetwork ? Color.Warning : Color.Default)">
                             @(tool.AllowNetwork ? "Network allowed" : "No network")
                         </MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@(tool.OnlyReads ? "Only reads" : "May change something")</MudChip>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@tool.TimeoutSeconds s</MudChip>
                     </div>
                     <MudText Typo="Typo.body2" Class="mud-text-secondary description">@(tool.Description ?? "No description")</MudText>

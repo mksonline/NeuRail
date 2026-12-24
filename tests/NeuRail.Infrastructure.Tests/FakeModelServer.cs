@@ -7,10 +7,14 @@ using Microsoft.Extensions.Logging;
 namespace NeuRail.Infrastructure.Tests;
 
 /// <summary>A request the fake model server received.</summary>
-internal sealed record FakeRequest(string Method, string Path, string? Authorization, string? Organization, string Body);
+internal sealed record FakeRequest(string Method, string Path, string? Authorization, string? Organization, string Body)
+{
+    /// <summary>Every header, by name.</summary>
+    public required IReadOnlyDictionary<string, string> Headers { get; init; }
+}
 
 /// <summary>
-/// A tiny model server on 127.0.0.1 (Kestrel), so the Ollama and OpenAI SDKs run for real without leaving the machine.
+/// A tiny model server on 127.0.0.1 (Kestrel), so the Ollama, OpenAI and Anthropic libraries run for real without leaving the machine.
 /// </summary>
 internal sealed class FakeModelServer : IAsyncDisposable
 {
@@ -38,7 +42,10 @@ internal sealed class FakeModelServer : IAsyncDisposable
                 context.Request.Path.Value ?? string.Empty,
                 context.Request.Headers.Authorization.FirstOrDefault(),
                 context.Request.Headers["OpenAI-Organization"].FirstOrDefault(),
-                body));
+                body)
+            {
+                Headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase),
+            });
             await next(context);
         });
         map(app);

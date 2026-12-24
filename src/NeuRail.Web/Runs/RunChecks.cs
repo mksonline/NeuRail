@@ -29,6 +29,7 @@ namespace NeuRail.Web.Runs;
 /// <param name="requirements">Checks a widget's <c>[Requires]</c> entries.</param>
 /// <param name="limits">The configured limits.</param>
 /// <param name="databases">The database credential kind, which knows each engine's query dialect and store.</param>
+/// <param name="kinds">The credential kinds, which know what their models take.</param>
 internal sealed class RunChecks(
     NeuRailDbContext db,
     IWidgetCatalog catalog,
@@ -38,7 +39,8 @@ internal sealed class RunChecks(
     EnvironmentDetector environment,
     IRequirementChecker requirements,
     NeuRailLimits limits,
-    DatabaseCredentialKind databases)
+    DatabaseCredentialKind databases,
+    CredentialKindRegistry kinds)
 {
     /// <summary>The checks that stop a run before it starts; every issue is an error.</summary>
     /// <param name="workflow">The workflow to run.</param>
@@ -89,6 +91,8 @@ internal sealed class RunChecks(
 
         // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
+
+        issues.AddRange(await RunGuards.UnusedSettingsAsync(workflow, catalog, db, kinds, cancellationToken));
 
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {

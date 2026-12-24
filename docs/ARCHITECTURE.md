@@ -21,7 +21,7 @@ flowchart LR
   UI --> CORE
   WEB --> ENG & WID & INF
   ENG & WID & INF --> CORE
-  INF -->|"Ollama · OpenAI-compatible"| LLM[("LLM")]
+  INF -->|"Ollama · OpenAI-compatible · Claude"| LLM[("LLM")]
   INF --> DATA[("SQLite · data directory")]
 ```
 - The **browser** runs the editor. Canvas, widget panel and property editing happen locally, so dragging and linking never wait on the network.
@@ -38,7 +38,7 @@ flowchart LR
 | `NeuRail.Infrastructure` | DbContext and migrations, workspace scoping, the secret vaults (`SecretVault` with `CredentialVault`, `ApiKeyVault` and `DocumentStoreVault`, one Data Protection purpose each), document store access (roots, path rules, local, network and OneDrive providers), file store, credential kinds and the chat client provider, outbound guard, audit log, mail sender and account code store | Core, EF Core with SQLite, Identity stores, Data Protection, `Microsoft.Extensions.*`, provider SDKs | Engine, Web, UI, ASP.NET Core HTTP |
 | `NeuRail.Web` | host and composition root (`NeuRailHost`), API endpoints, Identity and the static account pages, security middleware | all of the above | n/a |
 | `NeuRail.Web.Client` | Blazor WebAssembly UI: layout, pages, the typed API client and the API request and response types (`NeuRail.Web.Client.Api`, DEC-023) | Core, Blazor (`Microsoft.AspNetCore.Components*`, `Microsoft.JSInterop`), MudBlazor, the canvas library (M4) | Web, Engine, Widgets, Infrastructure, EF Core, Identity, Data Protection, provider SDKs |
-| `tests/NeuRail.TestKit` | widget test harness, fakes (an Echo chat client provider using Core's `EchoChatClient`, an in-memory file store, fake widgets), fixtures | Core, Engine | n/a |
+| `tests/NeuRail.TestKit` | widget test harness, fakes (an Echo chat client provider using Core's `EchoChatClient`, a scripted chat client, an in-memory file store, fake widgets), fixtures | Core, Engine | n/a |
 
 Each project is created in the milestone that first gives it code: Iteration 1 · M1 created Core, TestKit and Core.Tests; M2 created Engine, Widgets and their test projects; M3 created Infrastructure, Web and Web.Client (moved forward from M4, DEC-023) and their test projects. Architecture tests in `tests/NeuRail.Core.Tests` (`DependencyRulesTests`, DEC-018) fail when these rules are broken; each new project adds its rule there. They check both the compiled references and the `ProjectReference` items, because the compiler drops a reference until it is used. Web, the composition root, has no reference rule, but its public classes follow the sealed rule like everyone else's.
 

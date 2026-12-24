@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 using NeuRail.Core.Services;
+using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.ApiKeys;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -13,14 +13,13 @@ namespace NeuRail.Infrastructure.Tools;
 
 /// <summary>
 /// Runs the workspace's tools for Run Tool (R1.37, Q14, DEC-033), with every safeguard: tools are off unless the
-/// administrator turns them on; only a tool the project confirmed, as it is now, runs (<see cref="ToolRunGate"/>); a tool
+/// administrator turns them on; only a tool the project confirmed, as it is now, runs (<see cref="ToolCatalog"/>); a tool
 /// without network permission runs only where the network can be cut, unless the administrator opts out; the script runs in
 /// <see cref="ToolProcess"/>; API keys reach only the variables the tool declares, and never its outputs or messages; and
 /// every run is audited with the tool, the run and the outcome, never the inputs or outputs.
 /// </summary>
 public sealed partial class ToolRunner(
-    NeuRailDbContext db,
-    ToolRunGate gate,
+    ToolCatalog catalog,
     EnvironmentDetector environment,
     ApiKeyUsage apiKeys,
     AuditLog audit,
@@ -35,20 +34,14 @@ public sealed partial class ToolRunner(
     {
         ArgumentNullException.ThrowIfNull(request);
         var settings = options.Value;
-        if (!settings.Enabled)
+        Tool tool;
+        try
         {
-            return Failed("Tools are turned off on this server.", "Ask an administrator to turn tools on.");
+            tool = await catalog.GetAsync(request.Tool, cancellationToken).ConfigureAwait(false);
         }
-
-        var tool = await db.Tools.AsNoTracking().FirstOrDefaultAsync(row => row.Name == request.Tool.Name, cancellationToken).ConfigureAwait(false);
-        if (tool is null)
+        catch (WidgetException refused)
         {
-            return Failed($"The tool {request.Tool.Name} doesn't exist in this workspace.", "Pick a tool from the Tools page, or ask an administrator to add it.");
-        }
-
-        if (!gate.IsAllowed(tool.Id, ToolDeclarations.Hash(tool)))
-        {
-            return Failed($"The tool {tool.Name} isn't confirmed for this project as it is now.", "Run the workflow from the editor and confirm the tool when NeuRail asks.");
+            return Failed(refused.Message, refused.Recommendation);
         }
 
         var interpreter = await environment.FindAsync(tool.Language == ToolLanguage.Python ? EnvironmentDetector.Python : EnvironmentDetector.PowerShell, cancellationToken).ConfigureAwait(false);

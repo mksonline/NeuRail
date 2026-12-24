@@ -47,7 +47,7 @@ internal static class StepAdvisor
                 yield return ValidationIssue.Info(
                     IssueCodes.OutputRepeatsInput,
                     $"{widget.Label}'s output on \"{portId}\" only repeats its input.",
-                    "If it's a model, the Echo test model repeats prompts: pick an Ollama or OpenAI-compatible credential for real answers. Otherwise the step may not be needed.");
+                    "If it's a model, the Echo test model repeats prompts: pick the credential of a real model (Ollama, Claude or an OpenAI-compatible server). Otherwise the step may not be needed.");
             }
         }
     }

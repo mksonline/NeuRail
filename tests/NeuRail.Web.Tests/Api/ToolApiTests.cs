@@ -181,6 +181,21 @@ public sealed class ToolApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Confirm_ToolSetToOnlyReadsLater_IsPendingAgain_AndRoundTrips()
+    {
+        var tool = await CreateAsync();
+        await _client.PostAsJsonAsync($"api/v1/projects/{_projectId}/tool-confirmations", new ToolConfirmationDto([new(tool.Id, tool.ScriptHash)]), Ct);
+
+        await _client.PutAsJsonAsync($"api/v1/tools/{tool.Id}", Input() with { OnlyReads = true }, Ct);
+
+        var pending = await (await _client.PostAsJsonAsync($"api/v1/projects/{_projectId}/tool-confirmations/pending", new ToolPendingDto(["Count"]), Ct)).Content.ReadFromJsonAsync<List<ToolDto>>(Ct);
+        Assert.False(tool.OnlyReads);
+        Assert.True(Assert.Single(pending!).OnlyReads);
+        Assert.True(Assert.Single((await _client.GetFromJsonAsync<List<ToolDto>>("api/v1/tools", Ct))!).OnlyReads);
+        Assert.Contains("only reads", (await AuditAsync(AuditEventTypes.ToolUpdated)).Subject, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Usage_ListsTheProjectsThatNameTheTool()
     {
         var tool = await CreateAsync();

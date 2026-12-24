@@ -61,7 +61,8 @@ internal static class ToolEndpoints
         tool.AllowNetwork,
         tool.ScriptHash,
         ApiEndpoints.Utc(tool.CreatedAt),
-        ApiEndpoints.Utc(tool.UpdatedAt));
+        ApiEndpoints.Utc(tool.UpdatedAt),
+        tool.OnlyReads);
 
     /// <summary>Whether tools can run, for the Tools page and the Environment page.</summary>
     /// <param name="context">The request, for the caller's administrator claim.</param>
@@ -300,6 +301,7 @@ internal static class ToolEndpoints
         tool.Environment = ToolDeclarations.Write(input.Environment ?? new Dictionary<string, string>());
         tool.TimeoutSeconds = input.TimeoutSeconds;
         tool.AllowNetwork = input.AllowNetwork;
+        tool.OnlyReads = input.OnlyReads;
         tool.ScriptHash = ToolDeclarations.Hash(tool);
         tool.UpdatedAt = now;
     }
@@ -370,10 +372,10 @@ internal static class ToolEndpoints
 
     private static string NameInUse(string name) => $"A tool named \"{name}\" already exists.";
 
-    // The subject is the tool's name, id and hash, never its script.
+    // The subject is the tool's name, id and hash, and whether it only reads; never its script.
     private static Task AuditAsync(string type, Tool tool, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{tool.Name} ({tool.Id}, {tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]})"), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{tool.Name} ({tool.Id}, {tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]}{(tool.OnlyReads ? ", only reads" : string.Empty)})"), cancellationToken);
     }
 }

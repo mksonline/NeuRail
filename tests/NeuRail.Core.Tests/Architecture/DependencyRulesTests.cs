@@ -35,7 +35,7 @@ public sealed class DependencyRulesTests
             || name == "Microsoft.SqlServer.TransactSql.ScriptDom" // QueryGuard's SQL Server dialect (DEC-075, C1: server only)
             || name.StartsWith("Microsoft.AspNetCore.Identity", StringComparison.Ordinal)
             || name.StartsWith("Microsoft.AspNetCore.DataProtection", StringComparison.Ordinal)
-            || name is "OllamaSharp" or "OpenAI" or "System.ClientModel"
+            || name is "OllamaSharp" or "OpenAI" or "System.ClientModel" or "Anthropic" // Claude (DEC-137)
             || name is "UglyToad.PdfPig" || name.StartsWith("UglyToad.PdfPig.", StringComparison.Ordinal)
             || name == "SkiaSharp" // Doodle Video's frames and letters (DEC-099, owner-approved in M13.4)
             || name.StartsWith("DocumentFormat.OpenXml", StringComparison.Ordinal) || name == "System.IO.Packaging"
@@ -106,6 +106,8 @@ public sealed class DependencyRulesTests
     [InlineData("NeuRail.Engine", "Microsoft.EntityFrameworkCore")]
     [InlineData("NeuRail.Engine", "MudBlazor")]
     [InlineData("NeuRail.Engine", "OllamaSharp")]
+    [InlineData("NeuRail.Engine", "Anthropic")]
+    [InlineData("NeuRail.Widgets", "Anthropic")]
     [InlineData("NeuRail.Widgets", "NeuRail.Engine")]
     [InlineData("NeuRail.Widgets", "NeuRail.Infrastructure")]
     [InlineData("NeuRail.Widgets", "Microsoft.AspNetCore.Http")]
@@ -125,6 +127,7 @@ public sealed class DependencyRulesTests
     [InlineData("NeuRail.Web.Client", "Microsoft.EntityFrameworkCore")]
     [InlineData("NeuRail.Web.Client", "OllamaSharp")]
     [InlineData("NeuRail.Web.Client", "OpenAI")]
+    [InlineData("NeuRail.Web.Client", "Anthropic")]
     public void Rule_HigherLayerServerUiAndProviderAssemblies_AreRefused(string project, string assembly)
     {
         Assert.False(AllowedReferences[project](assembly));
