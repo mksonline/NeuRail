@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Anthropic;
+using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Network;
 using NeuRail.TestKit;
+using NeuRail.Widgets.Data;
 using NeuRail.Widgets.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -194,6 +196,45 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         Assert.Contains("Be brief.", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
 
+    // Extract asks for JSON without a schema, and sends the model's own answer back when it asks again (R7.2).
+    [Fact]
+    public async Task Extract_OnClaude_AsksAgainAndGivesTheRow()
+    {
+        var replies = new Queue<string>(["""{"rows":[{"client":{"value":"Acme","line":9}}]}""", """{"rows":[{"client":{"value":"Acme","line":1}}]}"""]);
+        await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
+        using var client = Claude.CreateChatClient(Values(Address(server)));
+        var harness = new WidgetTestHarness<ExtractWidget>(
+            w => (w.Credential, w.Model, w.Fields) = (new CredentialRef("Claude"), "claude-opus-5-6", new Dictionary<string, string> { ["client"] = "text: the client" }),
+            services => services.AddSingleton<IChatClientProvider>(new OneClient(client))).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["a.md", "Acme"], harness.Output(w => w.Table)!.Rows.Single());
+        Assert.Equal(2, server.Requests.Count);
+        Assert.All(server.Requests, AssertSpeaksClaude);
+        Assert.Equal(["user", "assistant", "user"], Roles(server.Requests.Last()));
+    }
+
+    // Chat rewrites a follow-up first, then answers with the turns before it (R7.2).
+    [Fact]
+    public async Task Chat_OnClaude_AnswersAFollowUpWithItsSource()
+    {
+        var replies = new Queue<string>(["What is Acme worth?", "Acme is worth 10,000 [1]."]);
+        await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
+        using var client = Claude.CreateChatClient(Values(Address(server)));
+        var harness = new WidgetTestHarness<ChatWidget>(
+            w => (w.Credential, w.Model) = (new CredentialRef("Claude"), "claude-opus-5-6"),
+            services => services.AddSingleton<IChatClientProvider>(new OneClient(client)).AddSingleton<IKnowledgeSearch>(new OnePassage()).AddSingleton<IChatSession>(new FollowUp()))
+            .WithInput(w => w.Knowledge, new Knowledge("Contracts", string.Empty, []));
+
+        await harness.RunAsync(Token);
+
+        var answer = harness.Output(w => w.Answer)!;
+        Assert.Equal(("Acme is worth 10,000 [1].", 1), (answer.Text, answer.Citations.Count));
+        Assert.All(server.Requests, AssertSpeaksClaude);
+        Assert.Equal(["user", "assistant", "user"], Roles(server.Requests.Last()));
+    }
+
     [Fact]
     public async Task Test_NotClaude_Fails()
     {
@@ -288,6 +329,32 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     {
         public Task<IChatClient> GetAsync(CredentialRef credential, CancellationToken cancellationToken) => Task.FromResult(client);
     }
+
+    private sealed class OnePassage : IKnowledgeSearch
+    {
+        public Task<IReadOnlyList<KnowledgePassage>> SearchAsync(IReadOnlyList<Knowledge> sources, string question, int count, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<KnowledgePassage>>([new KnowledgePassage("Contracts", "acme.pdf", null, "Acme is worth 10,000.", 0.8)]);
+    }
+
+    private sealed class FollowUp : IChatSession
+    {
+        public string Message => "and its value?";
+
+        public IReadOnlyList<ChatTurn> History => [new ChatTurn("Which end in 2027?", "Acme [1].")];
+    }
+
+    // What the version 2026-10-21 refuses isn't in the request, and the system prompt isn't a message.
+    private static void AssertSpeaksClaude(FakeRequest request)
+    {
+        AssertOwnKeyOnly(request);
+        var body = JsonDocument.Parse(request.Body).RootElement;
+        Assert.All(new[] { "temperature", "top_p", "top_k", "tool_choice", "output_format", "output_config" }, name => Assert.False(body.TryGetProperty(name, out _), name));
+        Assert.True(body.TryGetProperty("system", out _));
+        Assert.DoesNotContain("system", Roles(request));
+    }
+
+    private static IEnumerable<string?> Roles(FakeRequest request) =>
+        JsonDocument.Parse(request.Body).RootElement.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("role").GetString());
 
     private static void AssertOwnKeyOnly(FakeRequest request)
     {
