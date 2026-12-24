@@ -17,7 +17,7 @@ public sealed class JoinedRowsTests
         rows);
 
     // As the reads give them: a database's columns in the order the ontology confirms them.
-    private static Dictionary<string, Table> Tables() => new(StringComparer.Ordinal)
+    internal static Dictionary<string, Table> Tables() => new(StringComparer.Ordinal)
     {
         ["Employee"] = Of("Employee", "EmpID,name,DeptID,MgrID", [101m, "Elena", 1m, null], [102m, "Priya", 1m, 101m], [103m, "Tom", 9m, 101m]),
         ["Department"] = Of("Department", "id,name,LocCode", [1m, "Sales", "OSL"], [2m, "Pay", "ROM"]),
@@ -180,11 +180,14 @@ public sealed class JoinedRowsTests
 
         var joined = JoinedRows.Join(Plan, tables).Table;
 
-        var strict = own is null || other is null ? own ?? other : SensitivityHints.Stricter(own.Value, other.Value);
-        Assert.All(["EmpID", "department_id", "photo", "department_location_code"], name => Assert.Equal(strict, Label(joined, name)));
+        Assert.All(["EmpID", "photo"], name => Assert.Equal(Raised(own, other), Label(joined, name)));
+        Assert.All(["department_id", "department_location_code"], name => Assert.Equal(Raised(other, own), Label(joined, name)));
         Assert.All(["name", "manager_EmpID", "manager_name", "department_location_city"], name => Assert.Equal(own, Label(joined, name)));
         Assert.Equal(other, Label(joined, "department_name"));
     }
+
+    // No label is the source's own, which Public would lower.
+    private static Sensitivity? Raised(Sensitivity? from, Sensitivity? to) => to is Sensitivity.Internal or Sensitivity.Confidential && !(from > to) ? to : from;
 
     [Fact]
     public void Join_TargetCut_SaysSo()

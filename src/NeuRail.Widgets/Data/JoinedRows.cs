@@ -145,7 +145,19 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         return candidate;
     }
 
-    private static Sensitivity? Stricter(Sensitivity? a, Sensitivity? b) => a is { } one && b is { } other ? SensitivityHints.Stricter(one, other) : a ?? b;
+    /// <summary>The stricter of two labels. No label is the source's own, which Public would lower, so it stays none.</summary>
+    /// <param name="a">One label.</param>
+    /// <param name="b">The other.</param>
+    /// <returns>The label.</returns>
+    public static Sensitivity? Stricter(Sensitivity? a, Sensitivity? b)
+    {
+        if (a is { } one && b is { } other)
+        {
+            return SensitivityHints.Stricter(one, other);
+        }
+
+        return (a ?? b) is { } only and > Sensitivity.Public ? only : null;
+    }
 
     // Where one thing stands beside the rows: which of its rows each has, and its columns' labels there.
     private sealed class Part(string prefix, ThingRows read, int[] rows)
@@ -163,7 +175,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         // A label never falls: null only says that nobody labelled the column.
         public bool Raise(int column, Sensitivity? label)
         {
-            if (column < 0 || Stricter(_labels[column], label) is not { } raised || raised == _labels[column])
+            if (column < 0 || label is null || Stricter(_labels[column], label) is not { } raised || raised == _labels[column])
             {
                 return false;
             }
@@ -185,7 +197,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         public ThingRows(JoinThing thing, Table table)
         {
             (Thing, Table) = (thing, table);
-            if (!IsFile && table.Columns.Count != Math.Min(thing.Columns.Count, TableLimits.MaxColumns))
+            if (!thing.IsFile && table.Columns.Count != Math.Min(thing.Columns.Count, TableLimits.MaxColumns))
             {
                 throw new WidgetException($"The columns of {thing.Name} changed while they were read.", "Run again.");
             }
@@ -197,19 +209,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
 
         public Table Table { get; }
 
-        // A database gives the columns asked for in their order, under names that fit formulas; a file under its own names.
-        private bool IsFile => Thing.Query.Connection.IsEmpty;
-
-        public int IndexOf(string column)
-        {
-            if (IsFile)
-            {
-                return Table.IndexOf(column);
-            }
-
-            var at = Thing.Columns.TakeWhile(each => !string.Equals(each, column, StringComparison.OrdinalIgnoreCase)).Count();
-            return at < Table.Columns.Count ? at : -1;
-        }
+        public int IndexOf(string column) => Thing.IndexOf(Table, column);
 
         public int Find(object? value)
         {

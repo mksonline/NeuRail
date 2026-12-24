@@ -133,14 +133,37 @@ internal sealed record JoinPlan(string Root, IReadOnlyDictionary<string, JoinThi
 
 /// <summary>A thing of a joined table and its read.</summary>
 /// <param name="Name">Its name.</param>
+/// <param name="Source">Where it lives, as <c>neurail.source</c> names it.</param>
+/// <param name="Statement">The read as a trace shows it.</param>
 /// <param name="Query">The read of its confirmed columns.</param>
 /// <param name="Columns">Those columns, in the order the read gives them.</param>
 /// <param name="Details">What the joined table shows of it: the details' names, with the columns they read.</param>
 /// <param name="IdColumn">The column a link to it looks its value up in; <see langword="null"/> when it has no confirmed ID.</param>
-internal sealed record JoinThing(string Name, DataTableQuery Query, IReadOnlyList<string> Columns, IReadOnlyList<(string Name, string Column)> Details, string? IdColumn)
+internal sealed record JoinThing(string Name, string Source, string Statement, DataTableQuery Query, IReadOnlyList<string> Columns, IReadOnlyList<(string Name, string Column)> Details, string? IdColumn)
 {
     /// <summary>Whether it is a folder of files (<see cref="StoreFolder"/>).</summary>
     public bool IsFolder => StoreFolder.IsFolder(Query.Path);
+
+    /// <summary>Whether it is read from a document store, not a database.</summary>
+    public bool IsFile => Query.Connection.IsEmpty;
+
+    /// <summary>
+    /// Finds one of its columns in its read. A database gives the columns asked for in their order, under names that fit
+    /// formulas; a file gives them under its own names.
+    /// </summary>
+    /// <param name="table">The read.</param>
+    /// <param name="column">The column, as the source names it.</param>
+    /// <returns>Its index, or -1 when the read has no such column.</returns>
+    public int IndexOf(Table table, string column)
+    {
+        if (IsFile)
+        {
+            return table.IndexOf(column);
+        }
+
+        var at = Columns.TakeWhile(each => !string.Equals(each, column, StringComparison.OrdinalIgnoreCase)).Count();
+        return at < Math.Min(Columns.Count, table.Columns.Count) ? at : -1;
+    }
 
     /// <summary>Whether a column is read.</summary>
     /// <param name="column">The column.</param>
@@ -166,7 +189,7 @@ internal sealed record JoinThing(string Name, DataTableQuery Query, IReadOnlyLis
         var values = slots.Where(each => document.IsLink(each.Slot) && document.ValuesOf(each.Slot.Range!) is not null).Select(each => (each.Name, Column: OntologyNames.ColumnOf(each.Name, each.Slot)));
         details.AddRange(values.Where(each => !details.Exists(known => string.Equals(known.Column, each.Column, StringComparison.OrdinalIgnoreCase))).ToList());
         var id = document.IdentifierOf(name) is { } key && document.IsConfirmed(name, key) ? OntologyNames.ColumnOf(key, document.SlotOf(name, key)!) : null;
-        return new JoinThing(name, read.Query, columns, details, id);
+        return new JoinThing(name, read.Source, read.Statement, read.Query, columns, details, id);
     }
 
     private static string SourceOf(string source) => ReferenceSyntax.Store.ReferencedNames(source) is [var store] ? ReferenceSyntax.Store.Reference(store) : source;

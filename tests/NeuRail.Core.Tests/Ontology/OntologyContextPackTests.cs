@@ -96,6 +96,14 @@ public sealed class OntologyContextPackTests
     }
 
     [Fact]
+    public void Reads_TwoLinkedTablesOnOneSource_TakeTheStricterFloor()
+    {
+        var one = OntologyContextPackBuilder.Reads(Invoices, ["Customer"], [new TableSource("invoices", "a", "Sales"), new TableSource("Invoices", "b") { Floor = Sensitivity.Confidential }, new TableSource("invoices", "c") { Floor = Sensitivity.Internal }], null, 10);
+
+        Assert.Equal(("Sales", Sensitivity.Confidential), (one.Reads.Single().Query.Ontology, one.Reads.Single().Query.Floor));
+    }
+
+    [Fact]
     public void Reads_NoSourceNoDetailsOrNotATable_Skipped()
     {
         var yaml = """

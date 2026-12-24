@@ -222,7 +222,7 @@ public static class OntologyContextPackBuilder
             reads.Add(new OntologyPlannedRead(
                 thing,
                 source,
-                query with { Ontology = name, Thing = thing, Name = thing, Floor = linked?.Floor },
+                query with { Ontology = name, Thing = thing, Name = thing, Floor = Floor(sources, source) },
                 document.ValuesOf(thing) is not null
                     ? string.Create(CultureInfo.InvariantCulture, $"SELECT DISTINCT {columns[0]} FROM {table} (at most {maxRows} values)")
                     : string.Create(CultureInfo.InvariantCulture, $"SELECT {string.Join(", ", columns)} FROM {table} (at most {maxRows} rows, confirmed details only)")));
@@ -230,6 +230,10 @@ public static class OntologyContextPackBuilder
 
         return (reads, skipped);
     }
+
+    // Two Data Tables on one source may set different floors: the stricter one holds for every read of it.
+    private static Sensitivity? Floor(IReadOnlyCollection<TableSource>? sources, string source) =>
+        sources?.Where(each => string.Equals(each.Source, source, StringComparison.OrdinalIgnoreCase)).Max(each => each.Floor);
 
     /// <summary>
     /// How a thing's table is read, as <c>neurail.source</c> and <c>neurail.table</c> name it: a database table, or a CSV
