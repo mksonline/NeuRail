@@ -2,6 +2,7 @@ using System.Text;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
@@ -108,6 +109,31 @@ public sealed class MapLayerReadTests : IAsyncLifetime
         Assert.Equal("Email", await MaskedAsync(Select("SELECT Email FROM Employees")));
         await SayAsync("hr-db", "Customers", Lower("Email"));
         Assert.Equal(string.Empty, await MaskedAsync(Select("SELECT Email FROM Employees")));
+    }
+
+    /// <summary>What was lowered goes on showing when the source changes, so the run says it until someone looks (DEC-133), also through an ontology.</summary>
+    [Fact]
+    public async Task Read_LoweredOnTheSourceThatChangedSince_Reminds()
+    {
+        await AddAsync("Own", Hr.Replace("  Email: {}", "  Email: { annotations: { neurail.sensitivity: internal } }", StringComparison.Ordinal));
+        await SayAsync("hr-db", "Employees", Lower("Email"));
+        await SayAsync("hr-db", "Customers", Lower("Email"));
+        Assert.Empty(await RemindersAsync(Employees));
+
+        _stores.Files["hr.db"] = InvoicesDb.Create("""
+            CREATE TABLE Employees (id INTEGER PRIMARY KEY, Email INTEGER, city TEXT);
+            INSERT INTO Employees VALUES (1, 5550100, 'Lima');
+            CREATE TABLE Customers (id INTEGER PRIMARY KEY, Email TEXT);
+            INSERT INTO Customers VALUES (1, 'di@example.com');
+            """);
+
+        Assert.Contains("Email was text and is a whole number", Assert.Single(await RemindersAsync(Employees)), StringComparison.Ordinal);
+        Assert.Single(await RemindersAsync(Select("SELECT upper(e.Email) AS x FROM Employees e")));
+        Assert.Equal(string.Empty, await MaskedAsync(Employees));
+
+        // Nothing of it counts here: another table, and an ontology that says itself what shows.
+        Assert.Empty(await RemindersAsync(Employees with { Table = "Customers" }));
+        Assert.Empty(await RemindersAsync(Employees with { Ontology = "Own" }));
     }
 
     [Fact]
@@ -307,6 +333,13 @@ public sealed class MapLayerReadTests : IAsyncLifetime
     {
         await using var scope = _host.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<IDataTableSource>().ReadAsync(query, Token);
+    }
+
+    private async Task<List<string>> RemindersAsync(DataTableQuery query)
+    {
+        var issues = new List<ValidationIssue>();
+        await ReadAsync(query with { Report = issues.Add });
+        return [.. issues.Where(issue => issue.Code == IssueCodes.SourceChangedSinceReview).Select(issue => issue.Message)];
     }
 
     private async Task<string> MaskedAsync(DataTableQuery query) =>

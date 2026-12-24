@@ -36,7 +36,7 @@ internal static class TableLabels
             table = Shared(OntologySensitivity.Apply(table, null, query.Floor), read, shared);
             table = shown is not { Count: > 0 } ? table
                 : Relabelled(table, (column, i) => shown.TryGetValue(i, out var label) ? SensitivityHints.Stricter(label, query.Floor ?? Sensitivity.Public) : column.Sensitivity);
-            return Spelled(table, query, read, shared, NothingStated);
+            return Spelled(table, query, read, shared, NothingStated, shown);
         }
 
         var (labels, stated) = Labels(document, read);
@@ -54,8 +54,9 @@ internal static class TableLabels
 
     // A file's name is its name without the ending too, and its place spells both: hidden in one, it can't show in another,
     // nor when the ontology keeps the hidden one out of the read. OntologyColumnLabels says so of what an ontology states;
-    // this is for what was found by the values and by earlier reads.
-    private static Table Spelled(Table table, DataTableQuery query, TableRead read, SharedTags shared, HashSet<string> stated)
+    // this is for what was found by the values and by earlier reads. What a person or the ontology shows on purpose stays
+    // shown: a name of either kind, and with no ontology also the place.
+    private static Table Spelled(Table table, DataTableQuery query, TableRead read, SharedTags shared, HashSet<string> stated, IReadOnlyDictionary<int, Sensitivity>? shown = null)
     {
         if (!ReferenceSyntax.Store.HasReferences(read.Source) || !StoreFolder.IsFolder(read.Named))
         {
@@ -70,7 +71,8 @@ internal static class TableLabels
             hidden = SensitivityHints.LookSensitive(table.Rows.Select(row => Path.GetFileNameWithoutExtension(Table.CellText(row[0]))).Where(name => name.Length > 0).Take(SensitivityHints.MaxSampleValues));
         }
 
-        return hidden ? Relabelled(table, (_, _) => Sensitivity.Confidential) : table;
+        return !hidden ? table
+            : Relabelled(table, (column, i) => shown?.ContainsKey(i) == true || (stated.Contains(column.Name) && !string.Equals(column.Name, StoreFolder.Link, StringComparison.OrdinalIgnoreCase)) ? column.Sensitivity : Sensitivity.Confidential);
     }
 
     /// <summary>
@@ -210,4 +212,8 @@ internal static class TableLabels
 /// <param name="Named">How <c>neurail.table</c> names it; <see langword="null"/> for a query's result.</param>
 /// <param name="Tokens">For a query the user wrote, its tokens, so its result is labelled by where its values come from (<see cref="ResultLabels"/>).</param>
 /// <param name="Ontology">The ontology it was read under, if any.</param>
-internal sealed record TableRead(Table Table, string Source, string? Named, IReadOnlyList<QueryToken>? Tokens, OntologyDocument? Ontology);
+internal sealed record TableRead(Table Table, string Source, string? Named, IReadOnlyList<QueryToken>? Tokens, OntologyDocument? Ontology)
+{
+    /// <summary>The tables whose lowered tags count in this read because the ontology says nothing about the column (DEC-134).</summary>
+    public IReadOnlyList<OntologyTableKey> Lowered { get; init; } = [];
+}

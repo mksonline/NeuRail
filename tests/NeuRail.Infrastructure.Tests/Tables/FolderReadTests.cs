@@ -3,6 +3,7 @@ using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.DocumentStores;
+using NeuRail.Infrastructure.Tests.Descriptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -134,20 +135,35 @@ public sealed class FolderReadTests : IAsyncLifetime
     [Fact]
     public async Task Read_Folder_NamesLookPersonal_MasksEveryColumn()
     {
-        await using (var scope = _host.CreateScope())
-        {
-            var stores = scope.ServiceProvider.GetRequiredService<IDocumentStores>();
-            Directory.CreateDirectory(Path.Join(scope.ServiceProvider.GetRequiredService<DocumentStoreRoots>().Find("Documents")!.FullPath, "people"));
-            foreach (var name in new[] { "123-45-6789", "223-45-6789", "323-45-6789", "423-45-6789" })
-            {
-                await stores.AddAsync("HR", $"people/{name}.jpg", new MemoryStream([1]), Token);
-            }
-        }
-
+        await AddPeopleAsync();
         await AddAsync("PlaceOnly", "slots: [link]", "link: {}", "people/");
 
         Assert.Equal(["name", "file", "link"], await MaskedAsync(Photos with { Path = "people/" }));
         Assert.Equal(["link"], await MaskedAsync(Photos with { Path = "people/", Ontology = "PlaceOnly" }));
+    }
+
+    /// <summary>What a person lowers stays lowered (R6.9): reads that find the names again don't mask it.</summary>
+    [Fact]
+    public async Task Read_Folder_APersonLoweredItsNames_TheyShow()
+    {
+        await AddPeopleAsync();
+        await MaskedAsync(Photos with { Path = "people/" });
+
+        await _host.SayAsync("$store:HR", "people/", SourceSaying.Lower("name"));
+        Assert.Equal(["file", "link"], await MaskedAsync(Photos with { Path = "people/" }));
+
+        await SayAgainAsync("name", "file", "link");
+        Assert.Empty(await MaskedAsync(Photos with { Path = "people/" }));
+    }
+
+    [Fact]
+    public async Task Read_Folder_TheOntologyShowsItsNames_TheyShow()
+    {
+        // With their ending these names still look personal, so file is found where the ontology says nothing of it.
+        await AddPeopleAsync("ana@example.com", "bo@example.com", "cy@example.com", "di@example.com");
+        await AddAsync("Shown", "slots: [name, file, link]", "name: { annotations: { neurail.sensitivity: internal } }\n  file: {}\n  link: {}", "people/");
+
+        Assert.Equal(["file", "link"], await MaskedAsync(Photos with { Path = "people/", Ontology = "Shown" }));
     }
 
     [Fact]
@@ -181,6 +197,20 @@ public sealed class FolderReadTests : IAsyncLifetime
         });
         await db.SaveChangesAsync(Token);
     });
+
+    // Files called by what looks personal, an ID number unless said.
+    private async Task AddPeopleAsync(params string[] names)
+    {
+        await using var scope = _host.CreateScope();
+        var stores = scope.ServiceProvider.GetRequiredService<IDocumentStores>();
+        Directory.CreateDirectory(Path.Join(scope.ServiceProvider.GetRequiredService<DocumentStoreRoots>().Find("Documents")!.FullPath, "people"));
+        foreach (var name in names.Length > 0 ? names : ["123-45-6789", "223-45-6789", "323-45-6789", "423-45-6789"])
+        {
+            await stores.AddAsync("HR", $"people/{name}.jpg", new MemoryStream([1]), Token);
+        }
+    }
+
+    private Task SayAgainAsync(params string[] columns) => _host.SayAsync("$store:HR", "people/", [.. columns.Select(SourceSaying.Lower)]);
 
     private async Task<IEnumerable<string>> MaskedAsync(DataTableQuery query) =>
         (await ReadAsync(query)).Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name);

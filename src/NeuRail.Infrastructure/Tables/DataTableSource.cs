@@ -117,7 +117,7 @@ internal sealed partial class DataTableSource(
     // The edits hold whatever changed; the run only says that someone should look at them again, until someone did.
     private static ValidationIssue? Reminder(LoweredResult lowered)
     {
-        const string Advice = "Press Ontology on this Data Table to look through it. Save or accept it there and this reminder stops.";
+        const string Advice = "Press Ontology on a Data Table that reads it to look through it. Save or accept it there and this reminder stops.";
         if (lowered.Due is [var (table, review), ..])
         {
             var marks = review.Marks.Take(5).Select(mark => mark.IsGone ? $"{mark.Column} is gone" : $"{mark.Column} was {mark.WasWords} and is {mark.NowWords}");
@@ -214,7 +214,7 @@ internal sealed partial class DataTableSource(
         }
 
         var source = ReferenceSyntax.Store.Reference(store);
-        return new TableRead(table, source, file.Key, null, MapLowerings.For(laid, source, file.Key, null));
+        return MapLowerings.Read(table, source, file.Key, null, laid);
     }
 
     // A file read under an ontology keeps only what it confirmed, as a database read selects only confirmed columns:
@@ -275,7 +275,7 @@ internal sealed partial class DataTableSource(
             return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table;
-        return (new TableRead(table, name, query.Table, tokens, MapLowerings.For(laid, name, query.Table, tokens)), database);
+        return (MapLowerings.Read(table, name, query.Table, tokens, laid), database);
     }
 
     // The second wall (DEC-131) refused what QueryGuard let through: a gap in the check, so the log says so, without the

@@ -101,6 +101,7 @@ Rules:
 ```
 - Ontologies are referenced as `$onto:Name` (DEC-069, M11.2b) in a widget's ontology field, such as Data Table's `ontology` (Advanced group). The file stores the reference as written, never the ontology itself; the ontology lives in the workspace, in YAML or JSON, a LinkML subset with `neurail.*` annotations (`source`, `table`, `column`, `status`, `match`, `sensitivity`). With one, QueryGuard lets the query read only confirmed things, details and links (FCH7407, FCH7408), and a whole-table read selects the confirmed columns only. `formatVersion` stays 1.
 - Three keys say what one table really holds (M18.1, DEC-124). On a class, `neurail.values_of: <column>` makes the thing from a column: one per distinct, non-empty value of that column of `neurail.table`, with one detail that reads the column and is its identifier (FCH7114, FCH7209). On a slot, `title` is what a link's arrow says, 1 to 60 characters on one line (FCH7210), and `aliases` lists other words for a detail or a link. They are written after `description`; a document without them is written as before.
+- `neurail.table: photos/`, a path of a store that ends in a slash, makes a folder a thing (M21, DEC-134): one per file directly in it, with the text columns `name` (without its ending), `file` and `link` (`$store:HR/photos/101.jpg`). A document without one is read and written as before.
 - Files a widget makes have the data type `file` (DEC-099, M13.4): a link to the file kept in the project's workspace (its artifact, name and family), never its bytes. Presentation (`deckFile`, `handoutFile`), Doodle Video (`video`, `captionsFile`, `renderPlan`), Audio Narration (`audio`, `transcriptFile`), Document Writer (`wordFile`, `pdfFile`, `markdownFile`) and Spreadsheet Writer (`file`) output links and have a `fileName` property instead of Save as, If the file exists and an output-only Store. Save to Store's optional `files` input (many) saves linked files to a store by family, under one free name per family. A `file → text` converter gives the name and size. Version 1 of those widgets is upgraded on read (§6). `formatVersion` stays 1.
 - Presentation's `Deck` output has the data type `deck` (DEC-086, DEC-096): the deck file's link (DEC-099) and the deck manifest, with a `deck → text` converter (the title, the path, then each slide's title and spoken notes). The package itself (manifest, each chart's rows, pictures) is kept as artifacts, never in the workflow file. `formatVersion` stays 1.
 - Data Table's optional `sheet` names the sheet to read from an `.xlsx` file; empty or absent is the first one (DEC-129, M18). `formatVersion` stays 1.
@@ -211,7 +212,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7105 | error | Two names clash: a class, type or enum with the same name, or two that differ only in case | Rename one. |
 | FCH7106 | warning | A link points to a thing with no identifier, so it can't be matched | Mark one of the target's details `identifier: true`. |
 | FCH7107 | warning | `neurail.source` names no database credential or `$store:` of this workspace | Pick a source that exists, or add it first. |
-| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested | Check the name, or read the sources again. |
+| FCH7108 | warning | `neurail.table` or `neurail.column` isn't in the source NeuRail found when it last suggested; not said of a folder in a guess made before folders could be read | Check the name, or read the sources again. |
 | FCH7109 | error | A value looks like a connection string, credential or secret, which an ontology never holds | Remove it; connections live in Credentials. |
 | FCH7110 | error | An ontology name is empty, too long or holds control characters | Use a short name of letters, digits and `_`. |
 | FCH7111 | warning | A `slot_usage` narrows a slot its class doesn't have | Add the slot to the class, or remove the usage. |
@@ -222,7 +223,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH7202 | error | Classes form an `is_a` cycle | Break the cycle. |
 | FCH7203 | error | Imports form a cycle | Break the cycle. |
 | FCH7204 | error | A slot's `minimum_cardinality` is above its `maximum_cardinality` | Swap or fix them. |
-| FCH7205 | error | A link joins a number to text: its column and the target's identifier have different kinds of type | Give both the same kind of type. |
+| FCH7205 | error | A link joins a number to text: its column and the target's identifier have different kinds of type; a link into a folder is left out, since file names are always text | Give both the same kind of type. |
 | FCH7206 | error | A class has more than one identifier | Keep one `identifier: true`. |
 | FCH7207 | error | An alias is used by two things, or is another thing's name; or, within one thing, by two of its details and links | Give each word to one thing, or to one detail or link of a thing. |
 | FCH7208 | error | An identifier holds many values, so it can't identify one thing | Remove `multivalued` from it. |

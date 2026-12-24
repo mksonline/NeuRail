@@ -1,6 +1,7 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.Ontologies;
 
 namespace NeuRail.Infrastructure.Tables;
@@ -13,22 +14,25 @@ namespace NeuRail.Infrastructure.Tables;
 /// </summary>
 internal static class MapLowerings
 {
-    /// <summary>The ontology one read is labelled by.</summary>
-    /// <param name="ontology">The ontology the read names, or <see langword="null"/>.</param>
+    /// <summary>One read, with the ontology it is labelled by: what people said on its sources laid in, without the lowered tags that this read can't be sure of.</summary>
+    /// <param name="table">The table read.</param>
     /// <param name="source">The source read: the credential's name, or the store's reference.</param>
     /// <param name="named">The table or file, as the read writes it; <see langword="null"/> for a query.</param>
     /// <param name="tokens">For a query, its tokens.</param>
-    /// <returns>The ontology with what people said on its sources, without the lowered tags that this read can't be sure of.</returns>
-    public static OntologyDocument? For(LaidOntology? ontology, string source, string? named, IReadOnlyList<QueryToken>? tokens)
+    /// <param name="ontology">The ontology the read names, or <see langword="null"/>.</param>
+    /// <returns>The read.</returns>
+    public static TableRead Read(Table table, string source, string? named, IReadOnlyList<QueryToken>? tokens, LaidOntology? ontology)
     {
+        var read = new TableRead(table, source, named, tokens, ontology?.Laid);
         if (ontology is not { } both || ReferenceEquals(both.Map, both.Laid))
         {
-            return ontology?.Laid;
+            return read;
         }
 
         var (map, laid) = (both.Map, both.Laid);
         var isFile = ReferenceSyntax.Store.HasReferences(source);
         var classes = laid.Classes;
+        var lowered = new List<OntologyTableKey>();
         foreach (var (name, thing) in laid.Classes)
         {
             if (!ReferenceEquals(thing, map.Classes[name])
@@ -36,22 +40,33 @@ internal static class MapLowerings
                 && OntologyTableKey.SourceOf(home.Source) == OntologyTableKey.SourceOf(source))
             {
                 var isTable = tokens is not null ? IsOnly(tokens, home.Table) : IsSame(named!.Trim(), home.Table, isFile);
-                classes = classes.SetItem(name, WithoutLowered(map, laid, name, column => isTable && (tokens is null || !HasSchema(home.Table) || IsWrittenSo(tokens, column))));
+                classes = classes.SetItem(name, WithoutLowered(map, laid, name, column => isTable && (tokens is null || !SourceStructure.HasSchema(home.Table) || IsWrittenSo(tokens, column)), out var isLowered));
+                if (isLowered)
+                {
+                    lowered.Add(OntologyTableKey.Of(home.Source!, home.Table));
+                }
             }
         }
 
-        return laid with { Classes = classes };
+        return read with { Ontology = laid with { Classes = classes }, Lowered = lowered };
     }
 
-    private static OntologyClass WithoutLowered(OntologyDocument map, OntologyDocument laid, string name, Func<string, bool> isSure)
+    private static OntologyClass WithoutLowered(OntologyDocument map, OntologyDocument laid, string name, Func<string, bool> isSure, out bool isLowered)
     {
         var thing = laid.Classes[name];
         var usage = thing.SlotUsage;
+        isLowered = false;
         foreach (var (detail, slot) in thing.SlotUsage)
         {
             if (OntologySensitivity.Label(slot) is < Sensitivity.Confidential && map.SlotOf(name, detail) is { } own
-                && !own.Annotations.ContainsKey(OntologyAnnotations.Sensitivity) && !isSure(OntologyNames.ColumnOf(detail, own)))
+                && !own.Annotations.ContainsKey(OntologyAnnotations.Sensitivity))
             {
+                if (isSure(OntologyNames.ColumnOf(detail, own)))
+                {
+                    isLowered = true;
+                    continue;
+                }
+
                 usage = usage.SetItem(detail, slot with
                 {
                     Annotations = slot.Annotations.Remove(OntologyAnnotations.Sensitivity).Remove(OntologyAnnotations.SensitivityOverride),
@@ -64,9 +79,7 @@ internal static class MapLowerings
 
     // A source with schemas names its tables with them. One without, such as SQLite, takes a name in any case.
     private static bool IsSame(string written, string table, bool isFile) =>
-        string.Equals(written, table, isFile || HasSchema(table) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
-
-    private static bool HasSchema(string table) => table.Contains('.', StringComparison.Ordinal);
+        string.Equals(written, table, isFile || SourceStructure.HasSchema(table) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     // Such a source can also tell Note from note, two columns of one table; the ontology's check of a query can't.
     private static bool IsWrittenSo(IReadOnlyList<QueryToken> tokens, string column) =>

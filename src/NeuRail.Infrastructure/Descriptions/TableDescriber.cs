@@ -49,28 +49,40 @@ internal sealed partial class TableDescriber(SourceDescriptionStore store, Sourc
         var rows = key is { } whole ? await RowsAsync(workspaceId, read, whole, LookOnceAsync, cancellationToken).ConfigureAwait(false)
             : await store.FindAsync(workspaceId, OntologyTableKey.SourceOf(read.Source), names, cancellationToken).ConfigureAwait(false);
 
-        // A named ontology comes with the lowered tags laid in where it is silent (WorkspaceOntologies), so its labels say what shows.
-        var lowered = read.Ontology is not null || !edited.Exists(each => each.Edits.Lowered.Any()) || LoweredColumns.ShapeOf(read) is not { } shape ? LoweredResult.None
-            : await LoweredAsync(workspaceId, read, shape, edited, LookOnceAsync, cancellationToken).ConfigureAwait(false);
+        if (read.Ontology is not null)
+        {
+            // It comes with the lowered tags laid in where it is silent (WorkspaceOntologies), so its labels say what shows.
+            var used = edited.Where(each => each.Edits.Lowered.Any() && read.Lowered.Any(each.Key.MayBe)).ToList();
+            return (new SharedTags(rows, raised), used.Count == 0 ? LoweredResult.None : await LookedAsync(workspaceId, looks => Due(used, looks), LoweredResult.None, LookOnceAsync, cancellationToken).ConfigureAwait(false));
+        }
+
+        var lowered = !edited.Exists(each => each.Edits.Lowered.Any()) || LoweredColumns.ShapeOf(read) is not { } shape ? LoweredResult.None
+            : await LookedAsync(workspaceId, looks => LoweredColumns.Of(read, shape, edited, looks), LoweredResult.NotKnown(read, shape, edited), LookOnceAsync, cancellationToken).ConfigureAwait(false);
         return (new SharedTags(rows, raised), lowered);
     }
 
     // A source that can't be looked at says nothing of its columns, so none shows; the read itself never fails for it.
-    private async Task<LoweredResult> LoweredAsync(
-        Guid workspaceId, TableRead read, ReadShape shape, List<EditedObject> edited, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
+    private async Task<LoweredResult> LookedAsync(
+        Guid workspaceId, Func<SourceLooks, LoweredResult> find, LoweredResult unknown, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(Limit);
         try
         {
-            return LoweredColumns.Of(read, shape, edited, await look(limit.Token).ConfigureAwait(false));
+            return find(await look(limit.Token).ConfigureAwait(false));
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             Log.NotDescribed(logger, workspaceId, exception.GetType().Name);
-            return LoweredResult.NotKnown(read, shape, edited);
+            return unknown;
         }
     }
+
+    // Which of the tables whose lowered tags are used changed since someone looked.
+    private static LoweredResult Due(List<EditedObject> used, SourceLooks looks) => LoweredResult.None with
+    {
+        Due = [.. looks.All.SelectMany(look => used.Where(each => each.Object == look.Structure.Object && each.IsOf(look.Structure)).Select(each => (look.Structure.Name, Review: SourceReview.Of(look.Structure, each.Edits, looks.Place)))).Where(each => each.Review.IsDue)],
+    };
 
     private async Task<List<SourceDescription>> RowsAsync(
         Guid workspaceId, TableRead read, OntologyTableKey key, Func<CancellationToken, Task<SourceLooks>> look, CancellationToken cancellationToken)
