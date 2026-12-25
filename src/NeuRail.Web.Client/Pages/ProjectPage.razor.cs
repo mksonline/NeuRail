@@ -698,6 +698,8 @@ public sealed partial class ProjectPage : IDisposable
     // The token of the run this page follows; cancelling it only stops following (R8.10).
     private CancellationToken FollowToken()
     {
+        // Whoever still follows on the old token stops reading: it would hold one of the run's reader places.
+        _run?.Cancel();
         _run?.Dispose();
         _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
         _stopWhenStarted = false;
@@ -724,6 +726,12 @@ public sealed partial class ProjectPage : IDisposable
     {
         try
         {
+            // A run that ended, opened from Executions (?run=), stays on the page: a live run of the caller's doesn't take its place.
+            if (session.Run.Stored is { Stage: not (RunStage.Queued or RunStage.Running) })
+            {
+                return;
+            }
+
             if (await Editor.GetActiveRunAsync(Id, WorkflowDocument.MainId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
             {
                 return;

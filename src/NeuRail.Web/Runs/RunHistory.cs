@@ -117,7 +117,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
 
     /// <summary>
     /// Stores how a run ended, however it ended (a refusal, a failure, a stop or the server stopping): its status, its
-    /// events and its labels, and the audit record of its end. The Chat message leaves the saved request here.
+    /// events and its labels, and the audit record of its end. The Chat message was never in the saved request.
     /// </summary>
     /// <param name="job">The run.</param>
     /// <param name="events">The run's events, in the form they are stored (<see cref="ToStore"/>).</param>

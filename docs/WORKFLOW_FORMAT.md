@@ -159,7 +159,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH3009 | error | Replaced by FCH7401–FCH7413 in M11.2a (DEC-075); no longer reported | — |
 | FCH3010 | error | A Calculate formula, match or group by can't be read (R2.12) | The message names the formula or line and the problem, such as an unknown column or a missing `)`. |
-| FCH3011 | warning (Check) · error (export) | A property value looks like a secret, such as an API key pasted into a field (DEC-109); the message names the widget and property, never the value. An export of the project is refused | Keep it as an API key and write `$api:Name`, or as a variable |
+| FCH3011 | warning (Check) · error (export) | A property value looks like a secret, such as an API key pasted into a field (DEC-109); the message names the widget and property, never the value. An export of the project is refused | Keep it as an API key and write `$api:Name`, or as a variable. Versions saved with it keep it (History): change the key at its provider too |
 | FCH3012 | warning | A widget was saved by a newer version of its type than this server has (DEC-120); it is read and saved as it is, and settings the newer version added are reported as unknown | Update NeuRail, or the package the widget comes from. |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |

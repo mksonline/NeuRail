@@ -67,7 +67,8 @@ public static class ClaudeDemo
     public static IReadOnlyList<Tool> Tools(string folder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-        var notes = Path.Join(folder, NotesFile).Replace("'", "''", StringComparison.Ordinal);
+        // PowerShell ends a single-quoted text at ' and at the four curly single quotes; doubling each keeps the path one text.
+        var notes = string.Concat(Path.Join(folder, NotesFile).Select(character => character is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B' ? $"{character}{character}" : $"{character}"));
         return
         [
             new Tool(

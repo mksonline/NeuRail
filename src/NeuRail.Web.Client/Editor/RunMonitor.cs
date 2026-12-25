@@ -208,7 +208,19 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
             Apply(runEvent);
         }
 
-        Stop(null);
+        if (run.Run.Stage is Api.RunStage.Queued or Api.RunStage.Running)
+        {
+            // A run that hasn't ended has no record to replay yet, and nothing here stopped it (audit, Iteration 8).
+            IsRunning = false;
+            Log(null, RunLevel.Info, run.Run.Stage == Api.RunStage.Queued
+                ? "This run hasn't started yet: it waits for a place. Open it again when it has ended."
+                : "This run hasn't ended yet. Open it again when it has; its starter sees it live on the project's page.");
+        }
+        else
+        {
+            Stop(null);
+        }
+
         Changed?.Invoke();
     }
 

@@ -105,6 +105,18 @@ public sealed class ClaudeDemoTests : IAsyncLifetime
         Assert.Contains($"\"credential\": \"{ClaudeDemo.CredentialName}\"", files[ClaudeDemo.ProjectFile], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("C:/Users/O'Brien/demo", "O''Brien")]
+    [InlineData("C:/Users/O\u2019Brien/demo", "O\u2019\u2019Brien")]
+    [InlineData("C:/Users/\u2018x\u201A\u201B/demo", "\u2018\u2018x\u201A\u201A\u201B\u201B")]
+    public void Tools_FolderWithAQuoteInItsName_StaysOneTextInTheScript(string folder, string expected)
+    {
+        // Audit, Iteration 8: PowerShell ends a single-quoted text at a curly quote too.
+        var script = ClaudeDemo.Tools(folder).Single(tool => tool.Name == "add_note").Script;
+
+        Assert.Contains(expected, script, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Import_AfterTheCredentialAndTheTools_BringsTheProjectWithNothingToSay()
     {

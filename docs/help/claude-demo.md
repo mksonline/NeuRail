@@ -10,13 +10,15 @@ You need: a Claude API key (from the Claude Console; the runs are short, and Ant
 ```
 dotnet run scripts/make-claude-demo.cs C:\neurail-claude-demo
 ```
-The folder gets `claude-demo.flowchemy.json` (the project), `tools/find_order.ps1` and `tools/add_note.ps1`, `notes.txt` (where `add_note` writes) and `README.md` (the two tools' fields, ready to copy). Any folder will do; a second run keeps `notes.txt`.
+Use a new, empty folder: the script refuses a folder that holds other files. The folder gets `claude-demo.flowchemy.json` (the project), `tools/find_order.ps1` and `tools/add_note.ps1`, `notes.txt` (where `add_note` writes) and `README.md` (the two tools' fields, ready to copy). A second run into the same folder keeps `notes.txt`.
 
 ## 2. Start NeuRail with tools turned on
 ```
 dotnet run --project src/NeuRail.Web -- --Flowchemy:Tools:Enabled=true --Flowchemy:Tools:AllowWithoutNetworkIsolation=true
 ```
 Open https://localhost:7080 and sign in as the administrator. The second setting is for Windows, which can't cut a tool off from the network; on Linux leave it out. Both hold for this start only.
+
+**For your own computer only.** While NeuRail runs like this, every tool on its Tools page can run, as your account, and on Windows with the network even where a tool says "no network". Start it the usual way again after the demo.
 
 ## 3. Put your key in its place
 1. **Credentials** → **Add Claude (Anthropic)**.
@@ -25,7 +27,7 @@ Open https://localhost:7080 and sign in as the administrator. The second setting
 4. **API key:** `PASTE-YOUR-CLAUDE-KEY-HERE` ← replace this with your key.
 5. **Save**, then **Test**. It says *Connected: Claude accepts the API key.* A refused key says so and what to do.
 
-To change the key later: **Credentials** → `Claude demo` → **Edit**.
+To change the key later: **Credentials** → `Claude demo` → **Edit**. The questions, what the tools return and the answers go to Anthropic, under the terms of the key's account. When you are done, delete the credential, or revoke the key in the Claude Console.
 
 ## 4. Add the two tools
 **Tools** → **Add tool**, twice, with the fields from the folder's `README.md`:

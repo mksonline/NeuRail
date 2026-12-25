@@ -14,6 +14,13 @@ if (args.Length != 1)
 }
 
 var folder = Path.GetFullPath(args[0]);
+// It writes README.md and more, so it takes only a new folder or one it made before.
+if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any() && !File.Exists(Path.Join(folder, ClaudeDemo.ProjectFile)))
+{
+    Console.Error.WriteLine($"{folder} holds other files. Give a new or empty folder.");
+    return 2;
+}
+
 foreach (var (name, text) in ClaudeDemo.Files(folder))
 {
     var path = Path.Join(folder, name);

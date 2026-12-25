@@ -6,7 +6,7 @@ When you press **Run**, the server saves your request first and then runs it. Th
 - **You can close the tab or reload the page.** The run goes on. When you open the project again while it still runs, the Run panel opens, catches up from the first event and goes on.
 - **A lost connection doesn't lose the run.** The page takes the run up again where it left off. If it can't, it says so; the run itself still finishes, and **Executions** shows how.
 - **Cancel stops the run.** It is the only way to stop one, and only you can stop a run you started.
-- A run that waits for you (at a breakpoint, or when an Agent asks before it acts) waits for 15 minutes by default, then ends.
+- A run that waits for you at a breakpoint waits for 15 minutes by default, then ends. A question an Agent asks before it acts waits as long; without an answer it counts as refused, and the run goes on.
 - You can have 10 runs waiting or running at once. One more is refused until one ends.
 
 ## Pause, step and continue
@@ -47,6 +47,8 @@ Open **History** from the project's settings menu to:
 - **Restore** a version. This saves its content as a new version, so nothing is lost: version 2 restored on top of version 5 becomes version 6. If someone saved the workflow since you opened the page, Restore asks you to reload first.
 
 Versions stay with the project in your NeuRail. An export holds the workflow as it is now, without its history.
+
+A version holds everything that was saved, also a password or key that was typed into a field. If Check warned about one (FCH3011) and you moved it to an API key, the earlier versions still hold it: change the key at its provider too.
 
 ## What is kept
 - The run's request: its options and the run inputs you typed. A Chat message is kept only when **Memory** is on.
