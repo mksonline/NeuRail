@@ -12,11 +12,12 @@ namespace NeuRail.Engine;
 /// <summary>
 /// The <see cref="IWidgetContext"/> of one widget in a run. Inputs come from the outputs of upstream widgets, in link
 /// order, converted when the ports' data types differ and combined as each input's Combine setting says (R1.48); a
-/// missing or <see langword="null"/> output counts as no value. Outputs are shared read-only with every widget
-/// downstream (fan-out), and each must fit the output-size quota.
+/// missing or <see langword="null"/> output counts as no value. A step's outputs are kept in <see cref="Written"/>
+/// until the step ends (AR-F23); the runner then shares them read-only with every widget downstream (fan-out). Each
+/// must fit the output-size quota.
 /// </summary>
 /// <param name="widget">The widget being run.</param>
-/// <param name="state">The run: its outputs so far (the widget's are added), services, references, live events and control.</param>
+/// <param name="state">The run: its outputs so far, services, references, live events and control.</param>
 /// <param name="dataTypes">The data types, to label published results and measure outputs.</param>
 /// <param name="logger">The host's logger for the widget's type; the widget gets it behind a <see cref="WidgetLogger"/>.</param>
 /// <param name="run">The run, workspace and widget ids.</param>
@@ -35,6 +36,18 @@ internal sealed class RunWidgetContext(
     private readonly List<ValidationIssue> _reported = [];
     private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = state.Outputs;
     private readonly RunReferences _references = state.References;
+
+    /// <summary>
+    /// The step's inputs as they were when it was prepared, in link order, before Combine; <see langword="null"/> for a
+    /// frame owner's context before its step, which reads the run's outputs as they are.
+    /// </summary>
+    public IReadOnlyList<(ResolvedLink Link, object Value)>? Given { get; init; }
+
+    /// <summary>
+    /// What the step set, by port id, until the runner takes it (<see cref="RunState.Take"/>); <see langword="null"/>
+    /// for a frame owner's context before its step, which writes into the run's outputs.
+    /// </summary>
+    public Dictionary<string, object>? Written { get; init; }
 
     /// <summary>The tokens this step's model calls report (DEC-091).</summary>
     public UsageCounter Usage { get; } = new();
@@ -349,7 +362,15 @@ internal sealed class RunWidgetContext(
         ArgumentNullException.ThrowIfNull(port);
         if (value is null)
         {
-            _outputs.Remove((widget.Id, port.Id));
+            if (Written is { } unset)
+            {
+                unset.Remove(port.Id);
+            }
+            else
+            {
+                _outputs.Remove((widget.Id, port.Id));
+            }
+
             return;
         }
 
@@ -360,7 +381,14 @@ internal sealed class RunWidgetContext(
                 "Give it a smaller input, or ask an administrator to raise the limit on a widget's output.");
         }
 
-        _outputs[(widget.Id, port.Id)] = value;
+        if (Written is { } written)
+        {
+            written[port.Id] = value;
+        }
+        else
+        {
+            _outputs[(widget.Id, port.Id)] = value;
+        }
     }
 
     /// <inheritdoc/>
@@ -402,11 +430,13 @@ internal sealed class RunWidgetContext(
     {
         ArgumentNullException.ThrowIfNull(ports);
         var ids = ports.Select(port => port.Id).ToHashSet(StringComparer.Ordinal);
-        return [.. Inputs(widget, _outputs).Where(item => ids.Contains(item.Link.ToPort.Id)).Select(item => item.Link.ToPort.Id)];
+        return [.. Linked().Where(item => ids.Contains(item.Link.ToPort.Id)).Select(item => item.Link.ToPort.Id)];
     }
 
     private List<(string? Name, object Value)> Linked(string portId) =>
-        [.. Inputs(widget, _outputs).Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
+        [.. Linked().Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
+
+    private IReadOnlyList<(ResolvedLink Link, object Value)> Linked() => Given ?? Inputs(widget, _outputs);
 
     // The length of the value as text: a table's cells as their text, a chart's drawing; other values aren't measured yet.
     private static long Size(object value) => value switch

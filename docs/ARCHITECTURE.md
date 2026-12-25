@@ -72,7 +72,7 @@ Detail: [architecture/widget-sdk.md](architecture/widget-sdk.md). How to write a
 - Saving sends the whole workflow document with its version; the server validates it and rejects stale versions (optimistic concurrency).
 
 ## 6. Execution (NeuRail.Engine)
-Detail: [architecture/execution.md](architecture/execution.md). Code: `src/NeuRail.Engine`; the run event records are in `NeuRail.Core.Runs`.
+Detail: [architecture/execution.md](architecture/execution.md). Code: `src/NeuRail.Engine`; the run event records are in `NeuRail.Core.Runs`. What a widget may ask of the host from M36 on is a design waiting for the owner's OK: [architecture/capability-context.md](architecture/capability-context.md) (DEC-152).
 1. **Check** with `WorkflowValidator`: the same checks for import, Check and runs (FCH3xxx properties and versions, FCH4xxx graph).
 2. **Order** the widgets topologically, ties in workflow order; a frame is one block.
 3. **Run** with `WorkflowRunner.RunAsync`, which returns `IAsyncEnumerable<RunEvent>`. Each widget is a new instance with its properties bound and its references (`$var:`, `$api:`, `$store:`) filled in. The step cache, kept artifacts, pins, branches, frames, requirements, the time limit per widget, token counts and sensitivity labels are all handled here, once, for every widget.
