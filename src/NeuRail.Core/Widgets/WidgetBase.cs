@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 
 namespace NeuRail.Core.Widgets;
@@ -148,7 +149,10 @@ public abstract class WidgetBase
         var error = WidgetValidator.Validate(this).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error);
         if (error is not null)
         {
-            throw new WidgetException(error.Message, error.Recommendation) { Code = error.Code };
+            var failure = new WidgetException(error.Message, error.Recommendation) { Code = error.Code };
+            // For the engine, which reports the property with the failure (R7.12, DEC-149).
+            failure.Data[nameof(WidgetFailed.Property)] = error.Path is null ? null : IssueTarget.PropertyOf(error.Path);
+            throw failure;
         }
 
         var missing = metadata.Inputs.FirstOrDefault(input => input.Required && !input.HasValue(this, context));

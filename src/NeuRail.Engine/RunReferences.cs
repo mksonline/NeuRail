@@ -151,6 +151,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             {
                 return new FillResult(null, null, true, Fail(
                     widget,
+                    property,
                     IssueCodes.ApiKeyRefused,
                     $"\"{property.Label}\" would send an API key over plain http to {insecure}, where anyone on the way could read it.",
                     "Use an https address; plain http is allowed only for this computer or a private network address."));
@@ -175,6 +176,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                 {
                     return new FillResult(null, null, true, Fail(
                         widget,
+                        property,
                         grant.Exists ? IssueCodes.ApiKeyRefused : IssueCodes.ApiKeyNotFound,
                         $"\"{property.Label}\": {grant.Message}",
                         grant.Recommendation));
@@ -199,6 +201,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         {
             return Fail(
                 widget,
+                property,
                 IssueCodes.ApiKeyNotAllowedHere,
                 $"\"{property.Label}\" refers to an API key, but it doesn't send its value to a server.",
                 "Use $api: only in a property that sends to a server, such as an Authorization header.");
@@ -207,12 +210,12 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         var query = QueryTemplate.Parameterize(text);
         if (query.Problem is { } problem)
         {
-            return Fail(widget, problem.Code, $"\"{property.Label}\": {problem.Message}", problem.Recommendation);
+            return Fail(widget, property, problem.Code, $"\"{property.Label}\": {problem.Message}", problem.Recommendation);
         }
 
         if (ReferenceSyntax.Variable.Tokenize(query.Text).Any(token => token.Kind == ReferenceTokenKind.Invalid))
         {
-            return Fail(widget, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $var: needs a variable name right after it.", "Write $var:Name.");
+            return Fail(widget, property, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $var: needs a variable name right after it.", "Write $var:Name.");
         }
 
         foreach (var fill in query.Fills)
@@ -230,6 +233,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                 {
                     return Fail(
                         widget,
+                        property,
                         IssueCodes.InvalidPropertyValue,
                         $"\"{property.Label}\" uses {{{{item}}}} or {{{{index}}}}, which only have a value inside a For Each frame.",
                         "Put the widget inside a For Each frame, or remove the fill.");
@@ -266,7 +270,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             }
             catch (ExpressionException exception)
             {
-                return Fail(widget, IssueCodes.InvalidExpression, $"\"{property.Label}\": {exception.Message}", "Correct the expression in the widget.");
+                return Fail(widget, property, IssueCodes.InvalidExpression, $"\"{property.Label}\": {exception.Message}", "Correct the expression in the widget.");
             }
         }
 
@@ -276,6 +280,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             {
                 return Fail(
                     widget,
+                    property,
                     IssueCodes.ApiKeyNotAllowedHere,
                     $"\"{property.Label}\" refers to an API key, but it doesn't send its value to a server.",
                     "Use $api: only in a property that sends to a server, such as an Authorization header.");
@@ -283,7 +288,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
             if (ReferenceSyntax.ApiKey.Tokenize(text).Any(token => token.Kind == ReferenceTokenKind.Invalid))
             {
-                return Fail(widget, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $api: needs a key name right after it.", "Write $api:Name.");
+                return Fail(widget, property, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $api: needs a key name right after it.", "Write $api:Name.");
             }
 
             keyed.Add(property);
@@ -308,6 +313,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             // (`$api:Svc{{item}}` with the item "Admin"): the keys sent are exactly those written in the widget.
             return Fail(
                 widget,
+                property,
                 IssueCodes.InvalidPropertyValue,
                 $"\"{property.Label}\": a variable or {{{{item}}}} next to $api: would change which API key is sent.",
                 "Keep $api:Name apart from $var: and {{item}}, for example with a space between them.");
@@ -339,6 +345,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         {
             return (null, Fail(
                 widget,
+                property,
                 IssueCodes.InvalidPropertyValue,
                 $"\"{property.Label}\" uses {{{{item}}}}, but item {loop.Index + 1} contains {syntax.Prefix}, which an item can't bring in.",
                 "Remove the reference from the item's data, or read the item through an input instead."));
@@ -366,6 +373,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             {
                 return Fail(
                     widget,
+                    property,
                     IssueCodes.ApiKeyNotAllowedHere,
                     $"\"{property.Label}\" refers to an API key, but it doesn't send its value to a server.",
                     "Use $api: only in a property that sends to a server.");
@@ -408,12 +416,13 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                     result.Append(text, token.Start, token.Length);
                     break;
                 case ReferenceTokenKind.Invalid:
-                    return (null, Fail(widget, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $var: needs a variable name right after it.", "Write $var:Name."));
+                    return (null, Fail(widget, property, IssueCodes.InvalidPropertyValue, $"\"{property.Label}\": $var: needs a variable name right after it.", "Write $var:Name."));
                 default:
                     if (!TryGetVariable(token.Name!, out var value))
                     {
                         return (null, Fail(
                             widget,
+                            property,
                             IssueCodes.VariableNotFound,
                             $"\"{property.Label}\" uses the variable {token.Name}, which has no value: it doesn't exist and no earlier step set it.",
                             "Add it on the Variables page, or set it with a Set Variable widget that runs earlier."));
@@ -500,8 +509,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         return bytes[0] == 10 || (bytes[0] == 172 && (bytes[1] & 0xF0) == 16) || (bytes[0] == 192 && bytes[1] == 168);
     }
 
-    private static Failure Fail(AnalyzedWidget widget, string code, string message, string? recommendation) =>
-        new(code, $"{widget.Label}: {message}", recommendation);
+    private static Failure Fail(AnalyzedWidget widget, PropertyDescriptor property, string code, string message, string? recommendation) =>
+        new(property.Id, code, $"{widget.Label}: {message}", recommendation);
 
     /// <summary>The result of <see cref="FillAsync"/>.</summary>
     /// <param name="Filled">The properties with variables and expressions filled in; never key values.</param>
@@ -522,10 +531,11 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     public sealed record BoundParameter(string PropertyId, string Name, string Filled, string Value);
 
     /// <summary>Why a step's properties couldn't be filled in.</summary>
+    /// <param name="Property">The property that couldn't be, by id.</param>
     /// <param name="Code">The issue code.</param>
     /// <param name="Message">What is wrong, never a value.</param>
     /// <param name="Recommendation">What to do.</param>
-    public sealed record Failure(string Code, string Message, string? Recommendation);
+    public sealed record Failure(string Property, string Code, string Message, string? Recommendation);
 
     /// <summary>What an expression reads: the run's variables and the results of steps that have run.</summary>
     private sealed class Scope(RunReferences references) : IExpressionScope

@@ -76,7 +76,7 @@ Detail: [architecture/execution.md](architecture/execution.md). Code: `src/NeuRa
 1. **Check** with `WorkflowValidator`: the same checks for import, Check and runs (FCH3xxx properties and versions, FCH4xxx graph).
 2. **Order** the widgets topologically, ties in workflow order; a frame is one block.
 3. **Run** with `WorkflowRunner.RunAsync`, which returns `IAsyncEnumerable<RunEvent>`. Each widget is a new instance with its properties bound and its references (`$var:`, `$api:`, `$store:`) filled in. The step cache, kept artifacts, pins, branches, frames, requirements, the time limit per widget, token counts and sensitivity labels are all handled here, once, for every widget.
-4. **Events** are the contract with the browser: `RunStarted`, then per widget `WidgetStarted` and `WidgetSucceeded`, `WidgetFailed` (with a code) or `WidgetSkipped`, then `RunCompleted`. In between come what a widget traces, the calls its model makes (`ToolCallReported`) and its questions (`ApprovalRequested`, `ApprovalAnswered`, DEC-141). Previews are redacted for secret shapes. Pause, step, edit and continue, replay and the Live Terminal read the same events.
+4. **Events** are the contract with the browser: `RunStarted`, then per widget `WidgetStarted` and `WidgetSucceeded`, `WidgetFailed` (with a code, and the property when it is about one) or `WidgetSkipped`, then `RunCompleted`. In between come what a widget traces, the calls its model makes (`ToolCallReported`) and its questions (`ApprovalRequested`, `ApprovalAnswered`, DEC-141). Previews are redacted for secret shapes. Pause, step, edit and continue, replay and the Live Terminal read the same events.
 5. **Limits** come from `EngineOptions` (the configuration keys in §7). Widgets run one at a time; the run stops at the first failure unless an input says to continue.
 
 ## 7. Server
@@ -124,7 +124,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 ## 11. Quality
 - One test project per source project; `NeuRail.TestKit` for shared fakes, fixtures and the widget harness.
 - Architecture tests for the dependency rules; security tests for every endpoint (401 when unauthenticated, 404 across workspaces). `NeuRail.Web.Tests` runs the real server in memory (`WebApplicationFactory`, Production environment over HTTPS); `NeuRail.Web.Client.Tests` renders the pages with bUnit over a fake API.
-- `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu, Windows and macOS, and enforces the coverage gates on Ubuntu.
+- `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu and Windows, and enforces the coverage gates on Ubuntu.
 
 ## 12. Approved, not built yet
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. Nothing at present.

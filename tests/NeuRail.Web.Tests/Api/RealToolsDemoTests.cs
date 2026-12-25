@@ -12,8 +12,8 @@ using NeuRail.Web.Client.Api;
 namespace NeuRail.Web.Tests.Api;
 
 /// <summary>
-/// The M13.4 demo with this machine's real tools (plan §10): the real environment detection, local voice (Windows or
-/// macOS voices, else Flite), Skia frames and FFmpeg, through the real app. Opt-in with <c>NEURAIL_REALTOOLS=1</c>, as it
+/// The M13.4 demo with this machine's real tools (plan §10): the real environment detection, local voice (Windows
+/// voices, else Flite), Skia frames and FFmpeg, through the real app. Opt-in with <c>NEURAIL_REALTOOLS=1</c>, as it
 /// takes minutes and needs FFmpeg and a voice; skipped otherwise. It reports where the files went and how long each step
 /// took, and opens no player.
 /// </summary>

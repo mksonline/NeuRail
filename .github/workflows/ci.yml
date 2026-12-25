@@ -1,4 +1,4 @@
-# Build and test on Linux, Windows and macOS; coverage gates on Linux; the Docker image built and probed (R1.3, R1.4).
+# Build and test on Linux and Windows; coverage gates on Linux; the Docker image built and probed (R1.3, R1.4).
 # Actions are pinned to full commit SHAs with the version in a comment; Dependabot proposes updates (DEC-063).
 name: CI
 
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'Linux'
         run: dotnet run scripts/check.cs
 
-      # Windows and macOS: the same build and tests, without the coverage gates.
+      # Windows: the same build and tests, without the coverage gates.
       - name: Build
         if: runner.os != 'Linux'
         run: dotnet build NeuRail.slnx -v q

@@ -113,7 +113,7 @@ public static partial class ToolProcess
         if (start.IsolationCommand is { } isolation)
         {
             command.Add(isolation);
-            command.AddRange(OperatingSystem.IsMacOS() ? ["-p", MacProfile] : ["--user", "--map-root-user", "--net", "--"]);
+            command.AddRange(["--user", "--map-root-user", "--net", "--"]);
         }
 
         command.Add(start.Program);

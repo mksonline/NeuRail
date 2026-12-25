@@ -975,13 +975,13 @@ public sealed class WorkflowRunner
         if (fill.Failure is { } failure)
         {
             EngineLog.ReferencesRefused(_logger, run.RunId, widget.Descriptor.TypeId, widget.Id, failure.Code);
-            return (null, WidgetOutcome.Refused(widget, failure.Code, failure.Message, failure.Recommendation));
+            return (null, WidgetOutcome.Refused(widget, failure.Code, failure.Message, failure.Recommendation, failure.Property));
         }
 
         if (!ReferenceEquals(fill.Bound, widget.Node.Properties)
             && WidgetPropertyBinder.Bind(widget.Widget, fill.Bound).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } bindError)
         {
-            return (null, WidgetOutcome.Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation, bindError.Code));
+            return (null, WidgetOutcome.Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation, bindError.Code, bindError.Path));
         }
 
         // A query's fills are bound as parameters beside it (C4): the bound text has only @p1, @p2, ….
@@ -1088,7 +1088,7 @@ public sealed class WorkflowRunner
             // guess, FCH6007) are raised with the failure (DEC-093).
             await RecordUsesAsync(state, run, widget, context.ArtifactUses.Uses).ConfigureAwait(false);
             TraceArtifacts(state, widget, context.ArtifactUses.Uses);
-            var failed = FailureText.Of(widget.Id, exception, references.Secrets);
+            var failed = FailureText.Of(widget, exception, references.Secrets);
             return new StepResult(false, new WidgetOutcome(RunStatus.Failed, failed, Advice: context.Reported), timeout.Paused, context.Usage.Total);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace NeuRail.Infrastructure.Media;
 
 /// <summary>
-/// Finds the speech engine for a voice source (M13.2 plan §12 D2): Local is the system's own voices on Windows and macOS
+/// Finds the speech engine for a voice source (M13.2 plan §12 D2): Local is the system's own voices on Windows
 /// when the detector finds them (M13.4d), else Flite when it finds that; a
 /// credential of this workspace must be OpenAI-compatible, and counts as local when its base URL is on this computer or
 /// the private network (the same rule as for chat credentials).
@@ -26,9 +26,9 @@ public sealed class SpeechEngines(MediaPrograms programs, NeuRailDbContext db, C
         ArgumentNullException.ThrowIfNull(source);
         if (source.IsLocalEngine)
         {
-            if (SystemSpeechEngine.Current is { } platform && await programs.FindAsync(EnvironmentDetector.SystemVoice, cancellationToken).ConfigureAwait(false) is not null)
+            if (SystemSpeechEngine.IsSupported && await programs.FindAsync(EnvironmentDetector.SystemVoice, cancellationToken).ConfigureAwait(false) is not null)
             {
-                return new SystemSpeechEngine(programs, platform);
+                return new SystemSpeechEngine(programs);
             }
 
             return await programs.FindAsync(EnvironmentDetector.Flite, cancellationToken).ConfigureAwait(false) is null ? null : new FliteSpeechEngine(programs);

@@ -390,7 +390,7 @@ Link the Presentation widget’s output to the Doodle Video widget, choose a voi
 |---|---|---|---|
 | Deck | Yes | Linked from the Presentation widget | – |
 | Voice | Yes | Male or Female | – |
-| Voice source | Optional | Local (the server's own voices on Windows and macOS, Flite on Linux), or an OpenAI-compatible speech credential | Local |
+| Voice source | Optional | Local (the server's own voices on Windows, Flite on Linux), or an OpenAI-compatible speech credential | Local |
 | Background music | Optional | An MP3, WAV or M4A file in the store, up to 50 MB | None |
 | Video storyboard | Optional | A text or Word file that changes the video only (below) | None |
 | Captions | Optional | On or Off | On |
@@ -444,7 +444,7 @@ SHOW: A happy customer holding a parcel, a clock showing "2 days".
 **What the server needs**
 
 - **FFmpeg** with an H.264 and the AAC encoder, installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
-- **A local voice**: the Windows voices (System.Speech) or macOS voices on those servers, Flite on Linux; the Environment page’s Local voice row names it. Without one, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck never goes to a hosted voice.
+- **A local voice**: the Windows voices (System.Speech) on Windows, Flite on Linux; the Environment page’s Local voice row names it. Without one, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck never goes to a hosted voice.
 - **An installed font** (TrueType or OpenType): the deck theme’s font when it is installed, otherwise a common one such as Arial or DejaVu Sans. Letters are traced stroke by stroke as the voice speaks.
 
 **Preview, draft and final**
@@ -523,7 +523,7 @@ Skip leaves out every chapter whose title contains one of the names. Author goes
 **What the server needs**
 
 - **FFmpeg** with an MP3 encoder (the LAME encoder, libmp3lame), installed by whoever runs the server (the Environment page shows it). Without it the run stops before any voice is made.
-- **A local voice**: the Windows voices (System.Speech) or macOS voices on those servers, Flite on Linux; the Environment page’s Local voice row names it. Without one, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck or document never goes to a hosted voice.
+- **A local voice**: the Windows voices (System.Speech) on Windows, Flite on Linux; the Environment page’s Local voice row names it. Without one, choose an OpenAI-compatible speech credential as the Voice source. A Confidential deck or document never goes to a hosted voice.
 
 **Preview, draft and final**
 

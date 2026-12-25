@@ -41,13 +41,10 @@ public sealed record ToolProcessResult(int ExitCode, string Output, string Error
 /// a clean environment (no server variables, so no connection strings or keys leak in), its inputs as JSON on standard
 /// input, a time limit and an output limit, and the whole process tree stopped at either limit or when the run is
 /// cancelled. Without network permission the script runs under the operating system's network isolation when the
-/// machine has one: <c>unshare --net</c> on Linux, <c>sandbox-exec</c> on macOS.
+/// machine has one: <c>unshare --net</c> on Linux; Windows has none.
 /// </summary>
 public static partial class ToolProcess
 {
-    /// <summary>The macOS sandbox profile: everything a script normally does, but no network.</summary>
-    public const string MacProfile = "(version 1)(allow default)(deny network*)";
-
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>Runs a script and waits for it.</summary>
@@ -80,7 +77,7 @@ public static partial class ToolProcess
         if (start.IsolationCommand is { } isolation)
         {
             command.Add(isolation);
-            command.AddRange(OperatingSystem.IsMacOS() ? ["-p", MacProfile] : ["--user", "--map-root-user", "--net", "--"]);
+            command.AddRange(["--user", "--map-root-user", "--net", "--"]);
         }
 
         command.Add(start.Interpreter);

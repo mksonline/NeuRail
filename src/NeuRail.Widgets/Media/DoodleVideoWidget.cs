@@ -23,7 +23,7 @@ namespace NeuRail.Widgets.Media;
 [Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", Keywords = "whiteboard, animation, video, captions, voice", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
     Description = "Makes a whiteboard video with a voice and captions from a deck package, drawing each point as it is said.")]
 [Requires("ffmpeg", Purpose = "Encodes the video.", Alternative = "Install FFmpeg on the server and put it on the PATH.")]
-[Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows and macOS, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
+[Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
 public sealed class DoodleVideoWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -83,7 +83,7 @@ public sealed class DoodleVideoWidget : WidgetBase
     public VoiceGender Voice { get; set; } = VoiceGender.Female;
 
     /// <summary>An OpenAI-compatible speech credential; empty for the local voice.</summary>
-    [Property("Voice source", Description = "Empty: the local voice (the system voices on Windows and macOS, Flite on Linux). Or an OpenAI-compatible credential with a speech endpoint; Confidential decks need a local one.")]
+    [Property("Voice source", Description = "Empty: the local voice (the system voices on Windows, Flite on Linux). Or an OpenAI-compatible credential with a speech endpoint; Confidential decks need a local one.")]
     public CredentialRef VoiceSource { get; set; }
 
     /// <summary>Whether to make captions.</summary>

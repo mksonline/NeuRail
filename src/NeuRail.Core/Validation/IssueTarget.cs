@@ -87,16 +87,16 @@ public sealed record IssueTarget
         return items[index];
     }
 
-    private static string? PropertyIn(string rest)
-    {
-        if (!rest.StartsWith(Properties, StringComparison.Ordinal))
-        {
-            return null;
-        }
+    private static string? PropertyIn(string rest) =>
+        rest.StartsWith(Properties, StringComparison.Ordinal) ? PropertyOf(rest[Properties.Length..]) : null;
 
-        var name = rest[Properties.Length..];
-        var stop = name.AsSpan().IndexOfAny('.', '[');
-        name = stop < 0 ? name : name[..stop];
+    /// <summary>The property a widget's own issue path starts with: <c>fields</c> for <c>fields.client</c>.</summary>
+    /// <param name="path">The path within the widget's properties.</param>
+    /// <returns>The property's id, or <see langword="null"/> when the path names none.</returns>
+    internal static string? PropertyOf(string path)
+    {
+        var stop = path.AsSpan().IndexOfAny('.', '[');
+        var name = stop < 0 ? path : path[..stop];
         return name.Length == 0 ? null : name;
     }
 }

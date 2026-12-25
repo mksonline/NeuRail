@@ -154,6 +154,8 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-146](decisions/DEC-146.md) | 2026-12-24 | Accepted | One issue record with a target (widget, property, port, link, frame), and each rule the browser and the server share written once in Core | Core |
 | [DEC-147](decisions/DEC-147.md) | 2026-12-24 | Accepted | An ontology that shows a column whose values looked personal says why: asked at create, import and save, audited, with a warning | Security |
 | [DEC-148](decisions/DEC-148.md) | 2026-12-24 | Accepted | Rules a widget declares (longest text, file types, required when or unless, one of two ways), and one-click fixes that clear a setting or set a number, with Undo | Core, Widgets, Editor |
+| [DEC-149](decisions/DEC-149.md) | 2026-12-24 | Accepted | A failed step names the property it is about (`WidgetFailed.Property`), so a click opens its field | Core, Engine, Editor |
+| [DEC-150](decisions/DEC-150.md) | 2026-12-24 | Accepted | Windows and Linux only, directly or in Docker; macOS is no longer supported or tested | Platform, CI |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

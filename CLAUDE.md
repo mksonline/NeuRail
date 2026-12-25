@@ -38,7 +38,7 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 - Full check (build, all tests, coverage gates, the size report of source files over 400 lines, compact summary): `dotnet run scripts/check.cs`
 - Inner loop: `dotnet build NeuRail.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/NeuRail.Core.Tests --filter "FullyQualifiedName~Serialization"`
 - Run: `dotnet run --project src/NeuRail.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/NeuRail.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`, then https://localhost:7080 (self-signed certificate in the `neurail-data` volume; `docker compose down --volumes` starts over)
-- CI: `.github/workflows/ci.yml` (build and test on Linux, Windows, macOS; the full check and a Docker smoke test on Linux) and `codeql.yml`; see runs with `gh run list`, a failure with `gh run view <id> --log-failed`
+- CI: `.github/workflows/ci.yml` (build and test on Linux and Windows; the full check and a Docker smoke test on Linux) and `codeql.yml`; see runs with `gh run list`, a failure with `gh run view <id> --log-failed`
 - While the app runs it locks `src/NeuRail.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
 - Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/NeuRail.Infrastructure`
 - Format: `dotnet format NeuRail.slnx`
