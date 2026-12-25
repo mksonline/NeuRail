@@ -198,6 +198,12 @@ public sealed class DataTableWidgetTests
         var query = source.Query!;
         Assert.Equal("SELECT amount FROM Invoices WHERE client = @p1", query.Sql);
         Assert.Equal("x' OR 1=1 --", Assert.Single(query.Parameters, pair => pair.Key == "p1").Value);
+
+        // Q3: Source carries the statement and its values and names no table, so a link to it opens that result only.
+        var linked = harness.Output(w => w.Source)!;
+        Assert.Equal(("Invoices", null), (linked.Source, linked.Table));
+        Assert.Equal("SELECT amount FROM Invoices WHERE client = @p1", linked.Query!.Text);
+        Assert.Equal("x' OR 1=1 --", linked.Query.Parameters["p1"]);
     }
 
     [Fact]

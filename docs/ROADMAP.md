@@ -56,10 +56,10 @@ Suggested iterations: 5 database engines and the ontology graph editor · 6 the 
 | M31 | 8 | Run service III: control and limits ✔ 2026-12-25 | Pause, step and continue as commands on the run; caps on running and paused runs per user, workspace and server; Executions shows queued and running runs | Pause in one tab and continue in another; a run over the cap waits its turn | F17 | M30 |
 
 ### Widgets, agents and the Hub (M67–M82)
-Next. Iteration 9 has its document, `docs/iteration/iteration_9_2026-12-25.md` (Planned). `/iteration-new` writes those of 10 and 11 when their turn comes, from the design (§ in the last column but one) and these rows. Each iteration ends with a real use case.
+Next. Iteration 9 has its document, `docs/iteration/iteration_9_2026-12-25.md` (In progress). `/iteration-new` writes those of 10 and 11 when their turn comes, from the design (§ in the last column but one) and these rows. Each iteration ends with a real use case.
 | M | It. | Milestone | Adds | Demo | Design | Needs |
 |---|---|---|---|---|---|---|
-| M67 | 9 | Chat reads what is linked | Reads matched by table, not by connection; what a question needs and isn't linked is said; a cut by a limit is said with both numbers | Employees linked, Salaries not: Chat says so and reads nothing of it | §5 | — |
+| M67 | 9 | Chat reads what is linked ✔ 2026-12-25 | Reads matched by table, not by connection; what a question needs and isn't linked is said; a cut by a limit is said with both numbers | Employees linked, Salaries not: Chat says so and reads nothing of it | §5 | — |
 | M68 | 9 | Results and merges | Show as result on every widget; Text Output and End gone; Prompt Template into Brief, with audience, tone, length, format and a preview; Document Loader into Data Source; migrations that remove or retype a node | An old workflow opens on the merged widgets with its titles kept | §5, §7, §10 | M67 |
 | M69 | 9 | Variables | Project variables; one Variables widget in place of Start and Text Input; an output per variable; long text | Two workflows read one project variable; a run asks for a year | §4 | M68 |
 | M70 | 9 | Four groups, collapsible cards | Gather, Think, Shape, Steer; new names; the panel starts collapsed; cards collapse; `/audit` and the close | Use case 1, first pass: bonus by department from a database and Excel | §3 | M69 |

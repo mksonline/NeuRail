@@ -133,8 +133,22 @@ public sealed class Table
     public bool Truncated { get; init; }
 
     /// <summary>
+    /// How many rows the source had, when the read that reached its cap went on to count them (R9.3);
+    /// <see langword="null"/> when nothing was cut, or when the rows weren't counted to their end.
+    /// </summary>
+    public long? TotalRows { get; init; }
+
+    /// <summary>
+    /// What a cut read holds of its source, in words, for an answer, a note or a trace (R9.3): <c>200 of 5,000 rows</c>,
+    /// or <c>the first 200 rows</c> when the source's rows weren't counted; <see langword="null"/> when nothing was cut.
+    /// </summary>
+    public string? Cut => !Truncated ? null
+        : TotalRows is { } total && total > Rows.Count ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Rows.Count:N0} of {total:N0} rows")
+        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the first {Rows.Count:N0} rows");
+
+    /// <summary>
     /// This table with other columns, rows or sources: the same name, and the same word on what its read left out
-    /// (<see cref="Truncated"/>). For a reader or a widget that relabels or drops columns or cells, so that nothing the
+    /// (<see cref="Truncated"/>, <see cref="TotalRows"/>). For a reader or a widget that relabels or drops columns or cells, so that nothing the
     /// read said about the table is lost on the way.
     /// </summary>
     /// <param name="columns">The columns.</param>
@@ -143,7 +157,7 @@ public sealed class Table
     /// <returns>The new table.</returns>
     /// <exception cref="ArgumentException">The table breaks a rule of the constructor.</exception>
     public Table With(IReadOnlyList<TableColumn> columns, IReadOnlyList<IReadOnlyList<object?>> rows, IReadOnlyList<IReadOnlyList<Citation?>>? sources = null) =>
-        new(Name, columns, rows, sources) { Truncated = Truncated };
+        new(Name, columns, rows, sources) { Truncated = Truncated, TotalRows = TotalRows };
 
     /// <summary>Finds a column by name, ignoring case.</summary>
     /// <param name="column">The column's name.</param>

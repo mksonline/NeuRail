@@ -172,6 +172,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-164](decisions/DEC-164.md) | 2026-12-25 | Accepted | NeuRail chooses the model, people choose a quality; no prices | Engine and runs |
 | [DEC-165](decisions/DEC-165.md) | 2026-12-25 | Accepted | The ontology holds no source; a table says what it holds; Auto Ontology is a wizard | Data |
 | [DEC-166](decisions/DEC-166.md) | 2026-12-25 | Accepted | Iterations 9 to 11 go before the old Iteration 9, which becomes 12; use cases after 11; today's limits stay | Process |
+| [DEC-167](decisions/DEC-167.md) | 2026-12-25 | Accepted | A link to Chat opens one table, by the ontology's own read rule; a linked SELECT gives its result only; a cut says both numbers | Data, Security |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

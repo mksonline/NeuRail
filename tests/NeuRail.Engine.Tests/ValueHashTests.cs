@@ -1,6 +1,7 @@
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine.Tests;
 
@@ -29,6 +30,9 @@ public sealed class ValueHashTests
             Table(), Table(1m), Table(1m, column: "total"), Table(1m, name: "Orders"), Table(1m, truncated: true),
             Ontology("Person"), Ontology("Employee"), Ontology("Person", confirmed: false),
             new TableSource("Shop", "Orders"), new TableSource("Shop", "Orders", "Sales"), new TableSource("Shop", "Orders") { Floor = Sensitivity.Confidential },
+            new TableSource("Shop") { Query = new QueryText("SELECT 1") }, new TableSource("Shop") { Query = new QueryText("SELECT 2") },
+            new TableSource("Shop") { Query = new QueryText("SELECT 1") { Parameters = new Dictionary<string, object?> { ["p1"] = "a" } } },
+            new TableSource("Shop") { Query = new QueryText("SELECT 1") { Parameters = new Dictionary<string, object?> { ["p1"] = "b" } } },
             new Answer("Acme", [line]), new Answer("Acme", [line with { Passage = "Acme 11" }]), ("a", 1), ("a", 2),
         ];
 

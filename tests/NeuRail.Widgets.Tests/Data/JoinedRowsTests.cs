@@ -220,7 +220,7 @@ public sealed class JoinedRowsTests
     public void Join_TargetCut_SaysSo()
     {
         var tables = Tables();
-        tables["Department"] = new Table("Department", tables["Department"].Columns, tables["Department"].Rows) { Truncated = true };
+        tables["Department"] = new Table("Department", tables["Department"].Columns, tables["Department"].Rows) { Truncated = true, TotalRows = 40 };
         tables["Employee"] = new Table("Employee", tables["Employee"].Columns, tables["Employee"].Rows) { Truncated = true };
 
         var joined = JoinedRows.Join(Plan, tables);
@@ -228,6 +228,7 @@ public sealed class JoinedRowsTests
         Assert.True(joined.Table.Truncated);
         Assert.Equal(2, joined.Notes.Count);
         Assert.Contains(joined.Notes, note => note.Contains("Department", StringComparison.Ordinal) && note.Contains("match", StringComparison.Ordinal));
+        Assert.Contains($"Only {tables["Department"].Rows.Count} of 40 rows of Department were read, so a match may be missing.", joined.Notes);
         Assert.Contains(joined.Notes, note => note.Contains("Employee", StringComparison.Ordinal));
     }
 

@@ -20,6 +20,9 @@ together. Chat reads it before it answers. You draw it; you never have to write 
 Nothing reaches Chat until it is confirmed **and** saved. To give Chat the ontology, name it in a Data Table's **Ontology**
 field, or link a **Data Map** into Chat's **Ontology** input.
 
+Chat reads a thing only when its own table is linked: link the **Source** output of one Data Table per table, sheet or
+file to Chat's **Tables** input. When a question needs a table that isn't linked, the answer says which one to link.
+
 ## What NeuRail knows by itself
 You don't need an ontology to begin. Press **Ontology** on a Data Table's card: it shows each table or file the widget
 reads as a circle, with its columns, their kinds and which are Confidential, and why. A column is Confidential when its

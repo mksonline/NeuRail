@@ -154,12 +154,31 @@ public sealed class JoinPlanTests
     [Fact]
     public void Of_SourceNotLinked_SaysSo()
     {
-        var plan = JoinPlan.Of(Read(Hr), [new TableSource("HR", "employees", "Another")], null);
+        var plan = JoinPlan.Of(Read(Hr), [new TableSource("HR", "employees", "Another"), new TableSource("hr", "Departments")], null);
 
         Assert.Equal("Employee", plan.Root);
         Assert.Equal(["department", "manager"], Links(plan));
         Assert.Contains(plan.LeftOut, reason => reason.Contains("Photo", StringComparison.Ordinal) && reason.Contains("$store:HR", StringComparison.Ordinal));
         Assert.Equal("Hr", plan.Things["Employee"].Query.Ontology);
+    }
+
+    // R9.1: a link is followed only to a table that is linked itself, though it is on the same connection.
+    [Fact]
+    public void Of_AnotherTableOfALinkedSource_IsNotRead()
+    {
+        var plan = JoinPlan.Of(Read(Hr), [new TableSource("hr", "employees")], null);
+
+        Assert.Equal(["Employee"], plan.Things.Keys);
+        Assert.Equal(["manager"], Links(plan));
+        Assert.Contains("Department: its table departments in hr isn't linked", plan.LeftOut);
+    }
+
+    [Fact]
+    public void Of_OnlyASelectLinked_HasNothingToJoin()
+    {
+        var failure = Assert.Throws<WidgetException>(() => JoinPlan.Of(Read(Hr), [new TableSource("hr") { Query = new QueryText("SELECT * FROM employees") }], null));
+
+        Assert.StartsWith("The map has no confirmed thing whose data can be read", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

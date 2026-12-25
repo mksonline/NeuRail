@@ -173,6 +173,51 @@ public sealed class DataMapWidgetTests
         await harness.RunAsync(Token);
 
         Assert.Equal((IssueCodes.JoinedDataIncomplete, IssueSeverity.Warning), (Assert.Single(harness.Context.Reported).Code, harness.Context.Reported[0].Severity));
+        Assert.Contains("Only the first 3 rows of Employee were read", harness.Context.Reported[0].Message, StringComparison.Ordinal);
+    }
+
+    // R9.3: a cut is said with both numbers, in the step's issue and on the table itself.
+    [Fact]
+    public async Task Execute_MoreRowsThanAreRead_SaysBothNumbers()
+    {
+        var harness = Joining(new FakeSource { Truncated = true, TotalRows = 5_000 });
+
+        await harness.RunAsync(Token);
+
+        Assert.Contains("Only 3 of 5,000 rows of Employee were read, so the rest are missing.", Assert.Single(harness.Context.Reported).Message, StringComparison.Ordinal);
+        Assert.Equal("3 of 5,000 rows", harness.Output(w => w.Joined)!.Cut);
+    }
+
+    // R9.1: a Data Table opens its own table and no other of its connection.
+    [Fact]
+    public async Task Execute_OneTableOfAConnectionLinked_ReadsOnlyThatTable()
+    {
+        var source = new FakeSource();
+        var harness = Joining(source).WithInput(w => w.Tables, new TableSource("hr", "employees"));
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["Employee"], source.Queries.Select(query => query.Thing));
+        Assert.Contains("Department: its table departments in hr isn't linked", Assert.Single(harness.Context.Reported).Message, StringComparison.Ordinal);
+    }
+
+    // A Data Source still opens the tables of its store, or of the folder and file types it is narrowed to.
+    [Theory]
+    [InlineData("", null, new[] { "Photo", "Location" })]
+    [InlineData("photos", null, new[] { "Photo" })]
+    [InlineData("", ".csv", new[] { "Location" })]
+    [InlineData("elsewhere", null, new string[0])]
+    public async Task Execute_ADataSourceLinked_OpensItsStoreOrFolder(string folder, string? type, string[] read)
+    {
+        var source = new FakeSource();
+        var harness = Joining(source)
+            .WithInput(w => w.Tables, new TableSource("hr", "employees"))
+            .WithInput(w => w.Tables, new TableSource("hr", "departments"))
+            .WithInput(w => w.Documents, new Knowledge("hr", folder, type is null ? [] : [type]));
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["Employee", "Department", .. read], source.Queries.Select(query => query.Thing));
     }
 
     [Fact]
@@ -212,11 +257,13 @@ public sealed class DataMapWidgetTests
 
         public bool Truncated { get; init; }
 
+        public long? TotalRows { get; init; }
+
         public Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
         {
             Queries.Add(query);
             var read = JoinedRowsTests.Tables()[query.Thing!];
-            return Task.FromResult(new Table(read.Name, read.Columns, read.Rows) { Truncated = Truncated });
+            return Task.FromResult(new Table(read.Name, read.Columns, read.Rows) { Truncated = Truncated, TotalRows = TotalRows });
         }
     }
 

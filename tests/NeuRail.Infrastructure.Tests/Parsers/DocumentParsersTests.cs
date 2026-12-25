@@ -306,6 +306,17 @@ public sealed class DocumentParsersTests
     public void Csv_DetectSeparator_CountsOutsideQuotes(string firstLine, char expected) =>
         Assert.Equal(expected, CsvDocumentParser.DetectSeparator(firstLine + "\n1,2"));
 
+    // R9.3: the rows of a whole file are counted as Parse reads them, so a cut read can say how many it left.
+    [Theory]
+    [InlineData("")]
+    [InlineData("a,b\n1,2\n3,4")]
+    [InlineData("a,b\r\n1,2\r\n\r\n , \r\n3,4\r\n")]
+    [InlineData("a\n\"two\nlines\"\n\"\"\n\" \"\nx\"y\n\"q\"\"q\"")]
+    [InlineData("a\n\"never closed\n1\n2")]
+    [InlineData(",,\n,\"\",\n1")]
+    public void Csv_CountRows_IsWhatParseGives(string csv) =>
+        Assert.Equal(CsvDocumentParser.Parse(csv, ',', int.MaxValue).Count, CsvDocumentParser.CountRows(csv, ','));
+
     [Fact]
     public async Task Tsv_UsesTabs()
     {

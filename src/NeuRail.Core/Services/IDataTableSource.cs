@@ -14,7 +14,7 @@ public interface IDataTableSource
     /// <summary>Reads a table.</summary>
     /// <param name="query">What to read.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The rows, typed, at most <see cref="DataTableQuery.MaxRows"/>; <see cref="Table.Truncated"/> when the source had more.</returns>
+    /// <returns>The rows, typed, at most <see cref="DataTableQuery.MaxRows"/>; <see cref="Table.Truncated"/> when the source had more, with <see cref="Table.TotalRows"/> when it counted them.</returns>
     /// <exception cref="WidgetException">The connection or file doesn't exist, the statement is refused, or the read failed or took too long.</exception>
     Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken);
 }

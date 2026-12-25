@@ -152,6 +152,19 @@ public sealed class DataTableSourceTests : IAsyncLifetime
         Assert.True(table.Truncated);
     }
 
+    // R9.3: a read that stops at its cap counts the rows it leaves, so the cut is said with both numbers.
+    [Fact]
+    public async Task ReadAsync_RowCap_CountsTheRowsOfTheSource()
+    {
+        var table = await ReadAsync(new DataTableQuery { Connection = new("Invoices"), Table = "Invoices", MaxRows = 2 });
+        var select = await ReadAsync(new DataTableQuery { Connection = new("Invoices"), Sql = "SELECT client FROM Invoices WHERE id > @least", Parameters = new Dictionary<string, object?> { ["least"] = 1m }, MaxRows = 1 });
+        var whole = await ReadAsync(new DataTableQuery { Connection = new("Invoices"), Table = "Invoices", MaxRows = 4 });
+
+        Assert.Equal((4L, "2 of 4 rows"), (table.TotalRows, table.Cut));
+        Assert.Equal((3L, "1 of 3 rows"), (select.TotalRows, select.Cut));
+        Assert.Equal((false, null, null), (whole.Truncated, whole.TotalRows, whole.Cut));
+    }
+
     [Theory]
     [InlineData("DELETE FROM Invoices", "FCH7401")]
     [InlineData("SELECT 1; DELETE FROM Invoices", "FCH7403")]
@@ -349,6 +362,7 @@ public sealed class DataTableSourceTests : IAsyncLifetime
         var table = await ReadAsync(new DataTableQuery { Store = "$store:Data", Path = "\\book.xlsx", Sheet = "people", MaxRows = 3 });
 
         Assert.Equal(("People", 3, true), (table.Name, table.Rows.Count, table.Truncated));
+        Assert.Equal("3 of 4 rows", table.Cut);
         Assert.Equal([("name", null), ("email", Sensitivity.Confidential), ("reference", Sensitivity.Confidential)], table.Columns.Select(column => (column.Name, column.Sensitivity)));
     }
 
@@ -396,6 +410,7 @@ public sealed class DataTableSourceTests : IAsyncLifetime
 
         Assert.Single(table.Rows);
         Assert.True(table.Truncated);
+        Assert.Equal("1 of 3 rows", table.Cut);
     }
 
     [Theory]

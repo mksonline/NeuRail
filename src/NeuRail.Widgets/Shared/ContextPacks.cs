@@ -15,7 +15,15 @@ internal static class ContextPacks
     /// <param name="ontology">The ontology.</param>
     /// <param name="question">The question or prompt.</param>
     /// <returns>The pack.</returns>
-    public static OntologyContextPack Build(IWidgetContext context, OntologyDocument ontology, string question)
+    public static OntologyContextPack Build(IWidgetContext context, OntologyDocument ontology, string question) =>
+        Build(context, ontology, OntologyContextPackBuilder.Touched(ontology, question));
+
+    /// <summary>Builds the pack of the things a widget can read (R9.2) and traces it.</summary>
+    /// <param name="context">The run context.</param>
+    /// <param name="ontology">The ontology.</param>
+    /// <param name="things">The things the model may be told of.</param>
+    /// <returns>The pack.</returns>
+    public static OntologyContextPack Build(IWidgetContext context, OntologyDocument ontology, IReadOnlyCollection<string> things)
     {
         foreach (var lowered in OntologyValidator.Default.Validate(ontology)
             .Where(issue => issue.Code is IssueCodes.SensitivityLowered or IssueCodes.SensitivityLoweredWithoutReason))
@@ -23,7 +31,7 @@ internal static class ContextPacks
             context.RaiseTrace(TraceEntry.Create(TraceKind.Warning, $"{lowered.Code}: {lowered.Message}"));
         }
 
-        var pack = OntologyContextPackBuilder.Build(ontology, question);
+        var pack = OntologyContextPackBuilder.Build(ontology, things);
         context.RaiseTrace(TraceEntry.Create(
             TraceKind.Info,
             $"Context pack: {pack.Things.Count} things, {pack.Links.Count} links{(pack.Truncated ? ", cut to fit" : string.Empty)}.",

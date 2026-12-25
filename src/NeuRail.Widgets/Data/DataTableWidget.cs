@@ -31,7 +31,7 @@ public sealed class DataTableWidget : WidgetBase
     public Output<Table> Table { get; } = new();
 
     /// <summary>What this widget reads, without the rows (C3): for a Data Map, and Chat's own queries.</summary>
-    [Output("Source", Description = "What this table reads, without reading it: link it to a Data Map to describe it.")]
+    [Output("Source", Description = "What this table reads, without reading it: link it to a Data Map to describe it, or to Chat to ask about it. Only this table, file, sheet or SELECT can then be read.")]
     public Output<TableSource> Source { get; } = new();
 
     /// <summary>A database credential; empty to read a file from <see cref="Store"/>.</summary>
@@ -146,7 +146,11 @@ public sealed class DataTableWidget : WidgetBase
         Sensitivity? floor = Floor == Sensitivity.Public ? null : Floor;
         var tableSource = Connection.IsEmpty
             ? new TableSource(ReferenceSyntax.Store.Reference(StoreField.NameOf(Store) ?? string.Empty), path is null ? null : SheetPath.Join(path, Sheet), ontology)
-            : new TableSource(Connection.Name, string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(), ontology);
+            : new TableSource(Connection.Name, string.IsNullOrWhiteSpace(TableName) ? null : TableName.Trim(), ontology)
+            {
+                // A widget linked to Source reads this statement's result and nothing else of the database (R9.1).
+                Query = string.IsNullOrWhiteSpace(TableName) && Query is { IsEmpty: false } ? Query : null,
+            };
         context.Set(Source, tableSource with { Floor = floor });
 
         // Rows only when they are wanted (DEC-067): a widget linked only through Source reads nothing.

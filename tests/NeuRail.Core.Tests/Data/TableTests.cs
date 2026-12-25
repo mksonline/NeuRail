@@ -27,12 +27,13 @@ public sealed class TableTests
     [Fact]
     public void With_OtherColumnsAndRows_KeepsTheNameAndWhatTheReadLeftOut()
     {
-        var read = new Table("Invoices", Invoices.Columns, Invoices.Rows) { Truncated = true };
+        var read = new Table("Invoices", Invoices.Columns, Invoices.Rows) { Truncated = true, TotalRows = 5_000 };
 
         var one = read.With([read.Columns[1] with { Sensitivity = Sensitivity.Confidential }], [[1m]], [[null]]);
 
         Assert.Equal("Invoices", one.Name);
         Assert.True(one.Truncated);
+        Assert.Equal(5_000, one.TotalRows);
         Assert.Equal(Sensitivity.Confidential, Assert.Single(one.Columns).Sensitivity);
         Assert.Equal(1m, Assert.Single(Assert.Single(one.Rows)));
         Assert.NotNull(one.Sources);
@@ -140,6 +141,28 @@ public sealed class TableTests
 
         Assert.StartsWith($"T · {TableLimits.TextRows + 5} rows (more in the source) · n (number)", text, StringComparison.Ordinal);
         Assert.EndsWith("…and 5 more rows.", text, StringComparison.Ordinal);
+    }
+
+    // R9.3: a cut is said with both numbers when the read counted the source's rows.
+    [Fact]
+    public void Cut_SaysBothNumbers_WhenTheSourceWasCounted()
+    {
+        var rows = Enumerable.Range(0, 1_200).Select(i => (IReadOnlyList<object?>)[(decimal)i]).ToList();
+        TableColumn[] columns = [new("n", ColumnType.Number)];
+
+        Assert.Null(new Table("T", columns, rows).Cut);
+        Assert.Null(new Table("T", columns, rows) { TotalRows = 5_000 }.Cut);
+        Assert.Equal("1,200 of 5,000 rows", new Table("T", columns, rows) { Truncated = true, TotalRows = 5_000 }.Cut);
+        Assert.Equal("the first 1,200 rows", new Table("T", columns, rows) { Truncated = true }.Cut);
+        Assert.Equal("the first 1,200 rows", new Table("T", columns, rows) { Truncated = true, TotalRows = 1_200 }.Cut);
+    }
+
+    [Fact]
+    public void TableToText_CountedCut_SaysBothNumbers()
+    {
+        var text = (string)BuiltInDataTypes.TableToText.Convert(new Table("T", [new("n", ColumnType.Number)], [[1m], [2m]]) { Truncated = true, TotalRows = 5_000 });
+
+        Assert.StartsWith("T · 2 of 5,000 rows · n (number)", text, StringComparison.Ordinal);
     }
 
     [Fact]
