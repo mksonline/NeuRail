@@ -74,7 +74,7 @@ Detail: [architecture/widget-sdk.md](architecture/widget-sdk.md). How to write a
 - **Runs are the server's (DEC-154, DEC-155, DEC-156).** A run is a request saved before anything runs: who asked (read from the signed-in caller), the version, the options and inputs. A worker runs it in a scope of its own with the request's workspace, so closing the page stops nothing; stop is a command for the run's starter. Every event has a position: the log is on disk while the run runs and folded into the run's record when it ends, and one reader gives a live run's events (to its starter) and a finished one's (to its workspace) from any position, which is how the editor reconnects and finds its run after a reload. A run the server stops with is marked Interrupted. One queue keeps every live run: a run over a cap (per person, workspace and server) waits its turn and says what it waits for, and pause, step, continue and stop are commands its starter sends from any tab. Detail: [architecture/server.md](architecture/server.md); for people: [help/runs-and-history.md](help/runs-and-history.md).
 
 ## 6. Execution (NeuRail.Engine)
-Detail: [architecture/execution.md](architecture/execution.md). Code: `src/NeuRail.Engine`; the run event records are in `NeuRail.Core.Runs`. What a widget may ask of the host from M36 on is a design the owner accepted as the plan (DEC-152), not built yet: [architecture/capability-context.md](architecture/capability-context.md) (DEC-152).
+Detail: [architecture/execution.md](architecture/execution.md). Code: `src/NeuRail.Engine`; the run event records are in `NeuRail.Core.Runs`. What a widget may ask of the host from M49 on is a design the owner accepted as the plan (DEC-152), not built yet: [architecture/capability-context.md](architecture/capability-context.md) (DEC-152).
 1. **Check** with `WorkflowValidator`: the same checks for import, Check and runs (FCH3xxx properties and versions, FCH4xxx graph).
 2. **Order** the widgets topologically, ties in workflow order; a frame is one block.
 3. **Run** with `WorkflowRunner.RunAsync`, which returns `IAsyncEnumerable<RunEvent>`. Each widget is a new instance with its properties bound and its references (`$var:`, `$api:`, `$store:`) filled in. The step cache, kept artifacts, pins, branches, frames, requirements, the time limit per widget, token counts and sensitivity labels are all handled here, once, for every widget.
@@ -130,17 +130,17 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 
 ## 12. Approved, not built yet
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. The design of all of it: `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md`.
-| What | Decision | Built in |
+| What | Decision | To be built in |
 |---|---|---|
 | Chat reads a thing only when its table is linked, not its connection | design §5 | M67 |
-| Every widget can show its own result; Text Output and End go. Migrations can remove or retype a node | DEC-160 | M68 |
-| Variables from the run, the workflow, the project and the workspace, closest first; output ports that follow a property | DEC-161 | M69 |
-| Four widget groups; a card's collapsed state is view, outside the content hash | DEC-159 | M70 |
-| Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M71, M72 |
-| An Agent defines a worker of the project; the Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class | DEC-163 | M73–M76, M78 |
-| The model is chosen by rules from a quality level | DEC-164 | M77 |
-| An ontology holds no source; the match lives with the table's description | DEC-165 | M79, M80 |
-| Image and video models behind an assistant | design §7 | M81, M82 |
+| Every widget can show its own result; Text Output and End go. Migrations can remove or retype a node | DEC-160 | M32 |
+| Variables from the run, the workflow, the project and the workspace, closest first; output ports that follow a property | DEC-161 | M33 |
+| Four widget groups; a card's collapsed state is view, outside the content hash | DEC-159 | M34 |
+| Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M35, M46 |
+| An Agent defines a worker of the project; the Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class | DEC-163 | M36–M39, M41 |
+| The model is chosen by rules from a quality level | DEC-164 | M40 |
+| An ontology holds no source; the match lives with the table's description | DEC-165 | M42, M43 |
+| Image and video models behind an assistant | design §7 | M44, M45 |
 
 ```mermaid
 flowchart LR

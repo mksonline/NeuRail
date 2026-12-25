@@ -1,12 +1,12 @@
 # Widgets, agents and the Hub: design
 
-> **Status: approved by the owner in chat, 2026-12-25** (DEC-159 to DEC-166). Nothing here is built. Iterations 9 to 11 build it: M67 to M82 in `docs/ROADMAP.md`. Code facts are from reading `main` @ `409c004`, not from running it.
+> **Status: approved by the owner in chat, 2026-12-25** (DEC-159 to DEC-166). Nothing here is built. Iterations 9 to 12 build it: M67, then M32 to M46 in `docs/ROADMAP.md`. Code facts are from reading `main` @ `409c004`, not from running it.
 > **[Open]** marks a point the owner still has to settle; §11 lists them with the default.
 
 ## 1. Intent
 Someone who has never written a prompt should be able to read a workflow from left to right and say what it does. Today's 27 widgets in 11 categories hold near-twins (Prompt Template and Brief, Text Output and End, LLM Chat and Agent) and one widget, Chat, that finds data, picks a model and writes the answer. After this work a workflow reads **Gather → Think → Shape**, with **Steer** to control it, and each widget has one job.
 
-**The goal behind it:** real use cases with the owner, right after Iteration 11 (DEC-158). Each of the three iterations ends with one.
+**The goal behind it:** real use cases with the owner, from the end of Iteration 10 (DEC-158, DEC-166). Each of the four iterations ends with one.
 
 **Principles the owner set**
 - AI is used only when it is needed.
@@ -47,17 +47,17 @@ Data Table ─► Calculate ─► Chart           (ready data: no AI)
 
 | Today | Becomes | Built in |
 |---|---|---|
-| Start, Text Input | Variables | M69 |
-| Prompt Template, Brief | Brief | M68 |
-| Text Output, End | gone: a widget shows its own result | M68 |
-| Document Loader | Data Source | M68 |
-| LLM Chat, Agent | Agent, which prepares a worker and runs nothing | M73, M74 |
-| Chat | Hub, with a Conversation output | M74 |
-| Extract | Table and Data | M75 |
-| Data Map | Blueprint (a picker); its joined table moves into the Hub | M76, M80 |
-| Document Writer, Spreadsheet Writer, Audio Narration, Doodle Video | Document, Spreadsheet, Audio, Video (names) | M70 |
+| Start, Text Input | Variables | M33 |
+| Prompt Template, Brief | Brief | M32 |
+| Text Output, End | gone: a widget shows its own result | M32 |
+| Document Loader | Data Source | M32 |
+| LLM Chat, Agent | Agent, which prepares a worker and runs nothing | M36, M37 |
+| Chat | Hub, with a Conversation output | M37 |
+| Extract | Table and Data | M38 |
+| Data Map | Blueprint (a picker); its joined table moves into the Hub | M39, M43 |
+| Document Writer, Spreadsheet Writer, Audio Narration, Doodle Video | Document, Spreadsheet, Audio, Video (names) | M34 |
 
-Type ids stay (`flowchemy.*`, M66). Search finds the old words through `Keywords`.
+Type ids stay (`flowchemy.*`, M80). Search finds the old words through `Keywords`.
 
 **The panel** opens with every group collapsed when a project loads. **A card** can be collapsed: it keeps its icon, name, ports, links, run status and problem badge. A widget just added is expanded. A collapsed card opens by itself only when it needs an answer. The canvas toolbar has Collapse all and Expand all. The state is saved with the workflow like the viewport: it is left out of the content hash (DEC-153), so toggling makes no version and reruns nothing.
 
@@ -86,14 +86,14 @@ Agents can't be saved for other projects. An export or a template carries them; 
 
 **Hub.** Inputs: Agent (optional), Brief, tables, knowledge, Blueprint, other text and files. One output, `hub`. It doesn't care what is made. It gives **access, not a dump**: an output takes what it needs.
 - **What is linked is what can be read,** by table and not by connection (M67). A relationship counts only when both ends are linked. A question that needs more gets that as its answer: "Department is in the Blueprint, but its table isn't linked."
-- **NeuRail joins, filters and totals; the model gets the result** (M76). Today Chat sends at most 200 rows of each table and leaves the matching to the model.
+- **NeuRail joins, filters and totals; the model gets the result** (M39). Today Chat sends at most 200 rows of each table and leaves the matching to the model.
 - **Data is read once per run,** so two outputs of one Hub give the same numbers.
 - **Without an agent** it joins the linked tables along the Blueprint, for a Spreadsheet, Chart or Calculate, with no AI.
 - **Without data** it is an ordinary conversation.
 - **Linked to a text input** it answers its Brief in text.
 - A project may name a default agent, used when none is linked.
 
-**Joins** (M76): a row without a match stays, with blanks; several rows on one side give one row each, or a total; a link may match on more than one column (employee and year). `OntologyLinkKey` compares values as today: 7 and "007" match, "EMP-007" doesn't. A one-off match without a Blueprint is Calculate's.
+**Joins** (M39): a row without a match stays, with blanks; several rows on one side give one row each, or a total; a link may match on more than one column (employee and year). `OntologyLinkKey` compares values as today: 7 and "007" match, "EMP-007" doesn't. A one-off match without a Blueprint is Calculate's.
 
 **Lead Agent** shares a task among agents. How it draws its helpers once an Agent runs nothing is **[Open: §11, 2]**.
 
@@ -156,15 +156,15 @@ An output takes either the Hub (the agent works out the content) or ready data (
 - **A migration that removes or retypes its node** is new: `WidgetMigrations.Apply` looks the node up by id after migrating it and expects to find it, and it numbers the result `FromVersion + 1` whatever the type.
 - **Project file:** `configuration` gains variables and agents; a node gains Show as result and collapsed. All optional, so `formatVersion` stays 1.
 - **Upgrades** work as today (DEC-099, DEC-104, DEC-120): shown when a workflow opens, stored only on Save.
-- **The capability context (M36 to M38)** follows this work: its `Models` broker resolves an agent.
+- **The capability context (M49 to M51)** follows this work: its `Models` broker resolves an agent.
 
 ## 11. Open points
 | # | Question | Default |
 |---|---|---|
 | 1 | The agent's token budget: the owner said nothing stops for cost, then that today's limits stay | It stays, as one of today's limits, until they are lifted |
-| 2 | Lead Agent: its helpers are Agent widgets that run in its frame (DEC-145); an Agent will run nothing | Until M78 it works as today; then agents link into it, and the terminal and its card show who did what |
+| 2 | Lead Agent: its helpers are Agent widgets that run in its frame (DEC-145); an Agent will run nothing | Until M41 it works as today; then agents link into it, and the terminal and its card show who did what |
 | 3 | What exactly a skill holds, and the first ones | Instructions, examples, checks; first: executive summary, data analysis, proofreading |
-| 4 | Which providers make images and video | Images: the OpenAI-compatible images endpoint, no new package. Video: the owner's choice before M82 |
+| 4 | Which providers make images and video | Images: the OpenAI-compatible images endpoint, no new package. Video: the owner's choice before M45 |
 | 5 | The second use case | Chosen by the owner when Iteration 11 is written. The first runs in two passes: Iterations 9 and 10 |
 
 ## 12. Approaches considered

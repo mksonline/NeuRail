@@ -157,7 +157,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-149](decisions/DEC-149.md) | 2026-12-24 | Accepted | A failed step names the property it is about (`WidgetFailed.Property`), so a click opens its field | Core, Engine, Editor |
 | [DEC-150](decisions/DEC-150.md) | 2026-12-24 | Accepted | Windows and Linux only, directly or in Docker; macOS is no longer supported or tested | Platform, CI |
 | [DEC-151](decisions/DEC-151.md) | 2026-12-24 | Accepted | The runner is four classes (`FrameRunner`, `StepExecutor`, `StepLabels`, `ArtifactUses`), and a step returns an immutable result that one place writes into the run | Engine |
-| [DEC-152](decisions/DEC-152.md) | 2026-12-24 | Accepted | The capability context: eight brokers in place of `IWidgetContext.Services`, the plan for M36 to M38; `IWidgetContext` may break once, at M38 (owner, 2026-12-25; D2) | Core, Engine, Widgets |
+| [DEC-152](decisions/DEC-152.md) | 2026-12-24 | Accepted | The capability context: eight brokers in place of `IWidgetContext.Services`, the plan for M49 to M51; `IWidgetContext` may break once, at M51 (owner, 2026-12-25; D2) | Core, Engine, Widgets |
 | [DEC-153](decisions/DEC-153.md) | 2026-12-24 | Accepted | Workflow versions: one per save that changes the content, named by a hash that leaves the view out; restore is a save; a run names its version, a draft for unsaved changes | Server, Data, UI |
 | [DEC-154](decisions/DEC-154.md) | 2026-12-24 | Accepted | The run service: a run is a request saved before it runs, with the caller as its actor; a worker runs it in its own scope; closing the page doesn't stop it, stop is a command; `RunOptions.RunId` | Server, Engine, Data, Security, UI |
 | [DEC-155](decisions/DEC-155.md) | 2026-12-25 | Accepted | The run log: every event has a position; the log is on disk while the run runs; one reader for live (the starter only) and replay; the editor reconnects and finds its run after a reload; a run cut by a restart is marked at start-up (one server per install) | Server, Data, Security, UI |
@@ -171,7 +171,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-163](decisions/DEC-163.md) | 2026-12-25 | Accepted | An Agent prepares, the Hub provides, outputs make | Widgets, Engine |
 | [DEC-164](decisions/DEC-164.md) | 2026-12-25 | Accepted | NeuRail chooses the model, people choose a quality; no prices | Engine and runs |
 | [DEC-165](decisions/DEC-165.md) | 2026-12-25 | Accepted | The ontology holds no source; a table says what it holds; Auto Ontology is a wizard | Data |
-| [DEC-166](decisions/DEC-166.md) | 2026-12-25 | Accepted | Iterations 9 to 11 go before the old Iteration 9, which becomes 12; use cases after 11; today's limits stay | Process |
+| [DEC-166](decisions/DEC-166.md) | 2026-12-25 | Accepted | Iterations 9 to 12 go before the old Iteration 9, which becomes 13; milestones numbered in order from M32; use cases start after 10; today's limits stay | Process |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.
