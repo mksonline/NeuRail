@@ -285,7 +285,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 - **Why.** The brief lists four causes of invalidation. Two of them, widget logic and model identity, depend today on someone remembering. Kept results are also the largest run-cost saving on a single GPU.
 
 ### F15. Database sources need one engine abstraction
-> **First half built (Iteration 5, M18, 2026-12-22; DEC-128, DEC-129):** SQLite and SQL Server are one class each on `DatabaseEngine`, and Data Table reads Excel sheets. PostgreSQL, graph sources and the use of the change token are open (M44). "Now" below is the state before.
+> **First half built (Iteration 5, M18, 2026-12-22; DEC-128, DEC-129):** SQLite and SQL Server are one class each on `DatabaseEngine`, and Data Table reads Excel sheets. PostgreSQL, graph sources and the use of the change token are open (M57). "Now" below is the state before.
 
 **Area** Data sources · **Impact** H · **Cost** M · **Risk** Regression in the two working engines. The QueryGuard tests are the safety net.
 
@@ -403,7 +403,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
   - A Data Table's own ontology is drawn by the same component: one circle and its panel.
 
 ### F22. Workflows as widgets
-> **Out of the plan (owner, 2026-12-24; DEC-135):** no milestone builds this. M32 and M33 left the roadmap, and the owner comes back to it if it is needed. What follows is where a later design starts.
+> **Out of the plan (owner, 2026-12-24; DEC-135):** no milestone builds this. Its two milestones left the roadmap, and the owner comes back to it if it is needed. What follows is where a later design starts.
 
 **Area** Widgets · **Impact** H · **Cost** H · **Risk** High. It needs F16 and F17 first.
 
@@ -545,7 +545,7 @@ Still open: D2, D4 to D6, D8, D12 to D18, and the order in D1. Two readings of m
 
 ## 6. Roadmap
 
-**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17. On 2026-12-21 the owner re-ordered the rest so that what a demo can show comes first: M18–M35 demos, M36–M48 foundations, M49–M66 opening up. The roadmap has that order and what it costs. The same day the owner approved the ontology graph editor: it is M18.1 to M18.4, between the first database-engine milestone and the ontology's layers (DEC-126). On 2026-12-24 the owner took workflows as widgets out of the plan (DEC-135): M32 and M33 left the roadmap, and their numbers stay unused. The lists below are the source and keep the review's order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the second database engine (M44).
+**Cut into milestones (2026-12-20).** `docs/ROADMAP.md` has the three phases as 53 milestones, each sized for one five-hour session: Phase 0 is M14–M17. On 2026-12-21 the owner re-ordered the rest so that what a demo can show comes first: M18–M31, M47 and M48 demos, M49–M61 foundations, M62–M80 opening up. The roadmap has that order and what it costs. The same day the owner approved the ontology graph editor: it is M18.1 to M18.4, between the first database-engine milestone and the ontology's layers (DEC-126). On 2026-12-24 the owner took workflows as widgets out of the plan (DEC-135): its two milestones left the roadmap, and their numbers stay unused. The lists below are the source and keep the review's order. Two things moved: F13's second half follows the capability context, since sessions run one at a time, and the freshness rule of F14 sits with the second database engine (M57).
 
 ### Phase 0: quick wins
 
