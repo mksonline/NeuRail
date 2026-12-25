@@ -15,7 +15,7 @@ public sealed class FlowTests
     private static readonly WidgetCatalog FlowCatalog = new(
     [
         typeof(SourceWidget), typeof(UpperWidget), typeof(SinkWidget), typeof(JoinWidget), typeof(RejectWidget), typeof(TableWidget),
-        typeof(IfElseWidget), typeof(ForEachWidget), typeof(StartWidget), typeof(EndWidget), typeof(QueryWidget),
+        typeof(IfElseWidget), typeof(ForEachWidget), typeof(StartWidget), typeof(QueryWidget),
     ]);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -23,6 +23,9 @@ public sealed class FlowTests
     private static EngineHarness Harness(EngineOptions? options = null) => new(options, FlowCatalog);
 
     private static WidgetNode If(string id, string condition) => Node(id, IfElseWidget.TypeId, new JsonObject { ["condition"] = condition });
+
+    // A step that shows its own result under a name (R9.4), as an End did before it.
+    private static WidgetNode Shows(string id, string name) => Node(id, "test.upper") with { Result = new ResultSettings { Name = name } };
 
     private static WidgetNode Source(string id, string value) => Node(id, "test.source", new JsonObject { ["value"] = value });
 
@@ -101,8 +104,8 @@ public sealed class FlowTests
         // Start is listed last, yet it runs first, so the condition can read its input.
         var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required", ["who"] = "text = team" } });
         var workflow = Workflow(
-            [If("if", "$var:margin < 0.10"), Node("review", "flowchemy.end", new JsonObject { ["name"] = "Review" }), start],
-            ("if.yes", "review.result"));
+            [If("if", "$var:margin < 0.10"), Shows("review", "Review"), start],
+            ("if.yes", "review.text"));
 
         var events = await Harness().RunAsync(workflow, new RunOptions { Inputs = new Dictionary<string, string> { ["MARGIN"] = "0.05" } }, Token);
 
@@ -131,8 +134,8 @@ public sealed class FlowTests
         // Security review (M11.1): a cached Start wouldn't set its variables, and its key holds no run input.
         var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required" } });
         var workflow = Workflow(
-            [start, If("if", "$var:margin < 0.10"), Node("review", "flowchemy.end", new JsonObject { ["name"] = "Review" })],
-            ("if.yes", "review.result"));
+            [start, If("if", "$var:margin < 0.10"), Shows("review", "Review")],
+            ("if.yes", "review.text"));
         var harness = Harness();
 
         await harness.RunAsync(workflow, new RunOptions { UseCache = true, Inputs = new Dictionary<string, string> { ["margin"] = "0.05" } }, Token);
@@ -143,11 +146,11 @@ public sealed class FlowTests
     }
 
     [Fact]
-    public async Task End_Several_EachPublishesUnderItsName()
+    public async Task ShownResults_Several_EachPublishesUnderItsName()
     {
         var workflow = Workflow(
-            [Source("a", "x"), Node("e1", "flowchemy.end", new JsonObject { ["name"] = "First" }), Node("e2", "flowchemy.end", new JsonObject { ["name"] = "Second" })],
-            ("a.text", "e1.result"), ("a.text", "e2.result"));
+            [Source("a", "x"), Shows("e1", "First"), Shows("e2", "Second")],
+            ("a.text", "e1.text"), ("a.text", "e2.text"));
 
         var events = await Harness().RunAsync(workflow, Token);
 
@@ -518,8 +521,8 @@ public sealed class FlowTests
     [Fact]
     public async Task FlowShapesFixture_RunsDemoStep11()
     {
-        var catalog = new WidgetCatalog([typeof(StartWidget), typeof(IfElseWidget), typeof(ForEachWidget), typeof(EndWidget),
-            typeof(Widgets.Inputs.TextInputWidget), typeof(Widgets.Prompts.PromptTemplateWidget)]);
+        var catalog = new WidgetCatalog([typeof(StartWidget), typeof(IfElseWidget), typeof(ForEachWidget),
+            typeof(Widgets.Inputs.TextInputWidget), typeof(Widgets.Prompts.BriefWidget)]);
         var workflow = Core.Serialization.ProjectSerializer.Read(TestKit.Fixtures.Read(TestKit.Fixtures.FlowShapes)).Project!.Workflows[0];
 
         var events = await new EngineHarness(catalog: catalog).RunAsync(workflow, Token);
@@ -527,7 +530,7 @@ public sealed class FlowTests
         var review = Assert.Single(events.OfType<ResultPublished>());
         Assert.Equal("Review", review.Title);
         Assert.Contains("| 2 | yes | 2. Review Globex, ends 2026-12-31 |", review.Value as string, StringComparison.Ordinal);
-        Assert.Contains(events, runEvent => runEvent is WidgetSkipped { WidgetId: "approved", Kind: SkipKind.NotTaken });
+        Assert.DoesNotContain(events, runEvent => runEvent is ResultPublished { Title: "Approved" }); // The branch not taken shows none.
         Assert.Equal(3, events.OfType<IterationCompleted>().Count());
     }
 

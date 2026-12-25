@@ -61,6 +61,20 @@
         "viewport": { "$ref": "#/$defs/viewport" }
       }
     },
+    "result": {
+      "type": "object",
+      "description": "Show as result (DEC-160). Without it, a widget shows its main output when nothing is linked to it.",
+      "properties": {
+        "show": { "type": "boolean", "description": "On or off; leave it out to decide by itself." },
+        "name": { "type": "string", "maxLength": 200, "description": "The name the result is shown under; may use $var:Name." },
+        "outputs": {
+          "type": "object",
+          "maxProperties": 20,
+          "description": "The outputs to show, by port id, each with its name (empty for none).",
+          "additionalProperties": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
     "widget": {
       "type": "object",
       "required": ["id", "type", "version", "position"],
@@ -77,6 +91,7 @@
           "propertyNames": { "$ref": "#/$defs/portId" },
           "additionalProperties": { "$ref": "#/$defs/inputSettings" }
         },
+        "result": { "$ref": "#/$defs/result" },
         "breakpoints": {
           "type": "array",
           "maxItems": 20,

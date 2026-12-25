@@ -132,8 +132,6 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. The design of all of it: `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md`.
 | What | Decision | To be built in |
 |---|---|---|
-| Chat reads a thing only when its table is linked, not its connection | design §5 | M67 |
-| Every widget can show its own result; Text Output and End go. Migrations can remove or retype a node | DEC-160 | M32 |
 | Variables from the run, the workflow, the project and the workspace, closest first; output ports that follow a property | DEC-161 | M33 |
 | Four widget groups; a card's collapsed state is view, outside the content hash | DEC-159 | M34 |
 | Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M35, M46 |

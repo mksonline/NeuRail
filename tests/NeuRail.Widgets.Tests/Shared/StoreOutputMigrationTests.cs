@@ -28,7 +28,7 @@ public sealed class StoreOutputMigrationTests
         var read = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1), Options);
 
         var workflow = Assert.Single(read.Project!.Workflows);
-        Assert.Equal(5, read.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated && issue.Severity == IssueSeverity.Info));
+        Assert.Equal(7, read.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated && issue.Severity == IssueSeverity.Info)); // And its two Text Outputs went (R9.5).
         Assert.DoesNotContain(read.Issues, issue => issue.Severity == IssueSeverity.Error);
         Assert.Equal(1, Node(workflow, "save").Version); // Save to Store only gained an input
 
@@ -55,8 +55,8 @@ public sealed class StoreOutputMigrationTests
         Assert.Equal("tables/summary.xlsx", Text(Node(workflow, "sheet-save"), "path"));
 
         var links = workflow.Links.Select(link => $"{link.From}>{link.To}").ToList();
-        Assert.Contains("deck-save.savedPath>deck-path.text", links);
-        Assert.Contains("video.captionsFile>captions.text", links);
+        Assert.Equal(["savedPath"], deckSave.Result!.Outputs!.Keys);
+        Assert.Equal(["captionsFile"], Node(workflow, "video").Result!.Outputs!.Keys);
         Assert.Equal(
             ["deck.deckFile", "deck.handoutFile"],
             workflow.Links.Where(link => link.To == "deck-save.files").Select(link => link.From));

@@ -3,7 +3,7 @@
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Summarise a document",
-  "description": "Summarises a document in three bullets: Document Loader, Prompt Template, LLM Chat and Text Output. Upload a file in Document Loader, or read one from a document store.",
+  "description": "Summarises a document in three bullets: Data Source, Brief and LLM Chat, which shows the summary as the result. Upload a file in Data Source, or read one from a document store.",
   "category": "Starters",
   "workflows": [
     {
@@ -12,7 +12,7 @@
       "widgets": [
         {
           "id": "loader",
-          "type": "flowchemy.document-loader",
+          "type": "flowchemy.data-source",
           "version": 1,
           "label": "Document",
           "position": {
@@ -23,14 +23,14 @@
         },
         {
           "id": "summary",
-          "type": "flowchemy.prompt-template",
-          "version": 1,
+          "type": "flowchemy.brief",
+          "version": 2,
           "position": {
             "x": 380,
             "y": 120
           },
           "properties": {
-            "template": "Summarize in 3 bullets:\n{input}"
+            "brief": "Summarize in 3 bullets:\n{input}"
           }
         },
         {
@@ -44,18 +44,9 @@
           "properties": {
             "credential": "Echo",
             "model": "echo"
-          }
-        },
-        {
-          "id": "result",
-          "type": "flowchemy.text-output",
-          "version": 1,
-          "position": {
-            "x": 980,
-            "y": 120
           },
-          "properties": {
-            "title": "Summary"
+          "result": {
+            "name": "Summary"
           }
         }
       ],
@@ -67,10 +58,6 @@
         {
           "from": "summary.prompt",
           "to": "llm.prompt"
-        },
-        {
-          "from": "llm.response",
-          "to": "result.text"
         }
       ],
       "viewport": {

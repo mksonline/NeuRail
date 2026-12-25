@@ -25,19 +25,17 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
       "widgets": [
         { "id": "name", "type": "flowchemy.text-input", "version": 1, "label": "Name",
           "position": { "x": 80, "y": 120 }, "properties": { "value": "World" } },
-        { "id": "greeting", "type": "flowchemy.prompt-template", "version": 1,
+        { "id": "greeting", "type": "flowchemy.brief", "version": 2,
           "position": { "x": 380, "y": 120 },
-          "properties": { "template": "Write a cheerful one-line hello to {input}." } },
+          "properties": { "brief": "Write a cheerful one-line hello to {input}." } },
         { "id": "llm", "type": "flowchemy.llm-chat", "version": 1,
           "position": { "x": 680, "y": 120 },
-          "properties": { "credential": "Local Ollama", "model": "llama3.2", "temperature": 0.7 } },
-        { "id": "result", "type": "flowchemy.text-output", "version": 1,
-          "position": { "x": 980, "y": 120 }, "properties": { "title": "Greeting" } }
+          "properties": { "credential": "Local Ollama", "model": "llama3.2", "temperature": 0.7 },
+          "result": { "name": "Greeting" } }
       ],
       "links": [
         { "from": "name.text", "to": "greeting.input" },
-        { "from": "greeting.prompt", "to": "llm.prompt" },
-        { "from": "llm.response", "to": "result.text" }
+        { "from": "greeting.prompt", "to": "llm.prompt" }
       ],
       "viewport": { "x": 0, "y": 0, "zoom": 1 }
     }
@@ -69,6 +67,10 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `position` | yes | `{ x, y }` |
 | | `properties` | no | only declared properties; omitted ones take their defaults |
 | | `inputs` | no | by input port id: `{ names, combine, ifSourceFails }` for an input that takes several links (R1.48) |
+| | `result` | no | what the widget shows as a result: `{ show, name, outputs }` (R9.4, DEC-168); absent when it follows the default |
+| Result | `show` | no | `true` or `false`; absent: the main output shows while nothing is linked to it, never inside a frame |
+| | `name` | no | up to 200 characters; may use `$var:Name`, `{{item}}`, `{{index}}` and `{{round}}`, never `$api:` |
+| | `outputs` | no | at most 20: a name (may be empty) by output port id, to show those outputs instead of the main one, such as `{ "yes": "Approved", "no": "Needs review" }` |
 | Input settings | `names` | no | the named inputs added with "+ input", in card order; each like a port id (`tone`), unique in the input |
 | | `combine` | no | `list` (default), `concatenate`, `mergeByName` or `zip` |
 | | `ifSourceFails` | no | `wait` (default), `continue` or `stop` |
@@ -129,7 +131,7 @@ Report line format:
 ```
 FCH3001 · error · line 17, col 22 · workflows[0].widgets[1].type
 Unknown widget type "flowchemy.promt-template".
-→ Did you mean "flowchemy.prompt-template"? If it comes from a plugin, install the plugin first.
+→ Did you mean "flowchemy.brief"? If it comes from a plugin, install the plugin first.
 ```
 
 ## 5. Issue codes
@@ -153,8 +155,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
 | FCH3003 | error, info | Property value has the wrong type, is out of range, is too long or isn't one of the file types, or two settings that exclude each other are both set (DEC-148), or it holds `$store:` outside a store field (in the editor, Check and a run; an import doesn't ask). As info, in Check only: a temperature someone set for Claude, which takes none (DEC-137) | e.g. "Expected a number from 0 to 2." |
 | FCH3004 | error | Required property missing or empty, also when another setting makes it required (DEC-148) | Set it in the widget or in the file. |
-| FCH3005 | info | Older widget version, migrated; the message says what changed, such as the Save to Store added beside it (DEC-099). A warning when the upgrade would pass the 500-widget limit, which leaves the widget as it was | None needed; save or export to keep the new version. |
-| FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
+| FCH3005 | info | Older widget version, migrated; the message says what changed, such as the Save to Store added beside it (DEC-099), or that the widget was removed and which one shows its result now (DEC-168). A warning when the upgrade would pass the 500-widget limit, which leaves the widget as it was | None needed; save or export to keep the new version. |
+| FCH3006 | warning | Template placeholder without a value | Add a named input with that name and link it, or remove the placeholder. |
 | FCH3007 | error | An Expression field can't be read; on a run, also an expression that fails (R1.49) | Fix the expression; the message names the position and the problem. |
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH3009 | error | Replaced by FCH7401–FCH7413 in M11.2a (DEC-075); no longer reported | — |
@@ -172,7 +174,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4009 | error | A For Each got more items than a run allows (1,000 by default), a lead gave its helpers more tasks than that, or the run would pass the cap on widget runs (10,000) (runs only) | Split the list, or raise `Flowchemy:Limits:MaxItemsPerFrame` / `MaxWidgetRunsPerRun`. |
 | FCH4010 | error | A frame doesn't fit: its owner isn't a frame widget, or a link crosses the frame other than through the owner's item output, result input or other outputs. In a Lead Agent's frame also: no helper or more than 20, a widget that can't be a helper, a helper without its link in or out, or a link between two helpers; a helper that doesn't say what it is for is a warning (DEC-145) | Link widgets inside the frame through the owner. In a lead's frame, use Agents, each with its two links. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
-| FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
+| FCH5002 | warning | File not found in this workspace | Upload the file in the Data Source. |
 | FCH5003 | warning | Assistant not found in this workspace | Create the assistant on the Assistants page, or pick another one. |
 | FCH5004 | warning | `$var:` names a variable that doesn't exist and that no Set Variable widget sets | Add the variable on the Variables page, or set it earlier in the workflow. |
 | FCH5005 | warning | `$api:` names an API key that doesn't exist in this workspace | Add the key on the API Keys page. |
@@ -320,7 +322,7 @@ On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH
 - **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the schema file `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.
 - **`$schema` after the repository rename (DEC-062).** Exports write the URL of the `mksonline/NeuRail` repository. Import doesn't check `$schema`, so files that point to the old `mksonline/Flowchemy` repository import unchanged, and GitHub redirects their link.
 - `formatVersion` describes the document structure. Version 1 is the only one so far, and the writer always writes it. A version 2 will come with a migration in the reader and a test that imports a fixture of version 1; widget upgrades inside a version are the next point.
-- Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node from the previous version (DEC-099). The server applies the migrations the widget assemblies register when it opens a stored workflow, on import and on a run or Check request, one version at a time (at most 20), with one FCH3005 per node; a node of the current version is left alone, so reading twice changes nothing. No version change is silent (DEC-120): opening a stored workflow returns the FCH3005 notes with it (`upgrades`), the editor shows them on the cards and offers Save, and the stored copy changes only when the upgraded workflow is saved. A node of a version above the server's is kept as it is, with the warning FCH3012. A migration may change the workflow around the node, as the file widgets' version 1 → 2 does: it adds a Save to Store beside the widget (320 px to the right, id `<widget>-save`) with the old store, place and If the file exists, links the file outputs to it, and moves links from the old Path output to its Path; without a store, the old Path links are dropped and the message says so. Old files are kept as fixtures (`tests/NeuRail.TestKit/Fixtures/Migrations`) with a test that reads them.
+- Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node from the previous version (DEC-099). The server applies the migrations the widget assemblies register when it opens a stored workflow, on import and on a run or Check request, one version at a time (at most 20), with one FCH3005 per node; a node of the current version is left alone, so reading twice changes nothing. No version change is silent (DEC-120): opening a stored workflow returns the FCH3005 notes with it (`upgrades`), the editor shows them on the cards and offers Save, and the stored copy changes only when the upgraded workflow is saved. A node of a version above the server's is kept as it is, with the warning FCH3012. A migration may change the workflow around the node, as the file widgets' version 1 → 2 does: it adds a Save to Store beside the widget (320 px to the right, id `<widget>-save`) with the old store, place and If the file exists, links the file outputs to it, and moves links from the old Path output to its Path; without a store, the old Path links are dropped and the message says so. A migration may also remove the node or give it another type (DEC-168): Text Output and End go, and the widget that fed one keeps its title in `result`; Prompt Template becomes Brief version 2, with its variables written into the text; Document Loader becomes Data Source. Old files are kept as fixtures (`tests/NeuRail.TestKit/Fixtures/Migrations`) with a test that reads them.
 - A file newer than the app is rejected with FCH1003; nothing is guessed.
 
 ## 7. JSON Schema

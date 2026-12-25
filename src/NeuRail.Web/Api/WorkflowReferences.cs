@@ -68,7 +68,7 @@ internal static class WorkflowReferences
                     IssueCodes.FileNotFound,
                     severity,
                     $"This workspace has no file \"{found.Name ?? found.Id}\".",
-                    "Upload the file, then pick it in the Document Loader.")
+                    "Upload the file, then pick it in the Data Source.")
                 .AtPath(pathPrefix + found.Path)));
         }
 
@@ -189,11 +189,20 @@ internal static class WorkflowReferences
             $"Allow it in the project's Configuration, or pick another {resource}.")
         .AtPath(path);
 
-    // Every text a widget's properties hold, with its path, including the values of key/value properties.
+    // Every text a widget's properties hold, with its path, including the values of key/value properties, and the names its
+    // results are shown under.
     private static IEnumerable<(string Path, string Text)> Texts(WorkflowDocument workflow)
     {
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
+            if (workflow.Widgets[i].Result is { } result)
+            {
+                foreach (var name in (result.Outputs?.Values ?? []).Append(result.Name ?? string.Empty))
+                {
+                    yield return ($"widgets[{i}].result", name);
+                }
+            }
+
             if (workflow.Widgets[i].Properties is not { } properties)
             {
                 continue;

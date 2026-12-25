@@ -33,6 +33,11 @@ public sealed record WidgetNode
     public IReadOnlyDictionary<string, InputSettings>? Inputs { get; init; }
 
     /// <summary>
+    /// Whether the node shows its own result, and under which name (R9.4); <see langword="null"/> to decide by itself.
+    /// </summary>
+    public ResultSettings? Result { get; init; }
+
+    /// <summary>
     /// Gets the breakpoints set on the widget (DEC-070): <c>before</c> and checkpoint names. An editor run that
     /// stops at breakpoints pauses at them (DEC-081). <see langword="null"/> when none is set.
     /// </summary>

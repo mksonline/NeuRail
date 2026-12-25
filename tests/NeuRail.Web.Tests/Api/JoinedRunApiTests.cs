@@ -78,8 +78,8 @@ public sealed class JoinedRunApiTests : IAsyncLifetime
     {
         var events = await RunAsync("""
             { "id": "map", "type": "flowchemy.data-map", "version": 1, "position": { "x": 0, "y": 0 }, "properties": { "ontologyName": "$onto:Hr", "rowsOf": "Employee" } },
-            { "id": "shown", "type": "flowchemy.text-output", "version": 1, "position": { "x": 300, "y": 0 } }
-            """, """{ "from": "map.joined", "to": "shown.text" }""");
+            { "id": "shown", "type": "flowchemy.brief", "version": 2, "position": { "x": 300, "y": 0 }, "properties": { "brief": "{input}" } }
+            """, """{ "from": "map.joined", "to": "shown.input" }""");
 
         AssertSucceeded(events);
         var stream = string.Join("\n", events.Select(each => JsonSerializer.Serialize(each, JsonSerializerOptions.Web)));

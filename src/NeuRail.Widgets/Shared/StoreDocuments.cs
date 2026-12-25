@@ -8,7 +8,7 @@ namespace NeuRail.Widgets.Shared;
 
 /// <summary>
 /// Loads a file or a folder's files of a document store as documents, through <see cref="IDocumentStores"/> and the
-/// parsers; shared by Document Loader and Data Source. Each file is parsed once per content (DEC-092): its parsed text
+/// parsers; used by Data Source. Each file is parsed once per content (DEC-092): its parsed text
 /// is kept as a <c>sources/&lt;file&gt;--parsed</c> artifact under the file's hash, and reused on later runs and sessions.
 /// </summary>
 internal static class StoreDocuments

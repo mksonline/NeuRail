@@ -27,24 +27,25 @@ public static class SecretProperties
         for (var index = 0; index < workflow.Widgets.Count; index++)
         {
             var node = workflow.Widgets[index];
+            var widget = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label;
             foreach (var (name, value) in node.Properties ?? [])
             {
                 if (HoldsSecret(value))
                 {
-                    var widget = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label;
-                    issues.Add(new ValidationIssue(
-                        IssueCodes.SecretInProperty,
-                        severity,
-                        $"{widget}: the property \"{name}\" holds what looks like a secret.",
-                        Recommendation)
-                    {
-                        Path = $"widgets[{index}].properties.{name}",
-                    });
+                    issues.Add(Issue($"{widget}: the property \"{name}\" holds what looks like a secret.", $"widgets[{index}].properties.{name}"));
                 }
+            }
+
+            // The name a result is shown under was a property of Text Output and End, and is checked as one still.
+            if (node.Result is { } result && (result.Outputs?.Values ?? []).Append(result.Name ?? string.Empty).Any(SecretText.HoldsTypedSecret))
+            {
+                issues.Add(Issue($"{widget}: the name of its result holds what looks like a secret.", $"widgets[{index}].result"));
             }
         }
 
         return issues;
+
+        ValidationIssue Issue(string message, string path) => new(IssueCodes.SecretInProperty, severity, message, Recommendation) { Path = path };
     }
 
     // Any text inside the value counts, however deep: a header list, a table of parameters, a correction.

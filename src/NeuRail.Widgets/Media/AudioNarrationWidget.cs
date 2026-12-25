@@ -20,7 +20,7 @@ namespace NeuRail.Widgets.Media;
 /// changed (R3.25); ID3 title, author and chapter markers; an optional transcript. Rules by default; an optional
 /// assistant rewrites or condenses documents, and its answers are frozen.
 /// </summary>
-[Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, audio, narrate, chapters", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
+[Widget(TypeId, "Audio Narration", "Media", PublishesResult = true, Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, audio, narrate, chapters", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]

@@ -55,6 +55,7 @@ internal sealed class WorkflowAnalysis
         analysis.AddFrames(workflow.Frames);
         analysis.CheckRunInputs();
         analysis.CheckRequiredInputs();
+        analysis.CheckPlaceholders();
         analysis.Order = analysis.SortTopologically();
         foreach (var frame in analysis._frames)
         {
@@ -68,6 +69,25 @@ internal sealed class WorkflowAnalysis
         }
 
         return analysis;
+    }
+
+    // A {name} in a widget's text that no named input fills stays as written (R9.6): only the links say which do.
+    private void CheckPlaceholders()
+    {
+        foreach (var widget in _widgets)
+        {
+            if (widget.Widget is not IPlaceholderWidget text)
+            {
+                continue;
+            }
+
+            var filled = widget.Incoming.Where(link => link.ToPort.Id == text.PlaceholderInput.Id).Select(link => link.Name).ToHashSet(StringComparer.Ordinal);
+            _issues.AddRange(text.Placeholders.Where(name => !filled.Contains(name)).Select(name => ValidationIssue.Warning(
+                    IssueCodes.PlaceholderWithoutValue,
+                    $"The placeholder {{{name}}} has no value.",
+                    $"Add an input named {name} and link it, write the value in the text, or use $var:{name} for a variable.")
+                .AtPath($"widgets[{widget.Index}].properties.{text.PlaceholderProperty}")));
+        }
     }
 
     // The rule the canvas marks loops by (R7.13): one outside the frames and one inside each, at the first link of each.

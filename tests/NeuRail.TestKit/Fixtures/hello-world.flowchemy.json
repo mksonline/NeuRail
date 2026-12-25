@@ -26,14 +26,14 @@
         },
         {
           "id": "greeting",
-          "type": "flowchemy.prompt-template",
-          "version": 1,
+          "type": "flowchemy.brief",
+          "version": 2,
           "position": {
             "x": 380,
             "y": 120
           },
           "properties": {
-            "template": "Write a cheerful one-line hello to {input}."
+            "brief": "Write a cheerful one-line hello to {input}."
           }
         },
         {
@@ -48,18 +48,11 @@
             "credential": "Local Ollama",
             "model": "llama3.2",
             "temperature": 0.7
-          }
-        },
-        {
-          "id": "result",
-          "type": "flowchemy.text-output",
-          "version": 1,
-          "position": {
-            "x": 980,
-            "y": 120
           },
-          "properties": {
-            "title": "Greeting"
+          "result": {
+            "outputs": {
+              "response": "Greeting"
+            }
           }
         }
       ],
@@ -71,10 +64,6 @@
         {
           "from": "greeting.prompt",
           "to": "llm.prompt"
-        },
-        {
-          "from": "llm.response",
-          "to": "result.text"
         }
       ],
       "viewport": {

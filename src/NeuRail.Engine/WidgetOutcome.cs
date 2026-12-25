@@ -20,7 +20,7 @@ internal sealed record WidgetOutcome(
     /// <summary>An execution that was cancelled.</summary>
     public static WidgetOutcome Cancelled { get; } = new(RunStatus.Cancelled);
 
-    public IReadOnlyList<ResultPublished> Published { get; } = Published ?? [];
+    public IReadOnlyList<ResultPublished> Published { get; init; } = Published ?? [];
 
     public IReadOnlyList<ValidationIssue> Advice { get; } = Advice ?? [];
 

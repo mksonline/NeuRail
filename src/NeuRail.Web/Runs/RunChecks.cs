@@ -3,6 +3,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
@@ -41,6 +42,26 @@ internal sealed class RunChecks(
     DatabaseCredentialKind databases,
     CredentialKindRegistry kinds)
 {
+    /// <summary>The text of each widget with placeholders, as the widget after it gets it, before any input fills it (R9.6).</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <returns>The texts by widget id, each cut to <see cref="Client.Api.CheckResultDto.MaxPreviewLength"/>.</returns>
+    public Dictionary<string, string> Previews(WorkflowDocument workflow)
+    {
+        var previews = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var node in workflow.Widgets)
+        {
+            if (catalog.TryGetDescriptor(node.Type, out _) && catalog.Create(node.Type) is var widget && widget is IPlaceholderWidget text)
+            {
+                WidgetPropertyBinder.Bind(widget, node.Properties);
+                var preview = text.Preview();
+                const int Most = Client.Api.CheckResultDto.MaxPreviewLength;
+                previews[node.Id] = preview.Length <= Most ? preview : string.Concat(preview.AsSpan(0, Most - 1), "…");
+            }
+        }
+
+        return previews;
+    }
+
     /// <summary>The checks that stop a run before it starts; every issue is an error.</summary>
     /// <param name="workflow">The workflow to run.</param>
     /// <param name="projectId">The project that runs it.</param>

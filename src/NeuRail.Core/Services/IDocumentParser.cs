@@ -4,7 +4,7 @@ using NeuRail.Core.Widgets;
 namespace NeuRail.Core.Services;
 
 /// <summary>
-/// Reads one or more file formats into a <see cref="Document"/>. The Document Loader picks the parser by file extension
+/// Reads one or more file formats into a <see cref="Document"/>. Data Source picks the parser by file extension
 /// through <see cref="DocumentParserRegistry"/>, so a new format is a new parser and one registration, with no widget
 /// changes: <c>services.AddSingleton&lt;IDocumentParser, MyParser&gt;()</c>.
 /// </summary>

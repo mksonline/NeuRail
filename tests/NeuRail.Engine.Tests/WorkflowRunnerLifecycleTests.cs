@@ -120,7 +120,7 @@ public sealed class WorkflowRunnerLifecycleTests
         Assert.Equal(
             [
                 "run of main started", "f started", "f failed: Flaky failed.", "a started", "a succeeded: text=A",
-                "j FCH4008", "j started", "j succeeded: text=A",
+                "j FCH4008", "j started", "j succeeded: text=A", "j published text \"\": A",
                 "u skipped: It needs Flaky, which failed or was skipped.",
                 "s skipped: It needs Upper, which failed or was skipped.",
                 "run Failed",

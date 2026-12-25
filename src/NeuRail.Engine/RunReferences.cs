@@ -106,6 +106,40 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         return stamps;
     }
 
+    /// <summary>
+    /// Fills the name a result is shown under (R9.4): <c>$var:</c> and, inside a frame's item, <c>{{item}}</c> and
+    /// <c>{{index}}</c>. A name is only shown, so what has no value stays as written and never fails the step; an API key
+    /// is never filled in.
+    /// </summary>
+    /// <param name="name">The name, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the read of the variables.</param>
+    /// <returns>The filled name, or <see langword="null"/> for none.</returns>
+    public async Task<string?> FillNameAsync(string? name, CancellationToken cancellationToken)
+    {
+        if (name is null)
+        {
+            return null;
+        }
+
+        if (ReferenceSyntax.Variable.HasReferences(name))
+        {
+            await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+            name = string.Concat(ReferenceSyntax.Variable.Tokenize(name).Select(token =>
+                token.Kind == ReferenceTokenKind.Reference && TryGetVariable(token.Name!, out var value) ? value : name.Substring(token.Start, token.Length)));
+        }
+
+        return _loop is { } loop ? FillLoop(name, loop) : name;
+    }
+
+    private static string FillLoop(string text, (string Item, int Index, ReferenceSyntax? Reference) loop)
+    {
+        var number = (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return text
+            .Replace("{{index}}", number, StringComparison.Ordinal)
+            .Replace("{{round}}", number, StringComparison.Ordinal)
+            .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
+    }
+
     /// <summary>Fills a widget's properties in.</summary>
     /// <returns>
     /// The properties with variables and expressions filled in (for the cache key), the same with keys filled in too (to
@@ -351,11 +385,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                 "Remove the reference from the item's data, or read the item through an input instead."));
         }
 
-        var number = (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var filled = text
-            .Replace("{{index}}", number, StringComparison.Ordinal)
-            .Replace("{{round}}", number, StringComparison.Ordinal)
-            .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
+        var filled = FillLoop(text, loop);
         return (filled == text ? null : filled, null);
     }
 

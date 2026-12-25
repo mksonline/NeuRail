@@ -23,6 +23,7 @@ public sealed partial class NodeCard
     private string _labelDraft = string.Empty;
     private bool _focusLabel;
     private bool _showAdvanced;
+    private bool _showPreview;
     private (int Node, int Session, bool Selected, int Local, string? Loop) _rendered = (-1, -1, false, 0, null);
     private int _local;
 
@@ -178,6 +179,9 @@ public sealed partial class NodeCard
         }
     }
 
+    // The text a widget with placeholders gives, from the last Check: only the server knows the widget (R9.6).
+    private string? Preview => Session.Check?.Previews.GetValueOrDefault(Node.Id);
+
     // A widget that says what table it reads can show what is known of it (R6.6), whatever its type.
     private bool ReadsATable => Node.Descriptor?.Outputs.Any(port => port.DataType == BuiltInDataTypes.TableSource.Id) == true;
 
@@ -225,6 +229,12 @@ public sealed partial class NodeCard
     private void ToggleAdvanced()
     {
         _showAdvanced = !_showAdvanced;
+        _local++;
+    }
+
+    private void TogglePreview()
+    {
+        _showPreview = !_showPreview;
         _local++;
     }
 

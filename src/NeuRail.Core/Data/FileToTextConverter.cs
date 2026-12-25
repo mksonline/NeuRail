@@ -4,7 +4,7 @@ namespace NeuRail.Core.Data;
 
 /// <summary>
 /// The built-in <c>file</c> → <c>text</c> converter: the file's name, size and kind (<c>steering-q3.pptx (1.2 MB)</c>),
-/// so a Text Output, a model or the Step Inspector can name a file. Use it through <see cref="BuiltInDataTypes.FileToText"/>.
+/// so a result, a model or the Step Inspector can name a file. Use it through <see cref="BuiltInDataTypes.FileToText"/>.
 /// </summary>
 internal sealed class FileToTextConverter : IDataConverter
 {

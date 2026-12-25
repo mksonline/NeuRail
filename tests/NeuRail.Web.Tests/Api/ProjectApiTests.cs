@@ -213,7 +213,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
     {
         var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
         await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("flowchemy.text-input", "flowchemy.llm-chat", "flowchemy.text-input", "acme.mystery"));
-        await AddWorkflowAsync(id, "a-summary", Workflow("flowchemy.text-output", "flowchemy.llm-chat"));
+        await AddWorkflowAsync(id, "a-summary", Workflow("flowchemy.brief", "flowchemy.llm-chat"));
 
         var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", TestContext.Current.CancellationToken))!;
 
@@ -222,7 +222,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
                 new ProjectWidgetDto("flowchemy.text-input", "Text Input", "TextFields"),
                 new ProjectWidgetDto("flowchemy.llm-chat", "LLM Chat", "SmartToy"),
                 new ProjectWidgetDto("acme.mystery", "acme.mystery", null),
-                new ProjectWidgetDto("flowchemy.text-output", "Text Output", "Output"),
+                new ProjectWidgetDto("flowchemy.brief", "Brief", "Assignment"),
             ],
             Assert.Single(page.Items).Widgets);
     }
@@ -247,22 +247,22 @@ public sealed class ProjectApiTests : IAsyncLifetime
     public async Task List_WidgetWithoutAType_IsLeftOut()
     {
         var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Odd");
-        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("", "flowchemy.text-output"));
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("", "flowchemy.brief"));
 
         var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", TestContext.Current.CancellationToken))!;
 
-        Assert.Equal(["flowchemy.text-output"], Assert.Single(page.Items).Widgets.Select(widget => widget.Type));
+        Assert.Equal(["flowchemy.brief"], Assert.Single(page.Items).Widgets.Select(widget => widget.Type));
     }
 
     [Fact]
     public async Task Get_Project_ListsItsWidgets()
     {
         var id = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
-        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("flowchemy.prompt-template"));
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("flowchemy.brief"));
 
         var project = (await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{id}", TestContext.Current.CancellationToken))!;
 
-        Assert.Equal([new ProjectWidgetDto("flowchemy.prompt-template", "Prompt Template", "Notes")], project.Widgets);
+        Assert.Equal([new ProjectWidgetDto("flowchemy.brief", "Brief", "Assignment")], project.Widgets);
     }
 
     [Fact]

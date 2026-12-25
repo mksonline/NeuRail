@@ -67,7 +67,8 @@ public sealed class CallingFrameTests
                 "f item 0 started", "b started", "b succeeded: answer=b did look (unknown)", "f item 0 Succeeded",
                 "f item 1 started", "b started", "b succeeded: answer=b did look again (unknown)", "f item 1 Succeeded",
                 "a not taken",
-                "lead succeeded: answer=b did look (unknown)\nb did look again (unknown)\n4 steps, 14 tokens, labels=unknown,unknown,unknown", "run Succeeded",
+                "lead succeeded: answer=b did look (unknown)\nb did look again (unknown)\n4 steps, 14 tokens, labels=unknown,unknown,unknown",
+                "lead published text \"\": b did look (unknown)\nb did look again (unknown)\n4 steps, 14 tokens", "run Succeeded",
             ],
             events.Select(EngineHarness.Describe));
         Assert.Equal(["b", "b"], events.OfType<IterationStarted>().Select(item => item.WidgetId));

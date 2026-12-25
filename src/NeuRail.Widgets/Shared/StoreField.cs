@@ -4,7 +4,7 @@ using NeuRail.Core.Validation;
 namespace NeuRail.Widgets.Shared;
 
 /// <summary>
-/// The store field shared by Document Loader and Save to Store (rule of two): it holds <c>$store:Name</c> (R1.40), and
+/// The store field shared by Data Source and Save to Store (rule of two): it holds <c>$store:Name</c> (R1.40), and
 /// a separate path field holds the place inside the store.
 /// </summary>
 internal static class StoreField

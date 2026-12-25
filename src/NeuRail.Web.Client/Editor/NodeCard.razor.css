@@ -547,3 +547,17 @@
     border-radius: 6px;
     box-shadow: 0 0 0 2px var(--mud-palette-primary);
 }
+
+/* The text a widget gives, as the next one gets it (R9.6). */
+.preview {
+    overflow: auto;
+    max-height: 200px;
+    margin: 4px 0 0;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}

@@ -188,10 +188,9 @@ public static class BonusDemo
         [
             Node("employees", "flowchemy.data-table", "Employees", 60, 40, OnTheDatabase("Employees")),
             Node("question", "flowchemy.text-input", "Question", 480, 40, new JsonObject { ["value"] = Question }),
-            Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }),
-            Node("answer", "flowchemy.text-output", null, 900, 360, new JsonObject { ["title"] = "Chat's answer" }),
+            Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }) with { Result = new ResultSettings { Name = "Chat's answer" } },
         ],
-        Links = [new Link("employees.source", "chat.tables"), new Link("question.text", "chat.question"), new Link("chat.answer", "answer.text")],
+        Links = [new Link("employees.source", "chat.tables"), new Link("question.text", "chat.question")],
     };
 
     private static JsonObject OnTheDatabase(string table) =>

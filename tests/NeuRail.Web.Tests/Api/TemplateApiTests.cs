@@ -101,7 +101,7 @@ public sealed class TemplateApiTests : IAsyncLifetime
         var used = await UseAsync(template.Id);
         Assert.True(used.Project is not null, string.Join(" | ", used.Issues.Select(issue => $"{issue.Code} {issue.Path} {issue.Message}")));
         Assert.Equal("Summariser", used.Project.Name);
-        Assert.Contains(used.Issues, issue => issue.Path == "workflows[0].widgets[0].properties.file");
+        Assert.Contains(used.Issues, issue => issue.Path == "workflows[0].widgets[0].properties.store"); // "Choose a store, or an uploaded file."
     }
 
     [Fact]

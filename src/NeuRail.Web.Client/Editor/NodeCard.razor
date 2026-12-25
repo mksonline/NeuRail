@@ -110,6 +110,20 @@
             </section>
         }
 
+        @if (Preview is { Length: > 0 } preview)
+        {
+            <section class="section">
+                <button type="button" class="additional" aria-expanded="@(_showPreview ? "true" : "false")" @onclick="TogglePreview">
+                    <MudIcon Icon="@(_showPreview ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                    Preview the text
+                </button>
+                @if (_showPreview)
+                {
+                    <pre class="preview nodrag" tabindex="0" aria-label="@($"The text {Node.DisplayName} gives")">@preview</pre>
+                }
+            </section>
+        }
+
         @if (AdvancedProperties.Count > 0)
         {
             <section class="section">
@@ -153,6 +167,7 @@
                               style="@PortColor(port.DataType)"></span>
                     </div>
                 }
+                <CardResult Node="Node" />
                 @if (ReadsATable)
                 {
                     <button type="button" class="additional ontology nodrag" @onclick="ShowOntologyAsync" @onclick:stopPropagation="true"

@@ -39,11 +39,11 @@ public sealed class WorkflowApiTests : IAsyncLifetime
             new WidgetNode
             {
                 Id = "template",
-                Type = "flowchemy.prompt-template",
-                Version = 1,
+                Type = "flowchemy.brief",
+                Version = 2,
                 Label = "Greeting prompt",
                 Position = new Position(400, 100),
-                Properties = new JsonObject { ["template"] = "Say {greeting} to {audience}, {tone}." },
+                Properties = new JsonObject { ["brief"] = "Say {greeting} to {audience}, {tone}." },
                 Inputs = new Dictionary<string, InputSettings>
                 {
                     ["input"] = new() { Names = ["greeting", "audience", "tone"], Combine = InputCombine.MergeByName, IfSourceFails = SourceFailure.Stop },
@@ -92,7 +92,7 @@ public sealed class WorkflowApiTests : IAsyncLifetime
         Assert.Equal(InputCombine.MergeByName, loaded.Document.Widgets[3].Inputs!["input"].Combine);
         var project = (await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{id}", ct))!;
         Assert.True(project.UpdatedAt >= before);
-        Assert.Contains(project.Widgets, widget => widget.Type == "flowchemy.prompt-template");
+        Assert.Contains(project.Widgets, widget => widget.Type == "flowchemy.brief");
     }
 
     [Fact]
@@ -286,14 +286,14 @@ public sealed class WorkflowApiTests : IAsyncLifetime
 
         Assert.Equal(
             [
-                "flowchemy.agent", "flowchemy.audio-narration", "flowchemy.brief", "flowchemy.calculate", "flowchemy.chart", "flowchemy.chat", "flowchemy.data-map", "flowchemy.data-source", "flowchemy.data-table", "flowchemy.document-loader", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.end", "flowchemy.extract", "flowchemy.for-each", "flowchemy.http-request", "flowchemy.if-else",
-                "flowchemy.lead-agent", "flowchemy.llm-chat", "flowchemy.presentation", "flowchemy.prompt-template", "flowchemy.repeat-until", "flowchemy.run-tool", "flowchemy.save-to-store", "flowchemy.set-variable", "flowchemy.spreadsheet-writer", "flowchemy.start",
-                "flowchemy.text-input", "flowchemy.text-output",
+                "flowchemy.agent", "flowchemy.audio-narration", "flowchemy.brief", "flowchemy.calculate", "flowchemy.chart", "flowchemy.chat", "flowchemy.data-map", "flowchemy.data-source", "flowchemy.data-table", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.extract", "flowchemy.for-each", "flowchemy.http-request", "flowchemy.if-else",
+                "flowchemy.lead-agent", "flowchemy.llm-chat", "flowchemy.presentation", "flowchemy.repeat-until", "flowchemy.run-tool", "flowchemy.save-to-store", "flowchemy.set-variable", "flowchemy.spreadsheet-writer", "flowchemy.start",
+                "flowchemy.text-input",
             ],
             widgets.Select(widget => widget.TypeId).Order(StringComparer.Ordinal));
-        var template = widgets.Single(widget => widget.TypeId == "flowchemy.prompt-template");
+        var template = widgets.Single(widget => widget.TypeId == "flowchemy.brief");
         Assert.True(template.Inputs.Single().Multiple);
-        Assert.Contains(template.Properties, property => property.Id == "template" && property.Default is not null);
+        Assert.Contains(template.Properties, property => property.Id == "brief" && property.Default is not null);
     }
 
     private static WidgetNode Text(string id, string value) => new()

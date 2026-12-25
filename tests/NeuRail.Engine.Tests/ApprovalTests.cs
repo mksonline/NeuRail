@@ -45,7 +45,7 @@ public sealed class ApprovalTests
         Assert.Equal(
             [
                 "run of main started", "ask started", "ask call add_note Started: ", "ask asks for add_note: text=hello", $"ask answered: {expected}",
-                $"ask call add_note {(allow ? "Succeeded" : "Refused")}: hello", $"ask succeeded: answer={expected}", "run Succeeded",
+                $"ask call add_note {(allow ? "Succeeded" : "Refused")}: hello", $"ask succeeded: answer={expected}", $"ask published text \"\": {expected}", "run Succeeded",
             ],
             events.Select(EngineHarness.Describe));
         var question = Assert.Single(events.OfType<ApprovalRequested>());

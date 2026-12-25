@@ -61,13 +61,24 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_WidgetWithPlaceholders_ReturnsItsTextAsTheNextWidgetGetsIt()
+    {
+        var brief = Node("ask", "flowchemy.brief", new JsonObject { ["brief"] = "Explain {input} to {who}.", ["tone"] = "$var:Tone" }) with { Version = 2 };
+
+        var result = await CheckAsync(HelloWorld with { Widgets = [brief], Links = [] });
+
+        Assert.Equal(new Dictionary<string, string> { ["ask"] = "Explain {input} to {who}.\n\nTone: $var:Tone" }, result.Previews);
+        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.PlaceholderWithoutValue && issue.Path == "widgets[0].properties.brief");
+    }
+
+    [Fact]
     public async Task Check_MoreProblemsThanTheLimit_ListsTheFirstAndSumsUpTheRest()
     {
         var workflow = new WorkflowDocument
         {
             Id = "main",
             Name = "Main",
-            Widgets = [.. Enumerable.Range(0, 150).Select(i => Node($"out{i}", "flowchemy.text-output")), .. Enumerable.Range(0, 60).Select(i => Node($"x{i}", "flowchemy.nope"))],
+            Widgets = [.. Enumerable.Range(0, 150).Select(i => Node($"out{i}", "flowchemy.save-to-store")), .. Enumerable.Range(0, 60).Select(i => Node($"x{i}", "flowchemy.nope"))],
         };
 
         var result = await CheckAsync(workflow);
@@ -130,7 +141,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         var workflow = WithModel([]);
         workflow = workflow with
         {
-            Widgets = [Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }), .. workflow.Widgets.Where(widget => widget.Id == "llm")],
+            Widgets = [Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }), .. workflow.Widgets.Where(widget => widget.Id == "llm")],
             Links = [new Link("loader.documents", "llm.prompt")],
         };
 
@@ -162,7 +173,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         {
             Widgets =
             [
-                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Shared", ["path"] = "copy.md" }),
             ],
             Links = [new Link("loader.documents", "save.text")],
@@ -257,7 +268,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, configured.StatusCode);
         var map = Node("map", "flowchemy.data-map", new JsonObject { ["ontologyName"] = "$onto:Hr" });
 
-        var joined = await CheckAsync(HelloWorld with { Widgets = [map, Node("shown", "flowchemy.text-output")], Links = [new Link("map.joined", "shown.text")] });
+        var joined = await CheckAsync(HelloWorld with { Widgets = [map, Node("shown", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2 }], Links = [new Link("map.joined", "shown.input")] });
         var unread = await CheckAsync(HelloWorld with { Widgets = [map], Links = [] });
 
         var issues = joined.Issues.Where(issue => issue.Code == IssueCodes.NotAllowedInProject).ToList();
@@ -381,7 +392,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         {
             Widgets =
             [
-                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("each", "flowchemy.for-each"),
                 Node("ask", "flowchemy.text-input", new JsonObject { ["value"] = "Summarise {{item}}" }),
                 Node("chat", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Hosted" }),
@@ -406,7 +417,7 @@ public sealed class CheckApiTests : IAsyncLifetime
             [
                 Node("list", "flowchemy.text-input", new JsonObject { ["value"] = "a" }),
                 Node("each", "flowchemy.for-each"),
-                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("chat", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Hosted" }),
             ],
             Links = [new Link("list.text", "each.list"), new Link("loader.documents", "each.result"), new Link("each.results", "chat.prompt")],

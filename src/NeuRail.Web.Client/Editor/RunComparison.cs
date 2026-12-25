@@ -36,7 +36,7 @@ public static class RunComparison
         })];
     }
 
-    // What a widget published, such as Text Output's result, which its outputs don't show.
+    // What a widget published, such as a chart, which its outputs don't show.
     private static List<string> ResultsOf(RunMonitor run, string widgetId) =>
         [.. run.Results.Where(result => result.WidgetId == widgetId).Select(result => result.Text)];
 

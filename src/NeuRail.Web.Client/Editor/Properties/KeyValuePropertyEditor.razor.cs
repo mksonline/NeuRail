@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace NeuRail.Web.Client.Editor.Properties;
 
-/// <summary>A table of names and text values (R1.18), such as Prompt Template's extra placeholders.</summary>
+/// <summary>A table of names and text values (R1.18), such as an HTTP Request's headers.</summary>
 public sealed partial class KeyValuePropertyEditor
 {
     // Rows being typed: a new row has no name yet, so it lives here until it gets one.

@@ -26,11 +26,14 @@ public sealed class FlowRunApiTests : IAsyncLifetime
         [
             Node("start", "flowchemy.start", new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required" } }),
             Node("if", "flowchemy.if-else", new JsonObject { ["condition"] = "$var:margin < 0.10" }),
-            Node("review", "flowchemy.end", new JsonObject { ["name"] = "Review" }),
-            Node("approve", "flowchemy.end", new JsonObject { ["name"] = "Approved" }),
+            Shows("review", "Review"),
+            Shows("approve", "Approved"),
         ],
-        Links = [new Link("if.yes", "review.result"), new Link("if.no", "approve.result")],
+        Links = [new Link("if.yes", "review.input"), new Link("if.no", "approve.input")],
     };
+
+    private static WidgetNode Shows(string id, string name) =>
+        Node(id, "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2, Result = new ResultSettings { Name = name } };
 
     /// <inheritdoc />
     public async ValueTask InitializeAsync()

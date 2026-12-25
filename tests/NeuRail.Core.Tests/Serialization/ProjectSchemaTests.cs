@@ -21,6 +21,7 @@ public sealed class ProjectSchemaTests
         { "workflow", typeof(WorkflowDocument) },
         { "widget", typeof(WidgetNode) },
         { "inputSettings", typeof(InputSettings) },
+        { "result", typeof(ResultSettings) },
         { "link", typeof(Link) },
         { "position", typeof(Position) },
         { "viewport", typeof(Viewport) },

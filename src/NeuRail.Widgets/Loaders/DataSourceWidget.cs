@@ -9,12 +9,20 @@ namespace NeuRail.Widgets.Loaders;
 
 /// <summary>
 /// A document store, a folder or file in it, and a file-type filter (R2.3). Its Knowledge output is what Chat searches,
-/// through the store's search index; its Documents output loads the files themselves, as Document Loader does.
+/// through the store's search index; its Documents output loads the files themselves. A file uploaded to the project is
+/// the alternative to a store (R9.7): it has documents and no knowledge, since only a store has an index.
 /// </summary>
-[Widget("flowchemy.data-source", "Data Source", "Loaders", Icon = "Storage", Keywords = "files, documents, knowledge, store, rag, search",
-    Description = "A document store's files: as documents, and as knowledge that Chat searches.")]
+[Widget(TypeId, "Data Source", "Loaders", Icon = "Storage", Keywords = "files, document loader, pdf, upload, knowledge, store, rag, search",
+    Description = "A document store's files, or an uploaded file: as documents, and as knowledge that Chat searches.")]
+[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.",
+    Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]
+[OneOf(nameof(File), nameof(Store),
+    Message = "Choose an uploaded file or a store, not both.", Recommendation = "Clear the file, or clear the store and its path.")]
 public sealed class DataSourceWidget : WidgetBase
 {
+    /// <summary>The widget's type id.</summary>
+    public const string TypeId = "flowchemy.data-source";
+
     /// <summary>The longest file-type filter.</summary>
     public const int MaxFileTypes = 20;
 
@@ -27,7 +35,8 @@ public sealed class DataSourceWidget : WidgetBase
     public Output<Knowledge> Knowledge { get; } = new();
 
     /// <summary>The document store, as <c>$store:Name</c>.</summary>
-    [Property("Store", Required = true, Editor = Editors.Store, Placeholder = "e.g. $store:Contracts")]
+    [Property("Store", Editor = Editors.Store, Placeholder = "e.g. $store:Contracts")]
+    [RequiredUnless(nameof(File), Message = "Choose a store, or an uploaded file.", Recommendation = "Pick a store and a path inside it, or a file.")]
     public string? Store { get; set; }
 
     /// <summary>A folder or file inside <see cref="Store"/>; empty for all of it.</summary>
@@ -38,6 +47,10 @@ public sealed class DataSourceWidget : WidgetBase
     /// <summary>File types to keep, such as <c>.pdf, .pptx</c>; empty for all the store offers.</summary>
     [Property("File types", Placeholder = "e.g. .pdf, .pptx", Description = "Only files of these types; empty for every type the store offers.")]
     public string? FileTypes { get; set; }
+
+    /// <summary>The uploaded file to load, as the alternative to <see cref="Store"/>.</summary>
+    [Property("File", Description = "A file uploaded to this project, as the alternative to a store.")]
+    public FileRef File { get; set; }
 
     /// <summary>
     /// The workspace ontology that describes this store's documents, as <c>$onto:Name</c> (R2.21); empty for none. A Data
@@ -74,7 +87,12 @@ public sealed class DataSourceWidget : WidgetBase
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var store = StoreField.NameOf(Store)!;
+        if (StoreField.NameOf(Store) is not { } store)
+        {
+            await LoadFileAsync(context, cancellationToken);
+            return;
+        }
+
         var path = StoreField.Normalize(Path);
         var knowledge = new Knowledge(store, path, Types(FileTypes));
         context.Set(Knowledge, knowledge);
@@ -92,6 +110,33 @@ public sealed class DataSourceWidget : WidgetBase
             path,
             file => knowledge.FileTypes.Count == 0 || knowledge.Covers(file),
             cancellationToken));
+    }
+
+    private async Task LoadFileAsync(IWidgetContext context, CancellationToken cancellationToken)
+    {
+        if (context.IsLinked(Knowledge))
+        {
+            throw new WidgetException(
+                $"\"{File.Name}\" is an uploaded file, and only a document store can be searched.", "Put the file in a document store and choose that store here.");
+        }
+
+        if (!context.IsLinked(Documents))
+        {
+            return;
+        }
+
+        var parsers = context.Services.GetRequiredService<DocumentParserRegistry>();
+        var parser = parsers.Find(File.Name) ?? throw new WidgetException(
+            $"NeuRail can't read \"{File.Name}\".", $"Upload a file of one of these types instead: {string.Join(", ", parsers.Extensions)}.");
+        try
+        {
+            await using var content = await context.Services.GetRequiredService<IFileStore>().OpenReadAsync(File, cancellationToken);
+            context.Set(Documents, [await parser.ParseAsync(content, File.Name, cancellationToken)]);
+        }
+        catch (FileNotFoundException)
+        {
+            throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Data Source.");
+        }
     }
 
     // ".PDF, pptx" → [".pdf", ".pptx"]

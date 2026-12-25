@@ -4,7 +4,7 @@ namespace NeuRail.Core.Data;
 
 /// <summary>
 /// The built-in <c>deck</c> → <c>text</c> converter: the deck's title and file name, then each slide's title and spoken notes,
-/// so a Text Output, a model or the Step Inspector can read a deck. Use it through <see cref="BuiltInDataTypes.DeckToText"/>.
+/// so a result, a model or the Step Inspector can read a deck. Use it through <see cref="BuiltInDataTypes.DeckToText"/>.
 /// </summary>
 internal sealed class DeckToTextConverter : IDataConverter
 {

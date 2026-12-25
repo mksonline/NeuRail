@@ -307,13 +307,14 @@ internal sealed class RunWidgetContext(
     }
 
     /// <inheritdoc />
-    /// <inheritdoc />
+    /// <remarks>An output someone asked to see as a result (R9.4) counts too: the widget must make it.</remarks>
     public bool IsLinked(Port port)
     {
         ArgumentNullException.ThrowIfNull(port);
-        return widget.Outgoing.Any(link => link.FromPort.Id == port.Id);
+        return widget.Outgoing.Any(link => link.FromPort.Id == port.Id) || widget.Shown.Any(shown => shown.Asked && shown.Port.Id == port.Id);
     }
 
+    /// <inheritdoc />
     public T? Get<T>(Input<T> port)
     {
         var values = GetAll(port);

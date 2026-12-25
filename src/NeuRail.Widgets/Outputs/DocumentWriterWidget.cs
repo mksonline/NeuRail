@@ -20,7 +20,7 @@ namespace NeuRail.Widgets.Outputs;
 /// HTML, images and links other than http, https and mailto are left out (FCH6009). Each file is keyed by the plan, so an
 /// unchanged report isn't written again. A draft writes Markdown only; a plan preview links no file.
 /// </summary>
-[Widget(TypeId, "Document Writer", "Outputs", Icon = "Description", Keywords = "word, docx, pdf, markdown, report, export", Version = 2, DraftProfile = "Markdown only",
+[Widget(TypeId, "Document Writer", "Outputs", PublishesResult = true, Icon = "Description", Keywords = "word, docx, pdf, markdown, report, export", Version = 2, DraftProfile = "Markdown only",
     Description = "Writes text, tables, charts and answers as a Word document, a PDF and Markdown, kept in the workspace. Link Save to Store to deliver them.")]
 public sealed class DocumentWriterWidget : WidgetBase
 {

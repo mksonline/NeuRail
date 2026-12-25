@@ -39,8 +39,9 @@ internal static class StepKey
             widget.Node.Inputs?.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value.Combine}|{pair.Value.IfSourceFails}") ?? [])));
 
         // Which outputs are linked: a widget may skip the work of an unlinked one (IWidgetContext.IsLinked), so a step
-        // cached without an output mustn't be reused once that output is linked.
-        parts.Add(Part(StepKeyPart.LinkedOutputs, Joined(widget.Outgoing.Select(link => link.FromPort.Id).Distinct().Order(StringComparer.Ordinal))));
+        // cached without an output mustn't be reused once that output is linked, or asked for as a result.
+        parts.Add(Part(StepKeyPart.LinkedOutputs, Joined(widget.Outgoing.Select(link => link.FromPort.Id)
+            .Concat(widget.Shown.Where(shown => shown.Asked).Select(shown => shown.Port.Id)).Distinct().Order(StringComparer.Ordinal))));
 
         var complete = true;
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);

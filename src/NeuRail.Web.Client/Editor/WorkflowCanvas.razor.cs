@@ -342,7 +342,7 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         }
     }
 
-    // How a link reads in its hover chip: "Greeting · Text → Prompt Template · greeting (text)".
+    // How a link reads in its hover chip: "Greeting · Text → Brief · greeting (text)".
     private string LinkLabel(EditorLink link)
     {
         var source = Session.Model.Find(link.From.WidgetId);

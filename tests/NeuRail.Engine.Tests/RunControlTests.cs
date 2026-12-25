@@ -319,7 +319,7 @@ public sealed class RunControlTests
         var events = await DriveAsync(harness, workflow, control, (_, _) => control.Continue());
 
         Assert.Equal(
-            ["run of main started", "t started", "t trace Step: Step 0 with .", "paused at t before-call", "t resumed: Continue", "t succeeded: text=done", "run Succeeded"],
+            ["run of main started", "t started", "t trace Step: Step 0 with .", "paused at t before-call", "t resumed: Continue", "t succeeded: text=done", "t published text \"\": done", "run Succeeded"],
             Describe(events));
     }
 }

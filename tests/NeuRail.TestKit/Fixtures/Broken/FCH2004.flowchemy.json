@@ -9,10 +9,10 @@
       "name": "Main",
       "widgets": [
         { "id": "name", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } },
-        { "id": "result", "type": "flowchemy.text-output", "version": 1, "position": { "x": 300, "y": 0 } }
+        { "id": "result", "type": "flowchemy.llm-chat", "version": 1, "position": { "x": 300, "y": 0 } }
       ],
       "links": [
-        { "from": "name-text", "to": "result.text" }
+        { "from": "name-text", "to": "result.prompt" }
       ]
     }
   ]

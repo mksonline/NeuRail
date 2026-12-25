@@ -164,10 +164,9 @@ public static class ClaudeDemo
         Widgets =
         [
             Node("question", "flowchemy.text-input", "Question", 80, 120, new JsonObject { ["value"] = "In two sentences: what is a visual workflow builder good for?" }),
-            Node("claude", "flowchemy.llm-chat", "Claude", 380, 120, OnClaude()),
-            Node("answer", "flowchemy.text-output", null, 680, 120, new JsonObject { ["title"] = "Claude's answer" }),
+            Node("claude", "flowchemy.llm-chat", "Claude", 380, 120, OnClaude()) with { Result = new ResultSettings { Name = "Claude's answer" } },
         ],
-        Links = [new Link("question.text", "claude.prompt"), new Link("claude.response", "answer.text")],
+        Links = [new Link("question.text", "claude.prompt")],
     };
 
     private static WorkflowDocument Agent() => new()
@@ -180,10 +179,9 @@ public static class ClaudeDemo
             {
                 ["value"] = "Look up order 1042. If it is late, add a note to it that the customer must be told the new date. Then say what you found and what you did.",
             }),
-            Node("agent", "flowchemy.agent", "Order agent", 380, 120, OnClaude(new JsonObject { ["tools"] = new JsonArray("find_order", "add_note") })),
-            Node("answer", "flowchemy.text-output", null, 680, 120, new JsonObject { ["title"] = "The agent's answer" }),
+            Node("agent", "flowchemy.agent", "Order agent", 380, 120, OnClaude(new JsonObject { ["tools"] = new JsonArray("find_order", "add_note") })) with { Result = new ResultSettings { Name = "The agent's answer" } },
         ],
-        Links = [new Link("question.text", "agent.question"), new Link("agent.answer", "answer.text")],
+        Links = [new Link("question.text", "agent.question")],
     };
 
     private static WorkflowDocument Lead() => new()
@@ -196,7 +194,7 @@ public static class ClaudeDemo
             {
                 ["value"] = "Find out whether order 1042 is late. If it is, have a note added to it that the customer must be told the new date. Then say who did what.",
             }),
-            Node("lead", "flowchemy.lead-agent", "Lead", 380, 160, OnClaude()),
+            Node("lead", "flowchemy.lead-agent", "Lead", 380, 160, OnClaude()) with { Result = new ResultSettings { Name = "The lead's answer" } },
             Node("clerk", "flowchemy.agent", "Order clerk", 420, 420, OnClaude(new JsonObject
             {
                 ["purpose"] = "Finds an order by its number and says its status and whether it is late.",
@@ -207,14 +205,12 @@ public static class ClaudeDemo
                 ["purpose"] = "Adds a note to an order. Give it the order's number and what the note should say.",
                 ["tools"] = new JsonArray("add_note"),
             })),
-            Node("answer", "flowchemy.text-output", null, 1160, 160, new JsonObject { ["title"] = "The lead's answer" }),
         ],
         Links =
         [
             new Link("task.text", "lead.task"),
             new Link("lead.toHelpers", "clerk.question"), new Link("clerk.answer", "lead.fromHelpers"),
             new Link("lead.toHelpers", "writer.question"), new Link("writer.answer", "lead.fromHelpers"),
-            new Link("lead.answer", "answer.text"),
         ],
         Frames = [new Frame { Id = "team", Owner = "lead", Position = new Position(380, 360), Size = new CanvasSize(720, 384), Widgets = ["clerk", "writer"] }],
     };

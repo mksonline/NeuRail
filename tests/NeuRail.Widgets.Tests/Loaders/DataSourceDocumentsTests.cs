@@ -1,5 +1,4 @@
 using NeuRail.Core.Data;
-using NeuRail.Core.Descriptors;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
@@ -8,14 +7,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Loaders;
 
-public sealed class DocumentLoaderWidgetTests
+/// <summary>Data Source's Documents output (R9.7): an uploaded file, or a store's file or folder, as Document Loader loaded them.</summary>
+public sealed class DataSourceDocumentsTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task Execute_MarkdownFile_EmitsItAsOneDocument()
     {
-        var harness = new WidgetTestHarness<DocumentLoaderWidget>();
+        var harness = Loads();
         harness.Widget.File = harness.Files.Add("notes.md", "# Notes\r\nHello");
 
         await harness.RunAsync(Token);
@@ -26,7 +26,7 @@ public sealed class DocumentLoaderWidgetTests
     [Fact]
     public async Task Execute_UnsupportedFileType_FailsListingTheSupportedTypes()
     {
-        var harness = new WidgetTestHarness<DocumentLoaderWidget>(w => w.File = new FileRef("file-1", "report.pdf"));
+        var harness = Loads(w => w.File = new FileRef("file-1", "report.pdf"));
 
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
@@ -37,26 +37,26 @@ public sealed class DocumentLoaderWidgetTests
     [Fact]
     public async Task Execute_FileNoLongerInTheProject_FailsWithAWayToFixIt()
     {
-        var harness = new WidgetTestHarness<DocumentLoaderWidget>(w => w.File = new FileRef("gone", "old.md"));
+        var harness = Loads(w => w.File = new FileRef("gone", "old.md"));
 
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("The file \"old.md\" isn't in this project anymore.", exception.Message);
-        Assert.Equal("Upload it again, then pick it in the Document Loader.", exception.Recommendation);
+        Assert.Equal("Upload it again, then pick it in the Data Source.", exception.Recommendation);
     }
 
     [Fact]
     public async Task Execute_NoFileNorStore_AsksForOne()
     {
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<DocumentLoaderWidget>().RunAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => Loads().RunAsync(Token));
 
-        Assert.Equal("Choose an uploaded file, or a store.", exception.Message);
+        Assert.Equal("Choose a store, or an uploaded file.", exception.Message);
     }
 
     [Fact]
     public async Task Execute_Cancelled_Throws()
     {
-        var harness = new WidgetTestHarness<DocumentLoaderWidget>();
+        var harness = Loads();
         harness.Widget.File = harness.Files.Add("notes.md", "# Notes");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.RunAsync(new CancellationToken(canceled: true)));
@@ -64,20 +64,18 @@ public sealed class DocumentLoaderWidgetTests
 
     [Fact]
     public void Widget_WithFile_RoundTripsThroughJson() =>
-        WidgetAssert.RoundTrips<DocumentLoaderWidget>(w => w.File = new FileRef("sample-md", "sample.md"));
+        WidgetAssert.RoundTrips<DataSourceWidget>(w => w.File = new FileRef("sample-md", "sample.md"));
 
     [Fact]
-    public void Descriptor_Always_DescribesADocumentsSource()
+    public async Task Execute_FileWithKnowledgeLinked_SaysOnlyAStoreIsSearched()
     {
-        var descriptor = WidgetDescriptor.Create<DocumentLoaderWidget>();
+        var harness = Loads();
+        harness.Widget.File = harness.Files.Add("notes.md", "# Notes");
+        harness.Context.LinkedOutputs = new HashSet<string> { "knowledge" };
 
-        Assert.Equal(("flowchemy.document-loader", "Document Loader", "Loaders", "Description"), (descriptor.TypeId, descriptor.Name, descriptor.Category, descriptor.Icon));
-        Assert.Empty(descriptor.Inputs);
-        Assert.Equal(("documents", "documents"), (descriptor.Outputs[0].Id, descriptor.Outputs[0].DataType));
-        Assert.Equal(
-            [("file", Editors.File, false), ("store", Editors.Store, false), ("path", Editors.Path, false)],
-            descriptor.Properties.Select(property => (property.Id, property.Editor, property.Required)));
-        Assert.Equal(("ocr", true), (descriptor.Requirements.Single().Component, descriptor.Requirements.Single().Optional));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal("\"notes.md\" is an uploaded file, and only a document store can be searched.", exception.Message);
     }
 
     [Fact]
@@ -125,13 +123,21 @@ public sealed class DocumentLoaderWidgetTests
     [Fact]
     public void Validate_FileAndStore_AsksForOne()
     {
-        var issues = WidgetValidator.Validate(new DocumentLoaderWidget { File = new FileRef("f", "a.md"), Store = "$store:Docs" });
+        var issues = WidgetValidator.Validate(new DataSourceWidget { File = new FileRef("f", "a.md"), Store = "$store:Docs" });
 
         Assert.Equal(["file", "store"], issues.Select(issue => issue.Path));
         Assert.All(issues, issue => Assert.Equal("Choose an uploaded file or a store, not both.", issue.Message));
     }
 
-    private static WidgetTestHarness<DocumentLoaderWidget> FromStore(FakeDocumentStores stores, string? path) =>
+    // Only Documents is linked, as where a Document Loader stood.
+    private static WidgetTestHarness<DataSourceWidget> Loads(Action<DataSourceWidget>? configure = null)
+    {
+        var harness = new WidgetTestHarness<DataSourceWidget>(configure);
+        harness.Context.LinkedOutputs = new HashSet<string> { "documents" };
+        return harness;
+    }
+
+    private static WidgetTestHarness<DataSourceWidget> FromStore(FakeDocumentStores stores, string? path) =>
         new(w =>
         {
             w.Store = "$store:Docs";

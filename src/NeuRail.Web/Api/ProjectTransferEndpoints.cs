@@ -307,7 +307,7 @@ internal static class ProjectTransferEndpoints
             }
             catch (IOException)
             {
-                // Content lost from the data folder: the copy's Document Loader reports the missing file, as the original's would.
+                // Content lost from the data folder: the copy's Data Source reports the missing file, as the original's would.
                 continue;
             }
 

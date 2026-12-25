@@ -1,0 +1,37 @@
+.card-result {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 0 2px;
+}
+
+.switch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    color: var(--mud-palette-text-secondary);
+    cursor: pointer;
+}
+
+.switch input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--mud-palette-primary);
+}
+
+.result-name {
+    width: 100%;
+    padding: 4px 6px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: inherit;
+    font: inherit;
+}
+
+.result-name:focus-visible {
+    border-color: var(--mud-palette-primary);
+    outline: 1px solid var(--mud-palette-primary);
+}

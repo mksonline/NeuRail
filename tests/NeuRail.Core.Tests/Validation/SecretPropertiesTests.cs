@@ -23,6 +23,19 @@ public sealed class SecretPropertiesTests
         Assert.DoesNotContain(Key, issue.ToString(), StringComparison.Ordinal);
     }
 
+    // The title of a Text Output was a property; the name of a result is where it went (DEC-168).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Find_KeyInTheNameOfAResult_IsFound(bool byOutput)
+    {
+        var result = byOutput ? new ResultSettings { Outputs = new Dictionary<string, string> { ["yes"] = Key } } : new ResultSettings { Name = Key };
+
+        var issue = Assert.Single(SecretProperties.Find(Workflow(Node("llm", null, []) with { Result = result }), IssueSeverity.Warning));
+
+        Assert.Equal((IssueCodes.SecretInProperty, "widgets[0].result", "llm: the name of its result holds what looks like a secret."), (issue.Code, issue.Path, issue.Message));
+    }
+
     [Fact]
     public void Find_KeyInsideAListOrObject_IsFoundAndNamedAfterTheWidgetId()
     {

@@ -35,7 +35,13 @@ public sealed class RunCapsApiTests : IAsyncLifetime
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // name → greeting → llm → result: the model step is held until the test lets it go.
-    private static WorkflowDocument HelloWorld { get; } = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
+    private static WorkflowDocument HelloWorld { get; } = WithAStepAfterTheModel(ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0]);
+
+    private static WorkflowDocument WithAStepAfterTheModel(WorkflowDocument workflow) => workflow with
+    {
+        Widgets = [.. workflow.Widgets, Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2 }],
+        Links = [.. workflow.Links, new Link("llm.response", "result.input")],
+    };
 
     // World → result.
     private static WorkflowDocument Plain { get; } = new()
@@ -45,9 +51,9 @@ public sealed class RunCapsApiTests : IAsyncLifetime
         Widgets =
         [
             Node("hello", "flowchemy.text-input", new JsonObject { ["value"] = "World" }),
-            Node("result", "flowchemy.text-output"),
+            Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2 },
         ],
-        Links = [new Link("hello.text", "result.text")],
+        Links = [new Link("hello.text", "result.input")],
     };
 
     // The same, with a breakpoint before the output.

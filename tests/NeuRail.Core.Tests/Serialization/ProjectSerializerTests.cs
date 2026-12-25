@@ -46,7 +46,7 @@ public sealed class ProjectSerializerTests
         Assert.Equal("Flowchemy 0.1.0", project.ExportedBy);
 
         var workflow = Assert.Single(project.Workflows);
-        string[] widgetIds = ["name", "greeting", "llm", "result"];
+        string[] widgetIds = ["name", "greeting", "llm"];
         Assert.Equal(WorkflowDocument.MainId, workflow.Id);
         Assert.Equal(widgetIds, workflow.Widgets.Select(widget => widget.Id));
         Assert.Equal("Name", workflow.Widgets[0].Label);

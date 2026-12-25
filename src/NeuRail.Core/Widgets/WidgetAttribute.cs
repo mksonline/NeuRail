@@ -50,4 +50,10 @@ public sealed class WidgetAttribute(string typeId, string name, string category)
     /// widget, and the engine keeps its draft and final steps apart.
     /// </summary>
     public string? DraftProfile { get; set; }
+
+    /// <summary>
+    /// Whether the widget publishes a result itself (<see cref="IWidgetContext.Publish"/>), as Chart does, so its card says
+    /// that it shows one whatever is linked to it (DEC-160).
+    /// </summary>
+    public bool PublishesResult { get; set; }
 }

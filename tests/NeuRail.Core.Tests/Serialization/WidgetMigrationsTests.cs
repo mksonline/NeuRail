@@ -72,6 +72,32 @@ public sealed class WidgetMigrationsTests
         Assert.Single(issues);
     }
 
+    // DEC-160: a migration may remove its node or give it another type; notes are placed after every removal.
+    [Fact]
+    public void Apply_NodeRemovedOrRetyped_SaysSo_AtTheWidgetsPlaceAfterwards()
+    {
+        var issues = new List<ValidationIssue>();
+        var workflow = Workflow(Node("gone", 1) with { Type = "test.gone" }, Node("old", 7) with { Type = "test.old", Label = "Old one" }, Node("a", 1));
+
+        var result = WidgetMigrations.Apply(workflow, [new Removes("a"), new Retypes(), .. Chain], issues);
+
+        Assert.Equal([("old", "test.renamed", 3), ("a", "test.renamed", 3)], result.Widgets.Select(node => (node.Id, node.Type, node.Version)));
+        Assert.Equal(["widgets[0]", "widgets[1]", "widgets[1]"], issues.Select(issue => issue.Path));
+        Assert.Equal("Widget \"Old one\" (test.old) is now test.renamed, version 3. Retyped. Renamed from 2.", issues[0].Message);
+        Assert.Equal("Widget \"gone\" isn't needed any more and was removed. Gone.", issues[2].Message); // It waited for the others.
+    }
+
+    [Fact]
+    public void Apply_NodeRemovedWithNothingTakingOver_HasNoPlace()
+    {
+        var issues = new List<ValidationIssue>();
+
+        var result = WidgetMigrations.Apply(Workflow(Node("gone", 1) with { Type = "test.gone" }), [new Removes(null)], issues);
+
+        Assert.Empty(result.Widgets);
+        Assert.Null(Assert.Single(issues).Path);
+    }
+
     [Fact]
     public void Read_ProjectFile_AppliesMigrationsPerWorkflowWithItsPath()
     {
@@ -118,6 +144,29 @@ public sealed class WidgetMigrationsTests
             properties["renamed"] = ((properties["renamed"]?.GetValue<string>() ?? string.Empty) + $" v{from}").Trim();
             return new(workflow with { Widgets = [.. workflow.Widgets.Select(candidate => candidate.Id == node.Id ? candidate with { Properties = properties } : candidate)] }, $"Renamed from {from}.");
         }
+    }
+
+    private sealed class Removes(string? takenOverBy) : IWidgetMigration
+    {
+        public string WidgetType => "test.gone";
+
+        public int FromVersion => 1;
+
+        public bool AfterOthers => true;
+
+        public WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node) =>
+            new(workflow with { Widgets = [.. workflow.Widgets.Where(candidate => candidate.Id != node.Id)] }, "Gone.") { TakenOverBy = takenOverBy };
+    }
+
+    // From version 7 of one type to version 2 of another, whose own upgrade then follows.
+    private sealed class Retypes : IWidgetMigration
+    {
+        public string WidgetType => "test.old";
+
+        public int FromVersion => 7;
+
+        public WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node) =>
+            new(workflow with { Widgets = [.. workflow.Widgets.Select(candidate => candidate.Id == node.Id ? candidate with { Type = "test.renamed", Version = 2 } : candidate)] }, "Retyped.");
     }
 
     private sealed class AddsWidget : IWidgetMigration

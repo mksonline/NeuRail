@@ -43,7 +43,7 @@ public sealed class ExtractWidget : ModelWidgetBase
     public const string DocumentColumn = "document";
 
     /// <summary>The documents to read.</summary>
-    [Input("Documents", Description = "Link a Data Source or a Document Loader.")]
+    [Input("Documents", Description = "Link a Data Source.")]
     public Input<IReadOnlyList<Document>> Documents { get; } = new();
 
     /// <summary>The extracted rows.</summary>
@@ -306,7 +306,7 @@ public sealed class ExtractWidget : ModelWidgetBase
     {
         if (documents is null || documents.Count == 0)
         {
-            throw new WidgetException("Extract got no documents.", "Link a Data Source or a Document Loader that loads files.");
+            throw new WidgetException("Extract got no documents.", "Link a Data Source that loads files.");
         }
 
         return documents.Count > MaxDocuments

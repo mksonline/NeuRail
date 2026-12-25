@@ -94,6 +94,10 @@ public sealed record WidgetDescriptor
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DraftProfile { get; init; }
 
+    /// <summary>Whether the widget publishes a result itself (<see cref="WidgetAttribute.PublishesResult"/>, DEC-160).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PublishesResult { get; init; }
+
     /// <summary>The names of the run variables a node of this widget sets, from its <see cref="VariablesProperty"/>.</summary>
     /// <param name="properties">The node's property values.</param>
     /// <returns>The names, trimmed, empty ones left out; none when the widget sets no variables.</returns>
@@ -170,6 +174,7 @@ public sealed record WidgetDescriptor
             Frame = DescribeFrame(metadata, prototype),
             IsHelper = prototype is IFrameHelperWidget,
             DraftProfile = metadata.Widget.DraftProfile,
+            PublishesResult = metadata.Widget.PublishesResult,
         };
     }
 

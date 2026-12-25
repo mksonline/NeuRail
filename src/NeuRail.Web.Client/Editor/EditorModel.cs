@@ -93,6 +93,7 @@ public sealed partial class EditorModel
                 widget.Inputs)
             {
                 Label = widget.Label,
+                Result = widget.Result,
             });
             _nodes[^1].SetBreakpoints(widget.Breakpoints);
         }

@@ -33,7 +33,7 @@ A closed set of brokers on the context. Each takes the workspace, the run and th
 | # | Service today | Used by | Becomes | What changes for the widget |
 |---|---|---|---|---|
 | 1 | `DataTypeRegistry` | no widget | **dropped from the list** in M49 | Nothing: converting values is the engine's work. It was listed and never asked for. |
-| 2 | `DocumentParserRegistry` | Data Source, Document Loader, Audio Narration | `Stores.ReadDocumentsAsync(file)` | The broker picks the parser and applies the size limits; the widget never sees a stream it could parse another way. |
+| 2 | `DocumentParserRegistry` | Data Source, Audio Narration | `Stores.ReadDocumentsAsync(file)` | The broker picks the parser and applies the size limits; the widget never sees a stream it could parse another way. |
 | 3 | `IAssistantProvider` | every model widget (`ModelWidgetBase`), the Repeat judge, the notes and script writers | `Models.For(assistantReference)` | The widget names the property; the broker resolves the assistant and applies its settings. |
 | 4 | `IChatClientProvider` | the same | `Models.AskAsync`, `Models.AskWithToolsAsync` | One call in place of "resolve, build options, call, count". The broker counts tokens, and from M52 applies the label policy as it sends. |
 | 5 | `IChatSession` | Chat | `Run.Chat` | The Chat tab's message is an input of the run, so it is read from the run. |
@@ -41,7 +41,7 @@ A closed set of brokers on the context. Each takes the workspace, the run and th
 | 7 | `IDeckWriter` | Presentation | `Documents.WriteDeckAsync` | The same call; the result goes to `Artifacts`. |
 | 8 | `IDocumentStores` | six widgets | `Stores.ListAsync`, `ReadAsync`, `WriteAsync`, `SensitivityAsync` | No workspace argument. Only the stores the widget's own store properties name. Reads are recorded and labelled by the broker, which `RecordingDocumentStores` does today from outside. |
 | 9 | `IDocumentWriter` | Document Writer, Presentation | `Documents.WriteAsync` | The same call. |
-| 10 | `IFileStore` | Document Loader | `Stores.OpenFileAsync(fileId)` | Only files of the project that runs. |
+| 10 | `IFileStore` | Data Source | `Stores.OpenFileAsync(fileId)` | Only files of the project that runs. |
 | 11 | `IFrameRenderer` | Doodle Video | `Media.RenderFramesAsync` | The same call. |
 | 12 | `IKnowledgeSearch` | Chat | `Stores.SearchAsync(store, question)` | The embedding call is the broker's, counted under `Models`. |
 | 13 | `IOntologies` | Data Map, Chat | `Tables.OntologyAsync(reference)` | Only the ontology a property names. |
