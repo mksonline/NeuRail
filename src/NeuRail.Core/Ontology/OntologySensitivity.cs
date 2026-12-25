@@ -103,6 +103,6 @@ public static class OntologySensitivity
             changed |= label != column.Sensitivity;
             return label == column.Sensitivity ? column : column with { Sensitivity = label };
         }).ToList();
-        return changed ? new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated } : table;
+        return changed ? table.With(columns, table.Rows, table.Sources) : table;
     }
 }

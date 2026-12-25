@@ -225,13 +225,7 @@ internal sealed partial class DataTableSource(
             ? confirmed
             : throw new WidgetException($"{Named(query, key)} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
         var kept = table.Columns.Select((column, index) => (column, index)).Where(each => columns.Contains(each.column.Name, StringComparer.OrdinalIgnoreCase)).ToList();
-        return new Table(
-            table.Name,
-            [.. kept.Select(each => each.column)],
-            [.. table.Rows.Select(row => (IReadOnlyList<object?>)[.. kept.Select(each => row[each.index])])])
-        {
-            Truncated = table.Truncated,
-        };
+        return table.With([.. kept.Select(each => each.column)], [.. table.Rows.Select(row => (IReadOnlyList<object?>)[.. kept.Select(each => row[each.index])])]);
     }
 
     private static string Named(DataTableQuery query, string table) => query.Thing is { } thing ? $"{thing} on {table}" : table;

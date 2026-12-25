@@ -152,7 +152,7 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
                 table.Columns[i].Sensitivity == Sensitivity.Confidential ? (SensitivityHints.CellText(table.Columns[i], cell) is { Length: > 0 } masked ? masked : null)
                 : cell is string text ? Fit(Escape(text), TableLimits.MaxCellLength) : cell)])
             .ToList();
-        return new Table(table.Name, columns, rows) { Truncated = table.Truncated };
+        return table.With(columns, rows);
     }
 
     // RFC 4180: CRLF line ends and every field in quotes, so a ; (the list separator Excel uses in many locales) can't

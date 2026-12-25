@@ -132,6 +132,19 @@ public sealed class Table
     /// <summary>Whether the source had more rows than were read (a row cap was reached).</summary>
     public bool Truncated { get; init; }
 
+    /// <summary>
+    /// This table with other columns, rows or sources: the same name, and the same word on what its read left out
+    /// (<see cref="Truncated"/>). For a reader or a widget that relabels or drops columns or cells, so that nothing the
+    /// read said about the table is lost on the way.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    /// <param name="rows">The rows, each with one cell per column.</param>
+    /// <param name="sources">Where each cell came from, in the shape of <paramref name="rows"/>; <see langword="null"/> when not known.</param>
+    /// <returns>The new table.</returns>
+    /// <exception cref="ArgumentException">The table breaks a rule of the constructor.</exception>
+    public Table With(IReadOnlyList<TableColumn> columns, IReadOnlyList<IReadOnlyList<object?>> rows, IReadOnlyList<IReadOnlyList<Citation?>>? sources = null) =>
+        new(Name, columns, rows, sources) { Truncated = Truncated };
+
     /// <summary>Finds a column by name, ignoring case.</summary>
     /// <param name="column">The column's name.</param>
     /// <returns>Its index, or -1 when the table has no such column.</returns>

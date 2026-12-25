@@ -25,6 +25,22 @@ public sealed class TableTests
     }
 
     [Fact]
+    public void With_OtherColumnsAndRows_KeepsTheNameAndWhatTheReadLeftOut()
+    {
+        var read = new Table("Invoices", Invoices.Columns, Invoices.Rows) { Truncated = true };
+
+        var one = read.With([read.Columns[1] with { Sensitivity = Sensitivity.Confidential }], [[1m]], [[null]]);
+
+        Assert.Equal("Invoices", one.Name);
+        Assert.True(one.Truncated);
+        Assert.Equal(Sensitivity.Confidential, Assert.Single(one.Columns).Sensitivity);
+        Assert.Equal(1m, Assert.Single(Assert.Single(one.Rows)));
+        Assert.NotNull(one.Sources);
+        Assert.Null(Invoices.With(Invoices.Columns, Invoices.Rows).Sources);
+        Assert.Throws<ArgumentException>(() => read.With(read.Columns, [[1m]]));
+    }
+
+    [Fact]
     public void Constructor_CopiesTheRows()
     {
         var row = new object?[] { 1m };

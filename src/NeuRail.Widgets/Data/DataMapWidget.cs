@@ -136,7 +136,7 @@ public sealed class DataMapWidget : WidgetBase
             }
         }
 
-        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
+        return table.With(columns, table.Rows, table.Sources);
     }
 
     // Rows that may be missing are a warning; a link the map has and a row can't follow is worth knowing, no more.
