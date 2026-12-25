@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using NeuRail.Core.Catalog;
@@ -13,8 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace NeuRail.Web.Runs;
 
 /// <summary>
-/// Keeps every run for Executions (R1.41, DEC-032): passes a run's events on as they come and stores them when the run
-/// ends, however it ends (a refusal, a failure, a cancellation or a closed connection). The events are the ones the
+/// Keeps every run for Executions (R1.41, DEC-032): saves a run's request before it runs (R8.8) and stores its events
+/// when it ends, however it ends (a refusal, a failure, a stop or the server stopping). The events are the ones the
 /// browser receives, which the engine has already redacted, but for a question's inputs: the person who answers sees
 /// them whole, so only their names are kept. A run larger than <see cref="NeuRailLimits.MaxRunBytes"/>
 /// is stored with shorter previews and trace details, and above <see cref="NeuRailLimits.MaxRunsPerWorkspace"/> the oldest runs go.
@@ -25,83 +24,135 @@ namespace NeuRail.Web.Runs;
 /// <param name="time">The clock.</param>
 /// <param name="logger">Logs a run that couldn't be stored.</param>
 /// <param name="audit">
-/// The audit log (R4.10): <c>run.started</c> is written before the first event, so a run that dies leaves a trace, and
-/// <c>run.finished</c> when the events end. Audit rows aren't run records: the run cap never prunes them.
+/// The audit log (R4.10): <c>run.started</c> is written with the request, before anything runs, so a run that dies
+/// leaves a trace, and <c>run.finished</c> when the events end. Audit rows aren't run records: the run cap never prunes them.
 /// </param>
 internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, NeuRailLimits limits, TimeProvider time, ILogger<RunHistory> logger, AuditLog audit)
 {
     /// <summary>How many characters each preview keeps, in turn, while a run is too large to store.</summary>
     private static readonly int?[] PreviewSteps = [4000, 500, 0];
 
-    /// <summary>Passes the run's events on and stores the run once they end.</summary>
-    /// <param name="projectId">The project that runs.</param>
-    /// <param name="workflow">The workflow that runs.</param>
-    /// <param name="targetWidgetId">The widget "Run this step" aims at, if any.</param>
-    /// <param name="events">The run's events.</param>
-    /// <param name="actor">Who started the run, and what triggered it (R4.9).</param>
-    /// <param name="abandon">
-    /// Releases what the caller holds for the run (a paused run's place and control) when the run can't start: the
-    /// events are then never read, so nothing downstream would release it.
-    /// </param>
-    /// <param name="cancellationToken">Stops passing events on; the run is still stored, as cancelled.</param>
-    /// <returns>The same events.</returns>
-    public async IAsyncEnumerable<RunEvent> RecordAsync(
-        Guid projectId,
-        WorkflowDocument workflow,
-        string? targetWidgetId,
-        IAsyncEnumerable<RunEvent> events,
-        RunActor actor,
-        Action? abandon = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Saves a run's request before anything runs (R8.8): its record, waiting, with who asked, the version it names
+    /// (R8.6) and its options and inputs, and the audit record of its start (R4.10), in one write. A run whose request
+    /// or start can't be recorded doesn't start: this throws and nothing is kept.
+    /// </summary>
+    /// <param name="job">The accepted run.</param>
+    /// <param name="cancellationToken">Cancels the write; the run then doesn't start.</param>
+    /// <returns>A task that completes when the request is saved.</returns>
+    public async Task AcceptAsync(RunJob job, CancellationToken cancellationToken)
     {
-        var startedAt = time.GetUtcNow().UtcDateTime;
-        var started = time.GetTimestamp();
-        var seen = new List<RunEvent>();
-        var run = new RunIdentity(Guid.NewGuid(), WorkflowHash.Of(workflow), actor);
-        var subject = $"{projectId}/{workflow.Id}";
+        var hash = WorkflowHash.Of(job.Workflow);
+        var record = new RunRecord
+        {
+            Id = job.Id,
+            StartedBy = job.Actor.UserId,
+            StartedByAdministrator = job.Actor.Administrator,
+            WorkflowHash = hash,
+            Trigger = job.Actor.Trigger,
+            ProjectId = job.ProjectId,
+            WorkflowId = job.Workflow.Id,
+            Status = RunRecordStatus.Queued,
+            TargetWidgetId = job.Request.TargetWidgetId,
+            StartedAt = job.StartedAt,
+            Labels = "{}",
+            Events = "[]",
+            Request = JsonSerializer.Serialize(job.Request, JsonSerializerOptions.Web),
+        };
 
-        // Before the first event (R4.10). A run whose start can't be recorded doesn't start.
-        try
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        for (var attempt = 0; ; attempt++)
         {
-            await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.RunStarted, actor.UserId, db.CurrentWorkspaceId, subject)
-                {
-                    Details = new Dictionary<string, object?>
-                    {
-                        ["run"] = run.Id,
-                        ["hash"] = run.Hash,
-                        ["trigger"] = actor.Trigger,
-                        ["administrator"] = actor.Administrator,
-                        ["target"] = targetWidgetId is not null,
-                    },
-                },
-                cancellationToken);
-        }
-        catch
-        {
-            abandon?.Invoke();
-            throw;
-        }
-
-        try
-        {
-            await foreach (var runEvent in events.WithCancellation(cancellationToken))
+            // The version is saved with the run that names it, so a draft never exists without one.
+            var version = await WorkflowVersions.ForRunAsync(db, job.ProjectId, job.Workflow, job.StartedAt, job.Actor.UserId, cancellationToken);
+            record.WorkflowVersionId = version.Id;
+            db.Runs.Add(record);
+            try
             {
-                seen.Add(ToStore(runEvent));
-                yield return runEvent;
+                await db.SaveChangesAsync(cancellationToken);
+                break;
+            }
+            catch (DbUpdateException exception) when (attempt == 0 && DbErrors.IsUniqueViolation(exception))
+            {
+                // Another run or a save made the same first version at the same moment: name that one.
+                db.Entry(record).State = EntityState.Detached;
+                db.Entry(version).State = EntityState.Detached;
             }
         }
-        finally
+
+        await audit.WriteAsync(
+            new AuditEntry(AuditEventTypes.RunStarted, job.Actor.UserId, db.CurrentWorkspaceId, Subject(job))
+            {
+                Details = new Dictionary<string, object?>
+                {
+                    ["run"] = job.Id,
+                    ["hash"] = hash,
+                    ["trigger"] = job.Actor.Trigger,
+                    ["administrator"] = job.Actor.Administrator,
+                    ["target"] = job.Request.TargetWidgetId is not null,
+                },
+            },
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await PruneAsync();
+    }
+
+    /// <summary>Marks a waiting run as running, when its worker takes it.</summary>
+    /// <param name="job">The run.</param>
+    /// <returns>Whether the run's record is still there; a run whose project was deleted while it waited doesn't start.</returns>
+    public async Task<bool> StartAsync(RunJob job)
+    {
+        try
         {
-            var record = await SaveAsync(run, projectId, workflow, targetWidgetId, startedAt, (long)time.GetElapsedTime(started).TotalMilliseconds, seen);
-            await FinishedAsync(run, subject, record, seen);
+            return await db.Runs
+                .Where(run => run.Id == job.Id && run.Status == RunRecordStatus.Queued)
+                .ExecuteUpdateAsync(run => run.SetProperty(row => row.Status, RunRecordStatus.Running), CancellationToken.None) > 0;
+        }
+        catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException)
+        {
+            RunHistoryLog.NotStored(logger, exception, job.ProjectId);
+            return false;
         }
     }
 
-    // What the engine counts today: how the run ended, its time, its steps and its tokens. The models and outside hosts
-    // used and the highest label touched aren't counted by the engine yet; they come with the run service (AR-F17).
-    private async Task FinishedAsync(RunIdentity run, string subject, RunRecord record, List<RunEvent> events)
+    /// <summary>
+    /// Stores how a run ended, however it ended (a refusal, a failure, a stop or the server stopping): its status, its
+    /// events and its labels, and the audit record of its end. The Chat message leaves the saved request here.
+    /// </summary>
+    /// <param name="job">The run.</param>
+    /// <param name="events">The run's events, in the form they are stored (<see cref="ToStore"/>).</param>
+    /// <returns>A task that completes when the run is stored, or couldn't be.</returns>
+    public async Task FinishAsync(RunJob job, List<RunEvent> events)
     {
+        var completed = events.OfType<RunCompleted>().LastOrDefault();
+        var status = job.Interrupted ? RunRecordStatus.Interrupted : RunStatuses.ToRecord(completed?.Status);
+        var elapsed = completed?.ElapsedMilliseconds ?? (long)time.GetElapsedTime(job.StartedTimestamp).TotalMilliseconds;
+        try
+        {
+            // One statement, not the run's tracked rows: whatever a widget left unsaved in this scope's context can't
+            // stop the run's end from being written (security review M29). The project may have been deleted while it
+            // ran: then there is no record to finish, and nothing changes.
+            var message = Shorten(FirstError(events), RunRecord.MaxMessageLength);
+            var labels = JsonSerializer.Serialize(Labels(job.Workflow, events), JsonSerializerOptions.Web);
+            var json = Serialize(events, limits.MaxRunBytes);
+            await db.Runs.Where(run => run.Id == job.Id).ExecuteUpdateAsync(
+                run => run
+                    .SetProperty(row => row.Status, status)
+                    .SetProperty(row => row.ElapsedMilliseconds, elapsed)
+                    .SetProperty(row => row.Message, message)
+                    .SetProperty(row => row.Labels, labels)
+                    .SetProperty(row => row.Events, json),
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            // The database is unavailable or busy, or the run can't be written down: the run itself still happened,
+            // and its end is still audited. Nothing may throw here: a worker has nobody to throw to.
+            RunHistoryLog.NotStored(logger, exception, job.ProjectId);
+        }
+
+        // What the engine counts today: how the run ended, its time, its steps and its tokens. The models and outside
+        // hosts used and the highest label touched aren't counted by the engine yet (AR-F17).
         var usages = events.Select(runEvent => runEvent switch
             {
                 WidgetSucceeded succeeded => succeeded.Usage,
@@ -113,14 +164,14 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         try
         {
             await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.RunFinished, run.Actor.UserId, db.CurrentWorkspaceId, subject)
+                new AuditEntry(AuditEventTypes.RunFinished, job.Actor.UserId, db.CurrentWorkspaceId, Subject(job))
                 {
                     Details = new Dictionary<string, object?>
                     {
-                        ["run"] = run.Id,
-                        ["hash"] = run.Hash,
-                        ["status"] = record.Status.ToString(),
-                        ["elapsedMs"] = record.ElapsedMilliseconds,
+                        ["run"] = job.Id,
+                        ["hash"] = WorkflowHash.Of(job.Workflow),
+                        ["status"] = status.ToString(),
+                        ["elapsedMs"] = elapsed,
                         ["steps"] = events.Count(runEvent => runEvent is WidgetSucceeded or WidgetFailed),
                         ["failed"] = events.Count(runEvent => runEvent is WidgetFailed),
                         ["inputTokens"] = usages.Sum(usage => usage.InputTokens ?? 0),
@@ -129,86 +180,42 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
                 },
                 CancellationToken.None);
         }
-        catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException)
+        catch (Exception exception)
         {
             // The database is unavailable: the run itself still happened, and its start is on record.
-            RunHistoryLog.NotStored(logger, exception, record.ProjectId);
+            RunHistoryLog.NotStored(logger, exception, job.ProjectId);
         }
     }
 
-    private async Task<RunRecord> SaveAsync(RunIdentity run, Guid projectId, WorkflowDocument workflow, string? targetWidgetId, DateTime startedAt, long elapsed, List<RunEvent> events)
-    {
-        var completed = events.OfType<RunCompleted>().LastOrDefault();
-        var record = new RunRecord
-        {
-            Id = run.Id,
-            StartedBy = run.Actor.UserId,
-            StartedByAdministrator = run.Actor.Administrator,
-            WorkflowHash = run.Hash,
-            Trigger = run.Actor.Trigger,
-            ProjectId = projectId,
-            WorkflowId = workflow.Id,
-            Status = RunStatuses.ToRecord(completed?.Status),
-            TargetWidgetId = targetWidgetId,
-            StartedAt = startedAt,
-            ElapsedMilliseconds = completed?.ElapsedMilliseconds ?? elapsed,
-            Message = Shorten(FirstError(events), RunRecord.MaxMessageLength),
-            Labels = JsonSerializer.Serialize(Labels(workflow, events), JsonSerializerOptions.Web),
-            Events = Serialize(events, limits.MaxRunBytes),
-        };
+    /// <summary>The statuses of a run that isn't over: Executions' deletes and the run cap leave such runs alone.</summary>
+    internal static readonly RunRecordStatus[] Live = [RunRecordStatus.Queued, RunRecordStatus.Running];
 
-        WorkflowVersion? version = null;
+    private static string Subject(RunJob job) => $"{job.ProjectId}/{job.Workflow.Id}";
+
+    // Above the cap the oldest runs go, with the drafts only they named. A run that waits or runs is never one of them.
+    private async Task PruneAsync()
+    {
         try
         {
-            // The run may have been cancelled with the request, but its record is still worth keeping. It names its
-            // version (R8.6), which is saved with it in one write, so a draft never exists without the run that names it.
-            for (var attempt = 0; ; attempt++)
-            {
-                version = await WorkflowVersions.ForRunAsync(db, projectId, workflow, startedAt, run.Actor.UserId, CancellationToken.None);
-                record.WorkflowVersionId = version.Id;
-                db.Runs.Add(record);
-                try
-                {
-                    await db.SaveChangesAsync(CancellationToken.None);
-                    break;
-                }
-                catch (DbUpdateException exception) when (attempt == 0 && DbErrors.IsUniqueViolation(exception))
-                {
-                    // Another run or a save made the same first version at the same moment: name that one.
-                    db.Entry(record).State = EntityState.Detached;
-                    db.Entry(version).State = EntityState.Detached;
-                }
-            }
-
             var excess = await db.Runs.CountAsync(CancellationToken.None) - limits.MaxRunsPerWorkspace;
             if (excess > 0)
             {
-                var oldest = await db.Runs.OrderBy(run => run.StartedAt).ThenBy(run => run.Id).Take(excess).Select(run => run.Id).ToListAsync(CancellationToken.None);
+                var oldest = await db.Runs
+                    .Where(run => !Live.Contains(run.Status))
+                    .OrderBy(run => run.StartedAt)
+                    .ThenBy(run => run.Id)
+                    .Take(excess)
+                    .Select(run => run.Id)
+                    .ToListAsync(CancellationToken.None);
                 await db.Runs.Where(run => oldest.Contains(run.Id)).ExecuteDeleteAsync(CancellationToken.None);
                 await WorkflowVersions.PruneDraftsAsync(db, CancellationToken.None);
             }
         }
         catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException)
         {
-            // The project was deleted while it ran, or the database is unavailable or busy: the run itself still
-            // happened, and its end is still audited.
-            db.Entry(record).State = EntityState.Detached;
-            if (version is not null && db.Entry(version).State == EntityState.Added)
-            {
-                db.Entry(version).State = EntityState.Detached;
-            }
-
-            RunHistoryLog.NotStored(logger, exception, projectId);
+            RunHistoryLog.NotPruned(logger, exception);
         }
-
-        return record;
     }
-
-    /// <summary>What names one run in its record and its audit events.</summary>
-    /// <param name="Id">The run record's id.</param>
-    /// <param name="Hash">The hash of the workflow that runs.</param>
-    /// <param name="Actor">Who started it.</param>
-    private sealed record RunIdentity(Guid Id, string Hash, RunActor Actor);
 
     // Each widget's label as the run saw it, so a run still reads well after its widgets are renamed or removed.
     // The labels of the widgets the events name, so a refused run of a huge workflow doesn't store every label.
@@ -271,7 +278,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
 
     // What a question showed is whole and unmasked, for the one person who answers it (R7.7); the record is for everyone
     // in the workspace, and the call's own events hold the masked, shortened values.
-    private static RunEvent ToStore(RunEvent runEvent) => runEvent is ApprovalRequested asked
+    internal static RunEvent ToStore(RunEvent runEvent) => runEvent is ApprovalRequested asked
         ? asked with { Inputs = asked.Inputs.ToDictionary(input => input.Key, _ => string.Empty, StringComparer.Ordinal) }
         : runEvent;
 
@@ -326,4 +333,7 @@ internal static partial class RunHistoryLog
     /// <param name="projectId">The project that ran.</param>
     [LoggerMessage(EventId = 3001, Level = LogLevel.Warning, Message = "A run of project {ProjectId} couldn't be stored for Executions")]
     public static partial void NotStored(ILogger logger, Exception exception, Guid projectId);
+
+    [LoggerMessage(EventId = 3003, Level = LogLevel.Warning, Message = "The oldest runs above the run cap couldn't be removed")]
+    public static partial void NotPruned(ILogger logger, Exception exception);
 }

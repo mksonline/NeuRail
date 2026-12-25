@@ -58,6 +58,13 @@ public sealed record RunOptions
     public RunControl? Control { get; init; }
 
     /// <summary>
+    /// The run's id, when the caller gave the run its id before it started, as a host does that saves a run's request
+    /// and queues it (R8.8): <see cref="Core.Runs.RunStarted"/> then carries this id. <see langword="null"/>, the
+    /// default, lets the runner make one: 32 hex digits. An id has 1 to 64 characters, none of them white space.
+    /// </summary>
+    public string? RunId { get; init; }
+
+    /// <summary>
     /// The project and workflow the run's widgets keep their artifacts under (DEC-092). <see langword="null"/>, the
     /// default, keeps none: widgets find nothing and do all their work, as in a test.
     /// </summary>

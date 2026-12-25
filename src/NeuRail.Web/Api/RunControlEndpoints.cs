@@ -10,11 +10,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace NeuRail.Web.Api;
 
 /// <summary>
-/// Run control (R3.2, DEC-081): <c>POST /api/v1/runs/{runId}/step</c> (step over), <c>…/step-into</c>,
-/// <c>…/continue</c> and <c>…/stop</c> for a live run that stops at breakpoints. Authenticated and antiforgery-checked
+/// Run control (R3.2, DEC-081): <c>POST /api/v1/runs/{runId}/step</c> (step over), <c>…/step-into</c> and
+/// <c>…/continue</c> for a live run that stops at breakpoints, and <c>…/stop</c> for any run that waits or runs (R8.11). Authenticated and antiforgery-checked
 /// like every <c>/api/v1</c> request. Only the user who started the run, in the same workspace, finds it (owner decision
 /// Q3): anyone else gets 404, since run ids aren't secrets. Step, step into and continue need the run to be waiting at a
-/// breakpoint (409 otherwise); stop works on any live run. The run's own stream reports the pause ending.
+/// breakpoint (409 otherwise). The run's own stream reports the pause ending, and a stop as the run's end.
 /// <c>POST …/approvals/{approvalId}</c> answers a widget that asks before it acts (R7.7, DEC-141), found by the same
 /// person only; no other command answers it.
 /// </summary>
@@ -38,12 +38,23 @@ internal static class RunControlEndpoints
             Command(runId, user, db, runs, control => control.Continue()));
         api.MapPost("/runs/{runId}/continue-with-edits", ContinueWithEdits);
         api.MapPost("/runs/{runId}/approvals/{approvalId}", AnswerAsync);
-        api.MapPost("/runs/{runId}/stop", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
-            Command(runId, user, db, runs, control =>
-            {
-                control.Stop();
-                return true;
-            }));
+        api.MapPost("/runs/{runId}/stop", Stop);
+    }
+
+    // Stop is a command on the run (R8.11), whether it waits, runs or is paused: the only way to end a run early, now
+    // that closing its page doesn't. Its starter finds it, in their workspace; anyone else gets 404.
+    private static Results<NotFound, NoContent> Stop(string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue)
+    {
+        if (runId.Length > MaxRunIdLength
+            || db.CurrentWorkspaceId is not { } workspaceId
+            || user.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId
+            || queue.Find(workspaceId, userId, runId) is not { } job)
+        {
+            return TypedResults.NotFound();
+        }
+
+        job.Stop();
+        return TypedResults.NoContent();
     }
 
     // The answer to one question. Its audit record comes first, so nothing is ever done on a yes that isn't on record;

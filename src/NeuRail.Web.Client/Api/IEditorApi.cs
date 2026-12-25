@@ -57,15 +57,19 @@ public interface IEditorApi
 
     /// <summary>
     /// Runs a workflow as the editor has it, unsaved changes included, and streams its events as they happen (R1.53).
-    /// Cancelling the token closes the stream, which cancels the run on the server.
+    /// Cancelling the token only closes the stream: the run goes on on the server (R8.10). Stop it with
+    /// <see cref="ControlRunAsync"/> and <see cref="RunCommand.Stop"/>.
     /// </summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="request">The workflow, whether to reuse cached steps, and the one step to run again, if any.</param>
-    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <param name="cancellationToken">Stops following the run.</param>
     /// <returns>The run's events: <see cref="RunStarted"/> first and <see cref="RunCompleted"/> last.</returns>
     IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken);
 
-    /// <summary>Steps, continues or stops a live run that stops at breakpoints (DEC-081); its stream reports what follows.</summary>
+    /// <summary>
+    /// Steps or continues a live run that is paused (DEC-081), or stops any live run of the caller's (R8.11); the run's
+    /// stream reports what follows.
+    /// </summary>
     /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
     /// <param name="command">What to do.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

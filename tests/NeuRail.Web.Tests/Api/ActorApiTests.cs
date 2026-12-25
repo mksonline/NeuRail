@@ -216,32 +216,45 @@ public sealed partial class ActorApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Record_StartCanNotBeRecorded_ReleasesWhatTheRunHeldAndNeverStartsIt()
+    public async Task Accept_StartCanNotBeRecorded_StoresNothingAndTheRunsPlaceIsFreed()
     {
-        // Security review, M15: the events are never read then, so the caller's hold on a paused run's place is
-        // released through the callback; a closed tab can't use up the user's breakpoint runs.
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var history = scope.ServiceProvider.GetRequiredService<RunHistory>();
-        var (abandoned, started) = (0, false);
-        async IAsyncEnumerable<NeuRail.Core.Runs.RunEvent> Events()
+        // Security review, M15, as it holds since a run is a saved request (R8.8): a run whose request and start
+        // can't be recorded never starts, and the place it held among the user's runs that may wait is freed, so a
+        // closed tab can't use them up. Before, RunHistory took the run's events and a callback that freed the place;
+        // now the endpoint holds the place in the run's job and lets the job go when the request can't be saved.
+        var workspaceId = (await ProjectRowAsync(_projectId)).WorkspaceId;
+        var registry = _factory.Services.GetRequiredService<RunRegistry>();
+        var queue = _factory.Services.GetRequiredService<RunQueue>();
+        var limit = _factory.Services.GetRequiredService<NeuRail.Web.Hosting.NeuRailLimits>().MaxControlledRunsPerUser;
+        var job = new RunJob(
+            Guid.NewGuid(), workspaceId, _projectId, new RunActor(_userId, true, RunTriggers.Editor), HelloWorld, null, RunRequest.Of(new RunRequestDto(HelloWorld)))
         {
-            started = true;
-            yield return new NeuRail.Core.Runs.RunStarted("run", "main");
-            await Task.Yield();
-        }
-
+            Lease = registry.Reserve(workspaceId, _userId),
+            StartedAt = DateTime.UtcNow,
+        };
+        Assert.True(queue.TryHold(job));
         using var gone = new CancellationTokenSource();
         await gone.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        await using (var scope = _factory.Services.CreateAsyncScope())
         {
-            await foreach (var _ in history.RecordAsync(_projectId, HelloWorld, null, Events(), new RunActor(_userId, true, RunTriggers.Editor), () => abandoned++, gone.Token))
-            {
-            }
-        });
+            var history = scope.ServiceProvider.GetRequiredService<RunHistory>();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => history.AcceptAsync(job, gone.Token));
+        }
 
-        Assert.Equal((1, false), (abandoned, started));
+        queue.Release(job);
+
         Assert.Empty(await AuditAsync(AuditEventTypes.RunStarted));
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Runs.IgnoreQueryFilters().ToListAsync(Ct));
+        }
+
+        Assert.Equal(0, queue.Count);
+        Assert.Empty(job.Feed.Snapshot());
+        var places = Enumerable.Range(0, limit).Select(_ => registry.Reserve(workspaceId, _userId)).ToList();
+        Assert.DoesNotContain(null, places);
+        places.ForEach(place => place!.Dispose());
     }
 
     [Fact]

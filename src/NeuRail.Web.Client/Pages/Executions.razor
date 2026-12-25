@@ -90,7 +90,7 @@
                             }
                         </td>
                         <td>
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(run.Status)">@run.Status</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(run)">@StatusText(run)</MudChip>
                             @if (run.Message is { } message)
                             {
                                 <div class="mud-text-secondary message">@message</div>

@@ -318,8 +318,10 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
-    public void Run_Cancelled_EndsTheRunAndSaysSo()
+    public void Run_Cancelled_StopsTheRunOnTheServerAndSaysSo()
     {
+        // Cancel is a stop sent to the run (R8.10, R8.11): closing its stream no longer ends it. The run's stream
+        // then reports the end.
         var hold = new TaskCompletionSource();
         Api.RunHold = hold.Task;
         Api.RunEvents.RemoveRange(4, 4);
@@ -332,6 +334,7 @@ public sealed class ProjectRunTests : ClientTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("The run was cancelled.", cut.Find("#run-status").TextContent));
         Assert.DoesNotContain("run-running", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+        Assert.Equal([("run-1", RunCommand.Stop)], Api.RunCommands);
     }
 
     [Fact]

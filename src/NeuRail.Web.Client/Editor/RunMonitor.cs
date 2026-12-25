@@ -539,6 +539,13 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         Approval = null;
         Status = completed.Status;
         ElapsedMilliseconds = completed.ElapsedMilliseconds;
+
+        // A run that was stopped on the server (R8.11) ends here, with a step still going: it was cancelled with the run.
+        foreach (var running in _steps.Values.Where(step => step.Status is StepStatus.Running or StepStatus.Paused).ToList())
+        {
+            _steps[running.WidgetId] = running with { Status = StepStatus.Cancelled };
+        }
+
         // The issues of a run the server refused say what they are about (R7.12), so each shows on its card, port or field,
         // and its terminal line opens it; one line per problem, with its advice (R4.14).
         _issues.InsertRange(0, completed.Issues);

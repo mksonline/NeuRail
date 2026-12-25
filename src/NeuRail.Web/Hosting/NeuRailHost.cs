@@ -76,6 +76,8 @@ internal static class NeuRailHost
         // Domain: workspace-scoped infrastructure, widgets, engine and document parsers.
         services.AddHttpContextAccessor();
         services.AddScoped<IWorkspaceContext, HttpWorkspaceContext>();
+        // Empty in every request's scope; a run worker's own scope takes its run's workspace here (R8.9).
+        services.AddScoped<RunWorkspace>();
         services.AddNeuRailInfrastructure();
         services.AddNeuRailWidgets(typeof(TextInputWidget).Assembly);
         services.AddSingleton<WorkflowReading>();
@@ -186,6 +188,10 @@ internal static class NeuRailHost
         services.AddScoped<Runs.RunChecks>();
         services.AddScoped<Runs.RunHistory>();
         services.AddSingleton<Runs.RunRegistry>();
+        // The run service (R8.8, R8.9): accepted runs wait in the queue; the worker runs each in a scope of its own.
+        services.AddSingleton<Runs.RunQueue>();
+        services.AddScoped<Runs.RunExecution>();
+        services.AddHostedService<Runs.RunWorker>();
         services.AddScoped<Runs.RunChatSession>();
         services.AddScoped<Runs.ChatMemory>();
         services.AddScoped<NeuRail.Core.Services.IChatSession>(provider => provider.GetRequiredService<Runs.RunChatSession>());

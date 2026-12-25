@@ -89,11 +89,31 @@ public sealed partial class Executions
         ? "This run ran changes that weren't saved. The workflow as it ran is kept while the run is."
         : "The version of the workflow that ran; the project's History lists it.";
 
-    private static Color ColorOf(RunStatus status) => status switch
+    /// <summary>How a run's status reads: how it ended, or that it waits, runs or was cut short by the server (R8.15).</summary>
+    /// <param name="run">The run.</param>
+    /// <returns>The text of its status chip.</returns>
+    public static string StatusText(RunSummaryDto run)
     {
-        RunStatus.Succeeded => Color.Success,
-        RunStatus.Failed => Color.Error,
-        _ => Color.Warning,
+        ArgumentNullException.ThrowIfNull(run);
+        return run.Stage switch
+        {
+            RunStage.Queued => "Waiting",
+            RunStage.Running => "Running",
+            RunStage.Interrupted => "Interrupted",
+            _ => run.Status.ToString(),
+        };
+    }
+
+    private static Color ColorOf(RunSummaryDto run) => run.Stage switch
+    {
+        RunStage.Queued or RunStage.Running => Color.Info,
+        RunStage.Interrupted => Color.Warning,
+        _ => run.Status switch
+        {
+            RunStatus.Succeeded => Color.Success,
+            RunStatus.Failed => Color.Error,
+            _ => Color.Warning,
+        },
     };
 
     private async Task ReloadAsync()

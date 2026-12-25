@@ -83,12 +83,18 @@ internal static class ExecutionEndpoints
             Read<List<RunEvent>>(row.Events) ?? []));
     }
 
-    private static async Task<Results<NotFound, NoContent>> DeleteAsync(
+    // A run that waits or runs can't be deleted: its worker still writes to its record. Stop it first (R8.11).
+    private static async Task<Results<NotFound, ProblemHttpResult, NoContent>> DeleteAsync(
         Guid id, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
-        if (await db.Runs.Where(run => run.Id == id).ExecuteDeleteAsync(cancellationToken) == 0)
+        if (await db.Runs.Where(run => run.Id == id && !RunHistory.Live.Contains(run.Status)).ExecuteDeleteAsync(cancellationToken) == 0)
         {
-            return TypedResults.NotFound();
+            return await db.Runs.AnyAsync(run => run.Id == id, cancellationToken)
+                ? TypedResults.Problem(
+                    title: "The run is still going.",
+                    detail: "Stop it, or wait until it has finished, then delete it.",
+                    statusCode: StatusCodes.Status409Conflict)
+                : TypedResults.NotFound();
         }
 
         // A draft is kept only while a run names it (R8.6).
@@ -106,7 +112,8 @@ internal static class ExecutionEndpoints
         }
 
         var cutoff = date.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : date.ToUniversalTime();
-        var rows = db.Runs.Where(run => run.StartedAt < cutoff);
+        // Runs that still wait or run stay, however old.
+        var rows = db.Runs.Where(run => run.StartedAt < cutoff && !RunHistory.Live.Contains(run.Status));
         if (projectId is { } project)
         {
             rows = rows.Where(run => run.ProjectId == project);
@@ -168,6 +175,15 @@ internal static class ExecutionEndpoints
         // The version the run used (R8.7): its number, or that it ran changes that weren't saved.
         WorkflowVersion = run.VersionNumber,
         UnsavedChanges = run.HasVersion && run.VersionNumber is null,
+
+        // Where the run is: a run that still waits or runs, or that the server stopped with, isn't a cancelled one.
+        Stage = run.Status switch
+        {
+            RunRecordStatus.Queued => RunStage.Queued,
+            RunRecordStatus.Running => RunStage.Running,
+            RunRecordStatus.Interrupted => RunStage.Interrupted,
+            _ => RunStage.Finished,
+        },
     };
 
     // Stored by RunHistory, so only a database changed outside NeuRail fails here: show the run without that part.

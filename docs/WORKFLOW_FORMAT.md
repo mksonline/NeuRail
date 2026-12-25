@@ -186,6 +186,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH5013 | error | A store field names a store that doesn't exist in this workspace | Add the store on the Document Stores page, or pick another one. |
 | FCH5015 | error | Save to Store got a file labelled higher than the store, such as a Confidential deck for an Internal store (runs only, DEC-099); a store's unknown label counts as Public | Choose a store labelled at least as high as the file. |
 | FCH5014 | error | A widget's ontology field (`$onto:Name`) names an ontology that doesn't exist in this workspace (M11.2b) | Add it on the Ontologies page, or pick another one. |
+| FCH5901 | error | The server stopped or restarted while the run waited or ran, so it didn't finish (runs only, DEC-154). The run service's own code, not in Core's `IssueCodes` | Run it again. |
+| FCH5902 | error | The run stopped on an unexpected error on the server (runs only, DEC-154). The run service's own code | Run it again. If it stops again, the server's log has the reason, by run id. |
 | FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick the credential of a real model: Ollama, Claude or an OpenAI-compatible server. |

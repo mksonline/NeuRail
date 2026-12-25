@@ -42,14 +42,30 @@ public sealed partial class FakeNeuRailApi
             yield return runEvent;
         }
 
-        await RunHold.WaitAsync(cancellationToken);
+        // A held run ends when it is stopped, as on the server (R8.11): its stream reports the end.
+        _stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = _stopped.Task;
+        if (await Task.WhenAny(RunHold, stopped).WaitAsync(cancellationToken) == stopped)
+        {
+            yield return new RunCompleted(RunStatus.Cancelled, [], 0);
+            yield break;
+        }
+
+        await RunHold;
     }
+
+    private TaskCompletionSource? _stopped;
 
     /// <inheritdoc />
     public Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken)
     {
         Record($"ControlRun {runId}|{command}", cancellationToken);
         RunCommands.Add((runId, command));
+        if (command == RunCommand.Stop)
+        {
+            _stopped?.TrySetResult();
+        }
+
         return Task.FromResult(true);
     }
 

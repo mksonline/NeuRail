@@ -38,6 +38,28 @@ public sealed record RunSummaryDto(
     /// <summary>Whether the run ran changes that weren't saved (R8.7): its workflow is kept as a draft while the run is.</summary>
     public bool UnsavedChanges { get; init; }
 
+    /// <summary>
+    /// Where the run is. While it isn't <see cref="RunStage.Finished"/>, <see cref="Status"/> doesn't say how it ended:
+    /// it still waits or runs, or the server stopped with it.
+    /// </summary>
+    public RunStage Stage { get; init; }
+
     /// <summary>What started it, such as <c>editor</c>, or <see langword="null"/> when unknown.</summary>
     public string? Trigger { get; init; }
+}
+
+/// <summary>Where a stored run is (R8.8, R8.15).</summary>
+public enum RunStage
+{
+    /// <summary>The run is over: it succeeded, failed or was stopped.</summary>
+    Finished,
+
+    /// <summary>The request is saved and waits for a worker.</summary>
+    Queued,
+
+    /// <summary>The run is going.</summary>
+    Running,
+
+    /// <summary>The server stopped or restarted while the run waited or ran; it didn't finish.</summary>
+    Interrupted,
 }

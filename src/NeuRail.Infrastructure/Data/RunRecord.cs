@@ -1,8 +1,9 @@
 namespace NeuRail.Infrastructure.Data;
 
 /// <summary>
-/// One run of a workflow, kept for Executions (R1.41, DEC-032): its outcome and the run's events as the browser saw
-/// them, already redacted by the engine, so the Step Inspector can show it again and compare it with another run.
+/// One run of a workflow, kept for Executions (R1.41, DEC-032): the request as it was saved before the run (R8.8), its
+/// outcome, and the run's events as the browser saw them, already redacted by the engine, so the Step Inspector can
+/// show it again and compare it with another run.
 /// </summary>
 public sealed class RunRecord : IWorkspaceOwned
 {
@@ -57,6 +58,13 @@ public sealed class RunRecord : IWorkspaceOwned
     /// <summary>What started the run, one of the <see cref="Audit.RunTriggers"/>; none when unknown.</summary>
     public string? Trigger { get; set; }
 
+    /// <summary>
+    /// The request as it was saved before anything ran (R8.8), as JSON: the options and the run's inputs. Who asked,
+    /// in which workspace, as an administrator or not, the version and the trigger are this row's own columns. None for
+    /// a run from before requests were saved.
+    /// </summary>
+    public string? Request { get; set; }
+
     /// <summary>How long the run took, in milliseconds.</summary>
     public long ElapsedMilliseconds { get; set; }
 
@@ -70,7 +78,7 @@ public sealed class RunRecord : IWorkspaceOwned
     public string Events { get; set; } = "[]";
 }
 
-/// <summary>How a stored run ended.</summary>
+/// <summary>Where a stored run is: how it ended, or that it waits or runs. Stored as its number; new values go at the end.</summary>
 public enum RunRecordStatus
 {
     /// <summary>Every step that ran succeeded.</summary>
@@ -79,6 +87,15 @@ public enum RunRecordStatus
     /// <summary>A step failed, or a check stopped the run before it started.</summary>
     Failed,
 
-    /// <summary>The run was cancelled, or the browser closed the connection.</summary>
+    /// <summary>The run was stopped by the person who started it, or ended at its pause limit.</summary>
     Cancelled,
+
+    /// <summary>The request is saved and waits for a worker (R8.8).</summary>
+    Queued,
+
+    /// <summary>A worker runs it.</summary>
+    Running,
+
+    /// <summary>The server stopped or restarted while the run waited or ran (R8.15); it didn't finish.</summary>
+    Interrupted,
 }

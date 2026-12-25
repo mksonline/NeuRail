@@ -46,6 +46,12 @@ public sealed class NeuRailLimits
     /// </summary>
     public int MaxControlledRunsPerUser { get; set; } = 3;
 
+    /// <summary>
+    /// How many runs one user may have waiting or running at once (R8.10): a run no longer ends when its page closes,
+    /// so without a cap a user could pile them up. A run over the cap is refused; 10 by default.
+    /// </summary>
+    public int MaxLiveRunsPerUser { get; set; } = 10;
+
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; set; } = 1000;
 

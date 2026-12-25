@@ -104,7 +104,8 @@ public sealed class WorkflowRunner
     /// <param name="cancellationToken">Cancels the run, which then ends with <see cref="RunStatus.Cancelled"/>.</param>
     /// <returns>The run's events, as they happen.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="workspaceId"/> is empty, or <see cref="RunOptions.TargetWidgetId"/> isn't a widget of the workflow.
+    /// <paramref name="workspaceId"/> is empty, <see cref="RunOptions.TargetWidgetId"/> isn't a widget of the workflow, or
+    /// <see cref="RunOptions.RunId"/> is empty, longer than 64 characters or has white space.
     /// </exception>
     public IAsyncEnumerable<RunEvent> RunAsync(WorkflowDocument workflow, string workspaceId, RunOptions options, CancellationToken cancellationToken = default)
     {
@@ -116,6 +117,11 @@ public sealed class WorkflowRunner
             throw new ArgumentException($"The workflow has no widget \"{target}\".", nameof(options));
         }
 
+        if (options.RunId is { } id && (id.Length is 0 or > 64 || id.Any(char.IsWhiteSpace)))
+        {
+            throw new ArgumentException("A run id has 1 to 64 characters and no white space.", nameof(options));
+        }
+
         return RunCoreAsync(workflow, workspaceId, options, cancellationToken);
     }
 
@@ -125,7 +131,7 @@ public sealed class WorkflowRunner
         // Stopping a paused run, or its pause limit, cancels it like closing the page (DEC-081).
         using var stopping = options.Control is { } control ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, control.Stopping) : null;
         cancellationToken = stopping?.Token ?? cancellationToken;
-        var runId = Guid.NewGuid().ToString("N");
+        var runId = options.RunId ?? Guid.NewGuid().ToString("N");
         var started = _time.GetTimestamp();
         EngineLog.RunStarted(_logger, runId, workflow.Id, workflow.Widgets.Count);
         yield return new RunStarted(runId, workflow.Id) { Mode = options.Mode, Sample = options.Sample };

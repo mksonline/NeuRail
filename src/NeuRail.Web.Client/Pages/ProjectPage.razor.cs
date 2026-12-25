@@ -123,7 +123,7 @@ public sealed partial class ProjectPage : IDisposable
             Session.Model.Changed -= OnEdited;
             if (Session.ProjectId != Id)
             {
-                // Another project opened in this page: the last one's run stops, and its results go with its session.
+                // Another project opened in this page: the last one's run is no longer followed here (it goes on, R8.10), and its results go with its session.
                 _run?.Cancel();
             }
         }
@@ -579,7 +579,42 @@ public sealed partial class ProjectPage : IDisposable
 
     private void CloseInspector() => _inspectorOpen = false;
 
-    private void CancelRun() => _run?.Cancel();
+    // Whether Cancel was pressed before the run's id arrived: the stop goes out with the run's first event.
+    private bool _stopWhenStarted;
+
+    // Cancel stops the run on the server (R8.11): closing its stream no longer does (R8.10). The run's own stream
+    // then reports its end. Before the run's first event there is no id to stop yet, so the stop waits for it.
+    private async Task CancelRunAsync()
+    {
+        if (Session is not { Run.IsRunning: true } session)
+        {
+            return;
+        }
+
+        if (session.Run.RunId is not { } runId)
+        {
+            _stopWhenStarted = true;
+            return;
+        }
+
+        try
+        {
+            if (await Editor.ControlRunAsync(runId, RunCommand.Stop, PageToken))
+            {
+                return;
+            }
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            Snackbar.Add(exception.Message, Severity.Warning);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        // The run is over or can't be reached: stop following it here.
+        _run?.Cancel();
+    }
 
     // The run inputs given last, offered again in the next run's dialog.
     private Dictionary<string, string>? _runInputs;
@@ -635,6 +670,7 @@ public sealed partial class ProjectPage : IDisposable
         _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
         var token = _run.Token;
         session.Run.Start(target);
+        _stopWhenStarted = false;
         _inspectorTab = chat is not null ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
         var confirmTools = false;
         try
@@ -651,6 +687,12 @@ public sealed partial class ProjectPage : IDisposable
             await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
             {
                 session.Run.Apply(runEvent);
+                if (_stopWhenStarted && session.Run.RunId is not null)
+                {
+                    _stopWhenStarted = false;
+                    await CancelRunAsync();
+                }
+
                 confirmTools |= runEvent is RunCompleted completed && completed.Issues.Any(issue => issue.Code == IssueCodes.ToolNotConfirmed);
                 StateHasChanged();
             }
