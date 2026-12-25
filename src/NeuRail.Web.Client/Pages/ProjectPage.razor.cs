@@ -152,6 +152,7 @@ public sealed partial class ProjectPage : IDisposable
         _ = LoadArtifactCountsAsync(Session, ranAgain: false);
         await RestoreChatAsync(Session);
         await ShowStoredRunsAsync(Session);
+        _ = FollowActiveRunAsync(Session);
     }
 
     // Memory (R2.7): with it on, the Chat tab reopens this project's latest remembered chat; without it, nothing is asked.
@@ -666,25 +667,78 @@ public sealed partial class ProjectPage : IDisposable
             _runInputs = inputs;
         }
 
+        var token = FollowToken();
+        session.Run.Start(target);
+        _inspectorTab = chat is not null ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
+        var confirmTools = await FollowRunAsync(
+            session,
+            () =>
+            {
+                session.RunDocument = session.Model.ToDocument();
+                var request = new RunRequestDto(session.RunDocument, _useCache || target is not null, target, chat, inputs)
+                {
+                    // Runs started here pause at breakpoints while the switch is on (DEC-081, Q4).
+                    StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
+                    RunToHere = runToHere && target is not null,
+                    UsePins = session.UsePins && session.Pins.Count > 0,
+                    Mode = mode ?? session.RunMode,
+                };
+                return Editor.RunWorkflowAsync(Id, request, token);
+            },
+            runId: null,
+            token);
+
+        // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
+        if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
+        {
+            await RunWorkflowAsync(target, chat, inputs, runToHere, mode);
+        }
+    }
+
+    // The token of the run this page follows; cancelling it only stops following (R8.10).
+    private CancellationToken FollowToken()
+    {
         _run?.Dispose();
         _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
-        var token = _run.Token;
-        session.Run.Start(target);
         _stopWhenStarted = false;
-        _inspectorTab = chat is not null ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
+        return _run.Token;
+    }
+
+    // After a reload (R8.13): the user's own run of this workflow that still waits or runs is found and followed from
+    // its first event, so the terminal catches up and goes on. Nothing is asked of a run that isn't there.
+    private async Task FollowActiveRunAsync(EditorSession session)
+    {
+        try
+        {
+            if (await Editor.GetActiveRunAsync(Id, WorkflowDocument.MainId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
+            {
+                return;
+            }
+
+            var token = FollowToken();
+            session.Run.Start(active.TargetWidgetId);
+            session.RunDocument = session.Model.ToDocument();
+            _inspectorOpen = true;
+            await FollowRunAsync(session, () => Editor.FollowRunAsync(active.RunId, 0, token), active.RunId, token);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ApiException)
+        {
+            // The page's own calls say when the server can't be reached or the user was signed out.
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // Feeds the Step Inspector from a run's events to the run's end, taking a lost stream up again where it broke
+    // (R8.13). Says whether the run stopped on a tool the project hasn't confirmed.
+    private async Task<bool> FollowRunAsync(EditorSession session, Func<IAsyncEnumerable<RunEvent>> start, string? runId, CancellationToken token)
+    {
         var confirmTools = false;
         try
         {
-            session.RunDocument = session.Model.ToDocument();
-            var request = new RunRequestDto(session.RunDocument, _useCache || target is not null, target, chat, inputs)
-            {
-                // Runs started here pause at breakpoints while the switch is on (DEC-081, Q4).
-                StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
-                RunToHere = runToHere && target is not null,
-                UsePins = session.UsePins && session.Pins.Count > 0,
-                Mode = mode ?? session.RunMode,
-            };
-            await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
+            await foreach (var runEvent in RunFollower.FollowAsync(Editor, start(), runId, RunFollower.DefaultWait, token))
             {
                 session.Run.Apply(runEvent);
                 if (_stopWhenStarted && session.Run.RunId is not null)
@@ -718,12 +772,7 @@ public sealed partial class ProjectPage : IDisposable
 
         // The cards' artifact badges and the Artifacts and Decisions tabs read the run's artifacts (R3.17).
         await LoadArtifactCountsAsync(session, ranAgain: true);
-
-        // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
-        if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
-        {
-            await RunWorkflowAsync(target, chat, inputs, runToHere, mode);
-        }
+        return confirmTools;
     }
 
     // Steps, continues or stops the paused run; the run's stream reports the pause ending, so nothing changes here.

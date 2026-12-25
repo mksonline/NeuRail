@@ -128,7 +128,7 @@ public sealed class WorkflowRunner
     private async IAsyncEnumerable<RunEvent> RunCoreAsync(
         WorkflowDocument workflow, string workspaceId, RunOptions options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Stopping a paused run, or its pause limit, cancels it like closing the page (DEC-081).
+        // Stopping a run, or a pause that reaches its limit, cancels it as the caller's token does (DEC-081, DEC-154).
         using var stopping = options.Control is { } control ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, control.Stopping) : null;
         cancellationToken = stopping?.Token ?? cancellationToken;
         var runId = options.RunId ?? Guid.NewGuid().ToString("N");

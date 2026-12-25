@@ -14,6 +14,21 @@ public sealed partial class FakeNeuRailApi
     /// <summary>Holds the run after its events until it completes or is cancelled, to test a running run.</summary>
     public Task RunHold { get; set; } = Task.CompletedTask;
 
+    /// <summary>After how many events a started run's stream breaks, as a lost connection does; never by default.</summary>
+    public int? RunBreaksAfter { get; set; }
+
+    /// <summary>The caller's run that still waits or runs, which a reloaded editor finds (R8.13); none by default.</summary>
+    public ActiveRunDto? ActiveRun { get; set; }
+
+    /// <summary>How many times the active run was asked for.</summary>
+    public int ActiveRunAsked { get; private set; }
+
+    /// <summary>The run logs by run id: what following a run gives from a position. A run that isn't here answers 404.</summary>
+    public Dictionary<string, List<RunEvent>> RunLogs { get; } = [];
+
+    /// <summary>The runs followed, in order, with the position each was followed from.</summary>
+    public List<(string RunId, int After)> Followed { get; } = [];
+
     /// <summary>The run requests sent, in order.</summary>
     public List<RunRequestDto> RunRequests { get; } = [];
 
@@ -37,9 +52,14 @@ public sealed partial class FakeNeuRailApi
     {
         Record($"RunWorkflow {projectId}|{request?.TargetWidgetId}|{request?.UseCache}", cancellationToken);
         RunRequests.Add(request!);
-        foreach (var runEvent in RunEvents)
+        foreach (var runEvent in RunBreaksAfter is { } count ? RunEvents.Take(count) : RunEvents)
         {
             yield return runEvent;
+        }
+
+        if (RunBreaksAfter is not null)
+        {
+            yield break;
         }
 
         // A held run ends when it is stopped, as on the server (R8.11): its stream reports the end.
@@ -55,6 +75,32 @@ public sealed partial class FakeNeuRailApi
     }
 
     private TaskCompletionSource? _stopped;
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RunEvent> FollowRunAsync(string runId, int after, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        Record($"FollowRun {runId}|{after}", cancellationToken);
+        Followed.Add((runId, after));
+        if (!RunLogs.TryGetValue(runId, out var log))
+        {
+            throw new ApiException("The server answered 404.", 404);
+        }
+
+        foreach (var runEvent in log.Skip(after))
+        {
+            yield return runEvent;
+        }
+
+        await Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<ActiveRunDto?> GetActiveRunAsync(Guid projectId, string workflowId, CancellationToken cancellationToken)
+    {
+        // Asked once on every page load: counted, and kept out of the call list the pages' tests read.
+        ActiveRunAsked++;
+        return Task.FromResult(ActiveRun);
+    }
 
     /// <inheritdoc />
     public Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken)

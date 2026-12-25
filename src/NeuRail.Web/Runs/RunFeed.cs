@@ -15,6 +15,46 @@ internal sealed class RunFeed
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _completed;
+    private int _readers;
+
+    /// <summary>
+    /// The most readers one run's log has at a time besides the request that started it: a few tabs and a reconnect
+    /// or two. Each open reader holds a request until the run ends (security review M30).
+    /// </summary>
+    public const int MaxReaders = 8;
+
+    /// <summary>Takes a reader's place at the feed.</summary>
+    /// <returns>The place, freed when it is disposed; <see langword="null"/> when the feed has all its readers.</returns>
+    public IDisposable? Reserve()
+    {
+        lock (_lock)
+        {
+            if (_readers >= MaxReaders)
+            {
+                return null;
+            }
+
+            _readers++;
+        }
+
+        return new Place(this);
+    }
+
+    private sealed class Place(RunFeed feed) : IDisposable
+    {
+        private int _freed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _freed, 1) == 0)
+            {
+                lock (feed._lock)
+                {
+                    feed._readers--;
+                }
+            }
+        }
+    }
 
     /// <summary>Completes when the feed is complete: the run is over and stored.</summary>
     public Task Completion => _completion.Task;

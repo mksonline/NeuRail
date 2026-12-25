@@ -191,6 +191,10 @@ internal static class NeuRailHost
         // The run service (R8.8, R8.9): accepted runs wait in the queue; the worker runs each in a scope of its own.
         services.AddSingleton<Runs.RunQueue>();
         services.AddScoped<Runs.RunExecution>();
+        services.AddScoped<Runs.RunLog>();
+
+        // Before the worker: the runs the last stop cut short are marked before any new run is taken (R8.15).
+        services.AddHostedService<Runs.RunRecovery>();
         services.AddHostedService<Runs.RunWorker>();
         services.AddScoped<Runs.RunChatSession>();
         services.AddScoped<Runs.ChatMemory>();

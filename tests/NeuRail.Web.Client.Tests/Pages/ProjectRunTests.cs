@@ -338,6 +338,50 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
+    public void Run_StreamBreaksMidRun_CatchesUpFromWhereItLeftOffAndGoesOn()
+    {
+        // R8.13: the connection is lost after three events. The run went on on the server, so the page asks its log
+        // for what came after the third and shows the run to its end, each event once.
+        Api.RunBreaksAfter = 3;
+        Api.RunLogs["run-1"] = [.. Api.RunEvents];
+        var cut = RenderPage();
+        cut.On("#run", each => each.Click());
+
+        cut.On("#run-start", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal("Finished in 1.6 s.", cut.Find("#run-status").TextContent));
+        Assert.Equal([("run-1", 3)], Api.Followed);
+        Assert.Single(cut.FindAll(".result"));
+        Assert.Contains("run-succeeded", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WithARunOfMineStillGoing_FollowsItFromItsFirstEvent()
+    {
+        // R8.13: after a reload the page finds the user's run of this workflow and catches up, without a click.
+        Api.ActiveRun = new ActiveRunDto("run-1", DateTime.UtcNow, null);
+        Api.RunLogs["run-1"] = [.. Api.RunEvents];
+
+        var cut = RenderPage();
+
+        cut.WaitForAssertion(() => Assert.Equal("Finished in 1.6 s.", cut.Find("#run-status").TextContent));
+        Assert.Equal([("run-1", 0)], Api.Followed);
+        Assert.Empty(Api.RunRequests);
+        Assert.Contains("run-succeeded", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WithNoRunGoing_AsksOnceAndFollowsNothing()
+    {
+        var cut = RenderPage();
+
+        cut.WaitForAssertion(() => Assert.Equal(1, Api.ActiveRunAsked));
+        Assert.Empty(Api.Followed);
+        Assert.Empty(Api.RunRequests);
+        Assert.Empty(cut.FindAll("#run-status"));
+    }
+
+    [Fact]
     public void Run_StreamEndsEarly_SaysTheConnectionClosed()
     {
         Api.RunEvents.RemoveAt(Api.RunEvents.Count - 1);

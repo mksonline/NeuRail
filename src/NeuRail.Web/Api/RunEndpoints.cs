@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
@@ -113,15 +112,8 @@ internal static class RunEndpoints
         }
 
         queue.Enqueue(job);
-        return TypedResults.ServerSentEvents(Follow(job.Feed, context.RequestAborted));
-    }
-
-    private static async IAsyncEnumerable<RunEvent> Follow(RunFeed feed, [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        await foreach (var entry in feed.ReadAsync(0, cancellationToken).ConfigureAwait(false))
-        {
-            yield return entry.Event;
-        }
+        // The run's own reader (R8.14): each event goes out with its position, as the run log's endpoint sends it.
+        return TypedResults.ServerSentEvents(RunLogEndpoints.Stream(job.Feed.ReadAsync(0, context.RequestAborted), context.RequestAborted));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<CheckResultDto>>> CheckAsync(

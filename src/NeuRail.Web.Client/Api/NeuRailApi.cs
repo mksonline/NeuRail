@@ -563,6 +563,39 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         using var response = await SendCoreAsync(
             HttpMethod.Post, $"projects/{projectId}/workflows/{Uri.EscapeDataString(request.Document.Id)}/runs", Json(request), cancellationToken, stream: true)
             .ConfigureAwait(false);
+        await foreach (var runEvent in ReadRunEventsAsync(response, cancellationToken).ConfigureAwait(false))
+        {
+            yield return runEvent;
+        }
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RunEvent> FollowRunAsync(string runId, int after, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(runId);
+        using var response = await SendCoreAsync(
+            HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"runs/{Uri.EscapeDataString(runId)}/events?after={Math.Max(0, after)}"), null, cancellationToken, stream: true)
+            .ConfigureAwait(false);
+        await foreach (var runEvent in ReadRunEventsAsync(response, cancellationToken).ConfigureAwait(false))
+        {
+            yield return runEvent;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ActiveRunDto?> GetActiveRunAsync(Guid projectId, string workflowId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workflowId);
+        using var response = await SendCoreAsync(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/runs/active", null, cancellationToken)
+            .ConfigureAwait(false);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent
+            ? null
+            : await response.Content.ReadFromJsonAsync<ActiveRunDto>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A run stream's events, whichever endpoint sends it (R8.14).
+    private static async IAsyncEnumerable<RunEvent> ReadRunEventsAsync(HttpResponseMessage response, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
         await foreach (var data in ServerSentEvents.ReadAsync(reader, cancellationToken).ConfigureAwait(false))
         {

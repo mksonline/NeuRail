@@ -105,6 +105,27 @@ public sealed class ApprovalApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Asked_WhileTheQuestionIsOpen_TheLogOnDiskHoldsItsInputsAsNamesOnly()
+    {
+        // Security (review M30, R7.7): what a question shows is whole only for the person who answers. The run's log
+        // is on disk before the question is announced, and it holds the stored form, as the run's record will: the
+        // question's inputs are names without values (the call's own event keeps its masked, shortened ones).
+        AsksForANote();
+        await using var run = await StartAsync();
+        var asked = await run.NextAsync<ApprovalRequested>();
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var chunks = await db.RunLogChunks.IgnoreQueryFilters().AsNoTracking().OrderBy(chunk => chunk.First).Select(chunk => chunk.Events).ToListAsync(Ct);
+        await AnswerAsync(_client, run.RunId, asked.Id, allow: false);
+        await run.EndAsync();
+
+        Assert.Equal(Note, asked.Inputs["text"]);
+        var logged = chunks.SelectMany(chunk => JsonSerializer.Deserialize<List<RunEvent>>(chunk, JsonSerializerOptions.Web)!).ToList();
+        Assert.Equal(new Dictionary<string, string> { ["text"] = string.Empty }, Assert.IsType<ApprovalRequested>(logged[^1]).Inputs);
+    }
+
+    [Fact]
     public async Task Answer_AnyoneElse_Is404AndTheQuestionStaysOpen()
     {
         AsksForANote();

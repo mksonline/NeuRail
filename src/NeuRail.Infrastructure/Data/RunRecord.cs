@@ -65,6 +65,13 @@ public sealed class RunRecord : IWorkspaceOwned
     /// </summary>
     public string? Request { get; set; }
 
+    /// <summary>
+    /// How many events the run has had (R8.12): while it runs, how many are in its log; once it is over, how many it
+    /// had in all, which is the position of its last event also when <see cref="Events"/> keeps fewer. 0 for a run
+    /// from before the run log.
+    /// </summary>
+    public int EventCount { get; set; }
+
     /// <summary>How long the run took, in milliseconds.</summary>
     public long ElapsedMilliseconds { get; set; }
 

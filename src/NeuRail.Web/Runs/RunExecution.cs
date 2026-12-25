@@ -5,6 +5,7 @@ using NeuRail.Engine;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Api;
 using NeuRail.Web.Artifacts;
+using NeuRail.Web.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Web.Runs;
@@ -24,6 +25,8 @@ namespace NeuRail.Web.Runs;
 /// <param name="runs">The runs that may wait for their starter (DEC-081).</param>
 /// <param name="sweeper">Cleans up the workspace's artifacts when due.</param>
 /// <param name="engineOptions">The engine's limits.</param>
+/// <param name="database">The database's options, for the run log's own context.</param>
+/// <param name="limits">The configured limits.</param>
 /// <param name="time">The clock.</param>
 /// <param name="logger">Logs a run that stopped on an unexpected error, by id.</param>
 internal sealed class RunExecution(
@@ -36,6 +39,8 @@ internal sealed class RunExecution(
     RunRegistry runs,
     ArtifactSweeper sweeper,
     EngineOptions engineOptions,
+    DbContextOptions<NeuRailDbContext> database,
+    NeuRailLimits limits,
     TimeProvider time,
     ILogger<RunExecution> logger)
 {
@@ -45,6 +50,7 @@ internal sealed class RunExecution(
     public async Task RunAsync(RunJob job)
     {
         var stored = new List<RunEvent>();
+        RunLogWriter? log = null;
         try
         {
             // Stopped while it waited, or its project is gone: it never starts.
@@ -55,10 +61,20 @@ internal sealed class RunExecution(
                 return;
             }
 
+            log = new RunLogWriter(job, database, limits, time, logger);
             await foreach (var runEvent in EventsAsync(job).WithCancellation(job.Stopping))
             {
                 // A run the server stops says so where it ends (R8.15), in its log as in its record.
-                Add(runEvent is RunCompleted completed && job.Interrupted ? completed with { Issues = [.. completed.Issues, RunIssues.Interrupted()] } : runEvent);
+                var next = runEvent is RunCompleted completed && job.Interrupted ? completed with { Issues = [.. completed.Issues, RunIssues.Interrupted()] } : runEvent;
+                Keep(next);
+                if (next is RunPaused or ApprovalRequested)
+                {
+                    // The run now waits for a person, maybe for long: what happened so far is on disk before anyone
+                    // hears that it waits.
+                    await log.FlushAsync();
+                }
+
+                job.Feed.Append(next);
             }
         }
         catch (OperationCanceledException) when (job.Stopping.IsCancellationRequested)
@@ -73,13 +89,25 @@ internal sealed class RunExecution(
         }
         finally
         {
+            if (log is not null)
+            {
+                await log.DisposeAsync();
+            }
+
             await history.FinishAsync(job, stored);
         }
 
         void Add(RunEvent runEvent)
         {
-            stored.Add(RunHistory.ToStore(runEvent));
+            Keep(runEvent);
             job.Feed.Append(runEvent);
+        }
+
+        void Keep(RunEvent runEvent)
+        {
+            var kept = RunHistory.ToStore(runEvent);
+            stored.Add(kept);
+            log?.Add(kept);
         }
 
         void Complete(RunStatus status, IReadOnlyList<ValidationIssue> issues)

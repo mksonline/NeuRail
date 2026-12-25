@@ -80,7 +80,7 @@ internal static class ExecutionEndpoints
                 new Summary(row.Id, row.ProjectId, projectName, row.WorkflowId, row.Status, row.TargetWidgetId, row.StartedAt, row.ElapsedMilliseconds, row.Message, row.StartedBy, row.StartedByAdministrator, row.WorkflowHash, row.Trigger, row.WorkflowVersionId is not null, number),
                 await UserNames.OfAsync(db, [row.StartedBy], cancellationToken)),
             Read<Dictionary<string, string>>(row.Labels) ?? [],
-            Read<List<RunEvent>>(row.Events) ?? []));
+            RunHistory.ReadEvents(row.Events)));
     }
 
     // A run that waits or runs can't be deleted: its worker still writes to its record. Stop it first (R8.11).

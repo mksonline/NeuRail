@@ -31,6 +31,7 @@ internal static class ApiEndpoints
         api.MapWorkflowVersionEndpoints();
         api.MapRunEndpoints(limits);
         api.MapRunControlEndpoints();
+        api.MapRunLogEndpoints();
         api.MapExecutionEndpoints();
         api.MapTemplateEndpoints();
         api.MapWidgetEndpoints();

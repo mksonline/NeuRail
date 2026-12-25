@@ -998,6 +998,36 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.ToTable("Workflows");
                 });
 
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.RunLogChunk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Events")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("First")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "First")
+                        .IsUnique();
+
+                    b.ToTable("RunLogChunks");
+                });
+
             modelBuilder.Entity("NeuRail.Infrastructure.Data.RunRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1005,6 +1035,9 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("ElapsedMilliseconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EventCount")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Events")
@@ -1709,6 +1742,15 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.HasOne("NeuRail.Infrastructure.Data.Project", null)
                         .WithMany("Workflows")
                         .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.RunLogChunk", b =>
+                {
+                    b.HasOne("NeuRail.Infrastructure.Data.RunRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

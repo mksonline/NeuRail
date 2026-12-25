@@ -67,6 +67,23 @@ public interface IEditorApi
     IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken);
 
     /// <summary>
+    /// A run's events after a position (R8.13, R8.14): what the caller missed, then each event as it happens, to the
+    /// run's end. A run that is over replays from its record. Positions count the run's events from 1.
+    /// </summary>
+    /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
+    /// <param name="after">The position of the last event the caller has; 0 for all of them.</param>
+    /// <param name="cancellationToken">Stops following the run.</param>
+    /// <returns>The events after that position. It fails with 404 when the caller has no such run.</returns>
+    IAsyncEnumerable<RunEvent> FollowRunAsync(string runId, int after, CancellationToken cancellationToken);
+
+    /// <summary>The caller's own run of a workflow that still waits or runs, so a reloaded editor follows it again (R8.13).</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The run, or <see langword="null"/> when none of the caller's runs of the workflow is live.</returns>
+    Task<ActiveRunDto?> GetActiveRunAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Steps or continues a live run that is paused (DEC-081), or stops any live run of the caller's (R8.11); the run's
     /// stream reports what follows.
     /// </summary>

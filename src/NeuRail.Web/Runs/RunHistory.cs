@@ -141,8 +141,12 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
                     .SetProperty(row => row.ElapsedMilliseconds, elapsed)
                     .SetProperty(row => row.Message, message)
                     .SetProperty(row => row.Labels, labels)
-                    .SetProperty(row => row.Events, json),
+                    .SetProperty(row => row.Events, json)
+                    .SetProperty(row => row.EventCount, events.Count),
                 CancellationToken.None);
+
+            // The record holds the run's events now: its log on disk has done its work (R8.12).
+            await db.RunLogChunks.Where(chunk => chunk.RunId == job.Id).ExecuteDeleteAsync(CancellationToken.None);
         }
         catch (Exception exception)
         {
@@ -151,8 +155,37 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
             RunHistoryLog.NotStored(logger, exception, job.ProjectId);
         }
 
-        // What the engine counts today: how the run ended, its time, its steps and its tokens. The models and outside
-        // hosts used and the highest label touched aren't counted by the engine yet (AR-F17).
+        try
+        {
+            await audit.WriteAsync(
+                Finished(job.Actor.UserId, db.CurrentWorkspaceId, job.ProjectId, job.Workflow.Id, job.Id, WorkflowHash.Of(job.Workflow), status, elapsed, events),
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            // The database is unavailable: the run itself still happened, and its start is on record.
+            RunHistoryLog.NotStored(logger, exception, job.ProjectId);
+        }
+    }
+
+    /// <summary>
+    /// The audit record of a run's end (R4.10), the same wherever a run ends: here, or at start-up for a run a restart
+    /// cut short. What the engine counts today: how the run ended, its time, its steps and its tokens. The models and
+    /// outside hosts used and the highest label touched aren't counted by the engine yet (AR-F17).
+    /// </summary>
+    /// <param name="userId">Who started the run.</param>
+    /// <param name="workspaceId">The run's workspace.</param>
+    /// <param name="projectId">The run's project.</param>
+    /// <param name="workflowId">The run's workflow.</param>
+    /// <param name="runId">The run.</param>
+    /// <param name="hash">The hash of the workflow it ran.</param>
+    /// <param name="status">How it ended.</param>
+    /// <param name="elapsed">How long it took, in milliseconds.</param>
+    /// <param name="events">Its events.</param>
+    /// <returns>The entry.</returns>
+    internal static AuditEntry Finished(
+        string? userId, Guid? workspaceId, Guid projectId, string workflowId, Guid runId, string? hash, RunRecordStatus status, long elapsed, IReadOnlyList<RunEvent> events)
+    {
         var usages = events.Select(runEvent => runEvent switch
             {
                 WidgetSucceeded succeeded => succeeded.Usage,
@@ -161,29 +194,34 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
             })
             .OfType<ModelUsage>()
             .ToList();
+        return new AuditEntry(AuditEventTypes.RunFinished, userId, workspaceId, $"{projectId}/{workflowId}")
+        {
+            Details = new Dictionary<string, object?>
+            {
+                ["run"] = runId,
+                ["hash"] = hash,
+                ["status"] = status.ToString(),
+                ["elapsedMs"] = elapsed,
+                ["steps"] = events.Count(runEvent => runEvent is WidgetSucceeded or WidgetFailed),
+                ["failed"] = events.Count(runEvent => runEvent is WidgetFailed),
+                ["inputTokens"] = usages.Sum(usage => usage.InputTokens ?? 0),
+                ["outputTokens"] = usages.Sum(usage => usage.OutputTokens ?? 0),
+            },
+        };
+    }
+
+    /// <summary>A stored run's events, as <see cref="Serialize"/> wrote them.</summary>
+    /// <param name="json">The stored JSON array.</param>
+    /// <returns>The events; none when the JSON can't be read, which only a database changed outside NeuRail gives.</returns>
+    internal static List<RunEvent> ReadEvents(string json)
+    {
         try
         {
-            await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.RunFinished, job.Actor.UserId, db.CurrentWorkspaceId, Subject(job))
-                {
-                    Details = new Dictionary<string, object?>
-                    {
-                        ["run"] = job.Id,
-                        ["hash"] = WorkflowHash.Of(job.Workflow),
-                        ["status"] = status.ToString(),
-                        ["elapsedMs"] = elapsed,
-                        ["steps"] = events.Count(runEvent => runEvent is WidgetSucceeded or WidgetFailed),
-                        ["failed"] = events.Count(runEvent => runEvent is WidgetFailed),
-                        ["inputTokens"] = usages.Sum(usage => usage.InputTokens ?? 0),
-                        ["outputTokens"] = usages.Sum(usage => usage.OutputTokens ?? 0),
-                    },
-                },
-                CancellationToken.None);
+            return JsonSerializer.Deserialize<List<RunEvent>>(json, JsonSerializerOptions.Web) ?? [];
         }
-        catch (Exception exception)
+        catch (JsonException)
         {
-            // The database is unavailable: the run itself still happened, and its start is on record.
-            RunHistoryLog.NotStored(logger, exception, job.ProjectId);
+            return [];
         }
     }
 
