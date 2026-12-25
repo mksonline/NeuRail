@@ -1,6 +1,6 @@
 # Architecture: the capability context and its brokers (design)
 
-> **Status: proposed, waiting for the owner's OK** (Iteration 8, Q1 and Q2; review decision D2). Nothing here is built. It is the plan for M36 to M38 and replaces the sketch in `docs/architecture-review.md`, F10. Written in M27 (2026-12-24) from the code as it is: `src/NeuRail.Core/Widgets/IWidgetContext.cs`, `src/NeuRail.Engine/StepServices.cs` and `src/NeuRail.Web/Hosting/WidgetServices.cs`.
+> **Status: accepted as the plan for M36 to M38** (owner, 2026-12-25: Iteration 8, Q1 and Q2; review decision D2; DEC-152). Nothing here is built, and building it is asked for on its own. It is the plan for M36 to M38 and replaces the sketch in `docs/architecture-review.md`, F10. Written in M27 (2026-12-24) from the code as it is: `src/NeuRail.Core/Widgets/IWidgetContext.cs`, `src/NeuRail.Engine/StepServices.cs` and `src/NeuRail.Web/Hosting/WidgetServices.cs`.
 
 ## 1. What is wrong today
 A widget asks `IWidgetContext.Services` for a host service by its type. Since M14 it gets only the 22 types in `WidgetServices` (DEC-106), and `StepServices` wraps five of them to count tokens and record reads. Three things still hold:
