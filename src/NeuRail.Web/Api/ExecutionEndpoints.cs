@@ -3,6 +3,7 @@ using NeuRail.Core.Runs;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
+using NeuRail.Web.Runs;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,9 +16,6 @@ namespace NeuRail.Web.Api;
 /// </summary>
 internal static class ExecutionEndpoints
 {
-    /// <summary>The longest workflow id the filter accepts.</summary>
-    private const int MaxIdLength = 64;
-
     /// <summary>Maps the Executions endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapExecutionEndpoints(this RouteGroupBuilder api)
@@ -36,7 +34,7 @@ internal static class ExecutionEndpoints
             return problem;
         }
 
-        if (workflowId?.Length > MaxIdLength)
+        if (workflowId?.Length > WorkflowRows.MaxIdLength)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["workflowId"] = ["Workflow ids have at most 64 characters."] }, title: "The run list request has problems.");
         }
@@ -54,7 +52,7 @@ internal static class ExecutionEndpoints
 
         if (status is { } wanted)
         {
-            var stored = ToRecord(wanted);
+            var stored = RunStatuses.ToRecord(wanted);
             rows = rows.Where(run => run.Status == stored);
         }
 
@@ -149,12 +147,7 @@ internal static class ExecutionEndpoints
         run.ProjectId,
         run.ProjectName ?? string.Empty,
         run.WorkflowId,
-        run.Status switch
-        {
-            RunRecordStatus.Succeeded => RunStatus.Succeeded,
-            RunRecordStatus.Failed => RunStatus.Failed,
-            _ => RunStatus.Cancelled,
-        },
+        RunStatuses.ToRun(run.Status),
         run.TargetWidgetId,
         ApiEndpoints.Utc(run.StartedAt),
         run.ElapsedMilliseconds,
@@ -165,13 +158,6 @@ internal static class ExecutionEndpoints
         StartedByAdministrator = run.StartedByAdministrator,
         WorkflowHash = run.WorkflowHash,
         Trigger = run.Trigger,
-    };
-
-    private static RunRecordStatus ToRecord(RunStatus status) => status switch
-    {
-        RunStatus.Succeeded => RunRecordStatus.Succeeded,
-        RunStatus.Failed => RunRecordStatus.Failed,
-        _ => RunRecordStatus.Cancelled,
     };
 
     // Stored by RunHistory, so only a database changed outside NeuRail fails here: show the run without that part.

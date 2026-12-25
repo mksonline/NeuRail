@@ -20,11 +20,15 @@ internal sealed class UserPreferences(NeuRailDbContext db)
     /// <returns>The preferences.</returns>
     public async Task<PreferencesDto> GetAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
     {
-        if (UserId(user) is not { } id)
-        {
-            return PreferencesDto.Default;
-        }
+        return UserId(user) is { } id ? await GetAsync(id, cancellationToken) : PreferencesDto.Default;
+    }
 
+    /// <summary>Reads a user's preferences by the user's id, for work outside a request, such as a run's worker.</summary>
+    /// <param name="id">The user's id.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The preferences; the defaults when the account is gone.</returns>
+    public async Task<PreferencesDto> GetAsync(string id, CancellationToken cancellationToken)
+    {
         var stored = await db.Users.AsNoTracking().Where(row => row.Id == id).Select(row => row.Preferences).FirstOrDefaultAsync(cancellationToken);
         return Read(stored);
     }

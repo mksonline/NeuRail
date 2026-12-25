@@ -17,9 +17,6 @@ namespace NeuRail.Web.Api;
 /// </summary>
 internal static class WorkflowEndpoints
 {
-    /// <summary>The longest workflow id the address accepts; ids have at most 64 characters.</summary>
-    private const int MaxIdLength = 64;
-
     /// <summary>Maps the workflow endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     /// <param name="limits">The configured limits; a saved workflow may be as large as an imported project.</param>
@@ -34,8 +31,7 @@ internal static class WorkflowEndpoints
     private static async Task<Results<NotFound, ProblemHttpResult, Ok<WorkflowDto>>> GetAsync(
         Guid id, string workflowId, NeuRailDbContext db, WorkflowReading reading, CancellationToken cancellationToken)
     {
-        if (workflowId.Length > MaxIdLength
-            || await db.Workflows.AsNoTracking().FirstOrDefaultAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken) is not { } row)
+        if (await WorkflowRows.Of(db, id, workflowId).AsNoTracking().FirstOrDefaultAsync(cancellationToken) is not { } row)
         {
             return TypedResults.NotFound();
         }
@@ -57,8 +53,7 @@ internal static class WorkflowEndpoints
     private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Ok<WorkflowSavedDto>>> SaveAsync(
         Guid id, string workflowId, WorkflowSaveDto input, HttpContext context, NeuRailDbContext db, NeuRailLimits limits, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        if (workflowId.Length > MaxIdLength
-            || await db.Workflows.FirstOrDefaultAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken) is not { } row
+        if (await WorkflowRows.Of(db, id, workflowId).FirstOrDefaultAsync(cancellationToken) is not { } row
             || await db.Projects.FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is not { } project)
         {
             return TypedResults.NotFound();
@@ -90,11 +85,10 @@ internal static class WorkflowEndpoints
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        row.Document = text;
-        row.Version++;
-        row.UpdatedAt = now;
+        var userId = ApiEndpoints.Actor(context).UserId;
+        WorkflowRows.Save(row, text, now, userId);
         project.UpdatedAt = now;
-        row.UpdatedBy = project.UpdatedBy = ApiEndpoints.Actor(context).UserId;
+        project.UpdatedBy = userId;
         try
         {
             // The event is saved with the workflow (R4.10): ids, the new version and the workflow's hash, never its content.

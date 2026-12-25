@@ -25,9 +25,6 @@ namespace NeuRail.Web.Api;
 /// </summary>
 internal static class RunEndpoints
 {
-    /// <summary>The longest workflow id the address accepts; ids have at most 64 characters.</summary>
-    private const int MaxIdLength = 64;
-
     /// <summary>Maps the run and Check endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     /// <param name="limits">The configured limits; a run's workflow may be as large as an imported project.</param>
@@ -144,7 +141,7 @@ internal static class RunEndpoints
         if (input.Chat is { ConversationId: { } conversationId })
         {
             // Memory (R2.7): the answered turn is remembered only if the user has Memory on when it arrives.
-            events = memory.RememberAsync(context.User, id, conversationId, chat.Message, events, context.RequestAborted);
+            events = memory.RememberAsync(context.User.FindFirstValue(ClaimTypes.NameIdentifier), id, conversationId, chat.Message, events, context.RequestAborted);
         }
 
         // Once the run's events are out, its workspace's artifacts are cleaned up when due (DEC-092).
@@ -205,8 +202,7 @@ internal static class RunEndpoints
     private static async Task<(WorkflowDocument? Workflow, ProjectConfiguration? Configuration, Failure? Failure, IReadOnlyList<ValidationIssue> Upgraded)> ReadAsync(
         Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, WorkflowReading reading, CancellationToken cancellationToken)
     {
-        if (workflowId.Length > MaxIdLength
-            || !await db.Workflows.AsNoTracking().AnyAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken))
+        if (!await WorkflowRows.Of(db, id, workflowId).AsNoTracking().AnyAsync(cancellationToken))
         {
             return (null, null, new Failure(TypedResults.NotFound()), []);
         }

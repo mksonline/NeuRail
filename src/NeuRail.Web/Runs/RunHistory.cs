@@ -148,12 +148,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
             Trigger = run.Actor.Trigger,
             ProjectId = projectId,
             WorkflowId = workflow.Id,
-            Status = completed?.Status switch
-            {
-                RunStatus.Succeeded => RunRecordStatus.Succeeded,
-                RunStatus.Failed => RunRecordStatus.Failed,
-                _ => RunRecordStatus.Cancelled,
-            },
+            Status = RunStatuses.ToRecord(completed?.Status),
             TargetWidgetId = targetWidgetId,
             StartedAt = startedAt,
             ElapsedMilliseconds = completed?.ElapsedMilliseconds ?? elapsed,

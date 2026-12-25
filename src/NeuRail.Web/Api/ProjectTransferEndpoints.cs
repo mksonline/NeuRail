@@ -323,7 +323,7 @@ internal static class ProjectTransferEndpoints
             foreach (var row in copy.Workflows)
             {
                 var workflow = WorkflowSerializer.Read(row.Document).Workflow!;
-                row.Document = WorkflowSerializer.Write(WorkflowReferences.ReplaceFiles(workflow, catalog, newIds));
+                WorkflowRows.Replace(row, WorkflowSerializer.Write(WorkflowReferences.ReplaceFiles(workflow, catalog, newIds)));
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -365,16 +365,7 @@ internal static class ProjectTransferEndpoints
         };
         foreach (var workflow in workflows)
         {
-            project.Workflows.Add(new ProjectWorkflow
-            {
-                Id = Guid.NewGuid(),
-                ProjectId = project.Id,
-                WorkflowId = workflow.Id,
-                Document = WorkflowSerializer.Write(workflow),
-                Version = 1,
-                UpdatedAt = now,
-                UpdatedBy = userId,
-            });
+            project.Workflows.Add(WorkflowRows.New(project.Id, workflow.Id, WorkflowSerializer.Write(workflow), now, userId));
         }
 
         db.Projects.Add(project);

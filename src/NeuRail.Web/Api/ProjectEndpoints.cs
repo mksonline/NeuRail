@@ -143,16 +143,8 @@ internal static class ProjectEndpoints
             CreatedBy = userId,
             UpdatedBy = userId,
         };
-        project.Workflows.Add(new ProjectWorkflow
-        {
-            Id = Guid.NewGuid(),
-            ProjectId = project.Id,
-            WorkflowId = WorkflowDocument.MainId,
-            Document = WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }),
-            Version = 1,
-            UpdatedAt = now,
-            UpdatedBy = userId,
-        });
+        project.Workflows.Add(WorkflowRows.New(
+            project.Id, WorkflowDocument.MainId, WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }), now, userId));
         db.Projects.Add(project);
         await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectCreated, context, db, project.Id.ToString(), new() { ["via"] = "new" }), cancellationToken);
         return TypedResults.Created($"/api/v1/projects/{project.Id}", await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
