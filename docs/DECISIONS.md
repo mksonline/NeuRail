@@ -164,6 +164,14 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-156](decisions/DEC-156.md) | 2026-12-25 | Accepted | Run control and limits: one keeper of live runs (`RunQueue`); a run over a cap waits its turn and says what it waits for; pause is a command on any running run; `RunControl.Pause` and `AnswersQuestions`; Executions shows and stops live runs | Server, Engine, Security, UI |
 | [DEC-157](decisions/DEC-157.md) | 2026-12-25 | Accepted | `WidgetException.Property`: a widget names the property its own failure is about, so a click opens the field (If / Else, Repeat Until, Calculate's formulas; the rest of R7.12) | Core, Engine, Widgets |
 | [DEC-158](decisions/DEC-158.md) | 2026-12-25 | Accepted | After Iteration 9, real use cases with the owner come before the remaining milestones; they stay in the app as demos | Process |
+| [DEC-159](decisions/DEC-159.md) | 2026-12-25 | Accepted | Four widget groups (Gather, Think, Shape, Steer), 26 widgets and their names; the panel starts collapsed and cards can collapse | Widgets |
+| [DEC-160](decisions/DEC-160.md) | 2026-12-25 | Accepted | A widget shows its own result (Show as result); Text Output and End go | Widgets, Engine |
+| [DEC-161](decisions/DEC-161.md) | 2026-12-25 | Accepted | One Variables widget in place of Start and Text Input, and project variables | Workspace, Widgets |
+| [DEC-162](decisions/DEC-162.md) | 2026-12-25 | Accepted | Credentials are the vault, with API Keys in it; assistants and data connections refer to them | Workspace, Security |
+| [DEC-163](decisions/DEC-163.md) | 2026-12-25 | Accepted | An Agent prepares, the Hub provides, outputs make | Widgets, Engine |
+| [DEC-164](decisions/DEC-164.md) | 2026-12-25 | Accepted | NeuRail chooses the model, people choose a quality; no prices | Engine and runs |
+| [DEC-165](decisions/DEC-165.md) | 2026-12-25 | Accepted | The ontology holds no source; a table says what it holds; Auto Ontology is a wizard | Data |
+| [DEC-166](decisions/DEC-166.md) | 2026-12-25 | Accepted | Iterations 9 to 11 go before the old Iteration 9, which becomes 12; use cases after 11; today's limits stay | Process |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

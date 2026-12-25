@@ -129,4 +129,29 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 - `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu and Windows, and enforces the coverage gates on Ubuntu.
 
 ## 12. Approved, not built yet
-What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. Nothing at present.
+What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. The design of all of it: `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md`.
+| What | Decision | Built in |
+|---|---|---|
+| Chat reads a thing only when its table is linked, not its connection | design §5 | M67 |
+| Every widget can show its own result; Text Output and End go. Migrations can remove or retype a node | DEC-160 | M68 |
+| Variables from the run, the workflow, the project and the workspace, closest first; output ports that follow a property | DEC-161 | M69 |
+| Four widget groups; a card's collapsed state is view, outside the content hash | DEC-159 | M70 |
+| Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M71, M72 |
+| An Agent defines a worker of the project; the Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class | DEC-163 | M73–M76, M78 |
+| The model is chosen by rules from a quality level | DEC-164 | M77 |
+| An ontology holds no source; the match lives with the table's description | DEC-165 | M79, M80 |
+| Image and video models behind an assistant | design §7 | M81, M82 |
+
+```mermaid
+flowchart LR
+  subgraph App["Workspace"]
+    CR["Credentials<br/>the vault"] --> AS["Assistants<br/>the AI"]
+    CR --> DC["Data connections"]
+    BP["Blueprints<br/>what data means, no source"]
+  end
+  AS --> AG["Agent<br/>of the project"]
+  DC --> DT["Data Table<br/>says which thing it holds"]
+  AG & DT & BP & BR["Brief"] --> HUB["Hub<br/>joins, totals, access"]
+  HUB --> OUT["Outputs<br/>each with a quality"]
+  DT -->|"ready data, no AI"| OUT
+```

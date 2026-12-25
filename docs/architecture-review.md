@@ -450,7 +450,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 **Area** Widgets, UX · **Impact** M · **Cost** M · **Risk** Low. Each merge needs a migration.
 
 - **Merge.** Prompt Template and Brief share a base, and Brief adds only Versions (`BriefWidget.cs`). Text Output and End both publish their input and do nothing else. Document Loader is already Expert-only and can become a mode of Data Source. (V; the Data Source merge is the widget review's suggestion.)
-- **Keep apart.** Chat and LLM Chat: a merge would put six optional inputs on the simple one. Doodle Video and Audio Narration: share a base instead. The two writers.
+- **Keep apart.** Chat and LLM Chat: a merge would put six optional inputs on the simple one. (2026-12-25: neither stays; an Agent, a Hub and outputs take over, DEC-163.) Doodle Video and Audio Narration: share a base instead. The two writers.
 - **Client knowledge of specific widgets.** `"flowchemy.chat"` (`StepInspector.razor.cs:299`), the Expert-only list (`WidgetPanel.razor.cs:20`), `"answer"` and `"chart"` (`RunMonitor.cs:275`, `:280`), `"table"` (`ArtifactsView.razor.cs:290`). (V) Move these to descriptor metadata and a result-viewer registry like the property editor registry, so a community widget gets the same treatment.
 - **Why.** Fewer near-twins make the panel easier to scan. Metadata in place of hard-coded ids lets a widget from outside behave like a built-in one.
 
@@ -527,7 +527,7 @@ From scratch I would build three seams, in this order. Almost every goal in the 
 | D12 | Which roles, and who may see unmasked Confidential data? | Owner, Builder, Operator, Viewer. Seeing sensitive data, lowering a label and publishing are separate rights, off by default. |
 | D13 | Where does the audit log live, and for how long? | Append-only in the product, with optional forwarding to the client's log system. One year by default, set per workspace. |
 | D14 | Do new widget families pause until the platform seams land? | Yes, for one or two iterations. |
-| D15 | Which widgets merge, and what do business users see them called? | Merge Prompt Template with Brief, Text Output with End, Document Loader into Data Source. Consider "Ask AI" for LLM Chat and "Bring in data" for Loaders. Names are yours. |
+| D15 | Which widgets merge, and what do business users see them called? | Merge Prompt Template with Brief, Text Output with End, Document Loader into Data Source. Consider "Ask AI" for LLM Chat and "Bring in data" for Loaders. Names are yours. **Decided (2026-12-25):** DEC-159: 26 widgets in four groups, Gather, Think, Shape and Steer; Text Output and End both go. |
 | D16 | Is single sign-on needed for the first client-hosted release? | Yes, OIDC. Enterprises will ask for it before roles are useful. |
 | D17 | Rename the Flowchemy leftovers? | At `formatVersion` 2, reading both names. Not before. |
 | D18 | Staying on an older version (raised by the publishing answer, 2026-12-20): who chooses, and how long does the older version run? | The user, per workflow, as a .NET project picks its target. Each widget keeps its previous version runnable for a stated window; I would start with 12 months. After that the workflow opens and must upgrade before it runs. A customer also chooses when its own install upgrades. |
