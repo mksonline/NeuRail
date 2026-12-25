@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Security.Claims;
 using System.Text.Json;
 using NeuRail.Core.Data;
 using NeuRail.Core.Runs;
@@ -22,7 +21,7 @@ namespace NeuRail.Web.Runs;
 internal sealed class ChatMemory(NeuRailDbContext db, UserPreferences preferences, TimeProvider time, ILogger<ChatMemory> logger)
 {
     /// <summary>Passes the run's events on and, once they end, remembers the answered turn if Memory is on.</summary>
-    /// <param name="user">The signed-in user.</param>
+    /// <param name="userId">The id of the person who started the run; nothing is remembered without one.</param>
     /// <param name="projectId">The project that runs.</param>
     /// <param name="conversationId">The browser's conversation id.</param>
     /// <param name="question">The message.</param>
@@ -30,7 +29,7 @@ internal sealed class ChatMemory(NeuRailDbContext db, UserPreferences preference
     /// <param name="cancellationToken">Stops passing events on.</param>
     /// <returns>The same events.</returns>
     public async IAsyncEnumerable<RunEvent> RememberAsync(
-        ClaimsPrincipal user,
+        string? userId,
         Guid projectId,
         Guid conversationId,
         string question,
@@ -54,7 +53,7 @@ internal sealed class ChatMemory(NeuRailDbContext db, UserPreferences preference
         {
             if (answered is { } turn)
             {
-                await SaveAsync(user, projectId, conversationId, question, turn.WidgetId, turn.Answer);
+                await SaveAsync(userId, projectId, conversationId, question, turn.WidgetId, turn.Answer);
             }
         }
     }
@@ -74,12 +73,11 @@ internal sealed class ChatMemory(NeuRailDbContext db, UserPreferences preference
         }
     }
 
-    private async Task SaveAsync(ClaimsPrincipal user, Guid projectId, Guid conversationId, string question, string widgetId, Answer answer)
+    private async Task SaveAsync(string? userId, Guid projectId, Guid conversationId, string question, string widgetId, Answer answer)
     {
         // The run may have been cancelled with the request, but an answer that arrived is still worth keeping.
         var cancellationToken = CancellationToken.None;
-        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (userId is null || conversationId == Guid.Empty || !(await preferences.GetAsync(user, cancellationToken)).RememberChats)
+        if (userId is null || conversationId == Guid.Empty || !(await preferences.GetAsync(userId, cancellationToken)).RememberChats)
         {
             return;
         }

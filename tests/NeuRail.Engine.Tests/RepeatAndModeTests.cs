@@ -52,6 +52,17 @@ public sealed class RepeatAndModeTests
     }
 
     [Fact]
+    public async Task Repeat_ConditionGivesNoTrueOrFalse_TheFailureNamesTheCondition()
+    {
+        // R7.12, DEC-157: only a run finds this, and a click on the failure opens the condition.
+        var events = await Harness().RunAsync(Repeat("len(result)"), Token);
+
+        var failed = Assert.Single(events.OfType<WidgetFailed>());
+        Assert.Equal(("rep", "condition"), (failed.WidgetId, failed.Property));
+        Assert.Contains("didn't give true or false", failed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Repeat_NeverMet_StopsAtMaxRoundsWithAWarning()
     {
         var events = await Harness().RunAsync(Repeat("false", maxRounds: 2), Token);

@@ -387,6 +387,23 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
     }
 
     /// <inheritdoc />
+    public Task<WorkflowHistoryDto> GetWorkflowHistoryAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowHistoryDto>(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/versions", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<WorkflowVersionDetailDto> GetWorkflowVersionAsync(Guid projectId, string workflowId, int number, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowVersionDetailDto>(
+            HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/versions/{number}"), null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<WorkflowSavedDto> RestoreWorkflowVersionAsync(Guid projectId, string workflowId, int number, int version, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowSavedDto>(
+            HttpMethod.Post,
+            string.Create(CultureInfo.InvariantCulture, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/versions/{number}/restore"),
+            Json(new WorkflowRestoreDto(version)),
+            cancellationToken);
+
+    /// <inheritdoc />
     public async Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(runId);
@@ -395,6 +412,7 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
             RunCommand.Step => "step",
             RunCommand.StepInto => "step-into",
             RunCommand.Continue => "continue",
+            RunCommand.Pause => "pause",
             _ => "stop",
         };
         return await TakenAsync(SendAsync(HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/{path}", cancellationToken)).ConfigureAwait(false);
@@ -540,12 +558,50 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
 
     /// <inheritdoc />
     public async IAsyncEnumerable<RunEvent> RunWorkflowAsync(
-        Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken, Action<RunWaits.Accepted>? accepted = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         using var response = await SendCoreAsync(
             HttpMethod.Post, $"projects/{projectId}/workflows/{Uri.EscapeDataString(request.Document.Id)}/runs", Json(request), cancellationToken, stream: true)
             .ConfigureAwait(false);
+        if (accepted is not null && response.Headers.TryGetValues(RunWaits.RunIdHeader, out var ids) && ids.FirstOrDefault() is { Length: > 0 } runId)
+        {
+            accepted(new RunWaits.Accepted(runId, response.Headers.TryGetValues(RunWaits.WaitsHeader, out var waits) ? waits.FirstOrDefault() : null));
+        }
+
+        await foreach (var runEvent in ReadRunEventsAsync(response, cancellationToken).ConfigureAwait(false))
+        {
+            yield return runEvent;
+        }
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RunEvent> FollowRunAsync(string runId, int after, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(runId);
+        using var response = await SendCoreAsync(
+            HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"runs/{Uri.EscapeDataString(runId)}/events?after={Math.Max(0, after)}"), null, cancellationToken, stream: true)
+            .ConfigureAwait(false);
+        await foreach (var runEvent in ReadRunEventsAsync(response, cancellationToken).ConfigureAwait(false))
+        {
+            yield return runEvent;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ActiveRunDto?> GetActiveRunAsync(Guid projectId, string workflowId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workflowId);
+        using var response = await SendCoreAsync(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/runs/active", null, cancellationToken)
+            .ConfigureAwait(false);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent
+            ? null
+            : await response.Content.ReadFromJsonAsync<ActiveRunDto>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A run stream's events, whichever endpoint sends it (R8.14).
+    private static async IAsyncEnumerable<RunEvent> ReadRunEventsAsync(HttpResponseMessage response, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
         await foreach (var data in ServerSentEvents.ReadAsync(reader, cancellationToken).ConfigureAwait(false))
         {

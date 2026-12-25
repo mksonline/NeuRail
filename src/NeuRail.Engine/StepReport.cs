@@ -81,22 +81,21 @@ internal static class StepReport
         return string.Concat(text.AsSpan(0, length), "…");
     }
 
-    /// <summary>Replaces the run's known secrets in the widget's text outputs, so a key never travels downstream.</summary>
-    /// <param name="widget">The widget.</param>
-    /// <param name="outputs">The run's outputs.</param>
+    /// <summary>Replaces the run's known secrets in a step's text outputs, so a key never travels downstream.</summary>
+    /// <param name="outputs">What the step set, by port id.</param>
     /// <param name="secrets">The key values the run filled in.</param>
-    public static void RedactOutputs(AnalyzedWidget widget, Dictionary<(string WidgetId, string PortId), object> outputs, IReadOnlyCollection<string> secrets)
+    public static void RedactOutputs(Dictionary<string, object> outputs, IReadOnlyCollection<string> secrets)
     {
         if (secrets.Count == 0)
         {
             return;
         }
 
-        foreach (var port in widget.Descriptor.Outputs)
+        foreach (var (port, value) in outputs.ToList())
         {
-            if (outputs.TryGetValue((widget.Id, port.Id), out var value) && value is string text)
+            if (value is string text)
             {
-                outputs[(widget.Id, port.Id)] = SecretText.Redact(text, secrets);
+                outputs[port] = SecretText.Redact(text, secrets);
             }
         }
     }

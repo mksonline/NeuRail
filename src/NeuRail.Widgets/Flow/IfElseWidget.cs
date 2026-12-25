@@ -42,7 +42,11 @@ public sealed class IfElseWidget : WidgetBase
             var shown = result.Length > 40 ? string.Concat(result.AsSpan(0, 40), "…") : result;
             throw new WidgetException(
                 $"The condition gave \"{shown}\", not true or false.",
-                "Write a comparison, such as $var:margin < 0.10 or steps.Check.text == \"ok\".");
+                "Write a comparison, such as $var:margin < 0.10 or steps.Check.text == \"ok\".")
+            {
+                // A click on the failure opens the condition (R7.12, DEC-157).
+                Property = "condition",
+            };
         }
 
         context.Set(yes ? Yes : No, context.Get(Input) ?? (yes ? "yes" : "no"));

@@ -318,8 +318,10 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
-    public void Run_Cancelled_EndsTheRunAndSaysSo()
+    public void Run_Cancelled_StopsTheRunOnTheServerAndSaysSo()
     {
+        // Cancel is a stop sent to the run (R8.10, R8.11): closing its stream no longer ends it. The run's stream
+        // then reports the end.
         var hold = new TaskCompletionSource();
         Api.RunHold = hold.Task;
         Api.RunEvents.RemoveRange(4, 4);
@@ -332,6 +334,51 @@ public sealed class ProjectRunTests : ClientTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("The run was cancelled.", cut.Find("#run-status").TextContent));
         Assert.DoesNotContain("run-running", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+        Assert.Equal([("run-1", RunCommand.Stop)], Api.RunCommands);
+    }
+
+    [Fact]
+    public void Run_StreamBreaksMidRun_CatchesUpFromWhereItLeftOffAndGoesOn()
+    {
+        // R8.13: the connection is lost after three events. The run went on on the server, so the page asks its log
+        // for what came after the third and shows the run to its end, each event once.
+        Api.RunBreaksAfter = 3;
+        Api.RunLogs["run-1"] = [.. Api.RunEvents];
+        var cut = RenderPage();
+        cut.On("#run", each => each.Click());
+
+        cut.On("#run-start", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal("Finished in 1.6 s.", cut.Find("#run-status").TextContent));
+        Assert.Equal([("run-1", 3)], Api.Followed);
+        Assert.Single(cut.FindAll(".result"));
+        Assert.Contains("run-succeeded", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WithARunOfMineStillGoing_FollowsItFromItsFirstEvent()
+    {
+        // R8.13: after a reload the page finds the user's run of this workflow and catches up, without a click.
+        Api.ActiveRun = new ActiveRunDto("run-1", DateTime.UtcNow, null);
+        Api.RunLogs["run-1"] = [.. Api.RunEvents];
+
+        var cut = RenderPage();
+
+        cut.WaitForAssertion(() => Assert.Equal("Finished in 1.6 s.", cut.Find("#run-status").TextContent));
+        Assert.Equal([("run-1", 0)], Api.Followed);
+        Assert.Empty(Api.RunRequests);
+        Assert.Contains("run-succeeded", cut.Find("[data-node=llm]").ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WithNoRunGoing_AsksOnceAndFollowsNothing()
+    {
+        var cut = RenderPage();
+
+        cut.WaitForAssertion(() => Assert.Equal(1, Api.ActiveRunAsked));
+        Assert.Empty(Api.Followed);
+        Assert.Empty(Api.RunRequests);
+        Assert.Empty(cut.FindAll("#run-status"));
     }
 
     [Fact]
@@ -584,6 +631,53 @@ public sealed class ProjectRunTests : ClientTestContext
 
         Assert.Equal("true", cut.Find("[data-node=llm] .breakpoint").GetAttribute("aria-pressed"));
         Assert.NotNull(cut.Find("#stop-at-breakpoints"));
+    }
+
+    [Fact]
+    public void Run_OverACap_SaysItWaitsForAPlaceAndCancelStopsItBeforeItStarts()
+    {
+        // R8.17: the run's stream says the run's id and what it waits for before its first event, so the panel can
+        // say so and Cancel reaches a run that hasn't started.
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.Clear();
+        Api.RunAccepted = new RunWaits.Accepted("run-3", RunWaits.User);
+        var cut = RenderPage();
+        cut.On("#run", each => each.Click());
+
+        cut.On("#run-start", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Waiting for a place. You have as many runs going as one person may. It starts when one of them ends.", cut.Find("#run-status").TextContent));
+        Assert.Equal("Waiting for a place.", cut.Find("#pause-state").TextContent);
+        Assert.True(cut.Find("#pause-run").HasAttribute("disabled"));
+        cut.On("#run-cancel", each => each.Click());
+        cut.WaitForAssertion(() => Assert.Equal("The run was cancelled.", cut.Find("#run-status").TextContent));
+        Assert.Equal([("run-3", RunCommand.Stop)], Api.RunCommands);
+    }
+
+    [Fact]
+    public void Run_ThatRuns_PauseSendsThePauseCommandAndSaysWhenItIsNotTaken()
+    {
+        // R8.16: pause is a command on the run, sent by its id; a run that moved on, or has no place to wait, says so.
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.Clear();
+        Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new WidgetStarted("llm")]);
+        Api.RunAccepted = new RunWaits.Accepted("run-9", null);
+        var cut = RenderPage();
+        var snackbars = Render<MudBlazor.MudSnackbarProvider>();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pause-run:not([disabled])")));
+
+        cut.On("#pause-run", each => each.Click());
+        Api.RefusedCommands.Add(RunCommand.Pause);
+        cut.On("#pause-run", each => each.Click());
+
+        Assert.Equal([("run-9", RunCommand.Pause), ("run-9", RunCommand.Pause)], Api.RunCommands);
+        snackbars.WaitForAssertion(() => Assert.Contains("The run can't be paused now", snackbars.Markup, StringComparison.Ordinal));
+        hold.SetResult();
     }
 
     [Fact]

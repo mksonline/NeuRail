@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
-using NeuRail.Engine;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.TestKit;
@@ -159,12 +158,9 @@ public sealed class RunControlApiTests : IAsyncLifetime
     public async Task ContinueWithEdits_RunThatIsNotPaused_Is409()
     {
         var (workspaceId, userId) = await IdsAsync("ada@neurail.test");
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        using var lease = registry.Reserve(workspaceId, userId)!;
-        using var control = new RunControl(TimeProvider.System, TimeSpan.FromMinutes(1));
-        lease.Attach("running", control);
+        using var held = HeldRun.Hold(_factory.Services, workspaceId, userId);
 
-        var response = await _client.PostAsJsonAsync("api/v1/runs/running/continue-with-edits", new ContinueEditsDto([]), Ct);
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{held.RunId}/continue-with-edits", new ContinueEditsDto([]), Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -204,15 +200,15 @@ public sealed class RunControlApiTests : IAsyncLifetime
     public async Task Command_RunOfAnotherUserInTheSameWorkspace_Is404()
     {
         var (workspaceId, _) = await IdsAsync("ada@neurail.test");
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        using var lease = registry.Reserve(workspaceId, "someone-else")!;
-        using var control = new RunControl(TimeProvider.System, TimeSpan.FromMinutes(1));
-        lease.Attach("their-run", control);
+        using var theirs = HeldRun.Hold(_factory.Services, workspaceId, "someone-else");
 
-        var response = await _client.PostAsync("api/v1/runs/their-run/stop", null, Ct);
+        var response = await _client.PostAsync($"api/v1/runs/{theirs.RunId}/stop", null, Ct);
+        var paused = await _client.PostAsync($"api/v1/runs/{theirs.RunId}/pause", null, Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.False(control.Stopping.IsCancellationRequested);
+        Assert.Equal(HttpStatusCode.NotFound, paused.StatusCode);
+        Assert.False(theirs.Control.Stopping.IsCancellationRequested);
+        Assert.False(theirs.Job.Stopping.IsCancellationRequested);
     }
 
     [Theory]
@@ -222,12 +218,9 @@ public sealed class RunControlApiTests : IAsyncLifetime
     public async Task Command_RunThatIsNotPaused_Is409(string command)
     {
         var (workspaceId, userId) = await IdsAsync("ada@neurail.test");
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        using var lease = registry.Reserve(workspaceId, userId)!;
-        using var control = new RunControl(TimeProvider.System, TimeSpan.FromMinutes(1));
-        lease.Attach("running", control);
+        using var held = HeldRun.Hold(_factory.Services, workspaceId, userId);
 
-        var response = await _client.PostAsync($"api/v1/runs/running/{command}", null, Ct);
+        var response = await _client.PostAsync($"api/v1/runs/{held.RunId}/{command}", null, Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -261,22 +254,39 @@ public sealed class RunControlApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Run_MoreControlledRunsThanTheCap_Is400()
+    public async Task Run_MoreControlledRunsThanTheCap_WaitsItsTurnAndStartsWhenOneEnds()
     {
-        var (workspaceId, userId) = await IdsAsync("ada@neurail.test");
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        var leases = Enumerable.Range(0, 3).Select(_ => registry.Reserve(workspaceId, userId)!).ToList();
-        try
+        // R8.17: until M31 the fourth run that stops at breakpoints was refused (400 on stopAtBreakpoints). A run over
+        // a cap now waits its turn: it is accepted and says what it waits for, nothing of it runs, and it starts when
+        // one of the three ends.
+        var open = new List<LiveRun>();
+        for (var index = 0; index < 3; index++)
         {
-            var response = await _client.PostAsJsonAsync(RunPath(), new RunRequestDto(Paused, StopAtBreakpoints: true), Ct);
-
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            var errors = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
-            Assert.True(errors.TryGetProperty("stopAtBreakpoints", out _));
+            var run = await StartAsync();
+            await run.NextAsync<RunPaused>();
+            open.Add(run);
         }
-        finally
+
+        await using var fourth = await LiveRun.OpenAsync(_client, RunPath(), new RunRequestDto(Paused, StopAtBreakpoints: true), Ct);
+        var (workspaceId, _) = await IdsAsync("ada@neurail.test");
+        var waiting = (await RecordAsync(workspaceId, fourth.RunId)).Status;
+        await _client.PostAsync($"api/v1/runs/{open[0].RunId}/stop", null, Ct);
+        await open[0].EndAsync();
+        var started = await fourth.NextAsync<RunStarted>();
+        await fourth.NextAsync<RunPaused>();
+        foreach (var run in open.Skip(1).Append(fourth))
         {
-            leases.ForEach(lease => lease.Dispose());
+            await _client.PostAsync($"api/v1/runs/{run.RunId}/stop", null, Ct);
+            await run.EndAsync();
+        }
+
+        Assert.Equal(RunWaits.UserControlled, fourth.Waits);
+        Assert.Equal(RunRecordStatus.Queued, waiting);
+        Assert.Equal(fourth.RunId, started.RunId);
+        Assert.All(open, run => Assert.Null(run.Waits));
+        foreach (var run in open)
+        {
+            await run.DisposeAsync();
         }
     }
 
@@ -290,12 +300,33 @@ public sealed class RunControlApiTests : IAsyncLifetime
             await run.EndAsync();
         }
 
-        var (workspaceId, userId) = await IdsAsync("ada@neurail.test");
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        var leases = Enumerable.Range(0, 3).Select(_ => registry.Reserve(workspaceId, userId)).ToList();
-        Assert.All(leases, Assert.NotNull);
-        leases.ForEach(lease => lease!.Dispose());
-        Assert.Equal(0, registry.Count);
+        // The cap's three places are all free again: three more runs that stop at breakpoints start at once.
+        var queue = _factory.Services.GetRequiredService<RunQueue>();
+        for (var index = 0; index < 3; index++)
+        {
+            await using var next = await StartAsync();
+            await next.NextAsync<RunPaused>();
+            Assert.Null(next.Waits);
+        }
+
+        foreach (var live in queue.Live())
+        {
+            queue.Stop(live);
+        }
+
+        for (var attempt = 0; queue.Count > 0 && attempt < 500; attempt++)
+        {
+            await Task.Delay(20, Ct);
+        }
+
+        Assert.Equal(0, queue.Count);
+    }
+
+    private async Task<RunRecord> RecordAsync(Guid workspaceId, string runId)
+    {
+        RunRecord? record = null;
+        await _factory.ChangeInWorkspaceAsync(workspaceId, async db => record = await db.Runs.AsNoTracking().SingleAsync(run => run.Id == Guid.Parse(runId), Ct));
+        return record!;
     }
 
     private string RunPath() => $"api/v1/projects/{_projectId}/workflows/main/runs";

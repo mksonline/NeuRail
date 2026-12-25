@@ -71,6 +71,12 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
     /// <summary>The stored runs (Executions, R1.41).</summary>
     public DbSet<RunRecord> Runs => Set<RunRecord>();
 
+    /// <summary>The logs of the runs that are running (R8.12): gone once a run is over and its record holds its events.</summary>
+    public DbSet<RunLogChunk> RunLogChunks => Set<RunLogChunk>();
+
+    /// <summary>The workflows' versions and the drafts runs name (R8.4, R8.6).</summary>
+    public DbSet<WorkflowVersion> WorkflowVersions => Set<WorkflowVersion>();
+
     /// <summary>The remembered Chat tab conversations (R2.7), each its user's own.</summary>
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
@@ -275,6 +281,29 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             run.HasIndex(row => new { row.WorkspaceId, row.StartedAt });
             run.HasIndex(row => new { row.ProjectId, row.StartedAt });
             run.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
+
+            // A run names its version (R8.6); a draft that goes leaves the run, which still holds its hash.
+            run.HasOne<WorkflowVersion>().WithMany().HasForeignKey(row => row.WorkflowVersionId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<RunLogChunk>(chunk =>
+        {
+            chunk.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            chunk.HasIndex(row => new { row.RunId, row.First }).IsUnique();
+            chunk.HasOne<RunRecord>().WithMany().HasForeignKey(row => row.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<WorkflowVersion>(version =>
+        {
+            version.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            version.Property(row => row.WorkflowId).HasMaxLength(RunRecord.MaxWorkflowIdLength);
+            version.Property(row => row.Hash).HasMaxLength(WorkflowVersion.HashLength);
+            version.Property(row => row.CreatedBy).HasMaxLength(AuditEvent.MaxUserIdLength);
+
+            // One number per workflow; drafts have none, and the database treats their nulls as distinct.
+            version.HasIndex(row => new { row.ProjectId, row.WorkflowId, row.Number }).IsUnique();
+            version.HasIndex(row => new { row.ProjectId, row.WorkflowId, row.Hash });
+            version.HasOne<Project>().WithMany().HasForeignKey(row => row.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Conversation>(conversation =>

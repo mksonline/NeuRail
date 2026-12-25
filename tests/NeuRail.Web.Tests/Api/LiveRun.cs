@@ -23,18 +23,31 @@ internal sealed class LiveRun : IAsyncDisposable
     /// <summary>The run's id.</summary>
     public string RunId { get; private set; } = string.Empty;
 
+    /// <summary>What the run waits for before it starts (R8.17), as its stream's header says; <see langword="null"/> when it started at once.</summary>
+    public string? Waits { get; private set; }
+
     /// <summary>Every event read so far.</summary>
     public List<RunEvent> Seen { get; } = [];
 
     /// <summary>Starts a run and reads up to its first event.</summary>
     public static async Task<LiveRun> StartAsync(HttpClient client, string path, RunRequestDto input, CancellationToken cancellationToken)
     {
+        var run = await OpenAsync(client, path, input, cancellationToken);
+        Assert.Equal(run.RunId, (await run.NextAsync<RunStarted>()).RunId);
+        return run;
+    }
+
+    /// <summary>Starts a run and reads only what its stream says first: its id and what it waits for. It may not have started.</summary>
+    public static async Task<LiveRun> OpenAsync(HttpClient client, string path, RunRequestDto input, CancellationToken cancellationToken)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(input) };
         var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var run = new LiveRun(response, new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken)), cancellationToken);
-        run.RunId = (await run.NextAsync<RunStarted>()).RunId;
-        return run;
+        return new LiveRun(response, new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken)), cancellationToken)
+        {
+            RunId = Assert.Single(response.Headers.GetValues(RunWaits.RunIdHeader)),
+            Waits = response.Headers.TryGetValues(RunWaits.WaitsHeader, out var waits) ? Assert.Single(waits) : null,
+        };
     }
 
     /// <summary>Reads on to the next event of type <typeparamref name="T"/>.</summary>
@@ -61,6 +74,13 @@ internal sealed class LiveRun : IAsyncDisposable
         {
             Seen.Add(JsonSerializer.Deserialize<RunEvent>(_events.Current, JsonSerializerOptions.Web)!);
         }
+    }
+
+    /// <summary>Reads the stream to its end and gives how the run ended: a run's last event.</summary>
+    public async Task<RunCompleted> CompletedAsync()
+    {
+        await EndAsync();
+        return Assert.IsType<RunCompleted>(Seen[^1]);
     }
 
     /// <inheritdoc />

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Bunit;
+using NeuRail.Core.Model;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Layout;
 using NeuRail.Web.Client.Pages;
@@ -83,7 +84,7 @@ public sealed class ProjectPageTests : ClientTestContext
         cut.On("button[aria-label='Project settings']", each => each.Click());
 
         Assert.Equal(
-            ["Import", "Export", "Configuration", "Files", "Duplicate", "Save as template", "Delete project"],
+            ["Import", "Export", "Configuration", "Files", "History", "Duplicate", "Save as template", "Delete project"],
             Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
     }
 
@@ -98,6 +99,29 @@ public sealed class ProjectPageTests : ClientTestContext
 
         dialogs.WaitForAssertion(() => Assert.Contains("Files of Hello World", dialogs.Markup, StringComparison.Ordinal));
         Assert.Contains($"GetFiles {_project.Id}", Api.Calls);
+    }
+
+    [Fact]
+    public void SettingsMenu_HistoryRestore_SavesTheOldVersionAndReloadsIt()
+    {
+        var old = new WorkflowDocument { Id = "main", Name = "Main", Widgets = [new WidgetNode { Id = "a", Type = TestWidgets.TextInput.TypeId, Version = 1, Position = new Position(0, 0) }] };
+        Api.WorkflowVersions[_project.Id] =
+        [
+            new WorkflowVersionDetailDto(new WorkflowVersionDto(1, FakeNeuRailApi.Now, "ada"), old),
+            new WorkflowVersionDetailDto(new WorkflowVersionDto(2, FakeNeuRailApi.Now, "ada") { Current = true }, new WorkflowDocument { Id = "main", Name = "Main" }),
+        ];
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.On("button[aria-label='Project settings']", each => each.Click());
+
+        ClickMenuItem("History");
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#restore-1")));
+        dialogs.On("#restore-1", each => each.Click());
+
+        // Restore is a save of the old content (R8.5): sent with the stored version the page has, then the page reloads.
+        cut.WaitForAssertion(() => Assert.Contains($"RestoreWorkflowVersion {_project.Id}|1|1", Api.Calls));
+        cut.WaitForAssertion(() => Assert.Equal(2, Api.Calls.Count(call => call == $"GetWorkflow {_project.Id}|main")));
+        Assert.Equal("a", Assert.Single(Api.Workflows[_project.Id].Document.Widgets).Id);
     }
 
     [Fact]

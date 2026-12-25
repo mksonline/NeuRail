@@ -33,6 +33,38 @@ public sealed class LiveTerminalTests : ClientTestContext
     }
 
     [Fact]
+    public void Pause_RunThatRuns_IsOfferedAndSendsTheCommand()
+    {
+        // R8.16: pause is a command on a run that runs, whether or not it stops at breakpoints.
+        RunCommand? sent = null;
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.IsRunning, true).Add(t => t.Started, true).Add(t => t.OnControl, command => sent = command));
+
+        cut.On("#pause-run", each => each.Click());
+
+        Assert.Equal(RunCommand.Pause, sent);
+        Assert.Equal("Running.", cut.Find("#pause-state").TextContent);
+    }
+
+    [Fact]
+    public void Pause_RunThatWaitsIsPausedOrHasNotStarted_IsNotOffered()
+    {
+        var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.IsRunning, true).Add(t => t.Started, false).Add(t => t.Queued, "It starts when one of them ends."));
+        var queued = (cut.Find("#pause-run").HasAttribute("disabled"), cut.Find("#pause-state").TextContent);
+
+        cut.Render(p => p.Add(t => t.Started, true).Add(t => t.Queued, null).Add(t => t.Paused, new RunPaused("llm", "before")));
+        var paused = cut.Find("#pause-run").HasAttribute("disabled");
+        cut.Render(p => p.Add(t => t.Paused, null).Add(t => t.Waiting, true));
+        var asking = cut.Find("#pause-run").HasAttribute("disabled");
+        cut.Render(p => p.Add(t => t.Waiting, false).Add(t => t.IsRunning, false));
+        var over = cut.Find("#pause-run").HasAttribute("disabled");
+
+        Assert.Equal((true, "Waiting for a place."), queued);
+        Assert.True(paused);
+        Assert.True(asking);
+        Assert.True(over);
+    }
+
+    [Fact]
     public void Paused_WidgetEdited_OffersContinueWithMyEdits()
     {
         var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.Paused, new RunPaused("llm", "before")).Add(t => t.HasEdits, true));

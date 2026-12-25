@@ -274,31 +274,32 @@ public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
         }
     }
 
-    private static object? Value(string text, string result, string? previous, int round, long tokens)
+    // A failure names the property the expression is written in, so a click on it opens that field (R7.12, DEC-157).
+    private static object? Value(string property, string text, string result, string? previous, int round, long tokens)
     {
         var (expression, problem) = Parse(text);
         try
         {
             return expression?.Evaluate(new RoundScope(result, previous, round, tokens))
-                ?? throw new WidgetException($"The expression \"{Short(text)}\" can't be read: {problem}", "Correct the expression.");
+                ?? throw new WidgetException($"The expression \"{Short(text)}\" can't be read: {problem}", "Correct the expression.") { Property = property };
         }
         catch (ExpressionException exception)
         {
-            throw new WidgetException($"The expression \"{Short(text)}\" failed on round {round}: {exception.Message}", "Correct the expression. It can read result, previous, round and tokens.");
+            throw new WidgetException($"The expression \"{Short(text)}\" failed on round {round}: {exception.Message}", "Correct the expression. It can read result, previous, round and tokens.") { Property = property };
         }
     }
 
     private static bool Evaluate(string text, string result, string? previous, int round, long tokens) =>
-        Value(text, result, previous, round, tokens) is bool yes
+        Value("condition", text, result, previous, round, tokens) is bool yes
             ? yes
-            : throw new WidgetException($"The condition \"{Short(text)}\" didn't give true or false.", "Write a comparison, such as len(result) < 2000.");
+            : throw new WidgetException($"The condition \"{Short(text)}\" didn't give true or false.", "Write a comparison, such as len(result) < 2000.") { Property = "condition" };
 
     private static decimal? Score(string text, string result, string? previous, int round, long tokens)
     {
-        var value = Value(text, result, previous, round, tokens);
+        var value = Value("bestBy", text, result, previous, round, tokens);
         return value is decimal or double or int or long or float
             ? Convert.ToDecimal(value, CultureInfo.InvariantCulture)
-            : throw new WidgetException($"\"Best by\" gave no number on round {round}.", "Write an expression that gives a number, such as len(result).");
+            : throw new WidgetException($"\"Best by\" gave no number on round {round}.", "Write an expression that gives a number, such as len(result).") { Property = "bestBy" };
     }
 
     private static string Short(string text) => text.Length > 60 ? text[..60] + "…" : text;

@@ -123,7 +123,7 @@ public sealed partial class ProjectPage : IDisposable
             Session.Model.Changed -= OnEdited;
             if (Session.ProjectId != Id)
             {
-                // Another project opened in this page: the last one's run stops, and its results go with its session.
+                // Another project opened in this page: the last one's run is no longer followed here (it goes on, R8.10), and its results go with its session.
                 _run?.Cancel();
             }
         }
@@ -152,6 +152,7 @@ public sealed partial class ProjectPage : IDisposable
         _ = LoadArtifactCountsAsync(Session, ranAgain: false);
         await RestoreChatAsync(Session);
         await ShowStoredRunsAsync(Session);
+        _ = FollowActiveRunAsync(Session);
     }
 
     // Memory (R2.7): with it on, the Chat tab reopens this project's latest remembered chat; without it, nothing is asked.
@@ -519,6 +520,40 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
+    // History (R8.5): the workflow's versions, what changed between them, and Restore, which is a save of the old content.
+    private async Task HistoryAsync()
+    {
+        await CloseSettingsMenuAsync();
+        if (Session is not { } session
+            || await WorkflowHistoryDialog.ShowAsync(Dialogs, Id, session.Model.ToDocument(), session.Model.Catalog, session.Model.IsDirty) is not { } number)
+        {
+            return;
+        }
+
+        if (session.Model.IsDirty && await Dialogs.ShowMessageBoxAsync(
+                $"Restore version {number}?",
+                "This workflow has changes that aren't saved. Restoring replaces them with the version's content; the versions already saved stay in the history.",
+                yesText: "Restore",
+                cancelText: "Cancel") != true)
+        {
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            try
+            {
+                await Editor.RestoreWorkflowVersionAsync(Id, WorkflowDocument.MainId, number, _version, PageToken);
+                await LoadAsync();
+                Snackbar.Add($"Version {number} is restored, as a new version.", Severity.Success);
+            }
+            catch (ApiException exception) when (exception.Status == 409)
+            {
+                _conflict = true;
+            }
+        });
+    }
+
     private async Task DeleteAsync()
     {
         await CloseSettingsMenuAsync();
@@ -545,7 +580,42 @@ public sealed partial class ProjectPage : IDisposable
 
     private void CloseInspector() => _inspectorOpen = false;
 
-    private void CancelRun() => _run?.Cancel();
+    // Whether Cancel was pressed before the run's id arrived: the stop goes out with the run's first event.
+    private bool _stopWhenStarted;
+
+    // Cancel stops the run on the server (R8.11): closing its stream no longer does (R8.10). The run's own stream
+    // then reports its end. Until the run's stream has opened there is no id to stop yet, so the stop waits for it.
+    private async Task CancelRunAsync()
+    {
+        if (Session is not { Run.IsRunning: true } session)
+        {
+            return;
+        }
+
+        if (session.Run.RunId is not { } runId)
+        {
+            _stopWhenStarted = true;
+            return;
+        }
+
+        try
+        {
+            if (await Editor.ControlRunAsync(runId, RunCommand.Stop, PageToken))
+            {
+                return;
+            }
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            Snackbar.Add(exception.Message, Severity.Warning);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        // The run is over or can't be reached: stop following it here.
+        _run?.Cancel();
+    }
 
     // The run inputs given last, offered again in the next run's dialog.
     private Dictionary<string, string>? _runInputs;
@@ -597,26 +667,109 @@ public sealed partial class ProjectPage : IDisposable
             _runInputs = inputs;
         }
 
-        _run?.Dispose();
-        _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
-        var token = _run.Token;
+        var token = FollowToken();
         session.Run.Start(target);
         _inspectorTab = chat is not null ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
+        var confirmTools = await FollowRunAsync(
+            session,
+            () =>
+            {
+                session.RunDocument = session.Model.ToDocument();
+                var request = new RunRequestDto(session.RunDocument, _useCache || target is not null, target, chat, inputs)
+                {
+                    // Runs started here pause at breakpoints while the switch is on (DEC-081, Q4).
+                    StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
+                    RunToHere = runToHere && target is not null,
+                    UsePins = session.UsePins && session.Pins.Count > 0,
+                    Mode = mode ?? session.RunMode,
+                };
+                return Editor.RunWorkflowAsync(Id, request, token, accepted => Accept(session, accepted.RunId, accepted.Waits));
+            },
+            runId: null,
+            token);
+
+        // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
+        if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
+        {
+            await RunWorkflowAsync(target, chat, inputs, runToHere, mode);
+        }
+    }
+
+    // The token of the run this page follows; cancelling it only stops following (R8.10).
+    private CancellationToken FollowToken()
+    {
+        // Whoever still follows on the old token stops reading: it would hold one of the run's reader places.
+        _run?.Cancel();
+        _run?.Dispose();
+        _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
+        _stopWhenStarted = false;
+        return _run.Token;
+    }
+
+    // The run's stream opened: its id is known before its first event, so Cancel reaches a run that still waits its
+    // turn (R8.17), and the panel says what it waits for.
+    private void Accept(EditorSession session, string runId, string? waits)
+    {
+        session.Run.Accepted(runId, waits);
+        if (_stopWhenStarted)
+        {
+            _stopWhenStarted = false;
+            _ = CancelRunAsync();
+        }
+
+        StateHasChanged();
+    }
+
+    // After a reload (R8.13): the user's own run of this workflow that still waits or runs is found and followed from
+    // its first event, so the terminal catches up and goes on. Nothing is asked of a run that isn't there.
+    private async Task FollowActiveRunAsync(EditorSession session)
+    {
+        try
+        {
+            // A run that ended, opened from Executions (?run=), stays on the page: a live run of the caller's doesn't take its place.
+            if (session.Run.Stored is { Stage: not (RunStage.Queued or RunStage.Running) })
+            {
+                return;
+            }
+
+            if (await Editor.GetActiveRunAsync(Id, WorkflowDocument.MainId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
+            {
+                return;
+            }
+
+            var token = FollowToken();
+            session.Run.Start(active.TargetWidgetId);
+            session.Run.Accepted(active.RunId, active.Waits);
+            session.RunDocument = session.Model.ToDocument();
+            _inspectorOpen = true;
+            await FollowRunAsync(session, () => Editor.FollowRunAsync(active.RunId, 0, token), active.RunId, token);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ApiException)
+        {
+            // The page's own calls say when the server can't be reached or the user was signed out.
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // Feeds the Step Inspector from a run's events to the run's end, taking a lost stream up again where it broke
+    // (R8.13). Says whether the run stopped on a tool the project hasn't confirmed.
+    private async Task<bool> FollowRunAsync(EditorSession session, Func<IAsyncEnumerable<RunEvent>> start, string? runId, CancellationToken token)
+    {
         var confirmTools = false;
         try
         {
-            session.RunDocument = session.Model.ToDocument();
-            var request = new RunRequestDto(session.RunDocument, _useCache || target is not null, target, chat, inputs)
-            {
-                // Runs started here pause at breakpoints while the switch is on (DEC-081, Q4).
-                StopAtBreakpoints = _stopAtBreakpoints && session.Model.HasBreakpoints,
-                RunToHere = runToHere && target is not null,
-                UsePins = session.UsePins && session.Pins.Count > 0,
-                Mode = mode ?? session.RunMode,
-            };
-            await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
+            await foreach (var runEvent in RunFollower.FollowAsync(Editor, start(), runId, RunFollower.DefaultWait, token))
             {
                 session.Run.Apply(runEvent);
+                if (_stopWhenStarted && session.Run.RunId is not null)
+                {
+                    _stopWhenStarted = false;
+                    await CancelRunAsync();
+                }
+
                 confirmTools |= runEvent is RunCompleted completed && completed.Issues.Any(issue => issue.Code == IssueCodes.ToolNotConfirmed);
                 StateHasChanged();
             }
@@ -642,15 +795,11 @@ public sealed partial class ProjectPage : IDisposable
 
         // The cards' artifact badges and the Artifacts and Decisions tabs read the run's artifacts (R3.17).
         await LoadArtifactCountsAsync(session, ranAgain: true);
-
-        // The project hasn't confirmed a tool as it is now (DEC-033): show its script, and run again once confirmed.
-        if (confirmTools && await ToolConfirmDialog.ConfirmAsync(Dialogs, Api, Id, ToolNames(session), PageToken))
-        {
-            await RunWorkflowAsync(target, chat, inputs, runToHere, mode);
-        }
+        return confirmTools;
     }
 
-    // Steps, continues or stops the paused run; the run's stream reports the pause ending, so nothing changes here.
+    // Pauses the run, or steps, continues or stops the paused one; the run's stream reports a pause and its end, so
+    // nothing changes here. A command the run can't take says why.
     private async Task ControlRunAsync(RunCommand command)
     {
         if (Session is not { Run.RunId: { } runId } session)
@@ -666,7 +815,10 @@ public sealed partial class ProjectPage : IDisposable
                 return;
             }
 
-            await Editor.ControlRunAsync(runId, command, PageToken);
+            if (!await Editor.ControlRunAsync(runId, command, PageToken) && command == RunCommand.Pause)
+            {
+                Snackbar.Add("The run can't be paused now: it has moved on, or you have as many runs waiting for you as you may.", Severity.Info);
+            }
         }
         catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
         {

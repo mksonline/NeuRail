@@ -54,6 +54,42 @@ public sealed partial class FakeNeuRailApi
         return new WorkflowSavedDto(version + 1, Now);
     }
 
+    /// <summary>The versions of each project's workflow (R8.5), oldest first; none unless a test adds them.</summary>
+    public Dictionary<Guid, List<WorkflowVersionDetailDto>> WorkflowVersions { get; } = [];
+
+    /// <inheritdoc />
+    public Task<WorkflowHistoryDto> GetWorkflowHistoryAsync(Guid projectId, string workflowId, CancellationToken cancellationToken)
+    {
+        Record($"GetWorkflowHistory {projectId}|{workflowId}", cancellationToken);
+        var versions = WorkflowVersions.GetValueOrDefault(projectId) ?? [];
+        return Task.FromResult(new WorkflowHistoryDto([.. versions.Select(version => version.Version).Reverse()], versions.Count));
+    }
+
+    /// <inheritdoc />
+    public Task<WorkflowVersionDetailDto> GetWorkflowVersionAsync(Guid projectId, string workflowId, int number, CancellationToken cancellationToken)
+    {
+        Record($"GetWorkflowVersion {projectId}|{number}", cancellationToken);
+        return Task.FromResult((WorkflowVersions.GetValueOrDefault(projectId) ?? []).FirstOrDefault(version => version.Version.Number == number)
+            ?? throw new ApiException("Not found.", 404));
+    }
+
+    /// <inheritdoc />
+    public Task<WorkflowSavedDto> RestoreWorkflowVersionAsync(Guid projectId, string workflowId, int number, int version, CancellationToken cancellationToken)
+    {
+        Record($"RestoreWorkflowVersion {projectId}|{number}|{version}", cancellationToken);
+        var versions = WorkflowVersions.GetValueOrDefault(projectId) ?? [];
+        var restored = versions.FirstOrDefault(item => item.Version.Number == number) ?? throw new ApiException("Not found.", 404);
+        var (stored, _) = WorkflowOf(projectId);
+        if (stored != version)
+        {
+            throw new ApiException("This workflow was saved from another tab or device after you opened it.", 409);
+        }
+
+        Workflows[projectId] = (stored + 1, restored.Document);
+        versions.Add(new WorkflowVersionDetailDto(new WorkflowVersionDto(versions.Count + 1, Now, null) { RestoredFrom = number, Current = true }, restored.Document));
+        return Task.FromResult(new WorkflowSavedDto(stored + 1, Now));
+    }
+
     private (int Version, WorkflowDocument Document) WorkflowOf(Guid projectId) =>
         Workflows.TryGetValue(projectId, out var stored) ? stored : (1, new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" });
 }

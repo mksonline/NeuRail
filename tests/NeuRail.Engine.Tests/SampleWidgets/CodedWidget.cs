@@ -13,9 +13,12 @@ public sealed class CodedWidget : WidgetBase
     [Property("Code")]
     public string Code { get; set; } = "ACME042";
 
+    [Property("About")]
+    public string? About { get; set; }
+
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         context.ReportIssue(ValidationIssue.Warning(Code, "The ledger closes soon."));
-        throw new WidgetException(Reason, "Open it first.") { Code = Code };
+        throw new WidgetException(Reason, "Open it first.") { Code = Code, Property = About };
     }
 }

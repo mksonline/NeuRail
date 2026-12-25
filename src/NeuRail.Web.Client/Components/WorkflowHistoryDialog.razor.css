@@ -1,0 +1,28 @@
+.restored {
+    margin-left: 8px;
+    font-size: 0.8rem;
+}
+
+.actions {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.changes {
+    margin: 8px 0 0;
+    padding-left: 20px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.changes li {
+    margin: 2px 0;
+}
+
+.changes .added {
+    color: var(--mud-palette-success-darken);
+}
+
+.changes .removed {
+    color: var(--mud-palette-error-darken);
+}

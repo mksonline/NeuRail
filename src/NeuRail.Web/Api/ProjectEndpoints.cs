@@ -143,16 +143,8 @@ internal static class ProjectEndpoints
             CreatedBy = userId,
             UpdatedBy = userId,
         };
-        project.Workflows.Add(new ProjectWorkflow
-        {
-            Id = Guid.NewGuid(),
-            ProjectId = project.Id,
-            WorkflowId = WorkflowDocument.MainId,
-            Document = WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }),
-            Version = 1,
-            UpdatedAt = now,
-            UpdatedBy = userId,
-        });
+        project.Workflows.Add(WorkflowRows.New(
+            project.Id, WorkflowDocument.MainId, WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }), now, userId));
         db.Projects.Add(project);
         await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectCreated, context, db, project.Id.ToString(), new() { ["via"] = "new" }), cancellationToken);
         return TypedResults.Created($"/api/v1/projects/{project.Id}", await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
@@ -182,13 +174,17 @@ internal static class ProjectEndpoints
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(
-        Guid id, HttpContext context, NeuRailDbContext db, WorkspaceFileStore files, FileArtifactStore artifacts, AuditLog audit, CancellationToken cancellationToken)
+        Guid id, HttpContext context, NeuRailDbContext db, WorkspaceFileStore files, FileArtifactStore artifacts, AuditLog audit, Runs.RunQueue runs,
+        CancellationToken cancellationToken)
     {
         var project = await db.Projects.Include(row => row.Files).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (project is null)
         {
             return TypedResults.NotFound();
         }
+
+        // Its runs that wait or run stop first (DEC-154): a deleted project's run doesn't go on working or writing files.
+        await runs.StopProjectAsync(project.WorkspaceId, id, TimeSpan.FromSeconds(5));
 
         var stored = project.Files.ToList();
         db.Projects.Remove(project);

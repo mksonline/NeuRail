@@ -138,6 +138,7 @@ public sealed partial class StepInspector : IDisposable
     {
         { Paused: not null } => "Paused at a breakpoint.",
         { Approval: not null } => "Waiting for your answer.",
+        { IsRunning: true, Waits: { } waits } => $"Waiting for a place. {RunWaits.Text(waits)}",
         { IsRunning: true } => "Running…",
         { Status: RunStatus.Succeeded } => $"Finished in {Seconds(Run.ElapsedMilliseconds)}.",
         { Status: RunStatus.Failed } => "The run failed. See Issues.",
@@ -210,7 +211,7 @@ public sealed partial class StepInspector : IDisposable
 
     // Seconds too: runs a moment apart would otherwise read the same.
     private static string ChoiceText(RunSummaryDto run) =>
-        string.Create(CultureInfo.CurrentCulture, $"{run.StartedAt.ToLocalTime():d MMM yyyy, HH:mm:ss} · {run.Status}")
+        string.Create(CultureInfo.CurrentCulture, $"{run.StartedAt.ToLocalTime():d MMM yyyy, HH:mm:ss} · {Pages.Executions.StatusText(run)}")
         + (run.TargetWidgetId is null ? string.Empty : " · one step");
 
     private static string CompareTitle(RunMonitor other) =>

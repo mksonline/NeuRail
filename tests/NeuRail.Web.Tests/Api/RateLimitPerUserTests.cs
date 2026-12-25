@@ -84,6 +84,7 @@ public sealed class RateLimitPerUserTests
     }
 
     [Theory]
+    [InlineData("pause")]
     [InlineData("step")]
     [InlineData("step-into")]
     [InlineData("continue")]
@@ -269,8 +270,9 @@ public sealed class RateLimitPerUserTests
     {
         var limits = new NeuRailLimits { SensitiveRequestsPerMinute = 20, EditingRequestsPerMinute = 120 };
 
-        Assert.All((string[])[RateLimits.Check, RateLimits.RunControl, RateLimits.Save], policy => Assert.Equal(120, RateLimits.PermitsPerMinute(policy, limits)));
-        Assert.All(RateLimits.All.Except([RateLimits.Check, RateLimits.RunControl, RateLimits.Save]), policy => Assert.Equal(20, RateLimits.PermitsPerMinute(policy, limits)));
+        // The run log's reads (DEC-155) joined the editing group in M30: a page that reconnects asks as often as it edits.
+        Assert.All((string[])[RateLimits.Check, RateLimits.RunControl, RateLimits.RunLog, RateLimits.Save], policy => Assert.Equal(120, RateLimits.PermitsPerMinute(policy, limits)));
+        Assert.All(RateLimits.All.Except([RateLimits.Check, RateLimits.RunControl, RateLimits.RunLog, RateLimits.Save]), policy => Assert.Equal(20, RateLimits.PermitsPerMinute(policy, limits)));
         Assert.Equal(1, RateLimits.PermitsPerMinute(RateLimits.Check, new NeuRailLimits { EditingRequestsPerMinute = 0 }));
     }
 

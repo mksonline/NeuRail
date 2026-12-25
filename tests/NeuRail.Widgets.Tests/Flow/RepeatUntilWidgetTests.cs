@@ -262,6 +262,22 @@ public sealed class RepeatUntilWidgetTests
         var failure = await Assert.ThrowsAsync<WidgetException>(() => AfterAsync(harness, 0, "x"));
 
         Assert.Contains("didn't give true or false", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("condition", failure.Property);
+    }
+
+    [Theory]
+    [InlineData("1 / (len(result) - 1)", "len(result)", "condition")]
+    [InlineData("false", "result", "bestBy")]
+    [InlineData("false", "1 / (len(result) - 1)", "bestBy")]
+    public async Task Rounds_ExpressionThatFailsInARun_NamesItsProperty(string condition, string bestBy, string expected)
+    {
+        // R7.12, DEC-157: the failure names the field the expression is written in.
+        var harness = Harness(w => (w.Condition, w.Return, w.BestBy) = (condition, RepeatReturn.Best, bestBy));
+        harness.Widget.GetItems(harness.Context);
+
+        var failure = await Assert.ThrowsAsync<WidgetException>(() => AfterAsync(harness, 0, "x"));
+
+        Assert.Equal(expected, failure.Property);
     }
 
     [Fact]

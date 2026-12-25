@@ -1,0 +1,98 @@
+@using NeuRail.Web.Client.Pages
+@inherits ApiPageBase
+
+<MudDialog>
+    <DialogContent>
+        @if (Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3" id="error">@Error</MudAlert>
+        }
+
+        @if (History is null)
+        {
+            @if (Error is null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+            }
+        }
+        else if (History.Versions.Count == 0)
+        {
+            <MudText id="no-versions">No versions yet. Each save that changes the workflow makes one.</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Hover="true" id="versions">
+                <thead>
+                    <tr>
+                        <th>Version</th>
+                        <th>Saved</th>
+                        <th>By</th>
+                        <th><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var version in History.Versions)
+                    {
+                        <tr @key="version.Number" id="@($"version-{version.Number}")">
+                            <td>
+                                @version.Number
+                                @if (version.Current)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" id="current">current</MudChip>
+                                }
+                                @if (version.RestoredFrom is { } restored)
+                                {
+                                    <span class="mud-text-secondary restored">restored from @restored</span>
+                                }
+                            </td>
+                            <td>@RunMonitor.When(version.CreatedAt)</td>
+                            <td>@Projects.Who(version.CreatedBy)</td>
+                            <td class="actions">
+                                <MudButton Size="Size.Small" OnClick="@(() => CompareFromAsync(version.Number))" Disabled="Busy" id="@($"compare-{version.Number}")">Compare</MudButton>
+                                <MudButton Size="Size.Small" Color="Color.Primary" OnClick="@(() => Restore(version.Number))" Disabled="@(Busy || (version.Current && !Dirty))"
+                                           title="@(version.Current && !Dirty ? "The workflow already has this version's content" : "Save this version's content as a new version")"
+                                           id="@($"restore-{version.Number}")">Restore</MudButton>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+            @if (History.Total > History.Versions.Count)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" id="more">The newest @History.Versions.Count of @History.Total versions.</MudText>
+            }
+
+            <MudStack Row="true" AlignItems="AlignItems.Center" Class="mt-4 compare">
+                <MudSelect T="int" Value="_from" ValueChanged="SetFromAsync" Label="What changed from version" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="Busy" id="compare-from">
+                    @foreach (var version in History.Versions)
+                    {
+                        <MudSelectItem T="int" Value="version.Number">@version.Number</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="int" Value="_to" ValueChanged="SetToAsync" Label="to" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="Busy" id="compare-to">
+                    <MudSelectItem T="int" Value="Editor">The editor now</MudSelectItem>
+                    @foreach (var version in History.Versions)
+                    {
+                        <MudSelectItem T="int" Value="version.Number">Version @version.Number</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudStack>
+            @if (_changes is { Count: 0 })
+            {
+                <MudText Class="mt-2" id="no-changes">Nothing differs but, at most, the view.</MudText>
+            }
+            else if (_changes is not null)
+            {
+                <ul class="changes" id="changes" aria-label="@ChangesLabel">
+                    @foreach (var change in _changes)
+                    {
+                        <li class="@ClassOf(change.Kind)">@change.Text</li>
+                    }
+                </ul>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" id="history-close">Close</MudButton>
+    </DialogActions>
+</MudDialog>

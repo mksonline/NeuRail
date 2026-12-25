@@ -14,7 +14,7 @@ public static class SecretProperties
 {
     /// <summary>What to do about it, for every issue of this rule.</summary>
     public const string Recommendation =
-        "Keep it as an API key (Keys) and write $api:Name here, or as a variable. A value typed into a property is stored and exported as plain text.";
+        "Keep it as an API key (Keys) and write $api:Name here, or as a variable. A value typed into a property is stored as plain text, also in the versions saved with it (History): change a key that was typed in at its provider too.";
 
     /// <summary>Finds the property values of a workflow that look like secrets.</summary>
     /// <param name="workflow">The workflow.</param>

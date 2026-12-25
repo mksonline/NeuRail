@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
@@ -19,15 +18,15 @@ namespace NeuRail.Web.Api;
 /// <summary>
 /// Runs: <c>POST /api/v1/projects/{id}/workflows/{workflowId}/runs</c> runs the workflow the editor sends, unsaved
 /// changes included, and streams its <see cref="RunEvent"/>s as server-sent events (DEC-009, DEC-020), one JSON event
-/// per <c>data:</c> line. Closing the connection cancels the run. Every run is stored for Executions (R1.41).
+/// per <c>data:</c> line. The request is saved and queued before anything runs (R8.8), and a worker runs it (R8.9):
+/// closing the connection ends the stream, not the run (R8.10); <c>POST /api/v1/runs/{runId}/stop</c> stops it.
+/// A run over a cap waits its turn (R8.17): the answer's headers (<see cref="RunWaits"/>) name the run and what it waits for.
+/// Every run is stored for Executions (R1.41).
 /// <c>POST …/check</c> is the Check button (R1.24, R1.58): the issues a run would raise, a cost estimate and the
 /// widgets with a newer version, without running anything.
 /// </summary>
 internal static class RunEndpoints
 {
-    /// <summary>The longest workflow id the address accepts; ids have at most 64 characters.</summary>
-    private const int MaxIdLength = 64;
-
     /// <summary>Maps the run and Check endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     /// <param name="limits">The configured limits; a run's workflow may be as large as an imported project.</param>
@@ -41,22 +40,19 @@ internal static class RunEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(limits.ImportBytes));
     }
 
-    private static async Task<Results<NotFound, ValidationProblem, ServerSentEventsResult<RunEvent>>> RunAsync(
+    // A run is a saved request (R8.8): it is checked and stored here, with who asked read from the signed-in caller,
+    // then waits for the run worker. The answer follows the run's events and ends when the run is stored; closing the
+    // connection only ends the answer, never the run (R8.10).
+    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, RunStreamResult>> RunAsync(
         Guid id,
         string workflowId,
         RunRequestDto input,
         HttpContext context,
         NeuRailDbContext db,
-        WorkflowRunner runner,
         NeuRailLimits limits,
-        RunChecks checks,
         RunHistory history,
-        RunChatSession chat,
-        ChatMemory memory,
         IWidgetCatalog catalog,
-        RunRegistry runs,
-        Artifacts.ArtifactSweeper sweeper,
-        EngineOptions engineOptions,
+        RunQueue queue,
         TimeProvider time,
         WorkflowReading reading,
         CancellationToken cancellationToken)
@@ -74,95 +70,54 @@ internal static class RunEndpoints
 
         // A run started in the editor with "Stop at breakpoints" pauses at its breakpoints (DEC-081, Q4); others never do.
         // A run with a widget that may ask before it acts (R7.7) has somebody to answer either way: the person who started it.
+        // Both need a place among the runs that may wait for a person before they start (R8.17).
         var workspace = db.CurrentWorkspaceId!.Value;
-        RunRegistry.Lease? lease = null;
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var stopsAtBreakpoints = input.StopAtBreakpoints && workflow!.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 });
-        if (stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties)))
+
+        // Who runs it is the signed-in caller, here and nowhere else: nothing in the request's body names a person, a
+        // workspace or a role (R8.9).
+        var actor = new RunActor(userId, ApiEndpoints.IsAdministrator(context.User), Infrastructure.Audit.RunTriggers.Editor);
+        var job = new RunJob(Guid.NewGuid(), workspace, id, actor, workflow!, configuration, RunRequest.Of(input))
         {
-            lease = runs.Reserve(workspace, context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            if (lease is null)
-            {
-                return stopsAtBreakpoints
-                    ? Problem("stopAtBreakpoints", $"You already have {limits.MaxControlledRunsPerUser} runs open that stop at breakpoints or may ask you something. Stop one of them, or run without stopping at breakpoints.")
-                    : Problem("document", $"You already have {limits.MaxControlledRunsPerUser} runs open that may wait for you. Finish or stop one of them, then run again.");
-            }
+            MayWait = stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties)),
+            StartedAt = time.GetUtcNow().UtcDateTime,
+            StartedTimestamp = time.GetTimestamp(),
+        };
+        switch (queue.TryHold(job))
+        {
+            case RunRefusal.UserFull:
+                job.Dispose();
+                return Problem("document", $"You already have {limits.MaxLiveRunsPerUser} runs waiting or running. Wait for one to finish, or stop one in Executions, then run again.");
+            case RunRefusal.ServerFull:
+                job.Dispose();
+                return TypedResults.Problem(
+                    "The server already has as many runs waiting as it keeps. Try again in a moment.",
+                    statusCode: StatusCodes.Status429TooManyRequests, title: "The workflow can't run now.");
         }
 
-        if (input.Chat is { } message)
-        {
-            chat.Start(message.Message.Trim(), message.History ?? []);
-        }
-
-        IReadOnlyList<ValidationIssue> issues;
-        RunControl? control;
         try
         {
-            issues = await checks.BeforeRunAsync(workflow!, id, configuration, cancellationToken);
-
-            // Clamped so a misconfigured limit can't throw here or at the first pause (security review M12d).
-            var pauseLimit = TimeSpan.FromMinutes(Math.Clamp(engineOptions.PauseLimitMinutes, 1, 1440));
-            control = lease is not null && issues.Count == 0 ? new RunControl(time, pauseLimit) { StopsAtBreakpoints = stopsAtBreakpoints } : null;
+            await history.AcceptAsync(job, cancellationToken);
         }
         catch
         {
-            lease?.Dispose();
+            // A run whose request or start can't be recorded doesn't start, and what it held is freed.
+            queue.Release(job);
             throw;
         }
 
-        if (control is null)
+        // The stream starts with the run's id, so its starter can stop it before its first event, and with what it
+        // waits for when it is over a cap (R8.17): it then starts when a place is free.
+        var waits = queue.Enqueue(job);
+        context.Response.Headers[RunWaits.RunIdHeader] = job.RunId;
+        if (waits is not null)
         {
-            lease?.Dispose();
+            context.Response.Headers[RunWaits.WaitsHeader] = waits;
         }
 
-        // Pinned sample data only for the editor's runs with Use pins on (DEC-091); published and API runs never ask.
-        var pins = input.UsePins && issues.Count == 0 ? await PinEndpoints.ForRunAsync(db, id, workflowId, cancellationToken) : [];
-        var projectName = await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Name).FirstAsync(cancellationToken);
-        // Draft and plan preview only for the editor's runs (R3.20, DEC-089); this endpoint is the editor's.
-        var (mode, sample) = RunModes.For(RunSource.Editor, input.Mode, input.Sample);
-        var options = new RunOptions
-        {
-            Mode = mode,
-            Sample = sample,
-            UseCache = input.UseCache,
-            Pins = pins,
-            TargetWidgetId = input.TargetWidgetId,
-            TargetMode = input.RunToHere ? RunTargetMode.RunToHere : RunTargetMode.RunThisStep,
-            Scope = $"{id:N}/{workflowId}",
-            WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
-            Inputs = input.Inputs ?? new Dictionary<string, string>(),
-            Control = control,
-            Project = new RunProject(id.ToString(), projectName, workflowId),
-        };
-        var events = issues.Count > 0
-            ? Refuse(workflow!, issues)
-            : runner.RunAsync(workflow!, workspace.ToString(), options, context.RequestAborted);
-        if (control is not null)
-        {
-            // Held for the run control endpoints while the stream is open; the run still belongs to this request.
-            events = runs.TrackAsync(lease!, control, events, context.RequestAborted, new RunSubject(workflow!, id, configuration));
-        }
-        if (input.Chat is { ConversationId: { } conversationId })
-        {
-            // Memory (R2.7): the answered turn is remembered only if the user has Memory on when it arrives.
-            events = memory.RememberAsync(context.User, id, conversationId, chat.Message, events, context.RequestAborted);
-        }
-
-        // Once the run's events are out, its workspace's artifacts are cleaned up when due (DEC-092).
-        events = sweeper.AfterRunAsync(workspace, events, context.RequestAborted);
-        var caller = ApiEndpoints.Actor(context);
-
-        // If the run's start can't be recorded the events are never read, so the place a paused run holds is freed here.
-        void Abandon()
-        {
-            if (control is not null)
-            {
-                lease?.Dispose();
-                control.Dispose();
-            }
-        }
-
-        var actor = new RunActor(caller.UserId, ApiEndpoints.IsAdministrator(context.User), Infrastructure.Audit.RunTriggers.Editor);
-        return TypedResults.ServerSentEvents(history.RecordAsync(id, workflow!, input.TargetWidgetId, events, actor, Abandon, context.RequestAborted));
+        // The run's own reader (R8.14): each event goes out with its position, as the run log's endpoint sends it.
+        return new RunStreamResult(RunLogEndpoints.Stream(job.Feed.ReadAsync(0, context.RequestAborted), context.RequestAborted));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<CheckResultDto>>> CheckAsync(
@@ -205,8 +160,7 @@ internal static class RunEndpoints
     private static async Task<(WorkflowDocument? Workflow, ProjectConfiguration? Configuration, Failure? Failure, IReadOnlyList<ValidationIssue> Upgraded)> ReadAsync(
         Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, WorkflowReading reading, CancellationToken cancellationToken)
     {
-        if (workflowId.Length > MaxIdLength
-            || !await db.Workflows.AsNoTracking().AnyAsync(row => row.ProjectId == id && row.WorkflowId == workflowId, cancellationToken))
+        if (!await WorkflowRows.Of(db, id, workflowId).AsNoTracking().AnyAsync(cancellationToken))
         {
             return (null, null, new Failure(TypedResults.NotFound()), []);
         }
@@ -231,16 +185,6 @@ internal static class RunEndpoints
         var configuration = ProjectConfigurations.Read(
             await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Configuration).FirstOrDefaultAsync(cancellationToken));
         return (workflow, configuration, null, [.. read.Issues.Where(issue => issue.Code == IssueCodes.WidgetMigrated)]);
-    }
-
-    // A run whose references are missing, whose tools aren't confirmed or that would send Confidential content outside
-    // stops before it starts, the way the engine reports its own checks (FCH5001, FCH5002).
-    private static async IAsyncEnumerable<RunEvent> Refuse(WorkflowDocument workflow, IReadOnlyList<ValidationIssue> issues, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        await Task.CompletedTask.ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        yield return new RunStarted(Guid.NewGuid().ToString("N"), workflow.Id);
-        yield return new RunCompleted(RunStatus.Failed, issues, 0);
     }
 
     private static ValidationProblem Problem(string field, string message) => ApiEndpoints.FieldProblem(field, message, "The workflow can't run.");

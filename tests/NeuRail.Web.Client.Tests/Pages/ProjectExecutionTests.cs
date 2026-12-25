@@ -84,6 +84,35 @@ public sealed class ProjectExecutionTests : ClientTestContext
         Assert.Empty(cut.FindAll("#console li"));
     }
 
+    [Theory]
+    [InlineData(RunStage.Queued, "This run hasn't started yet: it waits for a place.")]
+    [InlineData(RunStage.Running, "This run hasn't ended yet.")]
+    public void StoredRun_ThatHasntEnded_SaysSoAndNeverThatItWasCancelled(RunStage stage, string expected)
+    {
+        // Audit, Iteration 8: Executions lists live runs (R8.18), and a live run has no record to replay yet.
+        var run = Api.AddRun(_project, events: []);
+        Api.StoredRuns[0] = run with { Run = run.Run with { Stage = stage } };
+
+        var cut = RenderPage(run.Run.Id);
+
+        cut.WaitForAssertion(() => Assert.Contains(expected, cut.Find("#console").TextContent, StringComparison.Ordinal));
+        Assert.DoesNotContain("cancelled", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void StoredRun_InTheAddress_StaysWhenTheCallerAlsoHasALiveRun()
+    {
+        // Audit, Iteration 8: the page follows the caller's live run when it opens, but not over a run it was asked to show.
+        var run = Api.AddRun(_project);
+        Api.ActiveRun = new ActiveRunDto("live", FakeNeuRailApi.Now, null);
+
+        var cut = RenderPage(run.Run.Id);
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#stored-run")));
+        Assert.Empty(Api.Followed);
+        Assert.Equal("Finished in 42 ms.", cut.Find("#run-status").TextContent);
+    }
+
     [Fact]
     public void StoredRun_Deleted_SaysSo()
     {

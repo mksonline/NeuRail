@@ -998,6 +998,36 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.ToTable("Workflows");
                 });
 
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.RunLogChunk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Events")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("First")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "First")
+                        .IsUnique();
+
+                    b.ToTable("RunLogChunks");
+                });
+
             modelBuilder.Entity("NeuRail.Infrastructure.Data.RunRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1005,6 +1035,9 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("ElapsedMilliseconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EventCount")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Events")
@@ -1020,6 +1053,9 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Request")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("StartedAt")
@@ -1052,10 +1088,15 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("WorkflowVersionId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("WorkflowVersionId");
 
                     b.HasIndex("ProjectId", "StartedAt");
 
@@ -1451,6 +1492,55 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.ToTable("Variables");
                 });
 
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.WorkflowVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RestoredFrom")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("WorkflowId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "WorkflowId", "Hash");
+
+                    b.HasIndex("ProjectId", "WorkflowId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("WorkflowVersions");
+                });
+
             modelBuilder.Entity("NeuRail.Infrastructure.Data.Workspace", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1656,6 +1746,15 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.RunLogChunk", b =>
+                {
+                    b.HasOne("NeuRail.Infrastructure.Data.RunRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("NeuRail.Infrastructure.Data.RunRecord", b =>
                 {
                     b.HasOne("NeuRail.Infrastructure.Data.Project", null)
@@ -1663,6 +1762,11 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("NeuRail.Infrastructure.Data.WorkflowVersion", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowVersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("NeuRail.Infrastructure.Data.SearchChunk", b =>
@@ -1739,6 +1843,15 @@ namespace NeuRail.Infrastructure.Data.Migrations
                     b.HasOne("NeuRail.Infrastructure.Data.Workspace", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NeuRail.Infrastructure.Data.WorkflowVersion", b =>
+                {
+                    b.HasOne("NeuRail.Infrastructure.Data.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

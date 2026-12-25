@@ -12,6 +12,9 @@ namespace NeuRail.Widgets.Numbers;
 /// </summary>
 internal sealed class Calculation
 {
+    /// <summary>The id of Calculate's Formulas property, which a formula's failure names (R7.12, DEC-157).</summary>
+    public const string FormulasProperty = "formulas";
+
     /// <summary>The most formula evaluations one run may make (rows or groups times formulas).</summary>
     public const int MaxEvaluations = 200_000;
 
@@ -218,12 +221,12 @@ internal sealed class Calculation
             }
             catch (ExpressionException exception)
             {
-                throw new WidgetException($"Formula {column}, in {where}: {exception.Message}", "Correct the formula, or the rows it reads.", exception);
+                throw new WidgetException($"Formula {column}, in {where}: {exception.Message}", "Correct the formula, or the rows it reads.", exception) { Property = FormulasProperty };
             }
 
             if (computed[f] is IReadOnlyList<object?>)
             {
-                throw new WidgetException($"Formula {column}, in {where}, gives a list, not one value.", "Wrap the column in sum, avg, min, max or count.");
+                throw new WidgetException($"Formula {column}, in {where}, gives a list, not one value.", "Wrap the column in sum, avg, min, max or count.") { Property = FormulasProperty };
             }
 
             scope.Computed[column] = computed[f];
@@ -253,7 +256,7 @@ internal sealed class Calculation
             var formulaColumn = _formulas[f].Column;
             if (columns.Any(column => string.Equals(column.Name, formulaColumn, StringComparison.OrdinalIgnoreCase)))
             {
-                throw new WidgetException($"The formula {formulaColumn} has the name of a column the tables already have.", "Give the formula another name.");
+                throw new WidgetException($"The formula {formulaColumn} has the name of a column the tables already have.", "Give the formula another name.") { Property = FormulasProperty };
             }
 
             var words = System.Text.RegularExpressions.Regex.Split(_formulaTexts[f], @"[^\w]+");
@@ -282,7 +285,7 @@ internal sealed class Calculation
         }
         catch (ExpressionException exception)
         {
-            throw new WidgetException($"Formula {column}: {exception.Message}", "Correct the formula.", exception);
+            throw new WidgetException($"Formula {column}: {exception.Message}", "Correct the formula.", exception) { Property = FormulasProperty };
         }
     }
 

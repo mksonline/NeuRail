@@ -138,6 +138,8 @@ public sealed class CalculateWidgetTests
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.StartsWith(expected, exception.Message, StringComparison.Ordinal);
+        // R7.12, DEC-157: a click on the failure opens the formulas.
+        Assert.Equal("formulas", exception.Property);
     }
 
     [Fact]
@@ -161,6 +163,7 @@ public sealed class CalculateWidgetTests
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.Property);
     }
 
     [Fact]
@@ -185,6 +188,7 @@ public sealed class CalculateWidgetTests
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Contains("has the name of a column", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("formulas", exception.Property);
     }
 
     [Fact]

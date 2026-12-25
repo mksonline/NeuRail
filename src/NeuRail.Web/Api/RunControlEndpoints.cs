@@ -10,11 +10,13 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace NeuRail.Web.Api;
 
 /// <summary>
-/// Run control (R3.2, DEC-081): <c>POST /api/v1/runs/{runId}/step</c> (step over), <c>…/step-into</c>,
-/// <c>…/continue</c> and <c>…/stop</c> for a live run that stops at breakpoints. Authenticated and antiforgery-checked
+/// Run control (R3.2, DEC-081, R8.16): commands on a live run, from any tab of the person who started it.
+/// <c>POST /api/v1/runs/{runId}/pause</c> asks a run that runs to wait at the next place it can;
+/// <c>…/step</c> (step over), <c>…/step-into</c> and <c>…/continue</c> move a run that waits at a pause; <c>…/stop</c>
+/// ends any run that waits or runs (R8.11). Authenticated and antiforgery-checked
 /// like every <c>/api/v1</c> request. Only the user who started the run, in the same workspace, finds it (owner decision
 /// Q3): anyone else gets 404, since run ids aren't secrets. Step, step into and continue need the run to be waiting at a
-/// breakpoint (409 otherwise); stop works on any live run. The run's own stream reports the pause ending.
+/// pause, and pause needs it to be running (409 otherwise). The run's own stream reports a pause and its end, and a stop as the run's end.
 /// <c>POST …/approvals/{approvalId}</c> answers a widget that asks before it acts (R7.7, DEC-141), found by the same
 /// person only; no other command answers it.
 /// </summary>
@@ -30,31 +32,69 @@ internal static class RunControlEndpoints
         // One budget for every command of a paused run, continue with edits included (R4.7): that one runs the checks
         // of a run's start each time.
         api = api.MapGroup(string.Empty).RequireRateLimiting(Hosting.RateLimits.RunControl);
-        api.MapPost("/runs/{runId}/step", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
-            Command(runId, user, db, runs, control => control.StepOver()));
-        api.MapPost("/runs/{runId}/step-into", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
-            Command(runId, user, db, runs, control => control.StepInto()));
-        api.MapPost("/runs/{runId}/continue", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
-            Command(runId, user, db, runs, control => control.Continue()));
+        api.MapPost("/runs/{runId}/pause", Pause);
+        api.MapPost("/runs/{runId}/step", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue) =>
+            Command(runId, user, db, queue, control => control.StepOver()));
+        api.MapPost("/runs/{runId}/step-into", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue) =>
+            Command(runId, user, db, queue, control => control.StepInto()));
+        api.MapPost("/runs/{runId}/continue", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue) =>
+            Command(runId, user, db, queue, control => control.Continue()));
         api.MapPost("/runs/{runId}/continue-with-edits", ContinueWithEdits);
         api.MapPost("/runs/{runId}/approvals/{approvalId}", AnswerAsync);
-        api.MapPost("/runs/{runId}/stop", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
-            Command(runId, user, db, runs, control =>
-            {
-                control.Stop();
-                return true;
-            }));
+        api.MapPost("/runs/{runId}/stop", Stop);
     }
+
+    // Stop is a command on the run (R8.11), whether it waits, runs or is paused: the only way to end a run early, now
+    // that closing its page doesn't. Its starter finds it, in their workspace; anyone else gets 404.
+    private static Results<NotFound, NoContent> Stop(string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue)
+    {
+        if (Find(runId, user, db, queue) is not { } job)
+        {
+            return TypedResults.NotFound();
+        }
+
+        queue.Stop(job);
+        return TypedResults.NoContent();
+    }
+
+    // Pause is a command on a run that runs (R8.16): it waits at the next place it can, and is then stepped and
+    // continued like a run at a breakpoint. A paused run holds a place among the runs that may wait for a person
+    // (R8.17); with none free the run isn't paused, and goes on.
+    private static Results<NotFound, ProblemHttpResult, NoContent> Pause(string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue, Hosting.NeuRailLimits limits)
+    {
+        if (Find(runId, user, db, queue) is not { } job)
+        {
+            return TypedResults.NotFound();
+        }
+
+        return queue.Pause(job) switch
+        {
+            RunPauseResult.Paused => TypedResults.NoContent(),
+            RunPauseResult.NoPlace => TypedResults.Problem(
+                title: "The run can't be paused now.",
+                detail: $"At most {limits.MaxControlledRunsPerUser} of your runs may wait for you at once, and the workspace and the server have caps too. Finish or stop one that waits, then pause again.",
+                statusCode: StatusCodes.Status409Conflict),
+            _ => TypedResults.Problem(
+                title: "The run isn't running.",
+                detail: "It may still wait its turn, wait at a pause already, or have finished; its stream shows where it is.",
+                statusCode: StatusCodes.Status409Conflict),
+        };
+    }
+
+    // A live run for the person who started it, in their workspace; nothing for anyone else.
+    private static RunJob? Find(string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue) =>
+        runId.Length <= MaxRunIdLength
+        && db.CurrentWorkspaceId is { } workspaceId
+        && user.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId
+            ? queue.Find(workspaceId, userId, runId)
+            : null;
 
     // The answer to one question. Its audit record comes first, so nothing is ever done on a yes that isn't on record;
     // an answer that then comes too late gets a second record saying so.
     private static async Task<Results<NotFound, ProblemHttpResult, ValidationProblem, NoContent>> AnswerAsync(
-        string runId, string approvalId, ApprovalAnswerDto input, HttpContext context, NeuRailDbContext db, RunRegistry runs, AuditLog audit)
+        string runId, string approvalId, ApprovalAnswerDto input, HttpContext context, NeuRailDbContext db, RunQueue queue, AuditLog audit)
     {
-        if (runId.Length > MaxRunIdLength
-            || db.CurrentWorkspaceId is not { } workspaceId
-            || context.User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId
-            || runs.Find(workspaceId, userId, runId) is not { } control)
+        if (Find(runId, context.User, db, queue) is not { } job)
         {
             return TypedResults.NotFound();
         }
@@ -64,7 +104,7 @@ internal static class RunControlEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["allow"] = ["Say whether it may: true or false."] });
         }
 
-        if (control.Asking is not { } question || !string.Equals(question.Id, approvalId, StringComparison.Ordinal))
+        if (job.Control is not { Asking: { } question } control || !string.Equals(question.Id, approvalId, StringComparison.Ordinal))
         {
             return NotAsking();
         }
@@ -80,9 +120,8 @@ internal static class RunControlEndpoints
 
         Task RecordAsync(bool tooLate)
         {
-            var subject = runs.FindSubject(workspaceId, userId, runId);
             return audit.WriteAsync(
-                ApiEndpoints.Lifecycle(AuditEventTypes.RunApproval, context, db, $"{subject?.ProjectId}/{subject?.Workflow.Id}", new()
+                ApiEndpoints.Lifecycle(AuditEventTypes.RunApproval, context, db, $"{job.ProjectId}/{job.Workflow.Id}", new()
                 {
                     ["run"] = runId,
                     ["widget"] = question.WidgetId,
@@ -107,7 +146,7 @@ internal static class RunControlEndpoints
     // An accepted edit is kept as the run's workflow, so the next edit builds on it, and audited with the hash of the
     // workflow as it now runs (security review, Iteration 4 close).
     private static async Task<Results<NotFound, ProblemHttpResult, ValidationProblem, NoContent>> ContinueWithEdits(
-        string runId, ContinueEditsDto input, HttpContext context, NeuRailDbContext db, RunRegistry runs, RunChecks checks, AuditLog audit, CancellationToken cancellationToken)
+        string runId, ContinueEditsDto input, HttpContext context, NeuRailDbContext db, RunQueue queue, RunChecks checks, AuditLog audit, CancellationToken cancellationToken)
     {
         if (input?.Properties is null)
         {
@@ -116,21 +155,12 @@ internal static class RunControlEndpoints
 
         var user = context.User;
         RunPaused? at = null;
-        (Guid Workspace, string User, RunSubject Subject)? kept = null;
-        if (runId.Length <= MaxRunIdLength
-            && db.CurrentWorkspaceId is { } workspaceId
-            && user.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId
-            && runs.Find(workspaceId, userId, runId) is { Paused: { } paused })
+        RunSubject? kept = null;
+        var job = Find(runId, user, db, queue);
+        if (job is { Control.Paused: { } paused })
         {
-            if (runs.FindSubject(workspaceId, userId, runId) is not { } subject)
-            {
-                return TypedResults.Problem(
-                    title: "This run can't take edits.",
-                    detail: "Continue it as it is, or stop it and run again with your changes.",
-                    statusCode: StatusCodes.Status409Conflict);
-            }
-
             at = paused;
+            var subject = job.Subject;
             var edited = subject.Workflow with
             {
                 Widgets = [.. subject.Workflow.Widgets.Select(node => string.Equals(node.Id, paused.WidgetId, StringComparison.Ordinal) ? node with { Properties = (System.Text.Json.Nodes.JsonObject)input.Properties.DeepClone() } : node)],
@@ -141,11 +171,11 @@ internal static class RunControlEndpoints
                 return Refused(refused);
             }
 
-            kept = (workspaceId, userId, subject with { Workflow = edited });
+            kept = subject with { Workflow = edited };
         }
 
         IReadOnlyList<Core.Validation.ValidationIssue> errors = [];
-        var result = Command(runId, user, db, runs, control => control.Continue(input.Properties, out errors, at));
+        var result = Command(runId, user, db, queue, control => control.Continue(input.Properties, out errors, at));
         switch (result.Result)
         {
             case ProblemHttpResult when errors.Count > 0:
@@ -156,15 +186,15 @@ internal static class RunControlEndpoints
                 return problem;
         }
 
-        if (kept is { } edit && at is not null)
+        if (job is not null && kept is not null && at is not null)
         {
-            runs.UpdateSubject(edit.Workspace, edit.User, runId, edit.Subject);
+            job.Subject = kept;
             await audit.WriteAsync(
-                ApiEndpoints.Lifecycle(AuditEventTypes.RunEdited, context, db, $"{edit.Subject.ProjectId}/{edit.Subject.Workflow.Id}", new()
+                ApiEndpoints.Lifecycle(AuditEventTypes.RunEdited, context, db, $"{kept.ProjectId}/{kept.Workflow.Id}", new()
                 {
                     ["run"] = runId,
                     ["widget"] = at.WidgetId,
-                    ["hash"] = WorkflowHash.Of(edit.Subject.Workflow),
+                    ["hash"] = WorkflowHash.Of(kept.Workflow),
                 }),
                 CancellationToken.None);
         }
@@ -179,17 +209,15 @@ internal static class RunControlEndpoints
         detail: "The run is still paused: fix them and continue again.");
 
     private static Results<NotFound, ProblemHttpResult, NoContent> Command(
-        string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs, Func<RunControl, bool> command)
+        string runId, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue, Func<RunControl, bool> command)
     {
-        if (runId.Length > MaxRunIdLength
-            || db.CurrentWorkspaceId is not { } workspaceId
-            || user.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId
-            || runs.Find(workspaceId, userId, runId) is not { } control)
+        if (Find(runId, user, db, queue) is not { } job)
         {
             return TypedResults.NotFound();
         }
 
-        return command(control)
+        // A run that still waits its turn, or whose engine is done, has no control: it isn't waiting at a pause either.
+        return job.Control is { } control && command(control)
             ? TypedResults.NoContent()
             : TypedResults.Problem(
                 title: "The run isn't waiting at a breakpoint.",

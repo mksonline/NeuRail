@@ -36,10 +36,11 @@ internal static class FailureText
     public static string Code(string? code, IReadOnlyCollection<string> secrets) =>
         code is not null && IsClean(code, secrets) ? code : IssueCodes.WidgetFailure;
 
-    // The check a widget starts with leaves the property in the exception's data (WidgetBase, DEC-149). Only the id of one
-    // of the widget's own properties is taken, so nothing else can come through.
+    // The check a widget starts with names the property (WidgetBase, DEC-149), and so may the widget itself for a failure
+    // it finds while it works (DEC-157). Only the id of one of the widget's own properties is taken, so nothing else can
+    // come through.
     private static string? Property(AnalyzedWidget widget, WidgetException exception) =>
-        exception.Data[nameof(WidgetFailed.Property)] is string id && widget.Descriptor.Properties.Any(property => property.Id == id) ? id : null;
+        exception.Property is { } id && widget.Descriptor.Properties.Any(property => property.Id == id) ? id : null;
 
     private static bool IsClean(string code, IReadOnlyCollection<string> secrets) =>
         code.Length is > 0 and <= MaxCodeLength

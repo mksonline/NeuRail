@@ -38,6 +38,56 @@ public sealed class ExecutionsTests : ClientTestContext
     }
 
     [Fact]
+    public void Render_RunsThatWaitRunAndArePaused_SayWhereEachIsAndOfferStopToItsStarter()
+    {
+        // R8.18: Executions shows queued and running runs; a waiting run says what it waits for.
+        var waiting = Live(RunStage.Queued, startedAt: 3, waits: RunWaits.User, canStop: true);
+        var paused = Live(RunStage.Running, startedAt: 2, paused: true, canStop: true);
+        var theirs = Live(RunStage.Running, startedAt: 1);
+        var done = Api.AddRun(_project);
+
+        var cut = RenderPage();
+
+        var rows = cut.FindAll("#runs tbody tr");
+        Assert.Equal([$"run-{waiting.Id}", $"run-{paused.Id}", $"run-{theirs.Id}", $"run-{done.Run.Id}"], rows.Select(row => row.Id));
+        Assert.Contains("Waiting", rows[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("You have as many runs going as one person may. It starts when one of them ends.", rows[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Paused", rows[1].TextContent, StringComparison.Ordinal);
+        Assert.Contains("It waits for the person who started it.", rows[1].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Running", rows[2].TextContent, StringComparison.Ordinal);
+        Assert.NotNull(cut.Find($"#stop-{waiting.Id}"));
+        Assert.NotNull(cut.Find($"#stop-{paused.Id}"));
+        Assert.Empty(cut.FindAll($"#stop-{theirs.Id}"));
+        Assert.Empty(cut.FindAll($"#stop-{done.Run.Id}"));
+    }
+
+    [Fact]
+    public void Stop_OwnLiveRun_SendsTheStopCommandAndReloadsTheList()
+    {
+        var waiting = Live(RunStage.Queued, startedAt: 1, waits: RunWaits.Server, canStop: true);
+        var cut = RenderPage();
+        var loads = Api.Calls.Count(call => call.StartsWith("GetRuns", StringComparison.Ordinal));
+
+        cut.On($"#stop-{waiting.Id}", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal([(waiting.Id.ToString("N"), RunCommand.Stop)], Api.RunCommands));
+        cut.WaitForAssertion(() => Assert.True(Api.Calls.Count(call => call.StartsWith("GetRuns", StringComparison.Ordinal)) > loads));
+    }
+
+    [Fact]
+    public void Stop_RunThatAlreadyEnded_SaysSo()
+    {
+        var waiting = Live(RunStage.Queued, startedAt: 1, waits: RunWaits.Server, canStop: true);
+        Api.RefusedCommands.Add(RunCommand.Stop);
+        var snackbars = Render<MudSnackbarProvider>();
+        var cut = RenderPage();
+
+        cut.On($"#stop-{waiting.Id}", each => each.Click());
+
+        snackbars.WaitForAssertion(() => Assert.Contains("The run had already ended.", snackbars.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Compare_TwoRunsOfOneWorkflowPicked_LinksToTheComparison()
     {
         var older = Api.AddRun(_project);
@@ -171,5 +221,36 @@ public sealed class ExecutionsTests : ClientTestContext
         var run = Api.AddRun(_project).Run with { StartedByAdministrator = administrator, Trigger = trigger };
 
         Assert.Equal(expected, Executions.StartedByTitle(run));
+    }
+
+    [Theory]
+    [InlineData(3, false, "version 3")]
+    [InlineData(null, true, "unsaved changes")]
+    [InlineData(null, false, null)]
+    public void VersionText_SaysTheVersionTheRunUsed(int? number, bool unsaved, string? expected)
+    {
+        var run = Api.AddRun(_project).Run with { WorkflowVersion = number, UnsavedChanges = unsaved };
+
+        Assert.Equal(expected, Executions.VersionText(run));
+    }
+
+    [Fact]
+    public void List_ARunWithAVersion_ShowsItBesideTheWorkflow()
+    {
+        var added = Api.AddRun(_project);
+        Api.StoredRuns[Api.StoredRuns.IndexOf(added)] = added with { Run = added.Run with { WorkflowVersion = 4 } };
+
+        var cut = RenderPage();
+
+        cut.WaitForAssertion(() => Assert.Equal("version 4", Assert.Single(cut.FindAll("#runs .version")).TextContent));
+    }
+
+    // A run that still waits or runs, as the server lists it (R8.18).
+    private RunSummaryDto Live(RunStage stage, int startedAt, string? waits = null, bool paused = false, bool canStop = false)
+    {
+        var added = Api.AddRun(_project, startedAt: FakeNeuRailApi.Now.AddHours(startedAt));
+        var live = added.Run with { Stage = stage, Waits = waits, Paused = paused, CanStop = canStop };
+        Api.StoredRuns[Api.StoredRuns.IndexOf(added)] = added with { Run = live };
+        return live;
     }
 }

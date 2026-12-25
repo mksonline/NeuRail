@@ -40,6 +40,9 @@ public static class RateLimits
     /// <summary>The run-control commands of a paused run (R4.7): step, step into, continue, continue with edits and stop.</summary>
     public const string RunControl = "run-control";
 
+    /// <summary>Reading a run's log and finding the active run (DEC-155): its own budget, so reconnecting never uses up the run commands'.</summary>
+    public const string RunLog = "run-log";
+
     /// <summary>Project exports (R4.7): each one reads and scans every workflow of the project and writes an audit row.</summary>
     public const string Export = "export";
 
@@ -50,7 +53,7 @@ public static class RateLimits
     public const string Save = "save";
 
     /// <summary>Every policy.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignIn, Setup, CredentialTest, Account, Import, Runs, DocumentStore, Check, RunControl, Export, Save];
+    public static IReadOnlyList<string> All { get; } = [SignIn, Setup, CredentialTest, Account, Import, Runs, DocumentStore, Check, RunControl, RunLog, Export, Save];
 
     /// <summary>How many requests a minute a policy allows one user (or one address, for anonymous requests).</summary>
     /// <param name="policy">The policy name.</param>
@@ -59,7 +62,7 @@ public static class RateLimits
     public static int PermitsPerMinute(string policy, NeuRailLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);
-        return Math.Max(1, policy is Check or RunControl or Save ? limits.EditingRequestsPerMinute : limits.SensitiveRequestsPerMinute);
+        return Math.Max(1, policy is Check or RunControl or RunLog or Save ? limits.EditingRequestsPerMinute : limits.SensitiveRequestsPerMinute);
     }
 
     /// <summary>

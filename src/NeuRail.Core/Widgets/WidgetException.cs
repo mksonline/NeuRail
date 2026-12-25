@@ -29,4 +29,13 @@ public sealed class WidgetException : Exception
     /// <c>throw new WidgetException(message, recommendation) { Code = IssueCodes.FileLinkBroken }</c>.
     /// </summary>
     public string? Code { get; init; }
+
+    /// <summary>
+    /// The id of the widget's own property the failure is about (R7.12, DEC-157), such as <c>condition</c>, so a click
+    /// on the failure opens that field; <see langword="null"/> for a failure about no single property, which opens the
+    /// widget. The run reports it as <c>WidgetFailed.Property</c> only when it is the id of one of the widget's
+    /// properties. Set it when you throw:
+    /// <c>throw new WidgetException(message, recommendation) { Property = "condition" }</c>.
+    /// </summary>
+    public string? Property { get; init; }
 }

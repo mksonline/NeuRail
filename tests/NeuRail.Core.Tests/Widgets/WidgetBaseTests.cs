@@ -72,6 +72,15 @@ public sealed class WidgetBaseTests
     }
 
     [Fact]
+    public void WidgetException_Property_IsOptional()
+    {
+        // R7.12, DEC-157: a failure may name the property it is about; one without is about the widget, as before.
+        Assert.Null(new WidgetException("Nope.").Property);
+        Assert.Null(new WidgetException("Nope.", "Try again.", new InvalidOperationException()) { Code = "ACME1" }.Property);
+        Assert.Equal("condition", new WidgetException("Not true or false.", "Write a comparison.") { Property = "condition" }.Property);
+    }
+
+    [Fact]
     public async Task RunAsync_RequiredInputMissing_ThrowsWithRecommendation()
     {
         var harness = new WidgetTestHarness<EverythingWidget>();
@@ -93,6 +102,7 @@ public sealed class WidgetBaseTests
         Assert.Equal("\"Connection\" is required.", exception.Message);
         Assert.NotNull(exception.Recommendation);
         Assert.Equal(IssueCodes.RequiredPropertyMissing, exception.Code);
+        Assert.Equal("credential", exception.Property);
     }
 
     [Fact]

@@ -1,5 +1,7 @@
 # Agents: let a model use your tools
 
+To try it on Claude with ready-made workflows and tools: [claude-demo.md](claude-demo.md).
+
 An **Agent** answers a question by using tools you chose. It looks something up, reads the result, looks up more if it needs to, and then answers. Before it changes anything it asks you.
 
 ## Before you start
@@ -26,7 +28,7 @@ The run waits and shows the tool, the exact inputs, and whether the tool may use
 - **Step** and **Continue** are for breakpoints. They don't answer the question.
 - To be asked before every call, also of tools that only read, set **Ask before** to every call.
 
-A run that nobody watches can't ask, so the call is refused.
+If you close the page, the run goes on and its question waits for you: open the project again and answer it before the 15 minutes are over.
 
 ## Its limits
 | Setting | Starts as | What happens at the end |

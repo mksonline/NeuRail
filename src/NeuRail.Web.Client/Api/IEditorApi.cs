@@ -28,17 +28,69 @@ public interface IEditorApi
     /// <returns>The new version.</returns>
     Task<WorkflowSavedDto> SaveWorkflowAsync(Guid projectId, WorkflowSaveDto save, CancellationToken cancellationToken);
 
+    /// <summary>Lists a workflow's versions, newest first (R8.5).</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id, such as <c>main</c>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The history.</returns>
+    Task<WorkflowHistoryDto> GetWorkflowHistoryAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
+
+    /// <summary>Loads one version of a workflow (R8.5), to compare it or look at it.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id.</param>
+    /// <param name="number">The version's number.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The version with its workflow.</returns>
+    Task<WorkflowVersionDetailDto> GetWorkflowVersionAsync(Guid projectId, string workflowId, int number, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Restores a version (R8.5): saves its content as the workflow's next version, if nobody saved the workflow since
+    /// <paramref name="version"/>; otherwise the call fails with status 409, as a stale save does.
+    /// </summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id.</param>
+    /// <param name="number">The number of the version to restore.</param>
+    /// <param name="version">The stored version the editor loaded or last saved.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The new stored version.</returns>
+    Task<WorkflowSavedDto> RestoreWorkflowVersionAsync(Guid projectId, string workflowId, int number, int version, CancellationToken cancellationToken);
+
     /// <summary>
     /// Runs a workflow as the editor has it, unsaved changes included, and streams its events as they happen (R1.53).
-    /// Cancelling the token closes the stream, which cancels the run on the server.
+    /// Cancelling the token only closes the stream: the run goes on on the server (R8.10). Stop it with
+    /// <see cref="ControlRunAsync"/> and <see cref="RunCommand.Stop"/>.
     /// </summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="request">The workflow, whether to reuse cached steps, and the one step to run again, if any.</param>
-    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <param name="cancellationToken">Stops following the run.</param>
+    /// <param name="accepted">
+    /// Called once, before the first event, with the run's id and what it waits for when it is over a cap (R8.17): the
+    /// run can then be stopped before it starts.
+    /// </param>
     /// <returns>The run's events: <see cref="RunStarted"/> first and <see cref="RunCompleted"/> last.</returns>
-    IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken);
+    IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken, Action<RunWaits.Accepted>? accepted = null);
 
-    /// <summary>Steps, continues or stops a live run that stops at breakpoints (DEC-081); its stream reports what follows.</summary>
+    /// <summary>
+    /// A run's events after a position (R8.13, R8.14): what the caller missed, then each event as it happens, to the
+    /// run's end. A run that is over replays from its record. Positions count the run's events from 1.
+    /// </summary>
+    /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
+    /// <param name="after">The position of the last event the caller has; 0 for all of them.</param>
+    /// <param name="cancellationToken">Stops following the run.</param>
+    /// <returns>The events after that position. It fails with 404 when the caller has no such run.</returns>
+    IAsyncEnumerable<RunEvent> FollowRunAsync(string runId, int after, CancellationToken cancellationToken);
+
+    /// <summary>The caller's own run of a workflow that still waits or runs, so a reloaded editor follows it again (R8.13).</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The run, or <see langword="null"/> when none of the caller's runs of the workflow is live.</returns>
+    Task<ActiveRunDto?> GetActiveRunAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Steps or continues a live run that is paused (DEC-081), pauses one that runs (R8.16), or stops any live run of the caller's (R8.11); the run's
+    /// stream reports what follows.
+    /// </summary>
     /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
     /// <param name="command">What to do.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

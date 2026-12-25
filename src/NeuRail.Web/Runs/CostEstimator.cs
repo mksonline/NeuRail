@@ -204,17 +204,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     /// <returns>The tokens, or <see langword="null"/> when none of the model steps ran in it.</returns>
     internal static (int Input, int Output)? FromRun(string events, IReadOnlySet<string> modelSteps)
     {
-        List<RunEvent>? stored;
-        try
-        {
-            stored = JsonSerializer.Deserialize<List<RunEvent>>(events, JsonSerializerOptions.Web);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-
-        var succeeded = stored?.OfType<WidgetSucceeded>().ToList() ?? [];
+        var succeeded = RunHistory.ReadEvents(events).OfType<WidgetSucceeded>().ToList();
         var ran = succeeded.Where(step => modelSteps.Contains(step.WidgetId)).ToList();
         if (ran.Count == 0)
         {

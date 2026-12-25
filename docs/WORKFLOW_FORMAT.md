@@ -159,7 +159,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH3009 | error | Replaced by FCH7401–FCH7413 in M11.2a (DEC-075); no longer reported | — |
 | FCH3010 | error | A Calculate formula, match or group by can't be read (R2.12) | The message names the formula or line and the problem, such as an unknown column or a missing `)`. |
-| FCH3011 | warning (Check) · error (export) | A property value looks like a secret, such as an API key pasted into a field (DEC-109); the message names the widget and property, never the value. An export of the project is refused | Keep it as an API key and write `$api:Name`, or as a variable |
+| FCH3011 | warning (Check) · error (export) | A property value looks like a secret, such as an API key pasted into a field (DEC-109); the message names the widget and property, never the value. An export of the project is refused | Keep it as an API key and write `$api:Name`, or as a variable. Versions saved with it keep it (History): change the key at its provider too |
 | FCH3012 | warning | A widget was saved by a newer version of its type than this server has (DEC-120); it is read and saved as it is, and settings the newer version added are reported as unknown | Update NeuRail, or the package the widget comes from. |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
@@ -186,6 +186,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH5013 | error | A store field names a store that doesn't exist in this workspace | Add the store on the Document Stores page, or pick another one. |
 | FCH5015 | error | Save to Store got a file labelled higher than the store, such as a Confidential deck for an Internal store (runs only, DEC-099); a store's unknown label counts as Public | Choose a store labelled at least as high as the file. |
 | FCH5014 | error | A widget's ontology field (`$onto:Name`) names an ontology that doesn't exist in this workspace (M11.2b) | Add it on the Ontologies page, or pick another one. |
+| FCH5901 | error | The server stopped or restarted while the run waited or ran, so it didn't finish (runs only, DEC-154). The run service's own code, not in Core's `IssueCodes` | Run it again. |
+| FCH5902 | error | The run stopped on an unexpected error on the server (runs only, DEC-154). The run service's own code | Run it again. If it stops again, the server's log has the reason, by run id. |
 | FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick the credential of a real model: Ollama, Claude or an OpenAI-compatible server. |

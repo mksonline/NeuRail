@@ -101,6 +101,22 @@ internal sealed class RunState(
             : new TraceRaised(widgetId, TraceEntry.Create(TraceKind.Warning, $"The trace stopped at {TraceEntry.MaxPerRun:N0} entries; the run goes on without it.")));
     }
 
+    /// <summary>
+    /// Takes what a step gave (AR-F23): its outputs, for the widgets linked from it, and its label. The one place a
+    /// step's result is written into the run; the runner calls it on its own path, after the step's live events.
+    /// </summary>
+    /// <param name="widget">The widget whose step it is.</param>
+    /// <param name="result">What the step gave.</param>
+    public void Take(AnalyzedWidget widget, StepResult result)
+    {
+        foreach (var (port, value) in result.Outputs)
+        {
+            Outputs[(widget.Id, port)] = value;
+        }
+
+        StepLabels.Set(widget, this, result.Label);
+    }
+
     /// <summary>A widget was blocked: the run fails at the end, or, inside a frame, the item fails.</summary>
     /// <param name="frame">The frame the widget is in, or <see langword="null"/>.</param>
     public void Fail(FrameInfo? frame)

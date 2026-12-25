@@ -112,7 +112,7 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" Waiting="@(Run.Approval is not null)" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" PlaceOf="Run.PlaceOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" Waiting="@(Run.Approval is not null)" Started="@(Run.RunId is not null && Run.Waits is null)" Queued="@(Run.Waits is null ? null : RunWaits.Text(Run.Waits))" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" PlaceOf="Run.PlaceOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
                           OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">

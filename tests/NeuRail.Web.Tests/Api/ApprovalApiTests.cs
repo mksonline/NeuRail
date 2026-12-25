@@ -7,7 +7,6 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
-using NeuRail.Engine;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.TestKit;
@@ -102,6 +101,27 @@ public sealed class ApprovalApiTests : IAsyncLifetime
         Assert.DoesNotContain("Zebediah", row.Details, StringComparison.Ordinal);
         var stored = JsonSerializer.Deserialize<List<RunEvent>>((await db.Runs.IgnoreQueryFilters().AsNoTracking().SingleAsync(Ct)).Events, JsonSerializerOptions.Web)!;
         Assert.Equal(new Dictionary<string, string> { ["text"] = string.Empty }, Assert.Single(stored.OfType<ApprovalRequested>()).Inputs);
+    }
+
+    [Fact]
+    public async Task Asked_WhileTheQuestionIsOpen_TheLogOnDiskHoldsItsInputsAsNamesOnly()
+    {
+        // Security (review M30, R7.7): what a question shows is whole only for the person who answers. The run's log
+        // is on disk before the question is announced, and it holds the stored form, as the run's record will: the
+        // question's inputs are names without values (the call's own event keeps its masked, shortened ones).
+        AsksForANote();
+        await using var run = await StartAsync();
+        var asked = await run.NextAsync<ApprovalRequested>();
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var chunks = await db.RunLogChunks.IgnoreQueryFilters().AsNoTracking().OrderBy(chunk => chunk.First).Select(chunk => chunk.Events).ToListAsync(Ct);
+        await AnswerAsync(_client, run.RunId, asked.Id, allow: false);
+        await run.EndAsync();
+
+        Assert.Equal(Note, asked.Inputs["text"]);
+        var logged = chunks.SelectMany(chunk => JsonSerializer.Deserialize<List<RunEvent>>(chunk, JsonSerializerOptions.Web)!).ToList();
+        Assert.Equal(new Dictionary<string, string> { ["text"] = string.Empty }, Assert.IsType<ApprovalRequested>(logged[^1]).Inputs);
     }
 
     [Fact]
@@ -206,7 +226,7 @@ public sealed class ApprovalApiTests : IAsyncLifetime
         var (workspaceId, userId) = await IdsAsync();
         await using var run = await StartAsync();
         var asked = await run.NextAsync<ApprovalRequested>();
-        _audit.Before = () => _factory.Services.GetRequiredService<RunRegistry>().Find(workspaceId, userId, run.RunId)?.Stop();
+        _audit.Before = () => _factory.Services.GetRequiredService<RunQueue>().Find(workspaceId, userId, run.RunId)?.Control?.Stop();
 
         Assert.Equal(HttpStatusCode.Conflict, (await AnswerAsync(_client, run.RunId, asked.Id, true)).StatusCode);
 
@@ -291,28 +311,36 @@ public sealed class ApprovalApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Run_MoreOpenRunsThanTheCap_Is400()
+    public async Task Run_MoreOpenRunsThanTheCap_WaitsItsTurnAndCallsNoModelMeanwhile()
     {
-        var (workspaceId, userId) = await IdsAsync();
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        using var first = registry.Reserve(workspaceId, userId)!;
-        using var second = registry.Reserve(workspaceId, userId)!;
-        using var third = registry.Reserve(workspaceId, userId)!;
+        // R8.17: until M31 a run that may ask was refused (400 on document) while its starter had as many open as the
+        // cap. It is now accepted and waits its turn: it says what it waits for, and nothing of it runs meanwhile.
+        _factory.Services.GetRequiredService<NeuRail.Web.Hosting.NeuRailLimits>().MaxControlledRunsPerUser = 1;
+        AsksForANote();
+        await using var first = await StartAsync();
+        var asked = await first.NextAsync<ApprovalRequested>();
+        var called = _model.Requests.Count;
 
-        var response = await _client.PostAsJsonAsync(RunPath(), new RunRequestDto(Workflow()), Ct);
+        await using var second = await LiveRun.OpenAsync(_client, RunPath(), new RunRequestDto(Workflow()), Ct);
+        var calledWhileItWaited = _model.Requests.Count;
+        await _client.PostAsync($"api/v1/runs/{second.RunId}/stop", null, Ct);
+        await second.EndAsync();
+        await AnswerAsync(_client, first.RunId, asked.Id, false);
+        await first.EndAsync();
 
-        await ProjectApiTests.AssertProblemAsync(response, "document");
+        Assert.Null(first.Waits);
+        Assert.Equal(RunWaits.UserControlled, second.Waits);
+        Assert.Equal(called, calledWhileItWaited);
+        Assert.Equal(RunStatus.Cancelled, Assert.IsType<RunCompleted>(second.Seen[^1]).Status);
     }
 
     [Fact]
     public async Task Answer_RunThatAsksNothing_Is409()
     {
         var (workspaceId, userId) = await IdsAsync();
-        using var lease = _factory.Services.GetRequiredService<RunRegistry>().Reserve(workspaceId, userId)!;
-        using var control = new RunControl(TimeProvider.System, TimeSpan.FromMinutes(1));
-        lease.Attach("running", control);
+        using var held = HeldRun.Hold(_factory.Services, workspaceId, userId);
 
-        Assert.Equal(HttpStatusCode.Conflict, (await AnswerAsync(_client, "running", "x", true)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await AnswerAsync(_client, held.RunId, "x", true)).StatusCode);
     }
 
     [Fact]
