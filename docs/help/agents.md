@@ -1,5 +1,7 @@
 # Agents: let a model use your tools
 
+To try it on Claude with ready-made workflows and tools: [claude-demo.md](claude-demo.md).
+
 An **Agent** answers a question by using tools you chose. It looks something up, reads the result, looks up more if it needs to, and then answers. Before it changes anything it asks you.
 
 ## Before you start
