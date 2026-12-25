@@ -80,6 +80,10 @@
                         <td><MudLink Href="@($"projects/{run.ProjectId}")">@run.ProjectName</MudLink></td>
                         <td>
                             @WorkflowText(run)
+                            @if (VersionText(run) is { } version)
+                            {
+                                <span class="version mud-text-secondary" title="@VersionTitle(run)">@version</span>
+                            }
                             @if (run.WorkflowHash is { Length: >= 8 } hash)
                             {
                                 <code class="hash mud-text-secondary" title="@($"The hash of the workflow that ran: {hash}")">@hash[..8]</code>

@@ -28,6 +28,7 @@ internal static class ApiEndpoints
         api.MapProjectEndpoints();
         api.MapProjectTransferEndpoints(limits);
         api.MapWorkflowEndpoints(limits);
+        api.MapWorkflowVersionEndpoints();
         api.MapRunEndpoints(limits);
         api.MapRunControlEndpoints();
         api.MapExecutionEndpoints();

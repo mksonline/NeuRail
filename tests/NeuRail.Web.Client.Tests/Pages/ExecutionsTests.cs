@@ -172,4 +172,26 @@ public sealed class ExecutionsTests : ClientTestContext
 
         Assert.Equal(expected, Executions.StartedByTitle(run));
     }
+
+    [Theory]
+    [InlineData(3, false, "version 3")]
+    [InlineData(null, true, "unsaved changes")]
+    [InlineData(null, false, null)]
+    public void VersionText_SaysTheVersionTheRunUsed(int? number, bool unsaved, string? expected)
+    {
+        var run = Api.AddRun(_project).Run with { WorkflowVersion = number, UnsavedChanges = unsaved };
+
+        Assert.Equal(expected, Executions.VersionText(run));
+    }
+
+    [Fact]
+    public void List_ARunWithAVersion_ShowsItBesideTheWorkflow()
+    {
+        var added = Api.AddRun(_project);
+        Api.StoredRuns[Api.StoredRuns.IndexOf(added)] = added with { Run = added.Run with { WorkflowVersion = 4 } };
+
+        var cut = RenderPage();
+
+        cut.WaitForAssertion(() => Assert.Equal("version 4", Assert.Single(cut.FindAll("#runs .version")).TextContent));
+    }
 }

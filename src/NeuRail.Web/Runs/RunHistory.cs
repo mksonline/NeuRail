@@ -157,16 +157,35 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
             Events = Serialize(events, limits.MaxRunBytes),
         };
 
+        WorkflowVersion? version = null;
         try
         {
-            // The run may have been cancelled with the request, but its record is still worth keeping.
-            db.Runs.Add(record);
-            await db.SaveChangesAsync(CancellationToken.None);
+            // The run may have been cancelled with the request, but its record is still worth keeping. It names its
+            // version (R8.6), which is saved with it in one write, so a draft never exists without the run that names it.
+            for (var attempt = 0; ; attempt++)
+            {
+                version = await WorkflowVersions.ForRunAsync(db, projectId, workflow, startedAt, run.Actor.UserId, CancellationToken.None);
+                record.WorkflowVersionId = version.Id;
+                db.Runs.Add(record);
+                try
+                {
+                    await db.SaveChangesAsync(CancellationToken.None);
+                    break;
+                }
+                catch (DbUpdateException exception) when (attempt == 0 && DbErrors.IsUniqueViolation(exception))
+                {
+                    // Another run or a save made the same first version at the same moment: name that one.
+                    db.Entry(record).State = EntityState.Detached;
+                    db.Entry(version).State = EntityState.Detached;
+                }
+            }
+
             var excess = await db.Runs.CountAsync(CancellationToken.None) - limits.MaxRunsPerWorkspace;
             if (excess > 0)
             {
                 var oldest = await db.Runs.OrderBy(run => run.StartedAt).ThenBy(run => run.Id).Take(excess).Select(run => run.Id).ToListAsync(CancellationToken.None);
                 await db.Runs.Where(run => oldest.Contains(run.Id)).ExecuteDeleteAsync(CancellationToken.None);
+                await WorkflowVersions.PruneDraftsAsync(db, CancellationToken.None);
             }
         }
         catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException)
@@ -174,6 +193,11 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
             // The project was deleted while it ran, or the database is unavailable or busy: the run itself still
             // happened, and its end is still audited.
             db.Entry(record).State = EntityState.Detached;
+            if (version is not null && db.Entry(version).State == EntityState.Added)
+            {
+                db.Entry(version).State = EntityState.Detached;
+            }
+
             RunHistoryLog.NotStored(logger, exception, projectId);
         }
 

@@ -13,7 +13,7 @@ namespace NeuRail.Web.Api;
 /// <summary>
 /// A project's workflows for the editor: <c>/api/v1/projects/{id}/workflows/{workflowId}</c>. Saves are checked
 /// against the stored version (optimistic concurrency, R1.14), validated by Core's <see cref="WorkflowSerializer"/>
-/// and stored in its canonical form (DEC-006).
+/// and stored in its canonical form (DEC-006). A save whose content changed makes the workflow's next version (R8.4).
 /// </summary>
 internal static class WorkflowEndpoints
 {
@@ -86,6 +86,9 @@ internal static class WorkflowEndpoints
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var userId = ApiEndpoints.Actor(context).UserId;
+
+        // A save whose content differs from the latest version makes the next one (R8.4), in the same write as the row.
+        var made = await WorkflowVersions.ForSaveAsync(db, row, WorkflowVersions.HashOf(read.Workflow!), text, now, userId, null, cancellationToken);
         WorkflowRows.Save(row, text, now, userId);
         project.UpdatedAt = now;
         project.UpdatedBy = userId;
@@ -93,12 +96,12 @@ internal static class WorkflowEndpoints
         {
             // The event is saved with the workflow (R4.10): ids, the new version and the workflow's hash, never its content.
             await audit.WriteAsync(
-                ApiEndpoints.Lifecycle(AuditEventTypes.WorkflowSaved, context, db, $"{id}/{workflowId}", new() { ["version"] = row.Version, ["hash"] = WorkflowHash.Of(text) }),
+                ApiEndpoints.Lifecycle(AuditEventTypes.WorkflowSaved, context, db, $"{id}/{workflowId}", new() { ["version"] = row.Version, ["hash"] = WorkflowHash.Of(text), ["number"] = made?.Number }),
                 cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || DbErrors.IsUniqueViolation(exception))
         {
-            // Another save took the same version between the read and this write.
+            // Another save took the same stored version, or the same version number, between the read and this write.
             return Conflict();
         }
 
@@ -108,7 +111,9 @@ internal static class WorkflowEndpoints
     private static ValidationProblem Problem(Dictionary<string, string[]> errors) =>
         TypedResults.ValidationProblem(errors, title: "The workflow has problems.");
 
-    private static ProblemHttpResult Conflict() => TypedResults.Problem(
+    /// <summary>The answer to a save or a restore of a workflow that changed since the page loaded it.</summary>
+    /// <returns>A 409.</returns>
+    public static ProblemHttpResult Conflict() => TypedResults.Problem(
         statusCode: StatusCodes.Status409Conflict,
         title: "The workflow changed elsewhere.",
         detail: "This workflow was saved from another tab or device after you opened it. Reload to see the latest version; your unsaved changes here would be lost.");

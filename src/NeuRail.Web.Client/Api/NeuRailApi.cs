@@ -387,6 +387,23 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
     }
 
     /// <inheritdoc />
+    public Task<WorkflowHistoryDto> GetWorkflowHistoryAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowHistoryDto>(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/versions", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<WorkflowVersionDetailDto> GetWorkflowVersionAsync(Guid projectId, string workflowId, int number, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowVersionDetailDto>(
+            HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/versions/{number}"), null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<WorkflowSavedDto> RestoreWorkflowVersionAsync(Guid projectId, string workflowId, int number, int version, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowSavedDto>(
+            HttpMethod.Post,
+            string.Create(CultureInfo.InvariantCulture, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}/versions/{number}/restore"),
+            Json(new WorkflowRestoreDto(version)),
+            cancellationToken);
+
+    /// <inheritdoc />
     public async Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(runId);

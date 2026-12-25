@@ -32,6 +32,12 @@ public sealed record RunSummaryDto(
     /// <summary>The SHA-256 of the workflow that ran, in hex (R4.9), or <see langword="null"/> when unknown.</summary>
     public string? WorkflowHash { get; init; }
 
+    /// <summary>The number of the workflow version that ran (R8.7), or <see langword="null"/> for unsaved changes or a run from before versions.</summary>
+    public int? WorkflowVersion { get; init; }
+
+    /// <summary>Whether the run ran changes that weren't saved (R8.7): its workflow is kept as a draft while the run is.</summary>
+    public bool UnsavedChanges { get; init; }
+
     /// <summary>What started it, such as <c>editor</c>, or <see langword="null"/> when unknown.</summary>
     public string? Trigger { get; init; }
 }

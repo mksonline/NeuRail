@@ -28,6 +28,33 @@ public interface IEditorApi
     /// <returns>The new version.</returns>
     Task<WorkflowSavedDto> SaveWorkflowAsync(Guid projectId, WorkflowSaveDto save, CancellationToken cancellationToken);
 
+    /// <summary>Lists a workflow's versions, newest first (R8.5).</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id, such as <c>main</c>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The history.</returns>
+    Task<WorkflowHistoryDto> GetWorkflowHistoryAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
+
+    /// <summary>Loads one version of a workflow (R8.5), to compare it or look at it.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id.</param>
+    /// <param name="number">The version's number.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The version with its workflow.</returns>
+    Task<WorkflowVersionDetailDto> GetWorkflowVersionAsync(Guid projectId, string workflowId, int number, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Restores a version (R8.5): saves its content as the workflow's next version, if nobody saved the workflow since
+    /// <paramref name="version"/>; otherwise the call fails with status 409, as a stale save does.
+    /// </summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="workflowId">The workflow id.</param>
+    /// <param name="number">The number of the version to restore.</param>
+    /// <param name="version">The stored version the editor loaded or last saved.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The new stored version.</returns>
+    Task<WorkflowSavedDto> RestoreWorkflowVersionAsync(Guid projectId, string workflowId, int number, int version, CancellationToken cancellationToken);
+
     /// <summary>
     /// Runs a workflow as the editor has it, unsaved changes included, and streams its events as they happen (R1.53).
     /// Cancelling the token closes the stream, which cancels the run on the server.

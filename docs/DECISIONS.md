@@ -158,6 +158,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-150](decisions/DEC-150.md) | 2026-12-24 | Accepted | Windows and Linux only, directly or in Docker; macOS is no longer supported or tested | Platform, CI |
 | [DEC-151](decisions/DEC-151.md) | 2026-12-24 | Accepted | The runner is four classes (`FrameRunner`, `StepExecutor`, `StepLabels`, `ArtifactUses`), and a step returns an immutable result that one place writes into the run | Engine |
 | [DEC-152](decisions/DEC-152.md) | 2026-12-24 | Proposed | The capability context: eight brokers in place of `IWidgetContext.Services`; waiting for the owner's OK (D2) | Core, Engine, Widgets |
+| [DEC-153](decisions/DEC-153.md) | 2026-12-24 | Accepted | Workflow versions: one per save that changes the content, named by a hash that leaves the view out; restore is a save; a run names its version, a draft for unsaved changes | Server, Data, UI |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

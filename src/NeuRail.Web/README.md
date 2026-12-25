@@ -5,7 +5,7 @@
 **Entry points.**
 - `Program.cs` → `Hosting/NeuRailHost.cs` (`AddNeuRail`, `UseNeuRail`) and `InitializeNeuRailStorageAsync`.
 - `Hosting/WidgetServices.cs` (the services widgets may resolve), `Hosting/RateLimits.cs`, `Hosting/SecurityHeadersMiddleware.cs`.
-- `Api/ApiEndpoints.cs` (`MapNeuRailApi`) and one `*Endpoints.cs` per area; `Runs/` (run history, the run registry).
+- `Api/ApiEndpoints.cs` (`MapNeuRailApi`) and one `*Endpoints.cs` per area; `Runs/` (run history, the run registry, `WorkflowVersions`: the one place a workflow version is made).
 
 **Invariants.**
 - Every endpoint is authorized and scoped to the caller's workspace; another workspace's id answers 404.

@@ -48,6 +48,12 @@ public sealed class RunRecord : IWorkspaceOwned
     /// <summary>The SHA-256 of the workflow that ran, as its canonical JSON, in hex; none when unknown.</summary>
     public string? WorkflowHash { get; set; }
 
+    /// <summary>
+    /// The version of the workflow that ran (R8.6): a numbered one, or a draft when the editor had unsaved changes.
+    /// None for a run from before versions, or once its draft is gone.
+    /// </summary>
+    public Guid? WorkflowVersionId { get; set; }
+
     /// <summary>What started the run, one of the <see cref="Audit.RunTriggers"/>; none when unknown.</summary>
     public string? Trigger { get; set; }
 

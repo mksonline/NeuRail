@@ -74,9 +74,10 @@ internal static class ExecutionEndpoints
         }
 
         var projectName = await db.Projects.AsNoTracking().Where(project => project.Id == row.ProjectId).Select(project => project.Name).FirstOrDefaultAsync(cancellationToken);
+        var number = await db.WorkflowVersions.Where(version => version.Id == row.WorkflowVersionId).Select(version => version.Number).FirstOrDefaultAsync(cancellationToken);
         return TypedResults.Ok(new RunDetailDto(
             ToDto(
-                new Summary(row.Id, row.ProjectId, projectName, row.WorkflowId, row.Status, row.TargetWidgetId, row.StartedAt, row.ElapsedMilliseconds, row.Message, row.StartedBy, row.StartedByAdministrator, row.WorkflowHash, row.Trigger),
+                new Summary(row.Id, row.ProjectId, projectName, row.WorkflowId, row.Status, row.TargetWidgetId, row.StartedAt, row.ElapsedMilliseconds, row.Message, row.StartedBy, row.StartedByAdministrator, row.WorkflowHash, row.Trigger, row.WorkflowVersionId is not null, number),
                 await UserNames.OfAsync(db, [row.StartedBy], cancellationToken)),
             Read<Dictionary<string, string>>(row.Labels) ?? [],
             Read<List<RunEvent>>(row.Events) ?? []));
@@ -90,6 +91,8 @@ internal static class ExecutionEndpoints
             return TypedResults.NotFound();
         }
 
+        // A draft is kept only while a run names it (R8.6).
+        await WorkflowVersions.PruneDraftsAsync(db, cancellationToken);
         await AuditAsync($"1 run ({id})", context, db, audit, cancellationToken);
         return TypedResults.NoContent();
     }
@@ -112,6 +115,7 @@ internal static class ExecutionEndpoints
         var deleted = await rows.ExecuteDeleteAsync(cancellationToken);
         if (deleted > 0)
         {
+            await WorkflowVersions.PruneDraftsAsync(db, cancellationToken);
             var scope = projectId is { } projectScope ? $" of project {projectScope}" : string.Empty;
             await AuditAsync($"{deleted} run(s) started before {cutoff:O}{scope}", context, db, audit, cancellationToken);
         }
@@ -140,7 +144,9 @@ internal static class ExecutionEndpoints
             run.StartedBy,
             run.StartedByAdministrator,
             run.WorkflowHash,
-            run.Trigger));
+            run.Trigger,
+            run.WorkflowVersionId != null,
+            db.WorkflowVersions.Where(version => version.Id == run.WorkflowVersionId).Select(version => version.Number).FirstOrDefault()));
 
     private static RunSummaryDto ToDto(Summary run, IReadOnlyDictionary<string, string> names) => new(
         run.Id,
@@ -158,6 +164,10 @@ internal static class ExecutionEndpoints
         StartedByAdministrator = run.StartedByAdministrator,
         WorkflowHash = run.WorkflowHash,
         Trigger = run.Trigger,
+
+        // The version the run used (R8.7): its number, or that it ran changes that weren't saved.
+        WorkflowVersion = run.VersionNumber,
+        UnsavedChanges = run.HasVersion && run.VersionNumber is null,
     };
 
     // Stored by RunHistory, so only a database changed outside NeuRail fails here: show the run without that part.
@@ -176,5 +186,5 @@ internal static class ExecutionEndpoints
 
     private sealed record Summary(
         Guid Id, Guid ProjectId, string? ProjectName, string WorkflowId, RunRecordStatus Status, string? TargetWidgetId, DateTime StartedAt, long ElapsedMilliseconds, string? Message,
-        string? StartedBy, bool? StartedByAdministrator, string? WorkflowHash, string? Trigger);
+        string? StartedBy, bool? StartedByAdministrator, string? WorkflowHash, string? Trigger, bool HasVersion, int? VersionNumber);
 }

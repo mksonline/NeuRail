@@ -74,6 +74,21 @@ public sealed partial class Executions
 
     private static string WorkflowText(RunSummaryDto run) => run.TargetWidgetId is null ? run.WorkflowId : $"{run.WorkflowId} (one step)";
 
+    /// <summary>The version a run used, as the list shows it (R8.7).</summary>
+    /// <param name="run">The run.</param>
+    /// <returns><c>version 3</c>, <c>unsaved changes</c>, or <see langword="null"/> for a run from before versions.</returns>
+    public static string? VersionText(RunSummaryDto run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return run.WorkflowVersion is { } number
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"version {number}")
+            : run.UnsavedChanges ? "unsaved changes" : null;
+    }
+
+    private static string VersionTitle(RunSummaryDto run) => run.UnsavedChanges
+        ? "This run ran changes that weren't saved. The workflow as it ran is kept while the run is."
+        : "The version of the workflow that ran; the project's History lists it.";
+
     private static Color ColorOf(RunStatus status) => status switch
     {
         RunStatus.Succeeded => Color.Success,

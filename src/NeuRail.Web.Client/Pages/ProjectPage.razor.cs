@@ -519,6 +519,40 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
+    // History (R8.5): the workflow's versions, what changed between them, and Restore, which is a save of the old content.
+    private async Task HistoryAsync()
+    {
+        await CloseSettingsMenuAsync();
+        if (Session is not { } session
+            || await WorkflowHistoryDialog.ShowAsync(Dialogs, Id, session.Model.ToDocument(), session.Model.Catalog, session.Model.IsDirty) is not { } number)
+        {
+            return;
+        }
+
+        if (session.Model.IsDirty && await Dialogs.ShowMessageBoxAsync(
+                $"Restore version {number}?",
+                "This workflow has changes that aren't saved. Restoring replaces them with the version's content; the versions already saved stay in the history.",
+                yesText: "Restore",
+                cancelText: "Cancel") != true)
+        {
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            try
+            {
+                await Editor.RestoreWorkflowVersionAsync(Id, WorkflowDocument.MainId, number, _version, PageToken);
+                await LoadAsync();
+                Snackbar.Add($"Version {number} is restored, as a new version.", Severity.Success);
+            }
+            catch (ApiException exception) when (exception.Status == 409)
+            {
+                _conflict = true;
+            }
+        });
+    }
+
     private async Task DeleteAsync()
     {
         await CloseSettingsMenuAsync();

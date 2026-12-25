@@ -27,6 +27,12 @@
     white-space: nowrap;
 }
 
+.executions-page .version {
+    margin: 0 6px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
 .executions-page .actions {
     white-space: nowrap;
     text-align: right;
