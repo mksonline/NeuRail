@@ -202,6 +202,20 @@ public sealed class WorkflowRunnerTests
     }
 
     [Theory]
+    [InlineData("reason", "reason")]
+    [InlineData("nobody", null)]
+    [InlineData("w.reason", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public async Task RunAsync_FailureTheWidgetNamesAPropertyFor_CarriesOnlyAPropertyOfItsOwn(string? named, string? expected)
+    {
+        // R7.12, DEC-157: a click on the failure opens the field; anything but the id of one of the widget's own properties opens the widget.
+        var events = await new EngineHarness().RunAsync(Workflow([Node("c", "test.coded", new JsonObject { ["about"] = named })]), Token);
+
+        Assert.Equal(expected, Assert.Single(events.OfType<WidgetFailed>()).Property);
+    }
+
+    [Theory]
     [InlineData("ACME042")]
     [InlineData("acme.ledger-closed_2")]
     [InlineData("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")]

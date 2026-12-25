@@ -91,6 +91,8 @@ public sealed class FlowTests
         var events = await Harness().RunAsync(workflow, Token);
 
         Assert.Contains("if failed: The condition gave \"2\", not true or false.", events.Select(EngineHarness.Describe));
+        // R7.12, DEC-157: the failure names the condition, so a click on it opens that field.
+        Assert.Equal("condition", Assert.Single(events.OfType<WidgetFailed>()).Property);
     }
 
     [Fact]
