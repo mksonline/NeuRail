@@ -30,6 +30,7 @@ Iteration 4, Hardening: **done 2026-12-21** (✔ below; merged and tagged `itera
 Iteration 5, database engines and the ontology graph editor: **done 2026-12-23** (✔ below). What it left is under Platform, "From Iteration 5".
 Iteration 6, the ontology's layers (M19 to M21): **done** 2026-12-23, `docs/iteration/iteration_6_2026-12-23.md`.
 Iteration 7, assistants and guidance while editing (M22 to M26): done on 2026-12-24, `docs/iteration/iteration_7_2026-12-24.md`. The owner's demos are open, Claude with a real key above all.
+Iteration 8, runs that outlive the page (M27 to M31): in progress since 2026-12-24, `docs/iteration/iteration_8_2026-12-24.md`. → Iteration 8.
 Suggested iterations: 5 database engines and the ontology graph editor · 6 the ontology's layers · 7 assistants and guidance while editing · 8 runs that outlive the page · 9 parallel steps and the background ontology. M32 and M33 aren't used (DEC-135).
 | M | It. | Milestone | Adds | Demo | Review | Needs |
 |---|---|---|---|---|---|---|
