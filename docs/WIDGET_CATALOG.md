@@ -18,6 +18,8 @@ This document is the owner's brief for widget development in NeuRail (repo `mkso
 
 > **Workflow as widget update (owner, 2026-12-24; DEC-135).** A workflow used as a widget inside another is out of the plan. Wherever this catalog shows Subflow (Tier 4, the Composite row of the patterns table, "Defaults that remove wiring"), no milestone builds it, and the owner comes back to it if it is needed. Those lines stay as background.
 
+> **Widgets, agents and the Hub (owner, 2026-12-25; DEC-159 to DEC-166).** The palette is now 26 widgets in four groups: Gather, Think, Shape, Steer. Wherever this catalog names other palette widgets or groups (Ask AI, Role, Create, Deliver, Start, End, Text Input, Prompt Template) or a price, the design `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md` holds. Those lines stay as background.
+
 **Notation.** For readability this document writes placeholders as `{{...}}` in prose and examples. In the product they are the repo's reserved signs: `$var:Name` for static and runtime variables, `$api:Name` for API keys (only in properties that send the value to a server), and `$store:Name` for document stores (with the path in a separate field). Math and conditions live in Expression fields (see **Variables and expressions**).
 
 ## Two views: Designer and Expert
