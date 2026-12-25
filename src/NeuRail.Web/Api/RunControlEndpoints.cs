@@ -15,6 +15,8 @@ namespace NeuRail.Web.Api;
 /// like every <c>/api/v1</c> request. Only the user who started the run, in the same workspace, finds it (owner decision
 /// Q3): anyone else gets 404, since run ids aren't secrets. Step, step into and continue need the run to be waiting at a
 /// breakpoint (409 otherwise); stop works on any live run. The run's own stream reports the pause ending.
+/// <c>POST …/approvals/{approvalId}</c> answers a widget that asks before it acts (R7.7, DEC-141), found by the same
+/// person only; no other command answers it.
 /// </summary>
 internal static class RunControlEndpoints
 {
@@ -35,12 +37,67 @@ internal static class RunControlEndpoints
         api.MapPost("/runs/{runId}/continue", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
             Command(runId, user, db, runs, control => control.Continue()));
         api.MapPost("/runs/{runId}/continue-with-edits", ContinueWithEdits);
+        api.MapPost("/runs/{runId}/approvals/{approvalId}", AnswerAsync);
         api.MapPost("/runs/{runId}/stop", (string runId, ClaimsPrincipal user, NeuRailDbContext db, RunRegistry runs) =>
             Command(runId, user, db, runs, control =>
             {
                 control.Stop();
                 return true;
             }));
+    }
+
+    // The answer to one question. Its audit record comes first, so nothing is ever done on a yes that isn't on record;
+    // an answer that then comes too late gets a second record saying so.
+    private static async Task<Results<NotFound, ProblemHttpResult, ValidationProblem, NoContent>> AnswerAsync(
+        string runId, string approvalId, ApprovalAnswerDto input, HttpContext context, NeuRailDbContext db, RunRegistry runs, AuditLog audit)
+    {
+        if (runId.Length > MaxRunIdLength
+            || db.CurrentWorkspaceId is not { } workspaceId
+            || context.User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId
+            || runs.Find(workspaceId, userId, runId) is not { } control)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (input?.Allow is not { } allow)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["allow"] = ["Say whether it may: true or false."] });
+        }
+
+        if (control.Asking is not { } question || !string.Equals(question.Id, approvalId, StringComparison.Ordinal))
+        {
+            return NotAsking();
+        }
+
+        await RecordAsync(tooLate: false);
+        if (control.Answer(question.Id, allow))
+        {
+            return TypedResults.NoContent();
+        }
+
+        await RecordAsync(tooLate: true);
+        return NotAsking();
+
+        Task RecordAsync(bool tooLate)
+        {
+            var subject = runs.FindSubject(workspaceId, userId, runId);
+            return audit.WriteAsync(
+                ApiEndpoints.Lifecycle(AuditEventTypes.RunApproval, context, db, $"{subject?.ProjectId}/{subject?.Workflow.Id}", new()
+                {
+                    ["run"] = runId,
+                    ["widget"] = question.WidgetId,
+                    ["tool"] = question.Name,
+                    ["question"] = question.Id,
+                    ["allowed"] = allow,
+                    ["tooLate"] = tooLate,
+                }),
+                CancellationToken.None);
+        }
+
+        static ProblemHttpResult NotAsking() => TypedResults.Problem(
+            title: "The run isn't waiting for this answer.",
+            detail: "It may have been answered, timed out or stopped already; the run's stream shows where it is.",
+            statusCode: StatusCodes.Status409Conflict);
     }
 
     // Continue with my edits (DEC-091): only the run's starter, only at a pause before a widget (409 otherwise); refused

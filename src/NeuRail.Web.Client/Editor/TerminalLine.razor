@@ -2,14 +2,15 @@
    new lines without re-rendering the old ones. *@
 <li class="@CssClass" style="@IndentStyle" data-kind="@KindName" @key="Entry.Number">
     <MudIcon Icon="@IconOf(Entry.Kind)" Size="Size.Small" Class="kind-icon" aria-hidden="true" />
-    @if (Entry.WidgetId is { } widgetId)
+    @if (Entry.WidgetId is not null || Entry.Target is not null)
     {
-        <button type="button" class="link" @onclick="@(() => OnShowStep.InvokeAsync(widgetId))" title="Show this step">@Entry.Text</button>
+        <button type="button" class="link" @onclick="ShowAsync" title="@(Entry.Target is null ? "Show this step" : "Show what this is about")">@Entry.Text</button>
     }
     else
     {
         <span>@Entry.Text</span>
     }
+    <FixButton Fix="Entry.Fix" />
     @if (ArtifactLines.Count > 0)
     {
         <ul class="artifact-lines" aria-label="Artifacts">

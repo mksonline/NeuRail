@@ -1,0 +1,27 @@
+@inherits PropertyEditorBase
+
+@* The tools chosen, each with what it may do, then a list to add another. *@
+@if (Chosen.Count > 0)
+{
+    <ul class="tools" aria-label="@Property.Label" id="@($"{FieldId}-chosen")">
+        @foreach (var (name, note) in Chosen)
+        {
+            <li class="tool-chosen" @key="name">
+                <span class="tool-text"><span class="tool-name">@name</span><span class="tool-note">@note</span></span>
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => Remove(name))" aria-label="@($"Remove {name} from {Property.Label}")" />
+            </li>
+        }
+    </ul>
+}
+<div class="picker">
+    <MudSelect T="string" Value="@string.Empty" ValueChanged="Add" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+               InputId="@FieldId" aria-label="@($"Add to {Property.Label}")" Placeholder="Add a tool" Disabled="@(Offered.Count == 0)"
+               Error="@(ErrorText is not null)" ErrorText="@ErrorText" HelperText="@Helper">
+        @foreach (var name in Offered)
+        {
+            <MudSelectItem Value="@name">@name</MudSelectItem>
+        }
+    </MudSelect>
+    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Href="tools" Target="_blank"
+                   aria-label="@($"Open the tools for {Property.Label}")" />
+</div>

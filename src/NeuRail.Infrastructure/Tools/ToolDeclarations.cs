@@ -124,7 +124,9 @@ public static partial class ToolDeclarations
 
     /// <summary>
     /// The hash of what a tool runs and may reach: its language, script, network permission and environment
-    /// declaration. A project confirms a tool for this hash, so any change to them asks again (DEC-033).
+    /// declaration. A project confirms a tool for this hash, so any change to them asks again (DEC-033). "Only reads" is
+    /// part of it when it is on (DEC-138): turning it on asks again, and a tool confirmed before the setting existed keeps
+    /// its hash. The language comes first otherwise, so the two forms can't be mistaken for each other.
     /// </summary>
     /// <param name="tool">The tool.</param>
     /// <returns>The SHA-256, hex.</returns>
@@ -132,7 +134,7 @@ public static partial class ToolDeclarations
     {
         ArgumentNullException.ThrowIfNull(tool);
         var text = string.Join('\n', tool.Language, tool.AllowNetwork, Write(ReadEnvironment(tool.Environment)), tool.Script);
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tool.OnlyReads ? "only-reads\n" + text : text)));
     }
 
     // Environment names that a tool may set: never ones that change how the interpreter or system behaves.

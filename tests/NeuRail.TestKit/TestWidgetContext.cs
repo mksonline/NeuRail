@@ -140,6 +140,12 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     /// <summary>The step's label as the engine would give it (DEC-099); unknown unless a test sets one.</summary>
     public Sensitivity? Sensitivity { get; set; }
 
+    /// <summary>The widgets in the widget's own frame (DEC-145); none unless a test sets them.</summary>
+    public IFrameHelpers? Helpers { get; set; }
+
+    /// <summary>The budget the step shares with the widget that called it (DEC-145); none unless a test sets one.</summary>
+    public CallBudget? Budget { get; set; }
+
     /// <summary>The run-time issues the widget reported (DEC-092), in order.</summary>
     public List<ValidationIssue> Reported { get; } = [];
 
@@ -152,6 +158,26 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
         Checkpoints.Add(name);
         return ValueTask.CompletedTask;
     }
+
+    /// <summary>Answers what the widget asks before it acts (R7.7); unless a test sets it, there is nobody to ask, as in a run nobody watches.</summary>
+    public Func<ApprovalRequest, ApprovalAnswer> OnApproval { get; set; } = _ => ApprovalAnswer.NobodyToAsk;
+
+    /// <summary>What the widget asked, in order.</summary>
+    public List<ApprovalRequest> Asked { get; } = [];
+
+    /// <summary>The calls the widget's model made, as they were reported (R7.8): each once when it starts and once when it ends.</summary>
+    public List<ToolCallEntry> ToolCalls { get; } = [];
+
+    /// <inheritdoc />
+    public ValueTask<ApprovalAnswer> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Asked.Add(request);
+        return ValueTask.FromResult(OnApproval(request));
+    }
+
+    /// <inheritdoc />
+    public void ReportToolCall(ToolCallEntry call) => ToolCalls.Add(call);
 
     /// <summary>The inputs in the order their values were added, as the link order (R3.3).</summary>
     /// <param name="ports">The inputs to order.</param>

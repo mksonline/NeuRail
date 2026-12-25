@@ -44,7 +44,8 @@ public sealed class InfrastructureServiceCollectionExtensionsTests : IDisposable
         Assert.NotNull(services.GetRequiredService<CredentialVault>());
         Assert.NotNull(services.GetRequiredService<NeuRail.Infrastructure.Vaults.ApiKeyVault>());
         Assert.NotNull(services.GetRequiredService<CredentialService>());
-        Assert.Equal(4, services.GetRequiredService<CredentialKindRegistry>().Kinds.Count);
+        Assert.Equal(5, services.GetRequiredService<CredentialKindRegistry>().Kinds.Count);
+        Assert.IsType<NeuRail.Infrastructure.Tools.ToolCatalog>(services.GetRequiredService<NeuRail.Core.Services.IToolCatalog>());
         Assert.IsType<NeuRail.Infrastructure.Tables.DataTableSource>(services.GetRequiredService<NeuRail.Core.Services.IDataTableSource>());
         Assert.Equal(
             [NeuRail.Core.Ontology.SqliteQueryDialect.DialectId, NeuRail.Infrastructure.Tables.SqlServerQueryDialect.DialectId],

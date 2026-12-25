@@ -41,6 +41,9 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
         Uri.TryCreate(values.Get(BaseUrlField), UriKind.Absolute, out var url) && guard.IsLocalUrl(url);
 
     /// <inheritdoc />
+    public virtual bool TakesTemperature => true;
+
+    /// <inheritdoc />
     /// <remarks>
     /// Besides the outbound request guard's rules, a secret is never sent over plain http to a server that isn't on this
     /// computer or a private network, where anyone on the way could read it; the same rule as for <c>$api:</c> keys.
@@ -51,6 +54,12 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
         if (!guard.TryCheckUrl(values.Get(BaseUrlField), out var url, out var problem))
         {
             return [new CredentialProblem(BaseUrlField, problem)];
+        }
+
+        // A key pasted with a line break in it can't be sent, and the failure would say nothing useful.
+        if (Fields.FirstOrDefault(field => field.Secret && values.Get(field.Id)?.Trim().Any(character => char.IsControl(character) || character > '~') == true) is { } broken)
+        {
+            return [new CredentialProblem(broken.Id, $"\"{broken.Label}\" holds a line break or a character that no key has. Copy it again.")];
         }
 
         var hasSecret = Fields.Any(field => field.Secret && !string.IsNullOrEmpty(values.Get(field.Id)));
@@ -65,7 +74,9 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
     public abstract IChatClient CreateChatClient(CredentialValues values);
 
     /// <inheritdoc />
-    public abstract IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values);
+    /// <remarks>Refuses unless the kind overrides it.</remarks>
+    public virtual IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(CredentialValues values) =>
+        throw ICredentialKind.NoEmbeddings(Name);
 
     /// <inheritdoc />
     public async Task<CredentialTestResult> TestAsync(CredentialValues values, CancellationToken cancellationToken)
@@ -119,6 +130,11 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
                 $"The server didn't answer within {TestTimeout.TotalSeconds} seconds.", "Check the base URL, and that the server isn't overloaded."),
             { Kind: ProviderFailureKind.Refused } => CredentialTestResult.Failed(
                 "The server refused the credential.", "Check the API key, or create a new one with the provider."),
+            { Kind: ProviderFailureKind.Busy } => CredentialTestResult.Failed(
+                "The server is busy, or this key reached its limit for now.", "Wait a minute and press Test again, or check your plan with the provider."),
+            { Kind: ProviderFailureKind.OutOfCredit } => CredentialTestResult.Failed("The account of this key has no credit left.", ProviderErrors.OutOfCreditRecommendation),
+            { Kind: ProviderFailureKind.Rejected } rejected => CredentialTestResult.Failed(
+                $"The server at {values.Get(BaseUrlField)} answered: {rejected.Detail}", "Check the base URL, and what the provider allows this key to do."),
             { Status: { } status } => CredentialTestResult.Failed(
                 $"The server at {values.Get(BaseUrlField)} answered {status}.", "Check the base URL: it should point to the model server's API."),
             var failure => CredentialTestResult.Failed($"The server answered: {failure.Detail}", "Check the base URL, and that the server is up to date."),

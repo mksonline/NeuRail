@@ -72,6 +72,17 @@ public abstract class WidgetBase
     /// <returns>Issues to report, for example a template placeholder without a value.</returns>
     public virtual IEnumerable<ValidationIssue> Validate() => [];
 
+    /// <summary>
+    /// Whether this step, with its settings of now, acts on something outside the run, such as sending a write to a server
+    /// or running a tool (DEC-136). The engine then runs it every time and never takes its result from the step cache,
+    /// because skipping the step would skip what it does. The default is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// Overriders: answer from the properties, whose references are filled in by then (HTTP Request: any method but GET).
+    /// A step that only reads or computes leaves it off, so an unchanged step can be reused.
+    /// </remarks>
+    public virtual bool ActsOutsideRun => false;
+
     /// <summary>The breakpoint every widget has (DEC-070): the run waits there before the widget's own work.</summary>
     public const string BreakpointBefore = "before";
 
@@ -91,7 +102,7 @@ public abstract class WidgetBase
 
     /// <summary>
     /// Marks an inner checkpoint, such as "before the query" (DEC-070): a breakpoint set under <paramref name="name"/>
-    /// pauses the run here from M12; in M11.2 it goes on at once.
+    /// pauses a watched run here (DEC-081); without one it goes on at once.
     /// </summary>
     /// <param name="context">The run context.</param>
     /// <param name="name">The checkpoint's name: letters, digits and dashes.</param>

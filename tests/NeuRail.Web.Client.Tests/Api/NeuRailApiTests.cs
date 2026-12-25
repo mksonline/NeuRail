@@ -53,6 +53,7 @@ public sealed class NeuRailApiTests : IDisposable
         ["UpdateCredential"] = ((api, ct) => api.UpdateCredentialAsync(Id, Input(), ct), "PUT", $"/api/v1/credentials/{Id}", Credential()),
         ["DeleteCredential"] = ((api, ct) => api.DeleteCredentialAsync(Id, ct), "DELETE", $"/api/v1/credentials/{Id}", null),
         ["TestCredential"] = ((api, ct) => api.TestCredentialAsync(Id, ct), "POST", $"/api/v1/credentials/{Id}/test", new CredentialTestDto(true, "It works.", null)),
+        ["AnswerApproval"] = ((api, ct) => ((IEditorApi)api).AnswerApprovalAsync("run-1", "q/1", true, ct), "POST", "/api/v1/runs/run-1/approvals/q%2F1", null),
         ["GetLimits"] = ((api, ct) => api.GetLimitsAsync(ct), "GET", "/api/v1/limits", new LimitsDto(1024, [".md"])),
         ["SavePreferences"] = ((api, ct) => api.SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark), ct), "PUT", "/api/v1/preferences", PreferencesDto.Default),
         ["GetAccount"] = ((api, ct) => api.GetAccountAsync(ct), "GET", "/api/v1/account", Account()),

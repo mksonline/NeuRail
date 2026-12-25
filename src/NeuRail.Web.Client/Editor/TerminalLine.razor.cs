@@ -36,6 +36,20 @@ public sealed partial class TerminalLine
     [Parameter]
     public EventCallback<string> OnShowStep { get; set; }
 
+    // An issue's line opens its field, port, link or frame too (R7.12).
+    private async Task ShowAsync()
+    {
+        if (Entry.WidgetId is { } widgetId)
+        {
+            await OnShowStep.InvokeAsync(widgetId);
+        }
+
+        if (Entry.Target is { } target)
+        {
+            Session?.Show(target);
+        }
+    }
+
     /// <inheritdoc />
     protected override bool ShouldRender()
     {
@@ -112,6 +126,8 @@ public sealed partial class TerminalLine
         LineKind.Decision => Icons.Material.Filled.CallSplit,
         LineKind.Query => Icons.Material.Filled.Storage,
         LineKind.Warning => Icons.Material.Filled.WarningAmber,
+        LineKind.Call => Icons.Material.Filled.Build,
+        LineKind.CallResult => Icons.Material.Filled.Reply,
         LineKind.NeedsYou => Icons.Material.Filled.FrontHand,
         LineKind.Info => Icons.Material.Outlined.Info,
         _ => Icons.Material.Filled.Terminal,

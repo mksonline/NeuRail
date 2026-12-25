@@ -61,6 +61,12 @@ public static class Editors
     public const string Tool = "tool";
 
     /// <summary>
+    /// A list of tools, inferred for <c>IReadOnlyList&lt;ToolRef&gt;</c> properties (R7.6): the tools a model may call. A run
+    /// started in the editor can then ask before a call (<see cref="IWidgetContext.RequestApprovalAsync"/>).
+    /// </summary>
+    public const string Tools = "tools";
+
+    /// <summary>
     /// A path inside the document store chosen in the widget's <see cref="Store"/> field (R1.40): set it on a
     /// <see langword="string"/> property; the editor offers the store's files and folders.
     /// </summary>

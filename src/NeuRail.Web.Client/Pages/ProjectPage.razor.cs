@@ -1,7 +1,6 @@
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
-using NeuRail.Core.Widgets;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Components;
 using NeuRail.Web.Client.Editor;
@@ -98,6 +97,7 @@ public sealed partial class ProjectPage : IDisposable
         {
             Session.Model.Changed -= OnEdited;
             Session.RunToHere = null;
+            Session.AnswerApproval = null;
         }
 
         _liveCheck?.Dispose();
@@ -130,6 +130,7 @@ public sealed partial class ProjectPage : IDisposable
 
         Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
         Session.RunToHere = target => RunWorkflowAsync(target, null, runToHere: true);
+        Session.AnswerApproval = AnswerApprovalAsync;
         model.Changed += OnEdited;
         if (loaded.Upgrades.Count > 0)
         {
@@ -466,6 +467,9 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
+    // Takes back the last one-click fix (R7.16).
+    private void UndoFix() => Session?.Model.Undo();
+
     private Task ToggleLockAsync() => _canvas!.SetLockedAsync(!_canvas.Locked);
 
     private Task SetPanelModeAsync(WidgetPanelMode mode) => SavePreferenceAsync(new PreferencesChangeDto(WidgetPanel: mode));
@@ -563,7 +567,7 @@ public sealed partial class ProjectPage : IDisposable
         await RunWorkflowAsync(null, new ChatRequestDto(message, session.Chat.History, session.Chat.Id));
         var answer = session.Run.LastAnswer;
         var failure = session.Run.Steps.Values.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Message
-            ?? session.Run.Issues.FirstOrDefault()?.Issue.Message
+            ?? session.Run.Issues.FirstOrDefault()?.Message
             ?? "No Chat widget answered. Check that Chat's Question isn't linked.";
         session.Chat.Add(new ChatEntry(message, answer?.WidgetId, answer?.Answer, answer is null ? failure : null));
         _inspectorTab = StepInspector.ChatTab;
@@ -670,6 +674,31 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
+    // Answers what a widget asks before it acts (R7.7); the run's stream reports the answer it took.
+    private async Task<bool> AnswerApprovalAsync(ApprovalRequested asked, bool allow)
+    {
+        if (Session?.Run.RunId is not { } runId)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (await Editor.AnswerApprovalAsync(runId, asked.Id, allow, PageToken))
+            {
+                return true;
+            }
+
+            Snackbar.Add("The run no longer waits for this answer.", Severity.Info);
+        }
+        catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
+        {
+            Snackbar.Add(exception.Message, Severity.Warning);
+        }
+
+        return false;
+    }
+
     // The workflow's pinned sample data (DEC-091); without it the editor works as before.
     private async Task LoadPinsAsync(EditorSession session)
     {
@@ -742,14 +771,12 @@ public sealed partial class ProjectPage : IDisposable
         }
     }
 
-    // The tools the workflow's Run Tool widgets name.
+    // The tools the workflow's widgets name.
     private static List<string> ToolNames(EditorSession session) =>
     [
         .. session.Model.Nodes
-            .SelectMany(node => (node.Descriptor?.Properties ?? []).Where(property => property.Editor == Editors.Tool).Select(property => node.ValueOf(property)))
-            .Select(value => value is System.Text.Json.Nodes.JsonValue text && text.TryGetValue<string>(out var name) ? name : null)
-            .OfType<string>()
-            .Where(name => name.Length > 0)
+            .SelectMany(node => node.Descriptor?.NamedTools(node.Properties) ?? [])
+            .Select(tool => tool.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase),
     ];
 

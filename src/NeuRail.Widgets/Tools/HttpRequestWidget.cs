@@ -43,6 +43,10 @@ public sealed class HttpRequestWidget : WidgetBase
     public string? Body { get; set; }
 
     /// <inheritdoc />
+    /// <remarks>Any method but GET writes, so it is sent on every run; a GET may be reused.</remarks>
+    public override bool ActsOutsideRun => Method != HttpMethodChoice.Get;
+
+    /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))

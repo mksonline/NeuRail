@@ -332,9 +332,9 @@ public sealed partial class OntologyPage : IAsyncDisposable
             Model.Saved(saved);
             OnChecked();
         }
-        catch (ApiException exception) when (exception.Errors.ContainsKey("name"))
+        catch (ApiException exception) when (exception.Errors.ContainsKey("name") || exception.Errors.ContainsKey("reason"))
         {
-            Error = string.Join(" ", exception.Errors["name"]);
+            Error = exception.Explanation;
         }
     });
 

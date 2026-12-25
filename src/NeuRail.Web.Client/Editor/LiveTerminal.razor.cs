@@ -1,3 +1,4 @@
+using NeuRail.Core.Validation;
 using Microsoft.AspNetCore.Components;
 using NeuRail.Core.Runs;
 using NeuRail.Web.Client.Api;
@@ -31,6 +32,13 @@ public sealed partial class LiveTerminal
     [Parameter]
     public bool HasEdits { get; set; }
 
+    /// <summary>
+    /// Whether the run waits for an answer to a widget's question (R7.7). It isn't a pause: the toolbar's Step and Continue
+    /// stay off.
+    /// </summary>
+    [Parameter]
+    public bool Waiting { get; set; }
+
     /// <summary>Gets or sets whether a run is in progress.</summary>
     [Parameter]
     public bool IsRunning { get; set; }
@@ -40,7 +48,7 @@ public sealed partial class LiveTerminal
     /// and advice, each opening its widget.
     /// </summary>
     [Parameter]
-    public IReadOnlyList<CheckIssueDto> Problems { get; set; } = [];
+    public IReadOnlyList<ValidationIssue> Problems { get; set; } = [];
 
     /// <summary>Gets or sets the run's steps in order, for the timeline (R3.5).</summary>
     [Parameter]
@@ -53,6 +61,10 @@ public sealed partial class LiveTerminal
     /// <summary>Gets or sets a widget's label by id.</summary>
     [Parameter]
     public Func<string, string> LabelOf { get; set; } = id => id;
+
+    /// <summary>Gets or sets what to call a part of a frame by its position: <c>item 3</c>, or <c>task 2</c> for a helper's.</summary>
+    [Parameter]
+    public Func<int, string> PlaceOf { get; set; } = index => IterationState.PlaceText(index, isTask: false);
 
     /// <summary>Gets or sets whether the Developer view is on.</summary>
     [Parameter]
@@ -78,7 +90,8 @@ public sealed partial class LiveTerminal
 
     private string StateText => Paused switch
     {
-        { } paused => PausedText(paused, LabelOf),
+        { } paused => PausedText(paused, LabelOf, PlaceOf),
+        _ when Waiting => "Waiting for your answer.",
         _ when IsRunning => "Running.",
         _ => IdleText(Problems.Count),
     };
@@ -99,32 +112,36 @@ public sealed partial class LiveTerminal
     /// <param name="problems">The open problems.</param>
     /// <param name="labelOf">A widget's label by id.</param>
     /// <returns>One line per problem.</returns>
-    public static IReadOnlyList<ConsoleEntry> ProblemLines(IReadOnlyList<CheckIssueDto> problems, Func<string, string> labelOf)
+    public static IReadOnlyList<ConsoleEntry> ProblemLines(IReadOnlyList<ValidationIssue> problems, Func<string, string> labelOf)
     {
         ArgumentNullException.ThrowIfNull(problems);
         ArgumentNullException.ThrowIfNull(labelOf);
         return [.. problems.Select((item, index) => new ConsoleEntry(
             index + 1,
-            item.WidgetId,
-            RunMonitor.LevelOf(item.Issue.Severity),
-            (item.WidgetId is { } widget ? labelOf(widget) + ": " : string.Empty) + RunMonitor.IssueLine(item.Issue))
+            item.Target?.WidgetId,
+            RunMonitor.LevelOf(item.Severity),
+            (item.Target?.WidgetId is { } widget ? labelOf(widget) + ": " : string.Empty) + RunMonitor.IssueLine(item))
         {
             Kind = LineKind.Issue,
+            Target = item.Target,
+            Fix = item.Fix,
         })];
     }
 
     /// <summary>Where a paused run waits, in words: before a widget or at one of its checkpoints, and in which item.</summary>
     /// <param name="paused">The pause.</param>
     /// <param name="labelOf">A widget's label by id.</param>
+    /// <param name="placeOf">What to call the part of the frame it is in, by its position.</param>
     /// <returns>Such as <c>Paused before LLM Chat.</c></returns>
-    public static string PausedText(RunPaused paused, Func<string, string> labelOf)
+    public static string PausedText(RunPaused paused, Func<string, string> labelOf, Func<int, string> placeOf)
     {
         ArgumentNullException.ThrowIfNull(paused);
         ArgumentNullException.ThrowIfNull(labelOf);
+        ArgumentNullException.ThrowIfNull(placeOf);
         var where = paused.Breakpoint == WidgetBase.BreakpointBefore
             ? $"Paused before {labelOf(paused.WidgetId)}"
             : $"Paused in {labelOf(paused.WidgetId)} at \"{paused.Breakpoint}\"";
-        return paused.Item is { } item ? $"{where}, item {item + 1}." : where + ".";
+        return paused.Item is { } item ? $"{where}, {placeOf(item)}." : where + ".";
     }
 
     /// <inheritdoc />

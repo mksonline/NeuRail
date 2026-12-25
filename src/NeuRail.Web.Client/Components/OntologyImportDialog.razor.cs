@@ -23,6 +23,11 @@ public sealed partial class OntologyImportDialog : ApiPageBase
 
     private string Name { get; set; } = string.Empty;
 
+    private string Reason { get; set; } = string.Empty;
+
+    // The server asks when the file labels a column lower than NeuRail found it (R7.14); the answer stays in view.
+    private bool AsksWhy => Reason.Length > 0 || HasProblem("reason");
+
     private string? NameError => Name.Length > 0 && !ReferenceNames.IsValid(Name.Trim()) ? ReferenceNames.Rule : ProblemText("name");
 
     private bool CanImport => !Busy && _content is not null && (Name.Length == 0 || ReferenceNames.IsValid(Name.Trim()));
@@ -48,6 +53,7 @@ public sealed partial class OntologyImportDialog : ApiPageBase
     private Task ChooseAsync(InputFileChangeEventArgs args) => RunAsync(async () =>
     {
         _content = null;
+        Reason = string.Empty;
         FileName = null;
         var file = args.File;
         if (file.Size > OntologyLimits.MaxBytes)
@@ -65,8 +71,9 @@ public sealed partial class OntologyImportDialog : ApiPageBase
         async () =>
         {
             var name = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim();
-            var imported = await Ontologies.ImportOntologyAsync(new OntologyImportDto(FileName!, _content!, name), PageToken);
+            var imported = await Ontologies.ImportOntologyAsync(new OntologyImportDto(FileName!, _content!, name, string.IsNullOrWhiteSpace(Reason) ? null : Reason.Trim()), PageToken);
             Dialog.Close(DialogResult.Ok(imported));
         },
-        "name");
+        "name",
+        "reason");
 }

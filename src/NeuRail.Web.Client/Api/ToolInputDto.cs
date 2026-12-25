@@ -10,6 +10,7 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="Environment">Environment variable name → API key name.</param>
 /// <param name="TimeoutSeconds">The time limit, 1 to 600 seconds.</param>
 /// <param name="AllowNetwork">Whether the script may use the network.</param>
+/// <param name="OnlyReads">Whether the script only reads and changes nothing; left out, it counts as changing something.</param>
 public sealed record ToolInputDto(
     string Name,
     string? Description,
@@ -19,4 +20,5 @@ public sealed record ToolInputDto(
     IReadOnlyList<ToolPortDto>? Outputs = null,
     IReadOnlyDictionary<string, string>? Environment = null,
     int TimeoutSeconds = 30,
-    bool AllowNetwork = false);
+    bool AllowNetwork = false,
+    bool OnlyReads = false);

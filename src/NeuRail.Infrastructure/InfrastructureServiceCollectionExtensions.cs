@@ -63,6 +63,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OpenAICompatibleCredentialKind>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, ClaudeCredentialKind>());
         // A database engine (DEC-128) is one class and one line here; the credential form, the readers and QueryGuard follow.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, SqliteEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<DatabaseEngine, SqlServerEngine>());
@@ -123,6 +124,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<Tools.ToolOptions>();
         services.TryAddSingleton<Readiness.EnvironmentDetector>();
         services.TryAddScoped<Tools.ToolRunGate>();
+        services.TryAddScoped<Tools.ToolCatalog>();
+        services.TryAddScoped<IToolCatalog>(provider => provider.GetRequiredService<Tools.ToolCatalog>());
         services.TryAddScoped<IToolRunner, Tools.ToolRunner>();
         services.TryAddSingleton<Media.MediaPrograms>();
         services.TryAddScoped<ISpeechEngines, Media.SpeechEngines>();

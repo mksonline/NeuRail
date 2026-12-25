@@ -8,7 +8,7 @@
             @foreach (var tool in Tools)
             {
                 <MudPaper Outlined="true" Class="pa-3" @key="tool.Id" id="@($"confirm-{tool.Name}")">
-                    <MudText Typo="Typo.subtitle1"><strong>@tool.Name</strong> · @(tool.Language == ToolLanguage.Python ? "Python" : "PowerShell") · @(tool.AllowNetwork ? "may use the network" : "no network") · @tool.TimeoutSeconds s</MudText>
+                    <MudText Typo="Typo.subtitle1"><strong>@tool.Name</strong> · @(tool.Language == ToolLanguage.Python ? "Python" : "PowerShell") · @(tool.AllowNetwork ? "may use the network" : "no network") · @(tool.OnlyReads ? "only reads" : "may change something") · @tool.TimeoutSeconds s</MudText>
                     @if (tool.Description is not null)
                     {
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">@tool.Description</MudText>

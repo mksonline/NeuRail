@@ -97,6 +97,60 @@ internal static class RunGuards
         return issues;
     }
 
+    /// <summary>
+    /// The settings someone chose that the model behind them doesn't take, today a temperature for Claude (R7.2, DEC-137):
+    /// it isn't sent, and Check says so, once per widget. A widget's default isn't a choice, so it says nothing.
+    /// </summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <param name="db">The workspace-scoped database.</param>
+    /// <param name="kinds">The credential kinds, which know what their models take.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>Advice only; it never stops a run.</returns>
+    public static async Task<List<ValidationIssue>> UnusedSettingsAsync(
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialKindRegistry kinds, CancellationToken cancellationToken)
+    {
+        var without = kinds.Kinds.Where(kind => !kind.TakesTemperature).ToDictionary(kind => kind.Id, kind => kind.Name, StringComparer.Ordinal);
+        var credentials = (await db.Credentials.AsNoTracking().Where(row => without.Keys.Contains(row.Kind)).Select(row => new { row.Name, row.Kind }).ToListAsync(cancellationToken))
+            .ToDictionary(row => row.Name, row => without[row.Kind], StringComparer.OrdinalIgnoreCase);
+        if (credentials.Count == 0)
+        {
+            return [];
+        }
+
+        var assistants = await db.Assistants.AsNoTracking().Where(row => row.Temperature != null).Select(row => new { row.Name, row.CredentialName }).ToListAsync(cancellationToken);
+        var issues = new List<ValidationIssue>();
+        for (var i = 0; i < workflow.Widgets.Count; i++)
+        {
+            var found = Find(workflow.Widgets[i], catalog).ToList();
+            foreach (var (property, value) in found)
+            {
+                var name = Text(value)?.Trim() ?? string.Empty;
+                if (property.Editor == Editors.Credential && credentials.TryGetValue(name, out var provider)
+                    && found.FirstOrDefault(each => each.Property.Id == TemperatureProperty) is { Property: { } temperature, Value: { } set }
+                    && !JsonNode.DeepEquals(set, temperature.Default))
+                {
+                    issues.Add(NotSent($"{provider} takes no temperature, so the one set here isn't sent.", temperature.Id));
+                }
+                else if (property.Editor == Editors.Assistant
+                    && assistants.FirstOrDefault(row => string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase)) is { } assistant
+                    && credentials.TryGetValue(assistant.CredentialName, out provider))
+                {
+                    issues.Add(NotSent($"{provider} takes no temperature, so the one the assistant \"{assistant.Name}\" sets isn't sent.", property.Id));
+                }
+            }
+
+            ValidationIssue NotSent(string message, string property) =>
+                ValidationIssue.Info(IssueCodes.InvalidPropertyValue, message, "Clear it, and say in the prompt how free or strict the answer should be.")
+                    .AtPath($"widgets[{i}].properties.{property}");
+        }
+
+        return issues;
+    }
+
+    // The property of the widgets that call a model (ModelWidgetBase).
+    private const string TemperatureProperty = "temperature";
+
     /// <summary>Checks the workflow's tools and allows the confirmed ones.</summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog.</param>
@@ -109,7 +163,7 @@ internal static class RunGuards
     public static async Task<List<ValidationIssue>> ToolsAsync(
         WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, Guid projectId, ToolOptions options, ToolRunGate gate, CancellationToken cancellationToken)
     {
-        var uses = Find(workflow, catalog, Editors.Tool).Where(found => Text(found.Value) is { Length: > 0 }).ToList();
+        var uses = WorkflowReferences.NamedTools(workflow, catalog).ToList();
         if (uses.Count == 0)
         {
             return [];
@@ -120,11 +174,11 @@ internal static class RunGuards
             return [.. uses.Select(found => ValidationIssue.Error(
                     IssueCodes.ToolsDisabled,
                     "Tools are turned off on this server.",
-                    "Ask an administrator to turn tools on; until then, remove Run Tool to run the rest.")
+                    "Ask an administrator to turn tools on; until then, remove the tools from the workflow to run the rest.")
                 .AtPath(found.Path))];
         }
 
-        var names = uses.Select(found => Text(found.Value)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var names = uses.Select(found => found.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var tools = await db.Tools.AsNoTracking().Where(tool => names.Contains(tool.Name)).ToListAsync(cancellationToken);
         var toolIds = tools.Select(tool => tool.Id).ToList();
         var confirmed = await db.ToolConfirmations.AsNoTracking()
@@ -142,7 +196,7 @@ internal static class RunGuards
                 continue;
             }
 
-            issues.AddRange(uses.Where(found => string.Equals(Text(found.Value), tool.Name, StringComparison.OrdinalIgnoreCase)).Select(found => ValidationIssue.Error(
+            issues.AddRange(uses.Where(found => string.Equals(found.Name, tool.Name, StringComparison.OrdinalIgnoreCase)).Select(found => ValidationIssue.Error(
                     IssueCodes.ToolNotConfirmed,
                     $"This project hasn't confirmed the tool {tool.Name}{(confirmed.Any(row => row.ToolId == tool.Id) ? " since it changed" : string.Empty)}.",
                     "Read the tool's script and confirm it when NeuRail asks, then run again.")
@@ -226,6 +280,17 @@ internal static class RunGuards
                 continue;
             }
 
+            foreach (var named in descriptor.NamedTools(node.Properties))
+            {
+                var name = named.Name.Trim();
+                if (tools.FirstOrDefault(tool => string.Equals(tool.Name, name, StringComparison.OrdinalIgnoreCase)) is { } tool && (tool.AllowNetwork || !isolated))
+                {
+                    issues.Add(Outside(node, descriptor, $"widgets[{i}].properties.{named.Path}", tool.AllowNetwork
+                        ? $"the tool \"{name}\", which may use the network"
+                        : $"the tool \"{name}\", which this server can't keep off the network"));
+                }
+            }
+
             foreach (var property in descriptor.Properties)
             {
                 var value = Text(node.Properties?[property.Id])?.Trim();
@@ -236,9 +301,6 @@ internal static class RunGuards
                     Editors.Assistant when (value is { Length: > 0 } ? value : configuration?.DefaultAssistant) is { Length: > 0 } assistantName
                         && !LocalCredential(assistants.FirstOrDefault(assistant => string.Equals(assistant.Name, assistantName, StringComparison.OrdinalIgnoreCase))?.CredentialName)
                         => $"the assistant \"{assistantName}\", whose credential isn't local",
-                    Editors.Tool when value is { Length: > 0 } && tools.FirstOrDefault(tool => string.Equals(tool.Name, value, StringComparison.OrdinalIgnoreCase)) is { } tool
-                        && (tool.AllowNetwork || !isolated)
-                        => tool.AllowNetwork ? $"the tool \"{value}\", which may use the network" : $"the tool \"{value}\", which this server can't keep off the network",
                     Editors.Store when value is { Length: > 0 } && ReferenceSyntax.Store.HasReferences(value)
                         && ReferenceSyntax.Store.ReferencedNames(value).Where(name => !confidential.Contains(name) && labels.Any(store => string.Equals(store.Name, name, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } open
                         => $"the store {string.Join(", ", open)}, which isn't labelled Confidential",
@@ -247,17 +309,19 @@ internal static class RunGuards
                 };
                 if (outside is not null)
                 {
-                    issues.Add(new ValidationIssue(
-                            IssueCodes.ConfidentialToExternal,
-                            severity,
-                            $"{Label(node, descriptor)} would send content from the Confidential store {string.Join(", ", confidential.Order(StringComparer.OrdinalIgnoreCase))} to {outside}.",
-                            "Use a local credential or assistant (Ollama, or one on a private address), or relabel the store if its content isn't confidential.")
-                        .AtPath(path));
+                    issues.Add(Outside(node, descriptor, path, outside));
                 }
             }
         }
 
         return issues;
+
+        ValidationIssue Outside(WidgetNode node, WidgetDescriptor descriptor, string path, string to) => new ValidationIssue(
+                IssueCodes.ConfidentialToExternal,
+                severity,
+                $"{Label(node, descriptor)} would send content from the Confidential store {string.Join(", ", confidential.Order(StringComparer.OrdinalIgnoreCase))} to {to}.",
+                "Use a local credential or assistant (Ollama, or one on a private address), or relabel the store if its content isn't confidential.")
+            .AtPath(path);
     }
 
     // The widgets that carry confidential content: downstream of a source by links, and also any widget whose Expression
@@ -356,17 +420,6 @@ internal static class RunGuards
             if (node.Properties[property.Id] is { } value)
             {
                 yield return (property, value);
-            }
-        }
-    }
-
-    private static IEnumerable<(string Path, JsonNode Value)> Find(WorkflowDocument workflow, IWidgetCatalog catalog, string editor)
-    {
-        for (var i = 0; i < workflow.Widgets.Count; i++)
-        {
-            foreach (var (property, value) in Find(workflow.Widgets[i], catalog).Where(found => found.Property.Editor == editor))
-            {
-                yield return ($"widgets[{i}].properties.{property.Id}", value);
             }
         }
     }

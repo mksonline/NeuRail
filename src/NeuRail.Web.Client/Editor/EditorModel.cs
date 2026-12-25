@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Model;
+using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Web.Client.Editor;
@@ -78,6 +79,7 @@ public sealed partial class EditorModel
         _name = workflow.Name;
         _nodes.Clear();
         _links.Clear();
+        _fixes.Clear();
         _loops = null;
         foreach (var widget in workflow.Widgets)
         {
@@ -216,6 +218,7 @@ public sealed partial class EditorModel
 
         _nodes.Remove(node);
         RemovedNode(id);
+        ForgetFixes(id);
         foreach (var link in _links.Where(link => link.From.WidgetId == id || link.To.WidgetId == id).ToList())
         {
             _links.Remove(link);
@@ -270,29 +273,33 @@ public sealed partial class EditorModel
     /// <param name="value">The value, or <see langword="null"/> for the default.</param>
     public void SetProperty(string id, string propertyId, JsonNode? value)
     {
+        if (Write(id, propertyId, value))
+        {
+            ForgetFixes(id, propertyId);
+            Touch(Find(id));
+        }
+    }
+
+    // Sets or removes the value; false when that changes nothing. The caller touches the widget.
+    private bool Write(string id, string propertyId, JsonNode? value)
+    {
         if (Find(id) is not { } node)
         {
-            return;
+            return false;
         }
 
         if (value is null)
         {
-            if (!node.Properties.Remove(propertyId))
-            {
-                return;
-            }
+            return node.Properties.Remove(propertyId);
         }
-        else
+
+        if (node.Properties.TryGetPropertyValue(propertyId, out var current) && JsonNode.DeepEquals(current, value))
         {
-            if (node.Properties.TryGetPropertyValue(propertyId, out var current) && JsonNode.DeepEquals(current, value))
-            {
-                return;
-            }
-
-            node.Properties[propertyId] = value.Parent is null ? value : value.DeepClone();
+            return false;
         }
 
-        Touch(node);
+        node.Properties[propertyId] = value.Parent is null ? value : value.DeepClone();
+        return true;
     }
 
     /// <summary>
@@ -321,9 +328,9 @@ public sealed partial class EditorModel
             return "A widget can't feed itself. Link it to another widget.";
         }
 
-        if (!_dataTypes.CanLink(output.DataType, input.DataType))
+        if (LinkRules.Types(from, output, to, input, _dataTypes) is { } misfit)
         {
-            return $"{source.DisplayName}'s {output.Label} gives {output.DataType}, but {target.DisplayName}'s {input.Label} takes {input.DataType}. Link it to an input that takes {output.DataType}.";
+            return $"{misfit.Message} {misfit.Recommendation}";
         }
 
         if (name is not null && (!input.Multiple || !target.NamesOf(to.PortId).Contains(name)))

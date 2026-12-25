@@ -8,6 +8,9 @@ namespace NeuRail.Core.Widgets;
 /// <param name="Name">The tool's name, as shown on the Tools page.</param>
 public readonly record struct ToolRef(string Name)
 {
+    /// <summary>The most tools one widget may list (<c>IReadOnlyList&lt;ToolRef&gt;</c>, <see cref="Editors.Tools"/>); a model picks badly from more.</summary>
+    public const int MaxPerWidget = 20;
+
     /// <summary>Whether no tool is chosen.</summary>
     public bool IsEmpty => string.IsNullOrWhiteSpace(Name);
 

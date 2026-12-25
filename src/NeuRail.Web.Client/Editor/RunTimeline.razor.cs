@@ -25,7 +25,7 @@ public sealed partial class RunTimeline
         (ReferenceEquals(entry, RunMonitor.SlowestOf(Entries)) ? " ⏱" : string.Empty)
         + (ReferenceEquals(entry, RunMonitor.CostliestOf(Entries)) ? " ¤" : string.Empty);
 
-    private string NameOf(TimelineEntry entry) => entry.Item is { } item ? $"{LabelOf(entry.WidgetId)} (item {item + 1})" : LabelOf(entry.WidgetId);
+    private string NameOf(TimelineEntry entry) => entry.Item is { } item ? $"{LabelOf(entry.WidgetId)} ({IterationState.PlaceText(item, entry.IsTask)})" : LabelOf(entry.WidgetId);
 
     /// <summary>A step's time as the timeline shows it.</summary>
     /// <param name="entry">The step.</param>

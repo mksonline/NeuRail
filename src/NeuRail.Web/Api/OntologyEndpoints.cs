@@ -3,6 +3,7 @@ using NeuRail.Core.References;
 using NeuRail.Core.Validation;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Ontologies;
@@ -122,6 +123,16 @@ internal static partial class OntologyEndpoints
     private static async Task<Results<ValidationProblem, Created<OntologyDto>>> AddAsync(
         OntologyInputDto input, string auditType, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
+        var read = OntologySerializer.Read(input.Document, input.Format).Document;
+        var personal = read is null ? [] : OntologyLabels.Personal(null, read, await PersonalColumns.FindAsync(db, read, cancellationToken));
+        var reason = ApiEndpoints.Optional(input.Reason);
+
+        // An override by name has its reason in the document, which the checks saw to; only what the values say is asked here.
+        if (AskWhy(personal, reason) is { } unsaid)
+        {
+            return unsaid;
+        }
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var row = new OntologyRecord
         {
@@ -145,10 +156,15 @@ internal static partial class OntologyEndpoints
             return lost;
         }
 
-        var read = OntologySerializer.Read(row.Document, row.Format).Document;
-        await AuditLoweredAsync(audit, actor, db, row.Name, read is null ? [] : OntologyLabels.Overrides(read), null);
+        await AuditLoweredAsync(audit, actor, db, row.Name, read is null ? [] : OntologyLabels.Together(OntologyLabels.Overrides(read), personal), reason);
         return TypedResults.Created($"/api/v1/ontologies/{row.Id}", await ToDtoAsync(db, row, cancellationToken));
     }
+
+    // Lowering a label needs a reason (spec §5.5b): the request's, or the override's in the document.
+    private static ValidationProblem? AskWhy(List<(string Change, string? Why)> lowered, string? reason) =>
+        reason is not null || lowered.TrueForAll(change => change.Why is not null) ? null : TypedResults.ValidationProblem(
+            new Dictionary<string, string[]> { ["reason"] = [$"Say why {string.Join(", ", lowered.Where(change => change.Why is null).Select(change => change.Change))} may be shown: lower it on the Data Map's 🔒, or add neurail.sensitivity_override with a reason."] },
+            title: ProblemTitle);
 
     // Each lowered label its own entry (who, when, from, to and why), after the save.
     private static async Task AuditLoweredAsync(
@@ -156,9 +172,12 @@ internal static partial class OntologyEndpoints
     {
         foreach (var (change, why) in lowered)
         {
-            var because = reason ?? why;
+            // The log cuts a long subject at its end, where the reason is: shorten what comes before it instead.
+            var because = (reason ?? why) is { } given ? $" ({given})" : string.Empty;
+            var said = $"{name}: {change}";
+            var room = Math.Max(AuditEvent.MaxSubjectLength - because.Length, 40);
             await audit.WriteAsync(
-                new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, $"{name}: {change}{(because is null ? string.Empty : $" ({because})")}"),
+                new AuditEntry(AuditEventTypes.OntologySensitivityLowered, actor.UserId, db.CurrentWorkspaceId, (said.Length > room ? said[..(room - 1)] + "…" : said) + because),
                 CancellationToken.None);
         }
     }
@@ -190,13 +209,12 @@ internal static partial class OntologyEndpoints
         var before = OntologySerializer.Read(row.Document, row.Format).Document;
         var after = OntologySerializer.Read(input.Document, input.Format).Document!;
         var removed = RemovedLabel.Read(row.RemovedLabels);
-        var lowered = OntologyLabels.Lowered(before ?? OntologyDocument.Empty, after, removed);
-        if (lowered.Any(change => change.Why is null) && ApiEndpoints.Optional(input.Reason) is null)
+        var lowered = OntologyLabels.Together(
+            OntologyLabels.Lowered(before ?? OntologyDocument.Empty, after, removed),
+            OntologyLabels.Personal(before, after, await PersonalColumns.FindAsync(db, after, cancellationToken)));
+        if (AskWhy(lowered, ApiEndpoints.Optional(input.Reason)) is { } unsaid)
         {
-            // Lowering a label needs a reason (spec §5.5b): the request's, or the override's in the document.
-            return TypedResults.ValidationProblem(
-                new Dictionary<string, string[]> { ["reason"] = [$"Say why {string.Join(", ", lowered.Where(change => change.Why is null).Select(change => change.Change))} may be shown: lower it on the Data Map's 🔒, or add neurail.sensitivity_override with a reason."] },
-                title: ProblemTitle);
+            return unsaid;
         }
 
         var oldName = row.Name;

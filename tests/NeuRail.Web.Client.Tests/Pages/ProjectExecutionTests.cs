@@ -27,8 +27,8 @@ public sealed class ProjectExecutionTests : ClientTestContext
     {
         Api.CheckResult = new CheckResultDto(
             [
-                new CheckIssueDto("llm", ValidationIssue.Error(IssueCodes.ConfidentialToExternal, "LLM Chat would send content from the Confidential store Secret outside.", "Use a local credential.")),
-                new CheckIssueDto(null, ValidationIssue.Warning(IssueCodes.ToolNotConfirmed, "Confirm the tool.")),
+                ValidationIssue.Error(IssueCodes.ConfidentialToExternal, "LLM Chat would send content from the Confidential store Secret outside.", "Use a local credential.").On("llm"),
+                ValidationIssue.Warning(IssueCodes.ToolNotConfirmed, "Confirm the tool."),
             ],
             new CostEstimateDto(1, 1, 120, 40, FakeNeuRailApi.Now),
             [new WidgetUpgradeDto("greeting", 1, 2)]);

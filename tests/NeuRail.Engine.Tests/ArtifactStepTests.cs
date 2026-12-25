@@ -195,6 +195,8 @@ public sealed class ArtifactStepTests
         Assert.Equal("x", raised.WidgetId);
         Assert.StartsWith("Reporter: Value 0 came back empty", raised.Issue.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("sk-proj-abcdefghijklmnopqrstuvwxyz0123456789", raised.Issue.Message, StringComparison.Ordinal);
+        Assert.Null(raised.Issue.Fix);
+        Assert.NotEqual("other", raised.Issue.Target?.WidgetId);
         Assert.True(Assert.Single(second.OfType<WidgetSucceeded>()).FromCache);
         Assert.Equal(raised.Issue, Assert.Single(second.OfType<IssueRaised>()).Issue);
     }

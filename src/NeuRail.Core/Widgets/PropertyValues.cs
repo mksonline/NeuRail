@@ -21,6 +21,7 @@ internal static class PropertyValues
         PropertyKind.Credential => CredentialToJson((CredentialRef)value),
         PropertyKind.Assistant => ((AssistantRef)value).IsEmpty ? null : JsonValue.Create(((AssistantRef)value).Name),
         PropertyKind.Tool => ((ToolRef)value).IsEmpty ? null : JsonValue.Create(((ToolRef)value).Name),
+        PropertyKind.Tools => ((IReadOnlyList<ToolRef>)value).Where(tool => !tool.IsEmpty).ToList() is { Count: > 0 } tools ? new JsonArray([.. tools.Select(tool => (JsonNode)tool.Name)]) : null,
         PropertyKind.File => FileToJson((FileRef)value),
         PropertyKind.Query => ((QueryText)value).IsEmpty ? null : JsonValue.Create(((QueryText)value).Text),
         PropertyKind.Overrides => ((IReadOnlyList<Override>)value) is { Count: > 0 } corrections ? new JsonArray([.. corrections.Select(correction => (JsonNode)correction.ToJson())]) : null,
@@ -61,6 +62,9 @@ internal static class PropertyValues
             case PropertyKind.Tool when TryGetString(node, out var tool):
                 value = new ToolRef(tool);
                 return true;
+            case PropertyKind.Tools when node is JsonArray names && TryGetTools(names, out var tools):
+                value = tools;
+                return true;
             case PropertyKind.Query when TryGetString(node, out var query):
                 value = new QueryText(query);
                 return true;
@@ -91,6 +95,7 @@ internal static class PropertyValues
         PropertyKind.Credential => "a credential name",
         PropertyKind.Assistant => "an assistant name",
         PropertyKind.Tool => "a tool name",
+        PropertyKind.Tools => $"a list of at most {ToolRef.MaxPerWidget} tool names",
         PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",
         PropertyKind.Query => "a query, as text",
         PropertyKind.Overrides => $"a list of at most {Override.MaxPerWidget} corrections, each with subject, kind, action (confirm, choose, edit, regenerate or reject) and basedOn",
@@ -120,7 +125,7 @@ internal static class PropertyValues
         return false;
     }
 
-    private static bool TryGetNumber(JsonNode node, out double number)
+    internal static bool TryGetNumber(JsonNode? node, out double number)
     {
         number = 0;
         if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.Number)
@@ -195,6 +200,29 @@ internal static class PropertyValues
             .Cast<object>()
             .FirstOrDefault(candidate => string.Equals(WidgetMetadata.ToId(candidate.ToString()!), name, StringComparison.OrdinalIgnoreCase));
         return member is not null;
+    }
+
+    private static bool TryGetTools(JsonArray names, out IReadOnlyList<ToolRef> tools)
+    {
+        tools = [];
+        if (names.Count > ToolRef.MaxPerWidget)
+        {
+            return false;
+        }
+
+        var read = new List<ToolRef>(names.Count);
+        foreach (var item in names)
+        {
+            if (!TryGetString(item, out var name))
+            {
+                return false;
+            }
+
+            read.Add(new ToolRef(name));
+        }
+
+        tools = read;
+        return true;
     }
 
     private static bool TryGetOverrides(JsonArray items, out IReadOnlyList<Override> corrections)

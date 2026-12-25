@@ -70,12 +70,12 @@ public sealed class DoodleVideoWidget : WidgetBase
     public string? Store { get; set; }
 
     /// <summary>The video storyboard file in the store: .docx, .txt or .md.</summary>
-    [Property("Video storyboard", Editor = Editors.Path, Placeholder = "e.g. Decks/video.docx",
+    [Property("Video storyboard", Editor = Editors.Path, Extensions = [".docx", ".txt", ".md"], Placeholder = "e.g. Decks/video.docx",
         Description = "An optional VIDEO storyboard (.docx, .txt or .md) with Intro, Outro, SCENE blocks and SPECIAL instructions.")]
     public string? VideoStoryboard { get; set; }
 
     /// <summary>Background music in the store: .mp3, .wav or .m4a.</summary>
-    [Property("Music", Editor = Editors.Path, Placeholder = "e.g. Music/calm.mp3", Description = "Optional background music (.mp3, .wav or .m4a), looped about 18 dB under the voice, with fades, and silent in No music scenes. Not in drafts.")]
+    [Property("Music", Editor = Editors.Path, Extensions = [".mp3", ".wav", ".m4a"], Placeholder = "e.g. Music/calm.mp3", Description = "Optional background music (.mp3, .wav or .m4a), looped about 18 dB under the voice, with fades, and silent in No music scenes. Not in drafts.")]
     public string? Music { get; set; }
 
     /// <summary>The voice's gender; the exact voice is picked per engine and language.</summary>
@@ -118,23 +118,6 @@ public sealed class DoodleVideoWidget : WidgetBase
         if (StoreField.Check(Store, "store") is { } issue)
         {
             yield return issue;
-        }
-
-        foreach (var (value, path, extensions) in new[]
-        {
-            (VideoStoryboard, "videoStoryboard", new[] { ".docx", ".txt", ".md" }),
-            (Music, "music", [".mp3", ".wav", ".m4a"]),
-        })
-        {
-            if (!string.IsNullOrWhiteSpace(value) && !extensions.Contains(Path.GetExtension(value.Trim()).ToLowerInvariant()))
-            {
-                yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"\"{value.Trim()}\" isn't a {string.Join(", ", extensions)} file.", $"Pick a {string.Join(" or ", extensions)} file.").AtPath(path);
-            }
-        }
-
-        if (TargetMinutes is { } minutes && (double.IsNaN(minutes) || minutes < 0.5 || minutes > VideoInstructions.MaxMinutes))
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Target minutes is between 0.5 and 60.", "Set a length between 0.5 and 60 minutes, or leave it empty for the natural pace.").AtPath("targetMinutes");
         }
 
         if (FileOutputs.Check(FileName, VideoExtension) is { } name)

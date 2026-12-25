@@ -11,15 +11,13 @@ namespace NeuRail.Engine;
 /// <param name="outputs">The output values so far, by widget id and port id.</param>
 /// <param name="references">The run's variables, references and known secrets.</param>
 /// <param name="services">The services widgets get.</param>
-/// <param name="timeoutSeconds">The time each widget may take.</param>
 internal sealed class RunState(
     string runId,
     string workspaceId,
     RunOptions options,
     Dictionary<(string WidgetId, string PortId), object> outputs,
     RunReferences references,
-    RunServices services,
-    int timeoutSeconds)
+    RunServices services)
 {
     public string RunId { get; } = runId;
 
@@ -32,8 +30,6 @@ internal sealed class RunState(
     public RunReferences References { get; } = references;
 
     public RunServices Services { get; } = services;
-
-    public int TimeoutSeconds { get; } = timeoutSeconds;
 
     /// <summary>The bytes of artifacts the run may still keep (DEC-092).</summary>
     public RunArtifactBudget ArtifactBudget { get; init; } = new(0);
@@ -59,6 +55,9 @@ internal sealed class RunState(
     /// <summary>Set when the run must stop now, failed or cancelled.</summary>
     public RunStatus? End { get; set; }
 
+    /// <summary>The budget the helper that runs now shares with its frame's owner (DEC-145), or <see langword="null"/>.</summary>
+    public Core.Widgets.CallBudget? HelperBudget { get; set; }
+
     /// <summary>Whether a widget of the current frame item failed or was blocked.</summary>
     public bool ItemFailed { get; set; }
 
@@ -79,7 +78,8 @@ internal sealed class RunState(
 
     /// <summary>
     /// Where the running step sends events as they happen (DEC-081): its trace entries and its pauses inside the widget.
-    /// The runner reads them while the step runs; <see langword="null"/> between steps, when such events are dropped.
+    /// The runner reads them while the step runs; <see langword="null"/> between steps, when such events are dropped. While
+    /// an owner calls a helper (DEC-145) this is the helper's; its events go on into the owner's.
     /// </summary>
     public ChannelWriter<RunEvent>? Live { get; set; }
 

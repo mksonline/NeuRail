@@ -15,9 +15,10 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="Environment">Environment variable name → API key name.</param>
 /// <param name="TimeoutSeconds">The time limit, 1 to 600 seconds.</param>
 /// <param name="AllowNetwork">Whether the script may use the network.</param>
-/// <param name="ScriptHash">The hash a project confirms; it changes with the script, language, network or environment.</param>
+/// <param name="ScriptHash">The hash a project confirms; it changes with the script, language, network, environment or <paramref name="OnlyReads"/>.</param>
 /// <param name="CreatedAt">When it was added (UTC).</param>
 /// <param name="UpdatedAt">When it last changed (UTC).</param>
+/// <param name="OnlyReads">Whether the administrator says it only reads; otherwise it counts as changing something.</param>
 public sealed record ToolDto(
     Guid Id,
     string Name,
@@ -31,4 +32,5 @@ public sealed record ToolDto(
     bool AllowNetwork,
     string ScriptHash,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    bool OnlyReads = false);

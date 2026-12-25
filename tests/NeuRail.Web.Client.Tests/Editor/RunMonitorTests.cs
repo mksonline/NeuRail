@@ -232,7 +232,7 @@ public sealed class RunMonitorTests
 
         Assert.Equal((StepStatus.Failed, "Broke.", "Fix it."), (_monitor.StepOf("a")!.Status, _monitor.StepOf("a")!.Message, _monitor.StepOf("a")!.Recommendation));
         Assert.Equal((StepStatus.Skipped, "It needs A."), (_monitor.StepOf("b")!.Status, _monitor.StepOf("b")!.Message));
-        Assert.Equal([null, "a", "c", "c"], _monitor.Issues.Select(issue => issue.WidgetId));
+        Assert.Equal([null, "a", "c", "c"], _monitor.Issues.Select(issue => issue.Target?.WidgetId));
         Assert.Equal(
             [RunLevel.Info, RunLevel.Info, RunLevel.Error, RunLevel.Warning, RunLevel.Warning, RunLevel.Info, RunLevel.Error, RunLevel.Error],
             _monitor.Console.Select(entry => entry.Level));
@@ -373,6 +373,30 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Apply_FrameWithItsOwnId_ShowsUnderItsOwner()
+    {
+        // The engine names the frame, not the widget that owns it; the second frame starts after the first one's steps.
+        _monitor.Start(null);
+        foreach (var (owner, frame, member) in new[] { ("each", "frame-1", "line"), ("rep", "frame-2", "draft") })
+        {
+            _monitor.Apply(new WidgetStarted(owner));
+            for (var i = 0; i < 2; i++)
+            {
+                _monitor.Apply(new IterationStarted(frame, i));
+                _monitor.Apply(new WidgetStarted(member));
+                _monitor.Apply(new WidgetSucceeded(member, [], 3));
+                _monitor.Apply(new IterationCompleted(frame, i, RunStatus.Succeeded));
+            }
+
+            _monitor.Apply(new WidgetSucceeded(owner, [], 9));
+        }
+
+        Assert.Equal(["each", "each", "rep", "rep"], _monitor.Iterations.Select(item => item.OwnerId));
+        Assert.Contains(_monitor.Console, line => line.WidgetId == "each" && line.Text == "EACH: item 1 started.");
+        Assert.DoesNotContain(_monitor.Console, line => line.Text.Contains("frame-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Apply_RefusedRun_KeepsEachIssuesWidgetAndPrintsOneLineWithItsAdvice()
     {
         // R4.13, R4.14: an issue of a refused run shows on its card and under its field, and the terminal prints every
@@ -383,20 +407,20 @@ public sealed class RunMonitorTests
             Name = "Main",
             Widgets = [new NeuRail.Core.Model.WidgetNode { Id = "llm", Type = "t", Version = 1, Position = new NeuRail.Core.Model.Position(0, 0) }],
         };
-        var monitor = new RunMonitor(id => id.ToUpperInvariant()) { TargetOf = path => NeuRail.Web.Client.Api.IssueTarget.Of(document, path) };
+        var monitor = new RunMonitor(id => id.ToUpperInvariant());
         monitor.Start(null);
 
         monitor.Apply(new RunCompleted(
             RunStatus.Failed,
             [
-                ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.", "Pick another.").AtPath("widgets[0].properties.credential"),
-                ValidationIssue.Warning(IssueCodes.TooManyWidgets, "Too many widgets.").AtPath("widgets"),
+                ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.", "Pick another.").AtPath("widgets[0].properties.credential").In(document),
+                ValidationIssue.Warning(IssueCodes.TooManyWidgets, "Too many widgets.").AtPath("widgets").In(document),
             ],
             0));
 
         var refused = Assert.Single(monitor.Refused);
-        Assert.Equal(("llm", "credential"), (refused.WidgetId, refused.Property));
-        Assert.Equal(["llm", null], monitor.Issues.Select(issue => issue.WidgetId));
+        Assert.Equal(("llm", "credential"), (refused.Target?.WidgetId, refused.Target?.Property));
+        Assert.Equal(["llm", null], monitor.Issues.Select(issue => issue.Target?.WidgetId));
         var lines = monitor.Console.Where(entry => entry.Kind == LineKind.Issue).ToList();
         Assert.Equal(
             [("llm", RunLevel.Error, "FCH5001: The credential \"x\" doesn't exist. Pick another."), (null, RunLevel.Warning, "FCH4007: Too many widgets.")],
@@ -426,7 +450,7 @@ public sealed class RunMonitorTests
         _monitor.Apply(new RunCompleted(RunStatus.Failed, [ValidationIssue.Error(IssueCodes.CredentialNotFound, "Gone.").AtPath("widgets[0].properties.credential")], 0));
 
         Assert.Empty(_monitor.Refused);
-        Assert.Null(Assert.Single(_monitor.Issues).WidgetId);
+        Assert.Null(Assert.Single(_monitor.Issues).Target);
     }
 
     [Fact]
@@ -438,7 +462,7 @@ public sealed class RunMonitorTests
         _monitor.Apply(new WidgetFailed("a", "The file is gone.", "Make it again.") { Code = IssueCodes.FileLinkBroken });
 
         var issue = Assert.Single(_monitor.Issues);
-        Assert.Equal(("a", IssueCodes.FileLinkBroken, IssueSeverity.Error), (issue.WidgetId, issue.Issue.Code, issue.Issue.Severity));
+        Assert.Equal(("a", IssueCodes.FileLinkBroken, IssueSeverity.Error), (issue.Target?.WidgetId, issue.Code, issue.Severity));
         Assert.Equal("A failed (FCH6010): The file is gone. Make it again.", _monitor.Console[^1].Text);
     }
 
@@ -451,7 +475,7 @@ public sealed class RunMonitorTests
 
         _monitor.Apply(stored);
 
-        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(_monitor.Issues).Issue.Code);
+        Assert.Equal(IssueCodes.WidgetFailure, Assert.Single(_monitor.Issues).Code);
         Assert.Equal(StepStatus.Failed, _monitor.StepOf("a")!.Status);
     }
 

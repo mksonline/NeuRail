@@ -55,6 +55,12 @@ public sealed class Tool : IWorkspaceOwned
     public bool AllowNetwork { get; set; }
 
     /// <summary>
+    /// Whether an administrator says the script only reads: it changes nothing outside its run (R7.4, DEC-138). Off unless
+    /// they say so, and part of <see cref="ScriptHash"/> when on, because an agent asks before a tool that changes something.
+    /// </summary>
+    public bool OnlyReads { get; set; }
+
+    /// <summary>
     /// A hash of what the tool runs and may reach (language, script, network, environment): a project confirms a tool
     /// for this hash, so a changed script needs a new confirmation.
     /// </summary>

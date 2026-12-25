@@ -14,9 +14,11 @@ public static class EngineServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="options">The engine's limits; the defaults when <see langword="null"/>.</param>
     /// <returns>The service collection, for chaining.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A limit in <see cref="EngineOptions.WidgetTimeouts"/> is below 1, so a host stops at its start and not at the first run.</exception>
     public static IServiceCollection AddNeuRailEngine(this IServiceCollection services, EngineOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(services);
+        options?.CheckWidgetTimeouts();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(options ?? new EngineOptions());
         services.TryAddSingleton<WorkflowValidator>();

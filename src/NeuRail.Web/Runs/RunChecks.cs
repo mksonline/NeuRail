@@ -9,7 +9,6 @@ using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
 using NeuRail.Infrastructure.Tools;
 using NeuRail.Web.Api;
-using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -29,6 +28,7 @@ namespace NeuRail.Web.Runs;
 /// <param name="requirements">Checks a widget's <c>[Requires]</c> entries.</param>
 /// <param name="limits">The configured limits.</param>
 /// <param name="databases">The database credential kind, which knows each engine's query dialect and store.</param>
+/// <param name="kinds">The credential kinds, which know what their models take.</param>
 internal sealed class RunChecks(
     NeuRailDbContext db,
     IWidgetCatalog catalog,
@@ -38,7 +38,8 @@ internal sealed class RunChecks(
     EnvironmentDetector environment,
     IRequirementChecker requirements,
     NeuRailLimits limits,
-    DatabaseCredentialKind databases)
+    DatabaseCredentialKind databases,
+    CredentialKindRegistry kinds)
 {
     /// <summary>The checks that stop a run before it starts; every issue is an error.</summary>
     /// <param name="workflow">The workflow to run.</param>
@@ -50,10 +51,14 @@ internal sealed class RunChecks(
         WorkflowDocument workflow, Guid projectId, ProjectConfiguration? configuration, CancellationToken cancellationToken)
     {
         var issues = await WorkflowReferences.CheckAsync(workflow, catalog, db, databases, IssueSeverity.Error, string.Empty, cancellationToken, configuration);
+        issues.AddRange(workflow.Widgets.SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
+            ? descriptor.Properties.Select(property => ReferenceRules.Misplaced(property, node.Properties?[property.Id])).OfType<ValidationIssue>()
+                .Select(issue => issue.AtPath($"widgets[{i}].properties.{issue.Path}"))
+            : []));
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity == IssueSeverity.Error));
         issues.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, projectId, toolOptions.Value, gate, cancellationToken));
         issues.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, databases, configuration, environment, IssueSeverity.Error, cancellationToken));
-        return issues;
+        return [.. issues.Select(issue => issue.In(workflow))];
     }
 
     /// <summary>
@@ -90,6 +95,8 @@ internal sealed class RunChecks(
         // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
 
+        issues.AddRange(await RunGuards.UnusedSettingsAsync(workflow, catalog, db, kinds, cancellationToken));
+
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
             var node = workflow.Widgets[i];
@@ -109,13 +116,8 @@ internal sealed class RunChecks(
             }
         }
 
+        issues = [.. issues.Select(issue => issue.In(workflow))];
         ProjectReadOptions.Default.CapIssues(issues);
         return issues;
     }
-
-    /// <summary>The widget an issue's path points into, and the property when it points into one, such as <c>widgets[2].properties.model</c>.</summary>
-    /// <param name="workflow">The workflow the path is in.</param>
-    /// <param name="path">The issue's path.</param>
-    /// <returns>The widget's id and the property's id; each <see langword="null"/> when the path isn't inside one.</returns>
-    public static IssueTarget WidgetOf(WorkflowDocument workflow, string? path) => IssueTarget.Of(workflow, path);
 }

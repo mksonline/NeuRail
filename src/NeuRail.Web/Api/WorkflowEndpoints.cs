@@ -46,7 +46,7 @@ internal static class WorkflowEndpoints
             ? TypedResults.Ok(new WorkflowDto(row.Version, ApiEndpoints.Utc(row.UpdatedAt), document)
             {
                 // No version change is silent (R4.17): the editor lists what opening upgraded, until it is saved.
-                Upgrades = [.. read.Issues.Where(issue => issue.Code == Core.Validation.IssueCodes.WidgetMigrated).Select(issue => CheckIssueDto.Of(document, issue))],
+                Upgrades = [.. read.Issues.Where(issue => issue.Code == Core.Validation.IssueCodes.WidgetMigrated).Select(issue => issue.In(document))],
             })
             : TypedResults.Problem(
                 statusCode: StatusCodes.Status422UnprocessableEntity,

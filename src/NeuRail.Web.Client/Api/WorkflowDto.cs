@@ -1,3 +1,4 @@
+using NeuRail.Core.Validation;
 using NeuRail.Core.Model;
 
 namespace NeuRail.Web.Client.Api;
@@ -13,5 +14,5 @@ public sealed record WorkflowDto(int Version, DateTime UpdatedAt, WorkflowDocume
     /// changed in the migration's own words. <see cref="Document"/> already holds the upgrade; the stored copy changes
     /// only when it is saved. Empty when nothing was upgraded.
     /// </summary>
-    public IReadOnlyList<CheckIssueDto> Upgrades { get; init; } = [];
+    public IReadOnlyList<ValidationIssue> Upgrades { get; init; } = [];
 }

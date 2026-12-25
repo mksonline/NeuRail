@@ -198,7 +198,7 @@ public sealed class DocumentWriterWidgetTests
     {
         var widget = new DocumentWriterWidget { Word = false, Pdf = false, Markdown = false, Title = new string('t', 201) };
 
-        Assert.Equal(["word", "title"], widget.Validate().Select(issue => issue.Path));
+        Assert.Equal(["title", "word"], WidgetValidator.Validate(widget).Select(issue => issue.Path));
     }
 
     [Fact]

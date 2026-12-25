@@ -8,6 +8,7 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
+using NeuRail.Infrastructure.Descriptions;
 using NeuRail.Infrastructure.Ontologies;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -43,8 +44,13 @@ internal static partial class OntologyEndpoints
         var read = OntologySerializer.Read(text, input.Format);
         var context = await ContextAsync(db, read.Document, suggested, cancellationToken);
         var result = OntologyValidator.Default.Check(text, input.Format, context);
-        return TypedResults.Ok(new OntologyCheckResultDto([.. result.Issues.Select(issue => new OntologyIssueDto(issue, result.Positions.Find(issue.Path)))]));
+        var issues = result.Issues.Concat(await PersonalWarningsAsync(db, read.Document, cancellationToken));
+        return TypedResults.Ok(new OntologyCheckResultDto([.. issues.Select(issue => new OntologyIssueDto(issue, result.Positions.Find(issue.Path)))]));
     }
+
+    // Only the server knows which values looked personal (R7.14).
+    private static async Task<IEnumerable<ValidationIssue>> PersonalWarningsAsync(NeuRailDbContext db, OntologyDocument? document, CancellationToken cancellationToken) =>
+        document is null ? [] : OntologyLabels.Warnings(document, await PersonalColumns.FindAsync(db, document, cancellationToken));
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<OntologyDto>>> RefreshAsync(
         Guid id, OntologyRefreshDto input, HttpContext context, NeuRailDbContext db, OntologySuggestions suggestions, OntologyHelpers helpers, AuditLog audit,

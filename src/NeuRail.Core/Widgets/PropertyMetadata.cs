@@ -1,5 +1,6 @@
 using System.Reflection;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Descriptors;
 
 namespace NeuRail.Core.Widgets;
 
@@ -13,6 +14,26 @@ namespace NeuRail.Core.Widgets;
 internal sealed record PropertyMetadata(
     string Id, PropertyInfo Property, PropertyAttribute Attribute, PropertyKind Kind, Type ValueType, string Editor)
 {
+    /// <summary>What the browser and the shared rules see of the property, without its default, which needs a widget.</summary>
+    public PropertyDescriptor Descriptor { get; init; } = new()
+    {
+        Id = Id,
+        Label = Attribute.Label,
+        Editor = Editor,
+        ValueType = Kind.ToString().ToLowerInvariant(),
+        Required = Attribute.Required,
+        Group = Attribute.Group,
+        Min = double.IsNaN(Attribute.Min) ? null : Attribute.Min,
+        Max = double.IsNaN(Attribute.Max) ? null : Attribute.Max,
+        MaxLength = Attribute.MaxLength > 0 ? Attribute.MaxLength : null,
+        Extensions = Attribute.Extensions,
+        Placeholder = Attribute.Placeholder,
+        Description = Attribute.Description,
+        Options = Kind == PropertyKind.Enum ? PropertyValues.EnumNames(ValueType) : null,
+        SendsToServer = Attribute.SendsToServer,
+        TargetHostProperty = Attribute.TargetHostProperty is { } target ? WidgetMetadata.ToId(target) : null,
+    };
+
     /// <summary>Checks a property and describes it.</summary>
     /// <param name="widgetType">The widget class.</param>
     /// <param name="property">The property.</param>
@@ -44,6 +65,24 @@ internal sealed record PropertyMetadata(
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs both the {Editors.Overrides} editor and the type IReadOnlyList<Override>");
         }
 
+        // The checks of a tool go by the editor (WidgetDescriptor.NamedTools), so another editor would hide it from them.
+        if (attribute.Editor is not null && attribute.Editor != EditorFor(kind)
+            && (kind is PropertyKind.Tool or PropertyKind.Tools || attribute.Editor == Editors.Tools))
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs the {Editors.Tool} editor with the type ToolRef, or the {Editors.Tools} editor with IReadOnlyList<ToolRef>");
+        }
+
+        if ((attribute.MaxLength != 0 && kind is not (PropertyKind.String or PropertyKind.Query)) || attribute.MaxLength < 0)
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has a MaxLength, which needs a string property and a positive number");
+        }
+
+        if (attribute.Extensions is { } extensions
+            && (kind != PropertyKind.String || extensions.Length == 0 || extensions.Any(each => each.Length < 2 || each[0] != '.' || each != each.ToLowerInvariant())))
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has Extensions, which needs a string property and endings such as \".docx\" in lower case");
+        }
+
         if (attribute.SendsToServer && kind != PropertyKind.String)
         {
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} is marked SendsToServer, which needs a string property");
@@ -67,6 +106,7 @@ internal sealed record PropertyMetadata(
         _ when type == typeof(CredentialRef) => PropertyKind.Credential,
         _ when type == typeof(AssistantRef) => PropertyKind.Assistant,
         _ when type == typeof(ToolRef) => PropertyKind.Tool,
+        _ when type == typeof(IReadOnlyList<ToolRef>) => PropertyKind.Tools,
         _ when type == typeof(FileRef) => PropertyKind.File,
         _ when type == typeof(QueryText) => PropertyKind.Query,
         _ when type == typeof(Dictionary<string, string>)
@@ -85,6 +125,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.Credential => Editors.Credential,
         PropertyKind.Assistant => Editors.Assistant,
         PropertyKind.Tool => Editors.Tool,
+        PropertyKind.Tools => Editors.Tools,
         PropertyKind.File => Editors.File,
         PropertyKind.Query => Editors.Query,
         PropertyKind.Overrides => Editors.Overrides,
@@ -118,6 +159,9 @@ internal enum PropertyKind
 
     /// <summary>A <see cref="ToolRef"/>, stored as the tool name.</summary>
     Tool,
+
+    /// <summary>A list of <see cref="ToolRef"/>, stored as an array of tool names (R7.6).</summary>
+    Tools,
 
     /// <summary>A <see cref="FileRef"/>, stored as <c>{ "id": …, "name": … }</c>.</summary>
     File,

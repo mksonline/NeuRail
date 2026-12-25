@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace NeuRail.Core.Runs;
 
 /// <summary>
@@ -6,4 +8,9 @@ namespace NeuRail.Core.Runs;
 /// </summary>
 /// <param name="FrameId">The frame's id in the workflow.</param>
 /// <param name="Index">The item's position in the list, from 0.</param>
-public sealed record IterationStarted(string FrameId, int Index) : RunEvent;
+public sealed record IterationStarted(string FrameId, int Index) : RunEvent
+{
+    /// <summary>The one widget that works on it, when the frame's owner called it (R7.10, DEC-145); <see langword="null"/> when every widget inside runs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WidgetId { get; init; }
+}

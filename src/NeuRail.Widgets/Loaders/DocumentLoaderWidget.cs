@@ -16,6 +16,8 @@ namespace NeuRail.Widgets.Loaders;
     Description = "Loads an uploaded file, or a file or folder of a document store, as documents.")]
 [Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.",
     Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]
+[OneOf(nameof(File), nameof(Store),
+    Message = "Choose an uploaded file or a store, not both.", Recommendation = "Clear the file, or clear the store and its path.")]
 public sealed class DocumentLoaderWidget : WidgetBase
 {
     /// <summary>The most files one folder load reads.</summary>
@@ -27,6 +29,7 @@ public sealed class DocumentLoaderWidget : WidgetBase
 
     /// <summary>The uploaded file to load, as the alternative to <see cref="Store"/>.</summary>
     [Property("File", Description = "A file uploaded to this project. Leave it empty to load from a document store.")]
+    [RequiredUnless(nameof(Store), Message = "Choose an uploaded file, or a store.", Recommendation = "Pick a file, or a store and a path inside it.")]
     public FileRef File { get; set; }
 
     /// <summary>The document store, as <c>$store:Name</c>.</summary>
@@ -42,20 +45,6 @@ public sealed class DocumentLoaderWidget : WidgetBase
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
-        var fromStore = !string.IsNullOrWhiteSpace(Store);
-        if (fromStore && !File.IsEmpty)
-        {
-            yield return ValidationIssue.Error(
-                    IssueCodes.InvalidPropertyValue, "Choose an uploaded file or a store, not both.", "Clear the file, or clear the store and its path.")
-                .AtPath("file");
-        }
-        else if (!fromStore && File.IsEmpty)
-        {
-            yield return ValidationIssue.Error(
-                    IssueCodes.RequiredPropertyMissing, "Choose an uploaded file, or a store.", "Pick a file, or a store and a path inside it.")
-                .AtPath("file");
-        }
-
         if (StoreField.Check(Store, "store") is { } issue)
         {
             yield return issue;

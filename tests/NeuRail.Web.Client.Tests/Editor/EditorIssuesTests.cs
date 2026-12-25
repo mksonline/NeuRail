@@ -1,5 +1,4 @@
 using NeuRail.Core.Validation;
-using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Editor;
 
 namespace NeuRail.Web.Client.Tests.Editor;
@@ -13,9 +12,9 @@ public sealed class EditorIssuesTests
     [Fact]
     public void Merge_ServerRepeatsTheBrowsersIssue_ShowsItOnce()
     {
-        var server = new CheckIssueDto("llm", Required.AtPath("widgets[1].properties.model")) { Property = "model" };
+        var server = Required.AtPath("widgets[1].properties.model").On("llm", "model");
 
-        var merged = EditorIssues.Merge("llm", [Required], [server], []);
+        var merged = EditorIssues.Merge("llm", [Required.On("llm", "model")], [server], []);
 
         Assert.Same(server, Assert.Single(merged));
     }
@@ -23,27 +22,27 @@ public sealed class EditorIssuesTests
     [Fact]
     public void Merge_SameCodeOnTheSameProperty_KeepsTheServersWording()
     {
-        var browser = ValidationIssue.Error(IssueCodes.VariableNotFound, "Path refers to the variable Nobody, which doesn't exist.").AtPath("path");
-        var server = new CheckIssueDto("a", ValidationIssue.Error(IssueCodes.VariableNotFound, "The variable \"Nobody\" doesn't exist.", "Add it on the Variables page.")) { Property = "path" };
+        var browser = ValidationIssue.Error(IssueCodes.VariableNotFound, "Path refers to the variable Nobody, which doesn't exist.").On("a", "path");
+        var server = ValidationIssue.Error(IssueCodes.VariableNotFound, "The variable \"Nobody\" doesn't exist.", "Add it on the Variables page.").On("a", "path");
 
         var merged = EditorIssues.Merge("a", [browser], [server], []);
 
-        Assert.Equal("The variable \"Nobody\" doesn't exist.", Assert.Single(merged).Issue.Message);
+        Assert.Equal("The variable \"Nobody\" doesn't exist.", Assert.Single(merged).Message);
     }
 
     [Fact]
     public void Merge_DifferentProblems_KeepsEachErrorsFirst()
     {
-        var warning = new CheckIssueDto("a", ValidationIssue.Warning(IssueCodes.SecretInProperty, "A value looks like a secret.")) { Property = "headers" };
-        var other = new CheckIssueDto("b", ValidationIssue.Error(IssueCodes.CredentialNotFound, "Not this widget's."));
-        var refused = new RunIssue("a", ValidationIssue.Error(IssueCodes.ConfidentialToExternal, "Confidential content would leave.")) { Property = "credential" };
+        var warning = ValidationIssue.Warning(IssueCodes.SecretInProperty, "A value looks like a secret.").On("a", "headers");
+        var other = ValidationIssue.Error(IssueCodes.CredentialNotFound, "Not this widget's.").On("b");
+        var refused = ValidationIssue.Error(IssueCodes.ConfidentialToExternal, "Confidential content would leave.").On("a", "credential");
 
-        var merged = EditorIssues.Merge("a", [Required], [warning, other], [refused]);
+        var merged = EditorIssues.Merge("a", [Required.On("a", "model")], [warning, other], [refused]);
 
         Assert.Equal(
             [(IssueCodes.ConfidentialToExternal, "credential"), (IssueCodes.RequiredPropertyMissing, "model"), (IssueCodes.SecretInProperty, "headers")],
-            merged.Select(item => (item.Issue.Code, item.Property)));
-        Assert.All(merged, item => Assert.Equal("a", item.WidgetId));
+            merged.Select(item => (item.Code, item.Target?.Property)));
+        Assert.All(merged, item => Assert.Equal("a", item.Target?.WidgetId));
     }
 
     [Fact]
@@ -51,7 +50,7 @@ public sealed class EditorIssuesTests
     {
         var issue = ValidationIssue.Error(IssueCodes.CredentialNotFound, "The credential \"x\" doesn't exist.");
 
-        var merged = EditorIssues.Merge("a", [], [new CheckIssueDto("a", issue) { Property = "credential" }], [new RunIssue("a", issue) { Property = "credential" }]);
+        var merged = EditorIssues.Merge("a", [], [issue.On("a", "credential")], [issue.On("a", "credential")]);
 
         Assert.Single(merged);
     }
@@ -62,7 +61,7 @@ public sealed class EditorIssuesTests
     [InlineData(new[] { IssueSeverity.Info }, IssueSeverity.Info)]
     public void Highest_Issues_IsTheMostSerious(IssueSeverity[] severities, IssueSeverity expected)
     {
-        var issues = severities.Select(severity => new CheckIssueDto("a", new ValidationIssue("FCH0000", severity, "m")));
+        var issues = severities.Select(severity => new ValidationIssue("FCH0000", severity, "m").On("a"));
 
         Assert.Equal(expected, EditorIssues.Highest(issues));
         Assert.Null(EditorIssues.Highest([]));
@@ -73,7 +72,7 @@ public sealed class EditorIssuesTests
     {
         Assert.Equal("\"Model\" is required. Set it in the widget, or under \"model\" in the file. (FCH3004)", EditorIssues.Text(Required));
         Assert.Equal("Bad. (FCH3003)", EditorIssues.Text(ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Bad.")));
-        Assert.Null(EditorIssues.Text([new CheckIssueDto("a", Required)], IssueSeverity.Warning));
-        Assert.Contains("(FCH3004)", EditorIssues.Text([new CheckIssueDto("a", Required)], IssueSeverity.Error), StringComparison.Ordinal);
+        Assert.Null(EditorIssues.Text([Required.On("a")], IssueSeverity.Warning));
+        Assert.Contains("(FCH3004)", EditorIssues.Text([Required.On("a")], IssueSeverity.Error), StringComparison.Ordinal);
     }
 }

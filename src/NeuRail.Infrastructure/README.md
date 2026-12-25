@@ -11,6 +11,8 @@
 - Every workspace-owned table has the workspace query filter; nothing reads across workspaces.
 - Secrets are encrypted with Data Protection, one purpose per vault, and never logged, returned to the browser or exported.
 - Every server-side call to a user-supplied URL goes through the outbound guard.
+- A Claude call uses its credential's own key and address, never what the server's environment holds (`ClaudeCredentialKind`, DEC-137).
+- A widget learns about a tool, or runs it, only through `ToolCatalog`: tools on, confirmed by the project, unchanged since (DEC-139).
 - Audit rows hold ids, hashes and statuses: no names, values or content (DEC-111, DEC-112).
 - Only an engine's own class names its engine; everything else asks `DatabaseEngine` (DEC-128, `DatabaseEngineTests`).
 - Under an ontology no query runs before its engine has said that all it reads is confirmed (`DatabaseEngine.FirstUnconfirmed`, DEC-131).

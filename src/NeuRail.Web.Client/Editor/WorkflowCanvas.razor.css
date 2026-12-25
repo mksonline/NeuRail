@@ -241,3 +241,13 @@
     border-radius: 0 0 10px 0;
     cursor: nwse-resize;
 }
+
+/* What a click on an issue opened (R7.12). */
+.link.shown .line {
+    stroke: var(--mud-palette-primary);
+    stroke-width: 4px;
+}
+
+.frame.shown {
+    border-style: solid;
+}

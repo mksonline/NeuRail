@@ -46,6 +46,9 @@ public sealed record FrameItemResult(int Index, object Item, RunStatus Status, o
 {
     /// <summary>The model tokens the item's widgets used (DEC-091), summed; <see langword="null"/> when none reported any.</summary>
     public ModelUsage? Usage { get; init; }
+
+    /// <summary>Why the item failed, from the step that failed first, with what to do about it; <see langword="null"/> when it didn't.</summary>
+    public string? Problem { get; init; }
 }
 
 /// <summary>

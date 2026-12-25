@@ -6,6 +6,7 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Inputs;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Engine.Tests.Integration;
@@ -50,6 +51,23 @@ public sealed class SampleWorkflowTests
         Assert.Equal((reply.Length + 3) / 4, llm.Usage!.OutputTokens);
         Assert.True(llm.Usage.InputTokens >= ("Write a cheerful one-line hello to World.".Length + 3) / 4);
         Assert.All(events.OfType<WidgetSucceeded>().Where(step => step.WidgetId != "llm"), step => Assert.Null(step.Usage));
+    }
+
+    // DEC-137: Claude's client refuses a reply that was cut off, and says what it cost.
+    [Fact]
+    public async Task HelloWorld_ReplyRefusedAfterItCame_StillCountsItsTokens()
+    {
+        var model = new ScriptedChatClient().Reply(_ =>
+        {
+            var exception = new WidgetException("It was cut off.");
+            exception.Data[nameof(UsageDetails)] = new UsageDetails { InputTokenCount = 11, OutputTokenCount = 22 };
+            throw exception;
+        });
+
+        var events = await RunAsync(Fixtures.HelloWorld, services => services.AddSingleton<IChatClientProvider>(model));
+
+        var failed = Assert.Single(events.OfType<WidgetFailed>());
+        Assert.Equal(("It was cut off.", 11L, 22L), (failed.Message, failed.Usage!.InputTokens, failed.Usage.OutputTokens));
     }
 
     [Fact]

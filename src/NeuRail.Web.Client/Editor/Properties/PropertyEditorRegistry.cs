@@ -27,6 +27,7 @@ public sealed class PropertyEditorRegistry
         [Editors.RoleDials] = typeof(RoleDialsPropertyEditor),
         [Editors.Versions] = typeof(VersionsPropertyEditor),
         [Editors.Tool] = typeof(ToolPropertyEditor),
+        [Editors.Tools] = typeof(ToolsPropertyEditor),
         [Editors.Path] = typeof(TextPropertyEditor),
         [Editors.Table] = typeof(TextPropertyEditor),
         [Editors.Sheet] = typeof(TextPropertyEditor),

@@ -16,6 +16,8 @@ namespace NeuRail.Widgets.Data;
 /// </summary>
 [Widget(TypeId, "Data Table", "Data", Icon = "TableChart", Keywords = "database, query, csv, excel, xlsx, sqlite, sql server, rows",
     Description = "Reads rows from a database (SQLite, SQL Server), a CSV file or an Excel sheet, as a table with typed columns.")]
+[OneOf(nameof(Connection), nameof(Store), nameof(Path), nameof(Sheet),
+    Message = "Choose a database or a file in a store, not both.", Recommendation = "Clear the database, or clear the store, the file and the sheet.")]
 public sealed class DataTableWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -34,6 +36,8 @@ public sealed class DataTableWidget : WidgetBase
 
     /// <summary>A database credential; empty to read a file from <see cref="Store"/>.</summary>
     [Property("Database", Description = "A database credential (SQLite or SQL Server). Leave it empty to read a CSV or Excel file from a store.")]
+    [RequiredUnless(nameof(Store), nameof(Path), nameof(Sheet),
+        Message = "Choose a database, or a CSV or Excel file in a store.", Recommendation = "Pick a database credential, or a store and a file.")]
     public CredentialRef Connection { get; set; }
 
     /// <summary>The table or view to read whole, with <see cref="Connection"/>.</summary>
@@ -44,7 +48,7 @@ public sealed class DataTableWidget : WidgetBase
     /// A read-only statement, with <see cref="Connection"/>. Its <c>{{…}}</c> and <c>$var:</c> fills are bound as
     /// parameters by the engine, never pasted into the text (C4).
     /// </summary>
-    [Property("SELECT", Placeholder = "e.g. SELECT client, amount FROM Invoices WHERE client = {{item}}",
+    [Property("SELECT", MaxLength = DataTableQuery.MaxSqlLength, Placeholder = "e.g. SELECT client, amount FROM Invoices WHERE client = {{item}}",
         Description = "One statement that only reads, starting with SELECT or WITH. {{item}} and $var:Name are sent as parameters, never as text. Anything else is refused before it reaches the database.")]
     public QueryText? Query { get; set; }
 
@@ -96,22 +100,13 @@ public sealed class DataTableWidget : WidgetBase
         var file = sheet || !string.IsNullOrWhiteSpace(Store) || !string.IsNullOrWhiteSpace(Path);
         var table = !string.IsNullOrWhiteSpace(TableName);
         var query = !string.IsNullOrWhiteSpace(Query?.Text);
-        if (!Connection.IsEmpty && file)
-        {
-            yield return Error("Choose a database or a file in a store, not both.", "Clear the database, or clear the store, the file and the sheet.", "connection");
-        }
-        else if (Connection.IsEmpty && !file)
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Choose a database, or a CSV or Excel file in a store.", "Pick a database credential, or a store and a file.")
-                .AtPath("connection");
-        }
-        else if (!Connection.IsEmpty && table == query)
+        if (!Connection.IsEmpty && !file && table == query)
         {
             yield return table
                 ? Error("Give a table or a SELECT, not both.", "Clear the table name, or clear the SELECT.", "tableName")
                 : ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Give a table to read, or a SELECT.", "Type a table name such as Invoices, or write a SELECT.").AtPath("tableName");
         }
-        else if (file)
+        else if (Connection.IsEmpty && file)
         {
             if (StoreField.Check(Store, "store") is { } issue)
             {
@@ -130,11 +125,6 @@ public sealed class DataTableWidget : WidgetBase
             {
                 yield return Error("A file is read whole: it has no table or SELECT.", "Clear the table name and the SELECT, or choose a database.", table ? "tableName" : "query");
             }
-        }
-
-        if (query && Query!.Text.Length > DataTableQuery.MaxSqlLength)
-        {
-            yield return Error($"Keep the SELECT to {DataTableQuery.MaxSqlLength} characters.", "Shorten the statement.", "query");
         }
 
         if (OntologyField.Check(Ontology, "ontology") is { } ontologyIssue)

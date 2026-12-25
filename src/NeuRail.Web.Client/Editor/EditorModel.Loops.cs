@@ -23,8 +23,18 @@ public sealed partial class EditorModel
     /// <param name="from">The output port the link would start at.</param>
     /// <param name="to">The input port it would end at.</param>
     /// <returns>The route, or <see langword="null"/> when the link closes no loop.</returns>
-    public LoopRoute? LoopClosedBy(PortAddress from, PortAddress to) =>
-        from.WidgetId == to.WidgetId || IsLoopBack(from, to) ? null : Route(to.WidgetId, from.WidgetId, Flow(), within: null);
+    public LoopRoute? LoopClosedBy(PortAddress from, PortAddress to)
+    {
+        // Out of a frame there is one way, its owner's result input (R2.17). Into another input the frame's widgets would
+        // feed what starts them, so here the frame is looked into instead of counting as one block.
+        var into = _frames.Find(frame => frame.Owner == to.WidgetId && frame.Members.Contains(from.WidgetId));
+        if (from.WidgetId == to.WidgetId || (into is not null && Find(to.WidgetId)?.Descriptor?.Frame?.ResultInput == to.PortId))
+        {
+            return null;
+        }
+
+        return Search(opened: into).ClosedBy(from.WidgetId, to.WidgetId) is { } way ? Route(way) : null;
+    }
 
     /// <summary>The loops the workflow holds now: every widget and link on one, and one route per widget.</summary>
     /// <returns>The marks; empty for a workflow without loops.</returns>
@@ -55,100 +65,34 @@ public sealed partial class EditorModel
         if (Loops().Routes.TryGetValue(node.Id, out var route))
         {
             // The server's words (LoopIssue), so its FCH4005 and the card's say the same thing.
-            yield return LoopIssue.Of(route.Widgets.Append(route.Widgets[0]).Select(id => Find(id)?.DisplayName ?? id));
+            var link = route.Links.MinBy(link => _links.IndexOf(link))!;
+            yield return LoopIssue.Of(route.Widgets.Append(route.Widgets[0]).Select(id => Find(id)?.DisplayName ?? id)) with
+            {
+                Target = new IssueTarget
+                {
+                    WidgetId = node.Id,
+                    Port = link.To.WidgetId == node.Id ? link.To.PortId : null,
+                    Link = new Link(link.From.ToString(), link.To.ToString()) { Name = link.Name },
+                },
+            };
         }
     }
 
-    // Strips the widgets nothing (left) feeds and those that feed nothing (left) until none goes: what stays is on a
-    // loop or between two. The common case, no loop, ends there in one pass over the links.
     private LoopMarks FindLoops()
     {
-        // One pass over the links builds what every search below walks, so a large workflow stays quick (security review, M16).
-        var flow = Flow();
-        var links = flow.SelectMany(group => group).ToList();
-        var order = _nodes.Select((node, index) => (node.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index, StringComparer.Ordinal);
-        var left = _nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
-        for (var stripped = true; stripped && left.Count > 0;)
-        {
-            var inside = links.Where(link => left.Contains(link.From.WidgetId) && left.Contains(link.To.WidgetId)).ToList();
-            var fed = inside.Select(link => link.To.WidgetId).ToHashSet(StringComparer.Ordinal);
-            var feeding = inside.Select(link => link.From.WidgetId).ToHashSet(StringComparer.Ordinal);
-            stripped = left.RemoveWhere(id => !fed.Contains(id) || !feeding.Contains(id)) > 0;
-        }
-
-        if (left.Count == 0)
-        {
-            return LoopMarks.None;
-        }
-
-        var routes = new Dictionary<string, LoopRoute>(StringComparer.Ordinal);
-        var marked = new HashSet<EditorLink>();
-        foreach (var link in links.Where(link => left.Contains(link.From.WidgetId) && left.Contains(link.To.WidgetId)))
-        {
-            if (Route(link.To.WidgetId, link.From.WidgetId, flow, left) is not { } back)
-            {
-                continue;
-            }
-
-            marked.Add(link);
-            var loop = FromFirst(order, new LoopRoute([link.From.WidgetId, .. back.Widgets.Take(back.Widgets.Count - 1)], [link, .. back.Links]));
-            foreach (var id in loop.Widgets)
-            {
-                // A widget on several loops shows the shortest, so the widgets of one loop say the same thing.
-                if (!routes.TryGetValue(id, out var known) || loop.Widgets.Count < known.Widgets.Count)
-                {
-                    routes[id] = loop;
-                }
-            }
-        }
-
-        return new LoopMarks(routes, marked);
+        var (loops, links) = Search().All();
+        return loops.Count == 0
+            ? LoopMarks.None
+            : new LoopMarks(loops.ToDictionary(pair => pair.Key, pair => Route(pair.Value), StringComparer.Ordinal), links.Select(index => _links[index]).ToHashSet());
     }
 
-    // The same loop reads the same from each of its widgets: it starts at the one first on the canvas.
-    private static LoopRoute FromFirst(Dictionary<string, int> order, LoopRoute loop)
-    {
-        var first = Enumerable.Range(0, loop.Widgets.Count).MinBy(index => order.GetValueOrDefault(loop.Widgets[index], int.MaxValue));
-        return new LoopRoute(
-            [.. loop.Widgets.Skip(first), .. loop.Widgets.Take(first)],
-            [.. loop.Links.Skip(first), .. loop.Links.Take(first)]);
-    }
+    // The server's search (WorkflowLoops, R7.13): a frame counts as one block, so a loop through one is found too.
+    private WorkflowLoops Search(EditorFrame? opened = null) => new(
+        _nodes.Select(node => node.Id),
+        _links.Select(link => (link.From.WidgetId, link.To.WidgetId)),
+        _frames.Where(frame => frame != opened).Select(frame => (frame.Owner, frame.Members.AsEnumerable())));
 
-    // The links data flows along, by the widget they leave: a frame's link back into its owner is left out (R2.17).
-    private ILookup<string, EditorLink> Flow() =>
-        _links.Where(link => !IsLoopBack(link.From, link.To)).ToLookup(link => link.From.WidgetId, StringComparer.Ordinal);
-
-    // The shortest way along the links from one widget to another, breadth first; widgets outside "within" are left out.
-    private static LoopRoute? Route(string start, string goal, ILookup<string, EditorLink> flow, HashSet<string>? within)
-    {
-        var cameBy = new Dictionary<string, EditorLink?>(StringComparer.Ordinal) { [start] = null };
-        var pending = new Queue<string>([start]);
-        while (pending.TryDequeue(out var current))
-        {
-            if (current == goal)
-            {
-                var widgets = new List<string> { goal };
-                var links = new List<EditorLink>();
-                for (var link = cameBy[goal]; link is not null; link = cameBy[link.From.WidgetId])
-                {
-                    links.Insert(0, link);
-                    widgets.Insert(0, link.From.WidgetId);
-                }
-
-                return new LoopRoute(widgets, links);
-            }
-
-            foreach (var link in flow[current])
-            {
-                if ((within is null || within.Contains(link.To.WidgetId)) && cameBy.TryAdd(link.To.WidgetId, link))
-                {
-                    pending.Enqueue(link.To.WidgetId);
-                }
-            }
-        }
-
-        return null;
-    }
+    private LoopRoute Route(WorkflowLoop loop) => new(loop.Widgets, [.. loop.Links.Select(index => _links[index])]);
 }
 
 /// <summary>A way along the links (R4.16): the widgets in the order data flows, and the links between them.</summary>

@@ -22,7 +22,8 @@ internal sealed class ProviderErrorChatClient(IChatClient inner, string credenti
         }
         catch (Exception exception) when (ProviderErrors.Classify(exception, cancellationToken) is { } failure)
         {
-            throw ProviderErrors.Describe(failure, credentialName, options?.ModelId);
+            throw ProviderErrors.Describe(
+                options?.Tools is { Count: > 0 } ? ProviderErrors.WithTools(exception, failure) : failure, credentialName, options?.ModelId);
         }
     }
 }

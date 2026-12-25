@@ -13,7 +13,7 @@
         }
     </div>
     <MudText Typo="Typo.body2">
-        Your own PowerShell and Python scripts. The Run Tool widget runs one in a process of its own, with a time limit, an output limit
+        Your own PowerShell and Python scripts. The Run Tool and Agent widgets run one in a process of its own, with a time limit, an output limit
         and no network unless the tool allows it. A project confirms each tool the first time it runs it, and again when the tool changes.
     </MudText>
 
@@ -27,7 +27,7 @@
         @if (!status.Enabled)
         {
             <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" id="tools-off">
-                Tools are turned off on this server: Run Tool and Test run refuse to start. The administrator turns them on with the setting
+                Tools are turned off on this server: Run Tool, Agents with tools and Test run refuse to start. The administrator turns them on with the setting
                 <code>Flowchemy:Tools:Enabled</code>.
             </MudAlert>
         }
@@ -82,6 +82,7 @@
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(tool.AllowNetwork ? Color.Warning : Color.Default)">
                             @(tool.AllowNetwork ? "Network allowed" : "No network")
                         </MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@(tool.OnlyReads ? "Only reads" : "May change something")</MudChip>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@tool.TimeoutSeconds s</MudChip>
                     </div>
                     <MudText Typo="Typo.body2" Class="mud-text-secondary description">@(tool.Description ?? "No description")</MudText>

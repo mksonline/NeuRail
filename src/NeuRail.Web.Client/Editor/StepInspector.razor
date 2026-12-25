@@ -1,3 +1,4 @@
+@using NeuRail.Core.Validation
 @using NeuRail.Core.Runs
 <aside class="inspector" aria-label="Step Inspector" id="inspector">
     <header class="inspector-bar">
@@ -64,6 +65,11 @@
     {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
     }
+    @if (Run.Approval is { } asked)
+    {
+        @* Above the tabs, so it shows in the terminal and the Chat tab alike (R7.7). *@
+        <ApprovalPrompt @key="asked.Id" Request="asked" WidgetLabel="@LabelOf(asked.WidgetId)" TakesFocus="true" />
+    }
 
     @if (Run.Results.Count > 0)
     {
@@ -106,7 +112,7 @@
                 </MudSelect>
                 <MudTextField T="string" Value="_search" ValueChanged="SetSearch" Label="Search" Immediate="true" Margin="Margin.Dense" id="console-search" />
             </div>
-            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
+            <LiveTerminal Lines="FilteredConsole" Paused="Run.Paused" Waiting="@(Run.Approval is not null)" HasEdits="@(Session.PausedEdits is not null)" IsRunning="Run.IsRunning" LabelOf="LabelOf" PlaceOf="Run.PlaceOf" Timeline="Run.Timeline" TraceCapped="Run.TraceCapped" Problems="Session.OpenIssues()" @bind-Developer="_developer"
                           OnControl="OnControl" OnShowStep="ShowStepAsync" />
         </MudTabPanel>
         <MudTabPanel Text="Step">
@@ -140,6 +146,10 @@
                         {
                             <dt>Tokens</dt><dd id="step-tokens">@tokens</dd>
                         }
+                        @if (step.ToolCalls > 0)
+                        {
+                            <dt>Tool calls</dt><dd id="step-calls">@step.ToolCalls</dd>
+                        }
                     </dl>
                     @if (step.Message is not null)
                     {
@@ -149,12 +159,12 @@
                     }
                     @if (SelectedItems.Count > 0)
                     {
-                        <h4 class="sub">By item</h4>
-                        <ol class="items" id="step-items" aria-label="Steps by item">
+                        <h4 class="sub">@(SelectedItems[0].HelperId is null ? "By item" : "By task")</h4>
+                        <ol class="items" id="step-items" aria-label="@(SelectedItems[0].HelperId is null ? "Steps by item" : "Steps by task")">
                             @foreach (var item in SelectedItems)
                             {
                                 <li @key="item.Index" class="@ItemClass(item)">
-                                    <strong>Item @(item.Index + 1)</strong> · @ItemText(item)
+                                    <strong>@ItemName(item)</strong> · @ItemText(item)
                                 </li>
                             }
                         </ol>
@@ -353,24 +363,25 @@
 
 @code {
     // The Issues list, shared by Check and the last run.
-    private RenderFragment IssueList(IReadOnlyList<RunIssue> issues, string id) => __builder =>
+    private RenderFragment IssueList(IReadOnlyList<ValidationIssue> issues, string id) => __builder =>
     {
         <ul class="issues" aria-label="Issues" id="@id">
             @foreach (var item in issues)
             {
                 <li class="issue">
-                    <MudIcon Icon="@IconOf(item.Issue.Severity)" Color="@ColorOf(item.Issue.Severity)" Size="Size.Small" aria-label="@item.Issue.Severity.ToString()" role="img" />
+                    <MudIcon Icon="@IconOf(item.Severity)" Color="@ColorOf(item.Severity)" Size="Size.Small" aria-label="@item.Severity.ToString()" role="img" />
                     <div class="issue-body">
-                        <div class="issue-head">@item.Issue.Code@(item.WidgetId is { } widget ? $" · {LabelOf(widget)}" : string.Empty)</div>
-                        <div>@item.Issue.Message</div>
-                        @if (item.Issue.Recommendation is { } recommendation)
+                        <div class="issue-head">@item.Code@(item.Target?.WidgetId is { } widget ? $" · {LabelOf(widget)}" : string.Empty)</div>
+                        <div>@item.Message</div>
+                        @if (item.Recommendation is { } recommendation)
                         {
                             <div class="mud-text-secondary">→ @recommendation</div>
                         }
+                        <FixButton Fix="item.Fix" />
                     </div>
-                    @if (item.WidgetId is { } widgetId)
+                    @if (item.Target is { } target)
                     {
-                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowStepAsync(widgetId))">Show step</MudButton>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ShowIssueAsync(target))">@(target.WidgetId is null ? "Show" : "Show step")</MudButton>
                     }
                 </li>
             }

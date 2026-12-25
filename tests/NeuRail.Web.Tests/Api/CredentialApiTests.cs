@@ -35,10 +35,12 @@ public sealed class CredentialApiTests : IAsyncLifetime
     {
         var kinds = (await _client.GetFromJsonAsync<CredentialKindDto[]>("api/v1/credential-kinds", TestContext.Current.CancellationToken))!;
 
-        Assert.Equal(["database", "echo", "ollama", "openai-compatible"], kinds.Select(kind => kind.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["claude", "database", "echo", "ollama", "openai-compatible"], kinds.Select(kind => kind.Id).Order(StringComparer.Ordinal));
         Assert.True(Assert.Single(Assert.Single(kinds, kind => kind.Id == "database").Fields, field => field.Id == "connectionString").Secret);
         var openAi = Assert.Single(kinds, kind => kind.Id == "openai-compatible");
         Assert.True(Assert.Single(openAi.Fields, field => field.Id == "apiKey").Secret);
+        var claude = Assert.Single(kinds, kind => kind.Id == "claude");
+        Assert.True(Assert.Single(claude.Fields, field => field.Id == "apiKey") is { Secret: true, Required: true });
     }
 
     [Fact]

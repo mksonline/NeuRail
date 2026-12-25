@@ -549,7 +549,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
             ],
         };
         var draft = await WorkflowCheckAsync(project, workflow);
-        Assert.Contains(draft.Issues, issue => issue.Issue.Code == IssueCodes.QueryOutsideOntology && issue.Issue.Severity == IssueSeverity.Error);
+        Assert.Contains(draft.Issues, issue => issue.Code == IssueCodes.QueryOutsideOntology && issue.Severity == IssueSeverity.Error);
 
         var confirmed = document with
         {
@@ -557,7 +557,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
         };
         await SaveAsync(refreshed, OntologySerializer.Write(confirmed, OntologyFormat.Yaml));
         var allowed = await WorkflowCheckAsync(project, workflow);
-        Assert.DoesNotContain(allowed.Issues, issue => issue.Issue.Code is IssueCodes.QueryOutsideOntology or IssueCodes.OntologyNotFound);
+        Assert.DoesNotContain(allowed.Issues, issue => issue.Code is IssueCodes.QueryOutsideOntology or IssueCodes.OntologyNotFound);
 
         // Turned off on its source, it is used nowhere (R6.12): Check says so before a run does.
         await using (var scope = _factory.Services.CreateAsyncScope())
@@ -579,7 +579,7 @@ public sealed class OntologyApiTests : IAsyncLifetime
         }
 
         var off = await WorkflowCheckAsync(project, workflow);
-        Assert.Contains(off.Issues, issue => issue.Issue.Code == IssueCodes.QueryOutsideOntology && issue.Issue.Severity == IssueSeverity.Error);
+        Assert.Contains(off.Issues, issue => issue.Code == IssueCodes.QueryOutsideOntology && issue.Severity == IssueSeverity.Error);
     }
 
     [Fact]
@@ -595,8 +595,8 @@ public sealed class OntologyApiTests : IAsyncLifetime
 
         var result = await WorkflowCheckAsync(project, workflow);
 
-        var issue = Assert.Single(result.Issues, each => each.Issue.Code == IssueCodes.OntologyNotFound);
-        Assert.Equal("widgets[0].properties.ontology", issue.Issue.Path);
+        var issue = Assert.Single(result.Issues, each => each.Code == IssueCodes.OntologyNotFound);
+        Assert.Equal("widgets[0].properties.ontology", issue.Path);
     }
 
     private async Task<OntologyDto> CreateAsync(string name, string document)

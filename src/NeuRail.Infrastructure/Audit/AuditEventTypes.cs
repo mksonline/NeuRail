@@ -167,6 +167,13 @@ public static class AuditEventTypes
     /// </summary>
     public const string RunEdited = "run.edited";
 
+    /// <summary>
+    /// The person who started a run answered a widget that asked before it acted (R7.7, DEC-141): the subject is the
+    /// project's id and the workflow's, and the details hold the run's id, the widget's id, the tool's name, the
+    /// question's id and the answer; never the inputs' values.
+    /// </summary>
+    public const string RunApproval = "run.approval";
+
     /// <summary>A user deleted one remembered chat (R2.7); the subject is its title.</summary>
     public const string ConversationDeleted = "conversation.deleted";
 

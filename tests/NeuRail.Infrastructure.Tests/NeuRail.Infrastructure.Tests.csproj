@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NeuRail.Infrastructure\NeuRail.Infrastructure.csproj" />
+    <!-- For tool calls on each provider's wire format: the widgets' side and the providers' side run together. -->
+    <ProjectReference Include="..\..\src\NeuRail.Widgets\NeuRail.Widgets.csproj" />
     <ProjectReference Include="..\NeuRail.TestKit\NeuRail.TestKit.csproj" />
   </ItemGroup>
 

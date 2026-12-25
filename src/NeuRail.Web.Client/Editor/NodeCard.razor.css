@@ -145,6 +145,13 @@
     border-bottom: 0;
 }
 
+.tally {
+    margin: 0;
+    padding: 4px 12px 0;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+}
+
 .section-title {
     margin: 0 0 4px;
     color: var(--mud-palette-text-secondary);
@@ -323,6 +330,10 @@
 
 ::deep .mud-input {
     font-size: 0.8125rem;
+}
+
+.card-fixes {
+    padding: 0 12px 4px;
 }
 
 .additional {
@@ -528,4 +539,11 @@
 
 ::deep .field-note.info {
     color: var(--mud-palette-info-darken);
+}
+
+/* What a click on an issue opened (R7.12). */
+.port-row.shown,
+.card ::deep .field.shown {
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px var(--mud-palette-primary);
 }

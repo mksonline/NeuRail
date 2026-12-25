@@ -3,9 +3,9 @@
     <div class="world">
         @foreach (var frame in Session.Model.Frames)
         {
-            <div @key="frame.Id" class="frame" data-frame="@frame.Id" data-members="@string.Join(' ', frame.Members)" style="@FrameStyle(frame)"
+            <div @key="frame.Id" class="@FrameClass(frame)" data-frame="@frame.Id" data-members="@string.Join(' ', frame.Members)" style="@FrameStyle(frame)"
                  role="group" aria-label="@FrameTitle(frame)">
-                <div class="frame-header" data-frame-handle title="Drag to move the frame and its widgets. Drop widgets in the frame to run them once per item.">@FrameTitle(frame)</div>
+                <div class="frame-header" data-frame-handle title="@FrameHint(frame)">@FrameTitle(frame)</div>
                 <div class="frame-resize" data-frame-resize title="Drag to resize the frame" aria-hidden="true"></div>
             </div>
         }

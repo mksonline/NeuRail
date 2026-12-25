@@ -35,7 +35,7 @@ public sealed class ChartWidget : WidgetBase
     public ChartKind Kind { get; set; } = ChartKind.Auto;
 
     /// <summary>The title.</summary>
-    [Property("Title", Placeholder = "e.g. Remaining value by client")]
+    [Property("Title", MaxLength = 200, Placeholder = "e.g. Remaining value by client")]
     public string? Title { get; set; }
 
     /// <summary>The column along the x axis.</summary>
@@ -53,11 +53,6 @@ public sealed class ChartWidget : WidgetBase
         {
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"A chart draws at most {ChartSpec.MaxSeries} value columns.", "Keep the most important ones, or draw two charts.")
                 .AtPath("values");
-        }
-
-        if (Title is { Length: > 200 })
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Keep the title to 200 characters.", "Shorten the title.").AtPath("title");
         }
     }
 

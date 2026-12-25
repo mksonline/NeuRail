@@ -1,8 +1,8 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Validation;
-using NeuRail.Web.Client.Api;
 using NeuRail.Core.Widgets;
+using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -60,6 +60,9 @@ public sealed partial class NodeCard
         _ => string.Empty,
     } + (Loop is null ? string.Empty : " " + Loop);
 
+    // What this widget asks before it acts (R7.7), whatever its type.
+    private NeuRail.Core.Runs.ApprovalRequested? Asked => Session.Run.Approval is { } asked && asked.WidgetId == Node.Id ? asked : null;
+
     private StepState? Step => Session.Run.StepOf(Node.Id);
 
     private string StepLabel => Step switch
@@ -71,6 +74,7 @@ public sealed partial class NodeCard
         { Status: StepStatus.Skipped } => "Skipped: " + Step.Message,
         { Status: StepStatus.NotTaken } => "Not taken: " + Step.Message,
         { Status: StepStatus.Cancelled } => "Cancelled",
+        { Status: StepStatus.Paused } when Asked is not null => "Waiting for your answer",
         { Status: StepStatus.Paused } => Session.Run.Paused is { Breakpoint: var name } && name != NeuRail.Core.Widgets.WidgetBase.BreakpointBefore
             ? $"Paused at \"{name}\""
             : "Paused before this widget",
@@ -99,21 +103,43 @@ public sealed partial class NodeCard
 
 
     // The card's issues (R4.13): the browser's checks, the server's Check and a refused run's, each problem once.
-    private IReadOnlyList<CheckIssueDto> Issues => Session.IssuesOf(Node);
+    private IReadOnlyList<ValidationIssue> Issues => Session.IssuesOf(Node);
 
     private IssueSeverity? Level => EditorIssues.Highest(Issues);
 
-    // One line per problem, with its advice and code, in Check's words.
-    private string IssuesText => string.Join(" ", Issues.Select(item => EditorIssues.Text(item.Issue)));
+    // The fixes whose field the card doesn't show now, such as an advanced setting in the Designer view; a field shows its own.
+    private List<IssueFix> HiddenFixes =>
+        [.. Issues.Select(issue => issue.Fix).OfType<IssueFix>().Distinct()
+            .Where(fix => !BasicProperties.Any(property => property.Id == fix.Property)
+                && (Session.View == EditorView.Designer || !ShowsAdvanced || !AdvancedProperties.Any(property => property.Id == fix.Property)))];
 
-    private string IssuesIcon => Level switch
+    // One line per problem, with its advice and code, in Check's words.
+    private string IssuesText => TextOf(Issues);
+
+    private string IssuesIcon => IconOf(Level);
+
+    private MudBlazor.Color IssuesColor => ColorOf(Level);
+
+    // An issue about a port, such as a missing link or a type that doesn't fit, shows at the port too (R7.13).
+    private List<ValidationIssue> PortIssues(string port) => [.. Issues.Where(issue => issue.Target?.Port == port)];
+
+    private string InRowClass(string port) =>
+        Session.Shown is { } shown && shown.WidgetId == Node.Id && shown.Port == port ? "port-row shown" : "port-row";
+
+    // A click on an issue of an advanced setting opens its field.
+    private bool ShowsAdvanced => _showAdvanced
+        || (Session.Shown is { Property: { } property } shown && shown.WidgetId == Node.Id && AdvancedProperties.Any(each => each.Id == property));
+
+    private static string TextOf(IEnumerable<ValidationIssue> issues) => string.Join(" ", issues.Select(EditorIssues.Text));
+
+    private static string IconOf(IssueSeverity? level) => level switch
     {
         IssueSeverity.Error => MudBlazor.Icons.Material.Filled.Error,
         IssueSeverity.Warning => MudBlazor.Icons.Material.Filled.Warning,
         _ => MudBlazor.Icons.Material.Filled.Info,
     };
 
-    private MudBlazor.Color IssuesColor => Level switch
+    private static MudBlazor.Color ColorOf(IssueSeverity? level) => level switch
     {
         IssueSeverity.Error => MudBlazor.Color.Error,
         IssueSeverity.Warning => MudBlazor.Color.Warning,

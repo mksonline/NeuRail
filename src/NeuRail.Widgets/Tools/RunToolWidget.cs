@@ -1,6 +1,6 @@
-using System.Text.Json;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Shared.ModelCalls;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tools;
@@ -15,7 +15,7 @@ namespace NeuRail.Widgets.Tools;
     Description = "Runs a PowerShell or Python tool from the Tools page with the inputs linked to it, and passes on its output.")]
 public sealed class RunToolWidget : WidgetBase
 {
-    /// <summary>The widget's type id, for the server's checks that know which workflows run a tool.</summary>
+    /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.run-tool";
 
     /// <summary>The tool's inputs, one named link per declared input.</summary>
@@ -34,6 +34,10 @@ public sealed class RunToolWidget : WidgetBase
     [Property("Output", Placeholder = "e.g. words",
         Description = "Which of the tool's outputs to pass on. Leave it empty for its only output, or for all of them as a JSON object.")]
     public string Output { get; set; } = string.Empty;
+
+    /// <inheritdoc />
+    /// <remarks>Always: NeuRail can't see what a script does, so it runs each time.</remarks>
+    public override bool ActsOutsideRun => true;
 
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
@@ -73,11 +77,6 @@ public sealed class RunToolWidget : WidgetBase
                     outputs.Count == 0 ? "Clear Output: this tool declares no outputs." : $"Use one of: {string.Join(", ", outputs.Keys)}.");
         }
 
-        return outputs.Count switch
-        {
-            0 => string.Empty,
-            1 => outputs.First().Value,
-            _ => JsonSerializer.Serialize(outputs),
-        };
+        return CallableTool.Text(outputs);
     }
 }

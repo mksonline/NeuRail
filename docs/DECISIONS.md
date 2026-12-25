@@ -141,6 +141,19 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-133](decisions/DEC-133.md) | 2026-12-23 | Accepted | What people say about a source is kept apart, holds when the source changes, and only then asks for a look | Data |
 | [DEC-134](decisions/DEC-134.md) | 2026-12-23 | Accepted | A named ontology is a map laid over its sources' edits, and Data Map joins what it links | Data |
 | [DEC-135](decisions/DEC-135.md) | 2026-12-24 | Accepted | Workflows as widgets are out of the plan | Process |
+| [DEC-136](decisions/DEC-136.md) | 2026-12-24 | Accepted | A widget says when it acts outside the run, and that step always runs | Engine and runs |
+| [DEC-137](decisions/DEC-137.md) | 2026-12-24 | Accepted | Claude through Anthropic's own library, with the credential's key and nothing of the server's | Security |
+| [DEC-138](decisions/DEC-138.md) | 2026-12-24 | Accepted | A tool counts as changing something until an administrator says it only reads | Security |
+| [DEC-139](decisions/DEC-139.md) | 2026-12-24 | Accepted | Tool calls: one conversation for every provider, checked in code | Engine and runs |
+| [DEC-140](decisions/DEC-140.md) | 2026-12-24 | Accepted | The Agent: a loop with two budgets, and a list nobody can talk it out of | Engine and runs |
+| [DEC-141](decisions/DEC-141.md) | 2026-12-24 | Accepted | An approval is a question of its own, answered by the person who started the run | Security |
+| [DEC-142](decisions/DEC-142.md) | 2026-12-24 | Accepted | A widget whose model calls tools has its own time limit | Engine and runs |
+| [DEC-143](decisions/DEC-143.md) | 2026-12-24 | Accepted | The server can set a time limit for each widget type (adds to DEC-142) | Engine and runs |
+| [DEC-144](decisions/DEC-144.md) | 2026-12-24 | Accepted | Widgets inside a frame take its owner's label (adds to DEC-099) | Security |
+| [DEC-145](decisions/DEC-145.md) | 2026-12-24 | Accepted | A lead calls its helpers from inside its own step: one budget, one at a time, each helper with its own list, approvals, time and label | Engine, Security |
+| [DEC-146](decisions/DEC-146.md) | 2026-12-24 | Accepted | One issue record with a target (widget, property, port, link, frame), and each rule the browser and the server share written once in Core | Core |
+| [DEC-147](decisions/DEC-147.md) | 2026-12-24 | Accepted | An ontology that shows a column whose values looked personal says why: asked at create, import and save, audited, with a warning | Security |
+| [DEC-148](decisions/DEC-148.md) | 2026-12-24 | Accepted | Rules a widget declares (longest text, file types, required when or unless, one of two ways), and one-click fixes that clear a setting or set a number, with Undo | Core, Widgets, Editor |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.
@@ -179,3 +192,4 @@ Every package added to `Directory.Packages.props` gets a row: licence of the exa
 | YamlDotNet | 18.1.2 | MIT | It 2 · M11.2b | Ontology YAML (DEC-069, owner OK with the M11.2 plan 2026-12-18): Core reads only the parser's events (no deserializer, no object graph from the text) and writes YAML itself; no dependencies, WASM-safe. BlazorMonaco 3.5.0 (MIT), also approved, was tried and not added: it needs a CSP change (DEC-077) 18.1.2 since 2026-12-22 for GHSA-r5w3-c3gf-w53h (stack overflow in YamlStream node hashing; NeuRail reads only parser events, but restore fails on the advisory). |
 | SkiaSharp | 4.159.0 | MIT | It 3 · M13.4c | Doodle Video's frames (`SkiaFrameRenderer`, DEC-099; owner OK 2026-12-20); Infrastructure only; brings SkiaSharp.NativeAssets.Win32 and .macOS 4.159.0 (MIT). The native Skia library is BSD-3-Clause; its THIRD-PARTY-NOTICES (read 2026-12-20) list Apache-2.0, MIT, zlib, libpng, IJG/BSD, ICU and HarfBuzz "Old MIT" parts, FreeType under the FreeType License (the alternative to GPLv2) and the gif decoder under MPL-1.1 (the alternative to GPL/LGPL): permissive choices, nothing forces GPL |
 | SkiaSharp.NativeAssets.Linux.NoDependencies | 4.159.0 | MIT | It 3 · M13.4c | Skia for glibc Linux and the Docker image without fontconfig or other system libraries (DEC-099); same notices as above |
+| Anthropic | 13.25.0 | Apache-2.0 | It 7 · M22 | Claude's `IChatClient` (DEC-137, owner OK 2026-12-24); Infrastructure only. Its package also carries the MIT licence of earlier contributions. Brings nothing new on .NET 10: Microsoft.Extensions.AI 10.8.0 was there with OllamaSharp, and System.Net.ServerSentEvents comes with the framework |

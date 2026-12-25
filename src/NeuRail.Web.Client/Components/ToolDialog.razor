@@ -12,7 +12,7 @@
                 <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" id="tool-read-only">Only the administrator changes tools. You can read the script here.</MudAlert>
             }
             <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="64" Required="true" ReadOnly="@(Existing is not null || !CanEdit)" Disabled="@(Existing is not null)"
-                          HelperText="@(Existing is null ? "Run Tool refers to the tool by this name. It can't change later." : "A tool's name can't change: workflows refer to it.")"
+                          HelperText="@(Existing is null ? "Run Tool and Agent refer to the tool by this name. It can't change later." : "A tool's name can't change: workflows refer to it.")"
                           Error="@(ProblemText("name") is not null)" ErrorText="@ProblemText("name")" autocomplete="off" id="tool-name" />
             <MudTextField @bind-Value="Description" Immediate="true" Label="Description (optional)" MaxLength="200" ReadOnly="@(!CanEdit)"
                           Error="@(ProblemText("description") is not null)" ErrorText="@ProblemText("description")" autocomplete="off" id="tool-description" />
@@ -39,6 +39,9 @@
                           Error="@(ProblemText("environment") is not null)" ErrorText="@ProblemText("environment")" id="tool-environment" />
             <MudSwitch T="bool" @bind-Value="AllowNetwork" Color="Color.Warning" ReadOnly="@(!CanEdit)" id="tool-network">
                 Allow the network (otherwise the tool runs cut off from it where the server can do that)
+            </MudSwitch>
+            <MudSwitch T="bool" @bind-Value="OnlyReads" Color="Color.Primary" ReadOnly="@(!CanEdit)" id="tool-only-reads">
+                Only reads: the script changes nothing, here or anywhere else. Leave it off if you aren't sure. Turning it on asks each project to confirm the tool again.
             </MudSwitch>
 
             @if (Existing is not null && CanEdit)

@@ -15,7 +15,7 @@ namespace NeuRail.Web.Client.Editor;
 /// </summary>
 public sealed class EditorSession
 {
-    private readonly Dictionary<string, (int Node, int Session, int Changes, IReadOnlyList<CheckIssueDto> Issues)> _issues = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (int Node, int Session, int Changes, IReadOnlyList<ValidationIssue> Issues)> _issues = new(StringComparer.Ordinal);
     private EditorView _view;
     private string? _selected;
     private int _checkedChanges;
@@ -27,11 +27,7 @@ public sealed class EditorSession
     {
         Model = model;
         ProjectId = projectId;
-        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id, id => model.Find(id)?.Descriptor)
-        {
-            // A refused run's issues name their widget by its place in the workflow that was sent (R4.13).
-            TargetOf = path => RunDocument is { } document ? IssueTarget.Of(document, path) : default,
-        };
+        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id, id => model.Find(id)?.Descriptor);
         Run.Changed += Raise;
     }
 
@@ -49,6 +45,12 @@ public sealed class EditorSession
     /// with its widget id. <see langword="null"/> while no page runs this session's workflow.
     /// </summary>
     public Func<string, Task>? RunToHere { get; set; }
+
+    /// <summary>
+    /// Answers what a widget asks before it acts (R7.7): the page that shows this session sets it, and the prompt on the
+    /// card or in the Run panel calls it with the question and whether the widget may.
+    /// </summary>
+    public Func<Core.Runs.ApprovalRequested, bool, Task<bool>>? AnswerApproval { get; set; }
 
     /// <summary>The sample data pinned on this workflow's output ports (DEC-091).</summary>
     public IReadOnlyList<PinDto> Pins { get; private set; } = [];
@@ -217,11 +219,11 @@ public sealed class EditorSession
     /// What opening the workflow upgraded (R4.17): one FCH3005 note per widget, shown on its card and in the terminal's
     /// open problems until the workflow is saved, which keeps the upgrade.
     /// </summary>
-    public IReadOnlyList<CheckIssueDto> Upgrades { get; private set; } = [];
+    public IReadOnlyList<ValidationIssue> Upgrades { get; private set; } = [];
 
     /// <summary>Keeps the upgrade notes of the workflow just opened, or forgets them after a save.</summary>
     /// <param name="upgrades">The notes; empty to forget them.</param>
-    public void SetUpgrades(IReadOnlyList<CheckIssueDto> upgrades)
+    public void SetUpgrades(IReadOnlyList<ValidationIssue> upgrades)
     {
         ArgumentNullException.ThrowIfNull(upgrades);
         Upgrades = upgrades;
@@ -246,7 +248,7 @@ public sealed class EditorSession
     /// </summary>
     /// <param name="node">The widget.</param>
     /// <returns>The issues, errors first.</returns>
-    public IReadOnlyList<CheckIssueDto> IssuesOf(EditorNode node)
+    public IReadOnlyList<ValidationIssue> IssuesOf(EditorNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         if (_issues.TryGetValue(node.Id, out var cached) && cached.Node == node.Revision && cached.Session == Revision && cached.Changes == Model.Changes)
@@ -254,7 +256,9 @@ public sealed class EditorSession
             return cached.Issues;
         }
 
-        var issues = EditorIssues.Merge(node.Id, Model.IssuesOf(node), [.. Check?.Issues ?? [], .. Upgrades], Run.Refused);
+        // The browser marks every loop with its own route; the server reports one of them.
+        var marked = Model.Loops().Routes.Count > 0;
+        var issues = EditorIssues.Merge(node.Id, Model.IssuesOf(node), [.. (Check?.Issues ?? []).Where(item => item.Code != IssueCodes.Cycle || !marked), .. Upgrades], Run.Refused);
         _issues[node.Id] = (node.Revision, Revision, Model.Changes, issues);
         return issues;
     }
@@ -263,15 +267,29 @@ public sealed class EditorSession
     /// <param name="node">The widget.</param>
     /// <param name="propertyId">The property.</param>
     /// <returns>The issues, errors first.</returns>
-    public IReadOnlyList<CheckIssueDto> IssuesOf(EditorNode node, string propertyId) =>
-        [.. IssuesOf(node).Where(item => item.Property == propertyId)];
+    public IReadOnlyList<ValidationIssue> IssuesOf(EditorNode node, string propertyId) =>
+        [.. IssuesOf(node).Where(item => item.Target?.Property == propertyId)];
+
+    /// <summary>
+    /// Whether an issue's fix is worth a button (R7.16): a click would change something, and the problem still stands by
+    /// the browser's own checks or by a Check of the workflow as it is now. So an old line never offers an old fix.
+    /// </summary>
+    /// <param name="fix">The fix.</param>
+    /// <returns><see langword="true"/> to offer it.</returns>
+    public bool Offers(IssueFix fix)
+    {
+        ArgumentNullException.ThrowIfNull(fix);
+        return Model.CanApply(fix)
+            && (Model.IssuesOf(Model.Find(fix.WidgetId)!).Any(issue => issue.Fix == fix)
+                || (_checkedChanges == Model.Changes && Check?.Issues.Any(issue => issue.Fix == fix) == true));
+    }
 
     /// <summary>
     /// Every open problem of the workflow (R4.14), as the terminal lists them while nothing runs: each widget's issues in
     /// canvas order, then what Check found about the workflow as a whole.
     /// </summary>
     /// <returns>The issues.</returns>
-    public IReadOnlyList<CheckIssueDto> OpenIssues()
+    public IReadOnlyList<ValidationIssue> OpenIssues()
     {
         // A loop is one problem on several cards (R4.16): it is listed once, in the browser's words, which mark its
         // route; the server's own FCH4005 about the same workflow isn't listed again.
@@ -279,8 +297,8 @@ public sealed class EditorSession
         var marked = Model.Loops().Routes.Count > 0;
         return
         [
-            .. Model.Nodes.SelectMany(IssuesOf).Where(item => item.Issue.Code != IssueCodes.Cycle || loops.Add(item.Issue.Message)),
-            .. (Check?.Issues ?? []).Where(item => (item.WidgetId is null || Model.Find(item.WidgetId) is null) && !(marked && item.Issue.Code == IssueCodes.Cycle)),
+            .. Model.Nodes.SelectMany(IssuesOf).Where(item => item.Code != IssueCodes.Cycle || loops.Add(item.Message)),
+            .. (Check?.Issues ?? []).Where(item => (item.Target?.WidgetId is not { } id || Model.Find(id) is null) && !(marked && item.Code == IssueCodes.Cycle)),
         ];
     }
 
@@ -331,9 +349,36 @@ public sealed class EditorSession
             if (_selected != value)
             {
                 _selected = value;
+                Shown = null;
                 Raise();
             }
         }
+    }
+
+    /// <summary>What <see cref="Show"/> opened last, marked on the canvas until another widget is selected.</summary>
+    public IssueTarget? Shown { get; private set; }
+
+    /// <summary>Counts the calls of <see cref="Show"/>, so the canvas moves there again when the same place is asked for twice.</summary>
+    public int Showings { get; private set; }
+
+    /// <summary>
+    /// Opens what an issue is about (R7.12): selects its widget and marks its field, port, link or frame, which the canvas
+    /// brings into view. The terminal, the Issues tab, Check and a refused run all come here. An advanced setting opens the
+    /// Expert view, the only one that shows its field.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    public void Show(IssueTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        _selected = target.WidgetId;
+        if (target is { WidgetId: { } id, Property: { } propertyId } && Model.Find(id)?.Descriptor?.Properties.FirstOrDefault(property => property.Id == propertyId) is { Group: Core.Widgets.PropertyGroup.Advanced })
+        {
+            _view = EditorView.Expert;
+        }
+
+        Shown = target;
+        Showings++;
+        Raise();
     }
 
     /// <summary>Gets or sets the widget type being dragged from the panel, until it is dropped.</summary>

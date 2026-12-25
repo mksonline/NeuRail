@@ -1,3 +1,4 @@
+using NeuRail.Core.Catalog;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
@@ -61,7 +62,8 @@ internal static class ToolEndpoints
         tool.AllowNetwork,
         tool.ScriptHash,
         ApiEndpoints.Utc(tool.CreatedAt),
-        ApiEndpoints.Utc(tool.UpdatedAt));
+        ApiEndpoints.Utc(tool.UpdatedAt),
+        tool.OnlyReads);
 
     /// <summary>Whether tools can run, for the Tools page and the Environment page.</summary>
     /// <param name="context">The request, for the caller's administrator claim.</param>
@@ -94,7 +96,7 @@ internal static class ToolEndpoints
     private static async Task<Results<NotFound, Ok<ToolDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
         await db.Tools.AsNoTracking().FirstOrDefaultAsync(tool => tool.Id == id, cancellationToken) is { } tool ? TypedResults.Ok(ToDto(tool)) : TypedResults.NotFound();
 
-    private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)
+    private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
         var tool = await db.Tools.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (tool is null)
@@ -102,8 +104,8 @@ internal static class ToolEndpoints
             return TypedResults.NotFound();
         }
 
-        var projects = (await WorkspaceWorkflows.WidgetsAsync(db, cancellationToken))
-            .Where(widget => string.Equals(widget.Tool, tool.Name, StringComparison.OrdinalIgnoreCase))
+        var projects = (await WorkspaceWorkflows.WidgetsAsync(db, catalog, cancellationToken))
+            .Where(widget => widget.Tools.Contains(tool.Name, StringComparer.OrdinalIgnoreCase))
             .Select(widget => widget.Project)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.OrdinalIgnoreCase)
@@ -300,6 +302,7 @@ internal static class ToolEndpoints
         tool.Environment = ToolDeclarations.Write(input.Environment ?? new Dictionary<string, string>());
         tool.TimeoutSeconds = input.TimeoutSeconds;
         tool.AllowNetwork = input.AllowNetwork;
+        tool.OnlyReads = input.OnlyReads;
         tool.ScriptHash = ToolDeclarations.Hash(tool);
         tool.UpdatedAt = now;
     }
@@ -370,10 +373,10 @@ internal static class ToolEndpoints
 
     private static string NameInUse(string name) => $"A tool named \"{name}\" already exists.";
 
-    // The subject is the tool's name, id and hash, never its script.
+    // The subject is the tool's name, id and hash, and whether it only reads; never its script.
     private static Task AuditAsync(string type, Tool tool, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)
     {
         var actor = ApiEndpoints.Actor(context);
-        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{tool.Name} ({tool.Id}, {tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]})"), cancellationToken);
+        return audit.WriteAsync(new AuditEntry(type, actor.UserId, db.CurrentWorkspaceId, $"{tool.Name} ({tool.Id}, {tool.ScriptHash[..Math.Min(12, tool.ScriptHash.Length)]}{(tool.OnlyReads ? ", only reads" : string.Empty)})"), cancellationToken);
     }
 }

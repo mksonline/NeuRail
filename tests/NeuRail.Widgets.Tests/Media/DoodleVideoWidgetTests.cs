@@ -561,10 +561,10 @@ public sealed class DoodleVideoWidgetTests
     [Fact]
     public void Validate_BadSettings_NamesEachProperty()
     {
-        var issues = new DoodleVideoWidget { Store = "Steering", VideoStoryboard = "v.pdf", Music = "m.ogg", TargetMinutes = 90, FileName = "v.mp3" }.Validate().ToList();
+        var issues = WidgetValidator.Validate(new DoodleVideoWidget { Store = "Steering", VideoStoryboard = "v.pdf", Music = "m.ogg", TargetMinutes = 90, FileName = "v.mp3" }).ToList();
 
-        Assert.Equal(["store", "videoStoryboard", "music", "targetMinutes", "fileName"], issues.Select(issue => issue.Path));
-        Assert.Empty(new DoodleVideoWidget { Store = "$store:Steering", VideoStoryboard = "v.docx", Music = "m.mp3", TargetMinutes = 4, FileName = "v.mp4" }.Validate());
+        Assert.Equal(["videoStoryboard", "music", "targetMinutes", "store", "fileName"], issues.Select(issue => issue.Path));
+        Assert.Empty(WidgetValidator.Validate(new DoodleVideoWidget { Store = "$store:Steering", VideoStoryboard = "v.docx", Music = "m.mp3", TargetMinutes = 4, FileName = "v.mp4" }));
     }
 
     [Fact]

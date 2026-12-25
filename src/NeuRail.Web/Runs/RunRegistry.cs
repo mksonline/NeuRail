@@ -7,7 +7,7 @@ using NeuRail.Web.Hosting;
 namespace NeuRail.Web.Runs;
 
 /// <summary>
-/// The live runs that stop at breakpoints (DEC-081), by workspace, user and run id, so the run control endpoints can
+/// The live runs that stop at breakpoints (DEC-081) or have a widget that may ask before it acts (R7.7), by workspace, user and run id, so the run control endpoints can
 /// step them. A run is held only while its streaming request is open: it is added when <see cref="RunStarted"/> passes
 /// and removed when the stream ends, however it ends. Only the user who started a run finds it (owner decision Q3), and
 /// each user may have at most <see cref="NeuRailLimits.MaxControlledRunsPerUser"/> such runs at once.

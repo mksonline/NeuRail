@@ -121,18 +121,19 @@ public static class IssueCodes
     /// <summary>FCH4007: the workflow has more widgets than a run allows.</summary>
     public const string TooManyWidgets = "FCH4007";
 
-    /// <summary>FCH4008: a source of an input set to "If a source fails: continue" failed; the widget ran without it (runs only).</summary>
+    /// <summary>FCH4008: a source of an input set to "If a source fails: continue" failed; the widget ran without it (runs only). Also an item of a For Each, or a lead's helper, that failed while its owner went on (DEC-145).</summary>
     public const string SourceFailedContinued = "FCH4008";
 
     /// <summary>
-    /// FCH4009: a frame has more items than a run allows, or its items would run more widgets than a run allows (runs
-    /// only, DEC-074).
+    /// FCH4009: a frame has more items than a run allows, or its items would run more widgets than a run allows, or
+    /// a lead gave its helpers more tasks than that (runs only, DEC-074, DEC-145).
     /// </summary>
     public const string TooManyItems = "FCH4009";
 
     /// <summary>
     /// FCH4010: a frame's links don't fit it: its owner can't run a frame, a widget outside reads a widget inside other
-    /// than through the owner's results, or a link into the owner from inside isn't its result input (DEC-074).
+    /// than through the owner's results, or a link into the owner from inside isn't its result input (DEC-074). In a
+    /// lead's frame also a widget that can't be a helper, no helper or too many, and links that a helper lacks or must not have (DEC-145).
     /// </summary>
     public const string InvalidFrame = "FCH4010";
 
@@ -218,8 +219,9 @@ public static class IssueCodes
     public const string RejectedGuess = "FCH6007";
 
     /// <summary>
-    /// FCH6008: a warning after a step: a repeat (Repeat Until) used up its rounds or its token budget before its stop
-    /// condition was met, so it gives the round it would return anyway (runs only, DEC-094).
+    /// FCH6008: a warning after a step: a loop used up its budget. A repeat (Repeat Until) ran out of rounds or tokens
+    /// before its stop condition was met and gives the round it would return anyway (DEC-094); an agent ran out of steps
+    /// or tokens and answers from what it found (DEC-140). Runs only.
     /// </summary>
     public const string RoundsUsedUp = "FCH6008";
 

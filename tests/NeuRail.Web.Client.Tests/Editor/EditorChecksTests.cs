@@ -59,15 +59,17 @@ public sealed class EditorChecksTests
     }
 
     [Theory]
-    [InlineData("path", "$api:OpenAIKey", "can't hold an API key")]
+    [InlineData("path", "$api:OpenAIKey", "refers to an API key, but it doesn't send its value to a server")]
     [InlineData("path", "$store:Docs", "can't hold a document store")]
     [InlineData("path", "Hi $var:", "needs a variable name")]
-    [InlineData("path", "$var:Nobody", "refers to the variable Nobody, which doesn't exist")]
-    [InlineData("authorization", "$api:Missing", "refers to the API key Missing, which doesn't exist. Add it on the API Keys page")]
+    [InlineData("path", "$var:Nobody", "no variable named \"Nobody\"")]
+    [InlineData("authorization", "$api:Missing", "no API key named \"Missing\". Add it on the API Keys page")]
     [InlineData("store", "$store:Elsewhere", "Add it on the Document Stores page")]
     public void IssuesOf_ReferenceProblem_SaysWhatToDo(string property, string value, string expected)
     {
-        Assert.Contains(expected, Assert.Single(_model.IssuesOf(FieldsProperty(property), JsonValue.Create(value))).Message, StringComparison.Ordinal);
+        var issue = Assert.Single(_model.IssuesOf(FieldsProperty(property), JsonValue.Create(value)));
+
+        Assert.Contains(expected, $"{issue.Message} {issue.Recommendation}", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,7 +98,7 @@ public sealed class EditorChecksTests
 
         var problems = _model.IssuesOf(variables, new JsonObject { ["who"] = "$api:OpenAIKey", ["count"] = 3 });
 
-        Assert.Contains("can't hold an API key", Assert.Single(problems).Message, StringComparison.Ordinal);
+        Assert.Contains("refers to an API key, but it doesn't send its value to a server", Assert.Single(problems).Message, StringComparison.Ordinal);
     }
 
     [Fact]

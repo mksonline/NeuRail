@@ -70,6 +70,29 @@ public sealed class ToolsTests : ClientTestContext
     }
 
     [Fact]
+    public void Add_OnlyReadsTurnedOn_IsSentAndShown()
+    {
+        var dialogs = RenderHosts();
+        var cut = Render<ToolsPage>();
+        cut.On("#add-tool", each => each.Click());
+
+        dialogs.On("#tool-name", each => each.Input("Count"));
+        dialogs.On("#tool-only-reads", each => each.Change(true));
+        dialogs.On("#tool-save", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.True(Assert.Single(Api.Tools).OnlyReads));
+        cut.WaitForAssertion(() => Assert.Contains("Only reads", cut.Find(".tool").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Render_ToolThatDoesntSay_MayChangeSomething()
+    {
+        AddTool();
+
+        Assert.Contains("May change something", Render<ToolsPage>().Find(".tool").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Edit_SaveThenTestRun_ShowsTheOutputs()
     {
         var tool = AddTool();

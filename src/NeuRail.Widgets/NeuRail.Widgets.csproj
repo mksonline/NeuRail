@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- Extract's reply checks and Chart's drawing are tested directly. -->
     <InternalsVisibleTo Include="NeuRail.Widgets.Tests" />
+    <!-- Tool calls run there against each provider's wire format. -->
+    <InternalsVisibleTo Include="NeuRail.Infrastructure.Tests" />
   </ItemGroup>
 
 </Project>

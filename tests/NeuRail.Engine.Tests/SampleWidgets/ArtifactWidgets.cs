@@ -71,11 +71,22 @@ public sealed class ReporterWidget : WidgetBase
     [Property("Count")]
     public int Count { get; set; } = 1;
 
+    /// <summary>Offers fixes for another widget and for a property it doesn't have.</summary>
+    public override IEnumerable<ValidationIssue> Validate() => Count >= 0 ? [] :
+    [
+        ValidationIssue.Error("FCH3003", "Too few.").AtPath("count") with { Fix = new IssueFix("Clear it", "other", "count"), Target = new IssueTarget { WidgetId = "other" } },
+        ValidationIssue.Error("FCH3003", "Odd.") with { Fix = new IssueFix("Clear it", "other", "title") },
+    ];
+
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         for (var i = 0; i < Count; i++)
         {
-            context.ReportIssue(ValidationIssue.Warning("FCH6004", $"Value {i} came back empty, key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789."));
+            context.ReportIssue(ValidationIssue.Warning("FCH6004", $"Value {i} came back empty, key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789.") with
+            {
+                Fix = new IssueFix("Clear sk-proj-abcdefghijklmnopqrstuvwxyz0123456789", "other", "count"),
+                Target = new IssueTarget { WidgetId = "other" },
+            });
         }
 
         context.Set(Text, "reported");

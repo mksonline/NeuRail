@@ -17,6 +17,10 @@
             }
             <MudTextField @bind-Value="Name" Immediate="true" Label="Name (optional)" MaxLength="@ReferenceNames.MaxLength"
                           HelperText="Leave empty to use the name in the file." Error="@(NameError is not null)" ErrorText="@NameError" id="ontology-import-as" />
+            @if (AsksWhy)
+            {
+                <MudTextField @bind-Value="Reason" Immediate="true" Label="Why may it be shown?" MaxLength="200" Error="@HasProblem("reason")" ErrorText="@ProblemText("reason")" id="ontology-import-reason" />
+            }
             @if (Busy)
             {
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" />

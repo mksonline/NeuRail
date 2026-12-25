@@ -96,11 +96,7 @@ internal static class WorkflowReferences
             var set = SetVariables(workflow.Widgets, catalog);
             var names = variables.Select(found => found.Name).Distinct().ToList();
             var known = await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(variables.Where(found => !set.Contains(found.Name) && !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
-                    IssueCodes.VariableNotFound,
-                    severity,
-                    $"This workspace has no variable named \"{found.Name}\".",
-                    "Add it on the Variables page, set it with a Set Variable widget, or fix the name.")
+            issues.AddRange(variables.Where(found => !set.Contains(found.Name) && !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => ReferenceRules.Missing(ReferenceSyntax.Variable, found.Name, severity)
                 .AtPath(pathPrefix + found.Path)));
         }
 
@@ -109,23 +105,16 @@ internal static class WorkflowReferences
         {
             var names = keys.Select(found => found.Name).Distinct().ToList();
             var known = await db.ApiKeys.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(keys.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
-                    IssueCodes.ApiKeyNotFound,
-                    severity,
-                    $"This workspace has no API key named \"{found.Name}\".",
-                    "Add it on the API Keys page, or pick another key.")
+            issues.AddRange(keys.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => ReferenceRules.Missing(ReferenceSyntax.ApiKey, found.Name, severity)
                 .AtPath(pathPrefix + found.Path)));
         }
 
-        var tools = Find(workflow, catalog, Editors.Tool)
-            .Select(found => (found.Path, Name: Text(found.Value)))
-            .Where(found => !string.IsNullOrWhiteSpace(found.Name))
-            .ToList();
+        var tools = NamedTools(workflow, catalog).ToList();
         if (tools.Count > 0)
         {
-            var names = tools.Select(found => found.Name!).Distinct().ToList();
+            var names = tools.Select(found => found.Name).Distinct().ToList();
             var known = await db.Tools.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(tools.Where(found => !known.Contains(found.Name!, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
+            issues.AddRange(tools.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
                     IssueCodes.ToolNotFound,
                     severity,
                     $"This workspace has no tool named \"{found.Name}\".",
@@ -138,11 +127,7 @@ internal static class WorkflowReferences
         {
             var names = stores.Select(found => found.Name).Distinct().ToList();
             var known = await db.DocumentStores.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(stores.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
-                    IssueCodes.StoreNotFound,
-                    severity,
-                    $"This workspace has no document store named \"{found.Name}\".",
-                    "Add it on the Document Stores page, or pick another store.")
+            issues.AddRange(stores.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => ReferenceRules.Missing(ReferenceSyntax.Store, found.Name, severity)
                 .AtPath(pathPrefix + found.Path)));
         }
 
@@ -151,11 +136,7 @@ internal static class WorkflowReferences
         {
             var names = ontologies.Select(found => found.Name).Distinct().ToList();
             var known = await db.Ontologies.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(ontologies.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => new ValidationIssue(
-                    IssueCodes.OntologyNotFound,
-                    severity,
-                    $"This workspace has no ontology named \"{found.Name}\".",
-                    "Add it on the Ontologies page, or pick another ontology.")
+            issues.AddRange(ontologies.Where(found => !known.Contains(found.Name, StringComparer.OrdinalIgnoreCase)).Select(found => ReferenceRules.Missing(ReferenceSyntax.Ontology, found.Name, severity)
                 .AtPath(pathPrefix + found.Path)));
         }
 
@@ -298,6 +279,15 @@ internal static class WorkflowReferences
             })],
         };
     }
+
+    /// <summary>Every tool the workflow's widgets name (<see cref="Core.Descriptors.WidgetDescriptor.NamedTools"/>), with its path in the workflow.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <returns>The path and the name of each.</returns>
+    internal static IEnumerable<(string Path, string Name)> NamedTools(WorkflowDocument workflow, IWidgetCatalog catalog) => workflow.Widgets
+        .SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
+            ? descriptor.NamedTools(node.Properties).Select(tool => ($"widgets[{i}].properties.{tool.Path}", tool.Name))
+            : []);
 
     internal static string? Text(JsonNode? node) =>
         node?.GetValueKind() == System.Text.Json.JsonValueKind.String ? node.GetValue<string>() : null;

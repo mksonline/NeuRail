@@ -4,7 +4,8 @@ namespace NeuRail.Web.Client.Editor;
 
 // Frames (R2.17, DEC-074): a frame widget such as For Each owns a box on the canvas, and the widgets inside it run once
 // per item. Dragging the widget in creates its frame, moving the frame moves its widgets, and dropping a widget in or
-// out of the box changes what it holds.
+// out of the box changes what it holds. In a frame whose owner calls its helpers (DEC-145) they run when it asks, and
+// dropping one in or out also draws or removes its two links.
 public sealed partial class EditorModel
 {
     /// <summary>The most frames a workflow may hold, as the import allows.</summary>
@@ -138,7 +139,7 @@ public sealed partial class EditorModel
     {
         if (_catalog[typeId].Frame is not null && _frames.Count >= MaxFrames)
         {
-            throw new InvalidOperationException($"A workflow holds at most {MaxFrames} For Each frames.");
+            throw new InvalidOperationException($"A workflow holds at most {MaxFrames} frames.");
         }
     }
 
@@ -155,8 +156,38 @@ public sealed partial class EditorModel
             return;
         }
 
-        current?.Members.Remove(node.Id);
-        landed?.Members.Add(node.Id);
+        if (current is not null)
+        {
+            current.Members.Remove(node.Id);
+            foreach (var link in HelperLinks(current, node).Where(link => _links.Remove(link)).ToList())
+            {
+                Touch(Find(link.From.WidgetId), raise: false);
+                Touch(Find(link.To.WidgetId), raise: false);
+            }
+        }
+
+        if (landed is not null)
+        {
+            landed.Members.Add(node.Id);
+            foreach (var link in HelperLinks(landed, node).Where(link => CheckLink(link.From, link.To) is null && (link.From.WidgetId == node.Id || LinksInto(node.Id, link.To.PortId).Count == 0)).ToList())
+            {
+                _links.Add(link);
+                Touch(Find(link.From.WidgetId), raise: false);
+                Touch(Find(link.To.WidgetId), raise: false);
+            }
+        }
+    }
+
+    // A helper's two links (DEC-145): the owner's task into its first required input, and its first output back. None in
+    // a frame that runs once per item, or for a widget that can't be a helper.
+    private IEnumerable<EditorLink> HelperLinks(EditorFrame frame, EditorNode node)
+    {
+        if (Find(frame.Owner)?.Descriptor?.Frame is { CallsHelpers: true } calls && node.Descriptor is { IsHelper: true } helper
+            && helper.Inputs.FirstOrDefault(port => port.Required) is { } task && helper.Outputs.Count > 0)
+        {
+            yield return new EditorLink(new PortAddress(frame.Owner, calls.ItemOutput), new PortAddress(node.Id, task.Id), null);
+            yield return new EditorLink(new PortAddress(node.Id, helper.Outputs[0].Id), new PortAddress(frame.Owner, calls.ResultInput), null);
+        }
     }
 
     // Removing a frame widget removes its frame, leaving its widgets on the canvas; removing a widget takes it out of
@@ -166,13 +197,6 @@ public sealed partial class EditorModel
         _frames.RemoveAll(frame => frame.Owner == id);
         FrameHolding(id)?.Members.Remove(id);
     }
-
-    // The link from a frame's last widget back into the frame widget's result input closes the loop by design: the
-    // engine runs the frame as one block, so it isn't a cycle (R2.17).
-    private bool IsLoopBack(PortAddress from, PortAddress to) =>
-        FrameOf(to.WidgetId) is { } frame
-        && Find(to.WidgetId)?.Descriptor?.Frame?.ResultInput == to.PortId
-        && frame.Members.Contains(from.WidgetId);
 
     private string NewFrameId()
     {

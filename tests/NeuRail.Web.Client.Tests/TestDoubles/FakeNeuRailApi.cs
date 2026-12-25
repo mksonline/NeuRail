@@ -800,5 +800,5 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
 
     private static ToolDto ToolOf(Guid id, ToolInputDto input) => new(
         id, input.Name, input.Description, input.Language, input.Script, input.Inputs ?? [], input.Outputs ?? [],
-        input.Environment ?? new Dictionary<string, string>(), input.TimeoutSeconds, input.AllowNetwork, "HASH", DateTime.UnixEpoch, DateTime.UnixEpoch);
+        input.Environment ?? new Dictionary<string, string>(), input.TimeoutSeconds, input.AllowNetwork, "HASH", DateTime.UnixEpoch, DateTime.UnixEpoch, input.OnlyReads);
 }

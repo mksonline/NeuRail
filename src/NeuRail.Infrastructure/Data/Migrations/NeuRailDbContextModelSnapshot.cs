@@ -1347,6 +1347,9 @@ namespace NeuRail.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
 
+                    b.Property<bool>("OnlyReads")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Outputs")
                         .IsRequired()
                         .HasMaxLength(4000)

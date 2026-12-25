@@ -15,6 +15,7 @@ public sealed class BuiltInWidgetsTests
 
         Assert.Equal(
             [
+                ("flowchemy.agent", "Agent", "Models"),
                 ("flowchemy.audio-narration", "Audio Narration", "Media"),
                 ("flowchemy.brief", "Brief", "Prompts"),
                 ("flowchemy.calculate", "Calculate", "Numbers"),
@@ -31,6 +32,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.for-each", "For Each", "Flow"),
                 ("flowchemy.http-request", "HTTP Request", "Tools"),
                 ("flowchemy.if-else", "If / Else", "Flow"),
+                ("flowchemy.lead-agent", "Lead Agent", "Models"),
                 ("flowchemy.llm-chat", "LLM Chat", "Models"),
                 ("flowchemy.presentation", "Presentation", "Media"),
                 ("flowchemy.prompt-template", "Prompt Template", "Prompts"),
@@ -68,6 +70,7 @@ public sealed class BuiltInWidgetsTests
 
         Assert.Equal(
             [
+                ("flowchemy.agent", 5, "everyone", "ai, llm, model, tools, assistant, automate, function calling, research"),
                 ("flowchemy.audio-narration", 10, "everyone", "mp3, voice, speech, tts, audio, narrate, chapters"),
                 ("flowchemy.brief", 4, "everyone", "prompt, instructions, template, placeholders, versions"),
                 ("flowchemy.calculate", 6, "everyone", "formula, join, group, sum, aggregate, lookup"),
@@ -84,6 +87,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.for-each", 0, "everyone", "loop, iterate, repeat, list, items, frame"),
                 ("flowchemy.http-request", 8, "everyone", "api, rest, web, url, fetch, call"),
                 ("flowchemy.if-else", 0, "everyone", "condition, branch, decision, switch"),
+                ("flowchemy.lead-agent", 5, "everyone", "ai, llm, agent, team, helpers, delegate, supervisor, multi-agent"),
                 ("flowchemy.llm-chat", 5, "everyone", "ai, llm, model, prompt, assistant, completion"),
                 ("flowchemy.presentation", 10, "everyone", "powerpoint, pptx, slides, deck, storyboard"),
                 ("flowchemy.prompt-template", 4, "everyone", "prompt, placeholders, variables, fill"),

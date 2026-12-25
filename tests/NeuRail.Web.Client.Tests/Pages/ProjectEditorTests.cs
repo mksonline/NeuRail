@@ -265,8 +265,8 @@ public sealed class ProjectEditorTests : ClientTestContext
         Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
         Api.WorkflowUpgrades[_project.Id] =
         [
-            new CheckIssueDto("llm", NeuRail.Core.Validation.ValidationIssue.Info(
-                NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"llm\" was version 1 and is now version 2. Its Store moved.", "None needed; save or export to keep the new version.")),
+            NeuRail.Core.Validation.ValidationIssue.Info(
+                NeuRail.Core.Validation.IssueCodes.WidgetMigrated, "Widget \"llm\" was version 1 and is now version 2. Its Store moved.", "None needed; save or export to keep the new version.").On("llm"),
         ];
 
         var cut = RenderPage();

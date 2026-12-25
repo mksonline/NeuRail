@@ -12,18 +12,24 @@ namespace NeuRail.Widgets.Models;
 /// model of their own, with a <see cref="Role"/> (R1.52) that overrides the assistant's. It holds those properties, checks
 /// them, and resolves them into a chat client, its options and the system prompt (<see cref="ResolveAsync"/>).
 /// </summary>
+[OneOf(nameof(Assistant), nameof(Credential), nameof(Model),
+    Message = "Choose an assistant, or a connection and a model, not both.", Recommendation = "Clear the assistant, or clear the connection and the model.")]
 public abstract class ModelWidgetBase : WidgetBase
 {
+    private const string SetEither = "Pick an assistant, or set the connection and the model.";
+
     /// <summary>A saved assistant of the workspace, as the alternative to <see cref="Credential"/> and <see cref="Model"/>.</summary>
     [Property("Assistant", Description = "A saved model setup. Choose an assistant, or a connection and a model.")]
     public AssistantRef Assistant { get; set; }
 
     /// <summary>The credential to talk through when no assistant is chosen.</summary>
     [Property("Connection")]
+    [RequiredUnless(nameof(Assistant), Message = "Choose an assistant, or a connection.", Recommendation = SetEither)]
     public CredentialRef Credential { get; set; }
 
     /// <summary>The model when no assistant is chosen.</summary>
     [Property("Model", Placeholder = "e.g. llama3.2")]
+    [RequiredUnless(nameof(Assistant), Message = "\"Model\" is required without an assistant.", Recommendation = SetEither)]
     public string Model { get; set; } = string.Empty;
 
     /// <summary>A role that overrides the assistant's, such as <c>critic</c>.</summary>
@@ -50,30 +56,6 @@ public abstract class ModelWidgetBase : WidgetBase
     /// <remarks>Overriders: return these issues too, then add their own.</remarks>
     public override IEnumerable<ValidationIssue> Validate()
     {
-        var direct = !Credential.IsEmpty || !string.IsNullOrWhiteSpace(Model);
-        if (!Assistant.IsEmpty && direct)
-        {
-            yield return ValidationIssue.Error(
-                    IssueCodes.InvalidPropertyValue,
-                    "Choose an assistant, or a connection and a model, not both.",
-                    "Clear the assistant, or clear the connection and the model.")
-                .AtPath("assistant");
-        }
-        else if (Assistant.IsEmpty)
-        {
-            foreach (var (missing, path) in new[] { (Credential.IsEmpty, "credential"), (string.IsNullOrWhiteSpace(Model), "model") })
-            {
-                if (missing)
-                {
-                    yield return ValidationIssue.Error(
-                            IssueCodes.RequiredPropertyMissing,
-                            path == "credential" ? "Choose an assistant, or a connection." : "\"Model\" is required without an assistant.",
-                            "Pick an assistant, or set the connection and the model.")
-                        .AtPath(path);
-                }
-            }
-        }
-
         if (!string.IsNullOrWhiteSpace(Role) && RoleCatalog.Find(Role) is null)
         {
             yield return ValidationIssue.Error(

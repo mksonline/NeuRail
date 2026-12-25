@@ -42,6 +42,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "POST", "/api/v1/runs/abc/continue" },
         { "POST", "/api/v1/runs/abc/continue-with-edits" },
         { "POST", "/api/v1/runs/abc/stop" },
+        { "POST", "/api/v1/runs/abc/approvals/x" },
         { "GET", "/api/v1/templates" },
         { "POST", $"/api/v1/projects/{Missing}/template" },
         { "POST", "/api/v1/templates/hello-world/use" },

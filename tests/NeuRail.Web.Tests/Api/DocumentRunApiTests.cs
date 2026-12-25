@@ -8,6 +8,7 @@ using NeuRail.Core.Serialization;
 using NeuRail.TestKit;
 using NeuRail.Web.Client.Api;
 using DocumentStoreKind = NeuRail.Web.Client.Api.DocumentStoreKind;
+using static NeuRail.Web.Tests.Api.WorkflowNodes;
 
 namespace NeuRail.Web.Tests.Api;
 
@@ -154,9 +155,6 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
         Assert.Equal(4, estimate.ModelCalls);
         Assert.Equal(1, estimate.Draft?.ModelCalls);
     }
-
-    private static WidgetNode Node(string id, string type, JsonObject? properties = null, int version = 1) =>
-        new() { Id = id, Type = type, Version = version, Position = new Position(0, 0), Properties = properties };
 
     private static async Task AssertProblemAsync(HttpResponseMessage response, string field)
     {

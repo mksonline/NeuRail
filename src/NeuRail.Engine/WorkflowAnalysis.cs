@@ -58,10 +58,27 @@ internal sealed class WorkflowAnalysis
         analysis.Order = analysis.SortTopologically();
         foreach (var frame in analysis._frames)
         {
-            frame.Order = analysis.SortFrame(frame);
+            frame.Order = SortFrame(frame);
+        }
+
+        analysis.CheckLoops();
+        for (var i = 0; i < analysis._issues.Count; i++)
+        {
+            analysis._issues[i] = analysis._issues[i].In(workflow);
         }
 
         return analysis;
+    }
+
+    // The rule the canvas marks loops by (R7.13): one outside the frames and one inside each, at the first link of each.
+    private void CheckLoops()
+    {
+        var links = _widgets.SelectMany(widget => widget.Incoming).OrderBy(link => link.Index).ToList();
+        var loops = new WorkflowLoops(_widgets.Select(widget => widget.Id), links.Select(link => (link.From.Id, link.To.Id)), _frames.Select(frame => (frame.Owner.Id, frame.Members.Select(member => member.Id))));
+        foreach (var loop in loops.First())
+        {
+            _issues.Add(LoopIssue.Of(loop.Widgets.Append(loop.Widgets[0]).Select(id => _widgetsById[id]!.Label)).AtPath($"links[{loop.Links.Min(index => links[index].Index)}]"));
+        }
     }
 
     private void AddWidget(WidgetNode node, int index)
@@ -77,10 +94,7 @@ internal sealed class WorkflowAnalysis
         if (!_catalog.TryGetDescriptor(node.Type, out var descriptor))
         {
             _widgetsById.Add(node.Id, null);
-            var suggestion = Suggestions.Closest(node.Type, _catalog.Descriptors.Select(candidate => candidate.TypeId));
-            var recommendation = (suggestion is null ? "Check the spelling." : $"Did you mean \"{suggestion}\"?")
-                + " If it comes from a plugin, install the plugin first.";
-            _issues.Add(ValidationIssue.Error(IssueCodes.UnknownWidgetType, $"Unknown widget type \"{node.Type}\".", recommendation)
+            _issues.Add(UnknownWidget.Issue(node.Type, _catalog.Descriptors.Select(candidate => candidate.TypeId))
                 .AtPath($"{path}.type"));
             return;
         }
@@ -112,21 +126,14 @@ internal sealed class WorkflowAnalysis
         var (fromWidget, fromPort) = source;
         var (toWidget, toPort) = target;
         var dataTypes = _catalog.DataTypes;
-        if (!dataTypes.CanLink(fromPort.DataType, toPort.DataType))
+        var (fromEnd, toEnd) = (new PortAddress(fromWidget.Id, fromPort.Id), new PortAddress(toWidget.Id, toPort.Id));
+        if (LinkRules.Types(fromEnd, fromPort, toEnd, toPort, dataTypes, link.Name) is { } misfit)
         {
-            _issues.Add(ValidationIssue.Error(
-                    IssueCodes.IncompatibleDataTypes,
-                    $"\"{link.From}\" sends {fromPort.DataType}, but \"{link.To}\" takes {toPort.DataType}.",
-                    $"Link ports of the same type, or add a widget that turns {fromPort.DataType} into {toPort.DataType}.")
-                .AtPath(path));
+            _issues.Add(misfit.AtPath(path));
         }
         else if (!toPort.Multiple && toWidget.Incoming.Any(existing => existing.ToPort.Id == toPort.Id))
         {
-            _issues.Add(ValidationIssue.Error(
-                    IssueCodes.TooManyLinks,
-                    $"\"{link.To}\" takes a single value, but more than one link goes into it.",
-                    "Remove the extra links, or use a widget that accepts several.")
-                .AtPath($"{path}.to"));
+            _issues.Add(LinkRules.TooMany(toEnd, link).AtPath($"{path}.to"));
         }
 
         var resolved = new ResolvedLink(index, fromWidget, fromPort, toWidget, toPort, dataTypes.FindConverter(fromPort.DataType, toPort.DataType), link.Name);
@@ -272,6 +279,11 @@ internal sealed class WorkflowAnalysis
             _frames.Remove(nested);
         }
 
+        foreach (var frame in _frames.Where(frame => frame.CallsHelpers))
+        {
+            CheckHelpers(frame);
+        }
+
         foreach (var link in _widgets.SelectMany(widget => widget.Incoming).OrderBy(link => link.Index))
         {
             if (FrameLinkProblem(link) is { } problem)
@@ -281,11 +293,67 @@ internal sealed class WorkflowAnalysis
         }
     }
 
+    // A frame whose owner calls its helpers (DEC-145): each member can be called, and has its own way in and out.
+    private void CheckHelpers(FrameInfo frame)
+    {
+        var owner = frame.Owner;
+        var (task, answer) = (frame.Contract.ItemOutput.Id, frame.Contract.ResultInput.Id);
+        if (frame.Members.Count is 0 or > ICallingFrameWidget.MaxHelpers)
+        {
+            _issues.Add(ValidationIssue.Error(
+                    IssueCodes.InvalidFrame,
+                    frame.Members.Count == 0 ? $"{owner.Label} has no helper in its frame." : $"{owner.Label} has {frame.Members.Count} helpers, but a frame holds at most {ICallingFrameWidget.MaxHelpers}.",
+                    frame.Members.Count == 0 ? "Drop a helper, such as an Agent, into its frame." : "Take some of them out of the frame.")
+                .AtPath($"widgets[{owner.Index}]"));
+        }
+
+        foreach (var member in frame.Members)
+        {
+            var path = $"widgets[{member.Index}]";
+            if (member.Widget is not IFrameHelperWidget helper)
+            {
+                _issues.Add(ValidationIssue.Error(
+                        IssueCodes.InvalidFrame,
+                        $"{member.Label} can't be a helper of {owner.Label}.",
+                        "Move it out of the frame. From there it can still link into a helper. Only a widget made for it, such as an Agent, can be a helper.")
+                    .AtPath(path));
+                continue;
+            }
+
+            var takes = member.Incoming.Any(link => link.From == owner && link.FromPort.Id == task && link.ToPort.Required);
+            var gives = member.Outgoing.Any(link => link.To == owner && link.ToPort.Id == answer);
+            if (!takes || !gives)
+            {
+                _issues.Add(ValidationIssue.Error(
+                        IssueCodes.InvalidFrame,
+                        $"{member.Label} {(takes ? "can't give its answer to" : "gets no task from")} {owner.Label}.",
+                        takes ? $"Link its answer to {owner.Label}'s {answer} input." : $"Link {owner.Label}'s {task} output to it.")
+                    .AtPath(path));
+            }
+
+            if (string.IsNullOrWhiteSpace(helper.Purpose))
+            {
+                var property = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(IFrameHelperWidget.Purpose));
+                _issues.Add(ValidationIssue.Warning(
+                        IssueCodes.InvalidFrame,
+                        $"{owner.Label} doesn't know what {member.Label} is for: it sees only the name.",
+                        "Say what it is for, and what to ask it.")
+                    .AtPath(member.Descriptor.Properties.Any(each => each.Id == property) ? $"{path}.properties.{property}" : path));
+            }
+        }
+    }
+
     // Widgets inside a frame may read widgets outside it; widgets outside reach the frame's work only through its owner.
     private static (string Message, string Recommendation)? FrameLinkProblem(ResolvedLink link)
     {
         var from = link.From.Frame;
         var to = link.To.Frame;
+        if (from is { CallsHelpers: true } && from == to)
+        {
+            return ($"\"{link.From.Id}\" links to \"{link.To.Id}\", but helpers work one at a time and only for {from.Owner.Label}.",
+                $"Remove the link. {from.Owner.Label} can pass on what one of them found.");
+        }
+
         if (from is not null && from != to && link.To != from.Owner)
         {
             return ($"\"{link.From.Id}\" is inside the frame of \"{from.Owner.Id}\", but links to \"{link.To.Id}\" outside it.",
@@ -339,20 +407,15 @@ internal sealed class WorkflowAnalysis
     {
         foreach (var widget in _widgets)
         {
-            foreach (var input in widget.Descriptor.Inputs.Where(input => input.Required && !widget.Incoming.Any(link => link.ToPort.Id == input.Id)))
-            {
-                _issues.Add(ValidationIssue.Warning(
-                        IssueCodes.RequiredInputNotLinked,
-                        $"The input \"{input.Label}\" of widget \"{widget.Id}\" isn't linked.",
-                        "Link an upstream widget to it.")
-                    .AtPath($"widgets[{widget.Index}]"));
-            }
+            // A warning on import; a run and Check make it an error.
+            _issues.AddRange(LinkRules.Unlinked(widget.Id, widget.Descriptor, input => widget.Incoming.Any(link => link.ToPort.Id == input), IssueSeverity.Warning)
+                .Select(issue => issue.AtPath($"widgets[{widget.Index}]")));
         }
     }
 
     /// <summary>
     /// Kahn's algorithm over the outer blocks (a widget outside every frame, a frame's owner standing for its whole frame),
-    /// taking ready blocks in workflow order with Start-like widgets first; reports a cycle when blocks are left over.
+    /// taking ready blocks in workflow order with Start-like widgets first; blocks on a loop, or after one, are left out.
     /// </summary>
     private List<AnalyzedWidget> SortTopologically()
     {
@@ -379,11 +442,6 @@ internal sealed class WorkflowAnalysis
             }
         }
 
-        if (order.Count < units.Count)
-        {
-            ReportCycle(order, units);
-        }
-
         return order;
     }
 
@@ -394,7 +452,7 @@ internal sealed class WorkflowAnalysis
         IsStarter(widget) ? widget.Index - (1 << 20) : widget.Index;
 
     /// <summary>The run order of a frame's members for one item: each after the members it takes values from.</summary>
-    private List<AnalyzedWidget> SortFrame(FrameInfo frame)
+    private static List<AnalyzedWidget> SortFrame(FrameInfo frame)
     {
         var waitingFor = frame.Members.ToDictionary(member => member, member => member.Incoming.Count(link => frame.Contains(link.From)));
         var ready = new PriorityQueue<AnalyzedWidget, int>(frame.Members.Where(member => waitingFor[member] == 0).Select(member => (member, member.Index)));
@@ -411,47 +469,6 @@ internal sealed class WorkflowAnalysis
             }
         }
 
-        if (order.Count < frame.Members.Count)
-        {
-            var left = frame.Members.Where(member => !order.Contains(member)).ToList();
-            var link = left.SelectMany(member => member.Incoming).Where(link => frame.Contains(link.From) && left.Contains(link.From)).MinBy(link => link.Index)!;
-            _issues.Add(ValidationIssue.Error(
-                    IssueCodes.Cycle,
-                    $"The links inside the frame of {frame.Owner.Label} form a loop: {string.Join(", ", left.Select(member => member.Label))}.",
-                    "Remove one link of the loop.")
-                .AtPath($"links[{link.Index}]"));
-        }
-
         return order;
-    }
-
-    /// <summary>
-    /// Reports one cycle among the widgets the sort left over. Each of them waits for another left-over widget, so walking
-    /// upstream from one must come back to a widget already visited: the loop between the two visits is a cycle.
-    /// </summary>
-    private void ReportCycle(List<AnalyzedWidget> ordered, List<AnalyzedWidget> units)
-    {
-        var done = ordered.ToHashSet();
-        var walk = new List<AnalyzedWidget>();
-        var links = new List<ResolvedLink>();
-        var visited = new Dictionary<AnalyzedWidget, int>();
-        var current = units.First(widget => !done.Contains(widget));
-        int start;
-        while (!visited.TryGetValue(current, out start))
-        {
-            visited.Add(current, walk.Count);
-            walk.Add(current);
-            var upstream = current.OuterIncoming.First(link => !done.Contains(Unit(link.From)));
-            links.Add(upstream);
-            current = Unit(upstream.From);
-        }
-
-        // walk[start..] follows the cycle against the links' direction; reverse it, then start at the first widget in the workflow.
-        var cycle = walk[start..];
-        cycle.Reverse();
-        var first = cycle.IndexOf(cycle.MinBy(widget => widget.Index)!);
-        var route = cycle.Skip(first).Concat(cycle.Take(first + 1)).Select(widget => widget.Label);
-        var firstLink = links[start..].MinBy(link => link.Index)!;
-        _issues.Add(LoopIssue.Of(route).AtPath($"links[{firstLink.Index}]"));
     }
 }

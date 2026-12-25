@@ -62,7 +62,7 @@ public sealed class TextInputWidgetTests
 - `[Input("Label")] public Input<T> Name { get; } = new();` with options `Required` (default true), `Multiple` (default false), `Description`.
 - `[Output("Label")] public Output<T> Name { get; } = new();`. `Branch = true` makes it a branch output (DEC-074): the run goes on from it only when the widget sets it, and widgets fed only by branches that weren't set are skipped as not taken. If / Else: `[Output("Yes", Branch = true, Description = "Taken when the condition is true.")]`.
 - A widget that sets run variables names the property that lists them, `[Widget(..., VariablesProperty = nameof(Name))]` (Set Variable; Start uses `nameof(Inputs)`), so Check counts them as known variables. Never compare type ids for this.
-- A widget that repeats widgets per item implements `IFrameWidget` (For Each): the editor draws a frame for it and the engine runs the frame's widgets once per item (`ARCHITECTURE.md` §6). A frame that runs rounds until something is good enough implements `IRepeatFrameWidget` (Repeat Until, DEC-094): the engine runs one round at a time, gives the owner each round's result in `AfterRoundAsync` and stops when the owner's `RoundDecision` says so or `MaxRounds` is reached; `round` (1-based) can be read in expressions and `{{round}}` in text.
+- A widget that repeats widgets per item implements `IFrameWidget` (For Each): the editor draws a frame for it and the engine runs the frame's widgets once per item (`ARCHITECTURE.md` §6). A frame that runs rounds until something is good enough implements `IRepeatFrameWidget` (Repeat Until, DEC-094): the engine runs one round at a time, gives the owner each round's result in `AfterRoundAsync` and stops when the owner's `RoundDecision` says so or `MaxRounds` is reached; `round` (1-based) can be read in expressions and `{{round}}` in text. An owner that decides itself which widget works next implements `ICallingFrameWidget` (Lead Agent, DEC-145): it names its two ports and calls `context.Helpers.AskAsync(id, task, budget, cancellationToken)` while its step runs. A widget that can be called implements `IFrameHelperWidget`: its required input takes the task, its first output gives the answer, and it counts what its model does in `context.Budget`.
 - A widget whose several inputs must keep the order the user linked them in calls `context.LinkOrder(ports)` (DEC-094); a host that doesn't know returns an empty list, so fall back to the declared order.
 - The port id is the property name in camelCase (`Prompt` → `prompt`). Ids are part of the file format, so renaming a port is a breaking change (§7).
 - Built-in data types: `text` (`string`) and `documents` (`IReadOnlyList<Document>`). Linking different types needs a registered converter; documents → text exists and joins the contents with a blank line, so a widget with a text input never sees documents. New types and converters are registered, never hard-coded (`ARCHITECTURE.md` §9).
@@ -71,7 +71,7 @@ public sealed class TextInputWidgetTests
 
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
-- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
+- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `MaxLength` and `Extensions` for text (§6), `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
 - Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `QueryText` → multi-line query field (a database query: its `{{item}}` and `$var:` fills arrive as parameters in `Parameters`, never in `Text`, and Check runs QueryGuard on it) · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`). A widget that reads a table marks the field that names it with `Editors.Table`, and a workbook's sheet with `Editors.Sheet`: both are text boxes, and a `table-source` output then gives the card its Ontology button (DEC-132).
 - **Requirements** (R1.54, DEC-051): a widget that needs something outside .NET says so on its class, for example `[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.", Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]` on Document Loader. A required component that the server lacks fails the step with FCH5008 before it runs; the Environment page lists the widget under the component. Known ids: `python`, `pwsh`, `ocr`, `libreoffice`, `network-isolation`.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
@@ -106,6 +106,9 @@ public sealed class HttpRequestWidget : WidgetBase
     [Property("Body", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
     public string? Body { get; set; }
 
+    // Any method but GET writes, so it is sent on every run.
+    public override bool ActsOutsideRun => Method != HttpMethodChoice.Get;
+
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
@@ -129,7 +132,9 @@ public sealed class HttpRequestWidget : WidgetBase
         var response = await context.Services.GetRequiredService<IWidgetHttp>().SendAsync(request, cancellationToken);
         if (!response.IsSuccess)
         {
-            throw new WidgetException($"{url.Host} answered {response.StatusCode}.", "Check the URL, the method and the body.");
+            throw new WidgetException(
+                $"{url.Host} answered {response.StatusCode}.",
+                response.StatusCode is 401 or 403 ? "Check the key in Authorization and what it may do." : "Check the URL, the method and the body.");
         }
 
         context.Set(Response, response.Body);
@@ -138,12 +143,18 @@ public sealed class HttpRequestWidget : WidgetBase
 ```
 - The engine has already filled `$var:` and `$api:` references into the properties and evaluated Expression properties before `ExecuteCoreAsync` runs; the widget sees plain values.
 - `context.IsLinked(output)` says whether an output is linked to another widget. Skip work that only an unlinked output needs, as Data Source skips reading files when only Knowledge is linked; contexts that can't tell answer `true`.
-- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules) and `IToolRunner` (a confirmed tool, DEC-033). Don't create `HttpClient`s or touch the file system: the build fails if you do (see below). `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them. Chat and embedding clients from `context.Services` count the tokens each call reports, so the Step Inspector shows them (DEC-091) with no code in the widget; a client made any other way isn't counted.
+- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore`, `DocumentParserRegistry`, `IDocumentStores` (a store's files by `$store:` name, within its rules), `IToolRunner` (a confirmed tool, DEC-033) and `IToolCatalog` (what that tool is for, DEC-139). Don't create `HttpClient`s or touch the file system: the build fails if you do (see below). `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them. Chat and embedding clients from `context.Services` count the tokens each call reports, so the Step Inspector shows them (DEC-091) with no code in the widget; a client made any other way isn't counted.
+- **Any chat model may be behind a connection.** A temperature may not be sent (Claude takes none; Check says so), and on Claude a small `MaxOutputTokens` gets room for its thinking, so a reply can be longer than you asked. Never cut your own reply to fit and never count on the limit. A Claude answer that was cut off or declined throws a `WidgetException`: let it through.
+- **Tools for a model (R7.3, DEC-139; built-in widgets only, the classes are internal):** use `CallingConversation` in `Shared/ModelCalls`, never the library's own loop. Offer each tool with `CallableTool.FindAsync`, from a name in the widget's settings. After `AskAsync`, give `Answer` one result per call: `ModelCall.RunAsync` runs a call that fits and returns the error of one that doesn't. For a last answer without calls, ask with `mayCall: false`.
+- **A list of tools (R7.6, DEC-140):** a property of type `IReadOnlyList<ToolRef>` gets the `tools` editor and is saved as an array of names, at most `ToolRef.MaxPerWidget` (20). The project's confirmation, the Confidential guard and a tool's usage read it through `WidgetDescriptor.NamedTools`; write no check of your own. Say `ActsOutsideRun` when the list isn't empty. A widget with such a list gets the longer time limit of a loop (DEC-142).
+- **A loop over tools (built-in widgets only):** `CallLoop` in `Shared/ModelCalls` with a `CallBudget` asks, approves, runs, reports and counts. Don't write a second one.
+- **Ask before you change something (R7.7, DEC-141):** `await context.RequestApprovalAsync(new ApprovalRequest(…), cancellationToken)` and go on only with `ApprovalAnswer.Allowed`. Use the inputs you showed, not a new copy from the model. Nobody to ask is a no. A run has somebody when it is watched and a widget in it lists tools (`tools` editor) or it stops at breakpoints; a widget without such a list is told no in any other run. Every call a model makes is told to the terminal with `context.ReportToolCall`; the engine redacts, cuts and masks it. Tests answer with `TestWidgetContext.OnApproval` and read `Asked` and `ToolCalls`; `ObedientChatClient` plays a model that obeys any document.
 - Only listed services resolve (DEC-106): `context.Services` gives the widget services the host lists (`src/NeuRail.Web/Hosting/WidgetServices.cs`) and `IRunInputs`; any other type is `null`. A widget that needs a new service gets a contract in Core, an implementation in Infrastructure and one line in that list. `context.Logger` redacts secrets and adds the run and widget ids; log ids and counts, never values.
 - Pass `cancellationToken` to every async call.
 - Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");` A failure may carry an issue code (DEC-118), so the card, the terminal and the docs name the same problem: `throw new WidgetException(message, recommendation) { Code = IssueCodes.FileLinkBroken };`. Use a code from `IssueCodes` or your package's own prefix; without one the run reports FCH6012, a plain widget failure. Keep a code fixed and short: up to 32 letters, digits, dots, dashes and underscores; a code built from data reads as FCH6012 too.
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
 - The engine owns the rest of a run (DEC-044): caching a step by its inputs, properties and store reads (DEC-092), the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
+- A step that acts on something outside the run (sends a write, runs a tool) overrides `WidgetBase.ActsOutsideRun` (DEC-136), so it runs every time and is never answered from the step cache. Answer from the settings: HTTP Request says `Method != HttpMethodChoice.Get`.
 - A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
 
 ### Keeping artifacts and reporting issues (DEC-092)
@@ -211,16 +222,47 @@ A widget runs inside the server, with the server's rights, and .NET has no in-pr
 - Don't suppress these errors. If a widget truly needs something the context doesn't offer, add a brokered service in Infrastructure behind a Core contract (golden rule 1), with the owner's OK.
 
 ## 6. Validation
-Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/NeuRail.Widgets/Prompts/PromptTemplateWidget.cs`):
+Declare the usual rules (DEC-148). They travel in the descriptor, so the browser checks them while the user types, with no request, and the server checks them again in the same code:
+
+| To say | Declare | Code |
+|---|---|---|
+| required, a number's range | `[Property(…, Required = true, Min = …, Max = …)]` | FCH3004, FCH3003 |
+| the longest text, the file types a path may end in | `[Property(…, MaxLength = 200)]`, `[Property(…, Extensions = [".mp3", ".wav", ".m4a"])]` | FCH3003 |
+| required while another property has a value (an enum or a switch) | `[RequiredWhen(nameof(Other), value)]` | FCH3004 |
+| required unless one of the others is set | `[RequiredUnless(nameof(Other), …)]` | FCH3004 |
+| two ways to set the widget up, never both | `[OneOf(nameof(One), nameof(Other), …)]` on the class | FCH3003 |
+
+`Message` and `Recommendation` replace the sentence made from the labels. The model widgets' base class declares an assistant, or a connection and a model (`src/NeuRail.Widgets/Models/ModelWidgetBase.cs`):
+```csharp
+[OneOf(nameof(Assistant), nameof(Credential), nameof(Model),
+    Message = "Choose an assistant, or a connection and a model, not both.", Recommendation = "Clear the assistant, or clear the connection and the model.")]
+public abstract class ModelWidgetBase : WidgetBase
+{
+    private const string SetEither = "Pick an assistant, or set the connection and the model.";
+
+    [Property("Connection")]
+    [RequiredUnless(nameof(Assistant), Message = "Choose an assistant, or a connection.", Recommendation = SetEither)]
+    public CredentialRef Credential { get; set; }
+```
+and Extract asks for its entity only while it makes one row per entity (`src/NeuRail.Widgets/Data/ExtractWidget.cs`):
+```csharp
+    [Property("Entity", Placeholder = "e.g. invoice line", Description = "For one row per entity: what each row is.")]
+    [RequiredWhen(nameof(RowPer), ExtractRows.Entity,
+        Message = "Say what an entity is, for one row per entity.", Recommendation = "Type what each row is, such as invoice line.")]
+    public string? Entity { get; set; }
+```
+`[OneOf]` and a range offer a one-click fix by themselves. Your own issue can too: `issue with { Fix = new IssueFix("Clear the title", string.Empty, "title") }` clears one property, or sets a number with a fourth argument. The engine fills in the widget, always the one that is checked. A fix's value can't be a text; it runs only on the user's click and is one step in Undo.
+
+Override `Validate()` for what needs code, as the Prompt Template does through its base class (`src/NeuRail.Widgets/Prompts/TemplateWidgetBase.cs`):
 ```csharp
 public override IEnumerable<ValidationIssue> Validate() =>
-    TemplateText.Placeholders(Template)
-        .Where(name => name != InputPlaceholder && !Variables.ContainsKey(name))
+    TemplateText.Placeholders(Body)
+        .Where(name => name != InputPlaceholder && !Values.ContainsKey(name))
         .Select(name => ValidationIssue.Warning(
                 IssueCodes.PlaceholderWithoutValue,
                 $"The placeholder {{{name}}} has no value.",
-                $"Add \"{name}\" under Variables, or remove it from the template.")
-            .AtPath("template"));
+                $"Add \"{name}\" under Variables, or remove it from the {BodyPropertyId}.")
+            .AtPath(BodyPropertyId));
 ```
 Issue paths are property ids; the engine places them under `widgets[i].properties.` (`docs/WORKFLOW_FORMAT.md` §4). For a "Did you mean …?" hint, use `Suggestions.Closest(value, candidates)`.
 
@@ -247,6 +289,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 - [ ] XML docs on the class, ports and properties
 - [ ] No secrets in properties; services from the context, no NR10xx errors; cancellation passed through
 - [ ] Shared logic moved to the base class or a helper when another widget has it (rule of two)
+- [ ] Usual rules declared, `Validate()` only for what needs code (§6)
 - [ ] Tests: descriptor, JSON round-trip, happy path, expected failures, cancellation
 - [ ] Row added to the catalog below
 
@@ -258,6 +301,8 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
 | `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
 | `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text; `ontology`: ontology, optional (M11.2d: adds the context pack) | `response`: text | It 1 |
+| `flowchemy.agent` | Agent | Models | `question`: text; `context`: text, multiple, optional | `answer`: text | It 7 · M23 |
+| `flowchemy.lead-agent` | Lead Agent | Models | `task`: text; `context`: text, multiple, optional; `fromHelpers`: text, multiple, optional (the helpers' answers) | `answer`: text; `toHelpers`: text (the task for a helper) | It 7 · M24 |
 | `flowchemy.set-variable` | Set Variable | Logic | `input`: text, optional | `output`: text | It 1 |
 | `flowchemy.http-request` | HTTP Request | Tools | `body`: text, optional | `response`: text | It 1 |
 | `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 |
@@ -285,6 +330,8 @@ The UI registry names are finalized in Iteration 1 · M4.
 
 - **Document Loader** reads one uploaded file, or a file or folder of a store (`store` as `$store:Name`, `path` inside it; a folder loads every readable file directly in it, at most 200), with the `IDocumentParser` registered for each extension: `.md`, `.txt`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.csv`, `.tsv`, `.html` and `.htm` (a saved web page: scripts, styles, navigation and footers left out, M13.3). A scanned PDF page loads as a note that it needs OCR. A missing file or path, or an unsupported type, fails with a recommendation.
 - **Run Tool** (R1.37) runs a tool from the Tools page. Picking the tool adds a named input for each of its inputs; an unnamed link fills its first input. `output` picks one of several outputs; empty passes the only output, or all of them as a JSON object. The runner's refusals (tools off, not confirmed, no interpreter or isolation, a key refused) fail the step with their advice.
+- **Agent** (R7.5–R7.9, DEC-140) gives a model the tools it lists and lets it call them until it can answer. `maxSteps` (10, at most 50) and `maxTokens` (50,000) bound it; FCH6008 says when one ran out. It asks before each call of a tool that may change something, or before every call with `askBefore` = `EveryCall` (DEC-141). A tool that fails goes back to the model as an error. Without tools it answers like LLM Chat. Help: `docs/help/agents.md`.
+- **Lead Agent** (R7.10, DEC-145) shares a task among the Agents in its frame. Its model sees each helper as something to call: a name made from the label (`order_clerk`), the Agent's `purpose` and one input, `task`. `maxSteps` (20, at most 50) and `maxTokens` (100,000) are for the lead and all helpers together. It has no tools of its own. Help: `docs/help/agents.md`.
 - **Save to Store** adds its text as a new file at `path` in a store that reads and adds, or the files linked to `files` (DEC-099: at most 50, 256 MB each, read from the run's workspace; FCH6010 when one isn't there). Files are saved by family under one free name (`steering-q3.pptx` and `steering-q3.handout.pdf` together); `path` is their folder, or with one family a name ending in the first file's extension, which renames the family. A file labelled above the store stops it (FCH5015; a store without a label counts as Public). It never overwrites: `ifExists` adds a number (`summary (2).md`, up to 100) or stops; outside a final run `.draft` goes before the extension. It outputs the first path it saved and publishes them all.
 - **Data Table** (R2.10) reads a table or runs one read-only `SELECT` through a database credential (`connection`: SQLite in a store, or SQL Server), or reads a CSV file or one sheet of an `.xlsx` file from a store (`store`, `path`, `sheet`: empty is the first; row 1 names the columns, DEC-129). Rows are capped by `maxRows` (default 1,000, at most 10,000) and the read by `timeoutSeconds`; `@name` parameters in a query come from Advanced settings in a later milestone. The output Table keeps typed columns and says when rows were left in the source. Its **Ontology** button shows what NeuRail knows of the source by itself and lets people correct it; a column tagged in one read stays masked in every other until someone lowers its tag there with a reason (DEC-132, DEC-133).
 - **Data Map** (C6, M11.2c) is a view onto a workspace ontology (`ontologyName`, `$onto:Name`): link Data Tables' `Source` and Data Sources' Knowledge, then Open the map in its Ontology field to draft things from those sources, rename them by typing ("call cust_mstr Customer"), drag from one thing's circle to another to draw a link, check the match on up to 1,000 real rows, and confirm it. At run time it outputs the ontology under the name it is saved as (not the document's own `name`), so Chat checks its reads against it when no linked Data Table names one. Any widget with an Ontology field (`Editors.Ontology`) gets the `$onto:` picker, New ontology and Open the map, and a health dot on its card. A Data Table linked only through `Source` reads no rows (DEC-067). **Joined table** (`joined`, M21, DEC-134) gives one row per thing (`rowsOf`, **One row per**; empty for the thing whose links reach the most others) with what its confirmed links find in other tables, files and folders, as `department_name`; a link to a folder gives the file's place in the store. It is read only when linked, with no model, and each column keeps its strictest label.

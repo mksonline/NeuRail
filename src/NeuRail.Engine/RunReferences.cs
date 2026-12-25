@@ -329,7 +329,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     // and FillTextAsync checks that the $api: names are still those written in the widget.
     private (string? Value, Failure? Failure) FillLoopValues(AnalyzedWidget widget, PropertyDescriptor property, string text)
     {
-        if (_loop is not { } loop || !text.Contains("{{", StringComparison.Ordinal))
+        // A helper's item is the task a lead's model wrote (DEC-145): it reaches the helper's input only, never its settings.
+        if (_loop is not { } loop || widget.Frame is { CallsHelpers: true } || !text.Contains("{{", StringComparison.Ordinal))
         {
             return (null, null);
         }

@@ -77,7 +77,7 @@ public sealed class DocumentWriterWidget : WidgetBase
     public bool Markdown { get; set; } = true;
 
     /// <summary>The document's title.</summary>
-    [Property("Title", Placeholder = "e.g. Renewal risks")]
+    [Property("Title", MaxLength = 200, Placeholder = "e.g. Renewal risks")]
     public string? Title { get; set; }
 
     /// <summary>Whether answers list their sources.</summary>
@@ -95,11 +95,6 @@ public sealed class DocumentWriterWidget : WidgetBase
         if (!Word && !Pdf && !Markdown)
         {
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Choose at least one format.", "Turn on Word, PDF or Markdown.").AtPath("word");
-        }
-
-        if (Title is { Length: > 200 })
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Keep the title to 200 characters.", "Shorten the title.").AtPath("title");
         }
 
         if (FileOutputs.Check(FileName, ".docx", ".pdf", ".md") is { } name)

@@ -68,6 +68,9 @@ internal sealed class EngineHarness
         RunPaused { Item: { } item } paused => $"paused at {paused.WidgetId} {paused.Breakpoint} item {item}",
         RunPaused paused => $"paused at {paused.WidgetId} {paused.Breakpoint}",
         RunResumed resumed => $"{resumed.WidgetId} resumed: {resumed.How}",
+        ApprovalRequested asked => $"{asked.WidgetId} asks for {asked.Name}: {string.Join(", ", asked.Inputs.Select(input => $"{input.Key}={input.Value}"))}",
+        ApprovalAnswered answered => $"{answered.WidgetId} answered: {answered.Answer}",
+        ToolCallReported reported => $"{reported.WidgetId} call {reported.Call.Tool} {reported.Call.State}: {reported.Call.Result}",
         RunCompleted completed => $"run {completed.Status}",
         _ => throw new ArgumentOutOfRangeException(nameof(runEvent)),
     };

@@ -198,7 +198,7 @@ public sealed class ChartWidgetTests
     {
         var widget = new ChartWidget { Values = string.Join(',', Enumerable.Range(0, ChartSpec.MaxSeries + 1).Select(i => $"v{i}")), Title = new string('t', 201) };
 
-        Assert.Equal(["values", "title"], widget.Validate().Select(issue => issue.Path));
+        Assert.Equal(["title", "values"], WidgetValidator.Validate(widget).Select(issue => issue.Path));
     }
 
     [Theory]

@@ -61,6 +61,8 @@ public sealed class ExtractWidget : ModelWidgetBase
 
     /// <summary>What an entity is, for one row per entity.</summary>
     [Property("Entity", Placeholder = "e.g. invoice line", Description = "For one row per entity: what each row is.")]
+    [RequiredWhen(nameof(RowPer), ExtractRows.Entity,
+        Message = "Say what an entity is, for one row per entity.", Recommendation = "Type what each row is, such as invoice line.")]
     public string? Entity { get; set; }
 
     /// <summary>The table's name, for formulas further on.</summary>
@@ -82,12 +84,7 @@ public sealed class ExtractWidget : ModelWidgetBase
             yield return issue;
         }
 
-        if (Fields.Count == 0)
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Extract needs at least one field.", "Add a field, such as client with text: the client's name.")
-                .AtPath("fields");
-        }
-        else if (Fields.Count > MaxFields)
+        if (Fields.Count > MaxFields)
         {
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"Extract takes at most {MaxFields} fields.", "Split the fields over two Extract widgets.")
                 .AtPath("fields");
@@ -104,12 +101,6 @@ public sealed class ExtractWidget : ModelWidgetBase
                 yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"\"{DocumentColumn}\" is the column that names each row's document.", "Call the field something else.")
                     .AtPath("fields." + name);
             }
-        }
-
-        if (RowPer == ExtractRows.Entity && string.IsNullOrWhiteSpace(Entity))
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "Say what an entity is, for one row per entity.", "Type what each row is, such as invoice line.")
-                .AtPath("entity");
         }
 
         if (!string.IsNullOrWhiteSpace(Name) && !ReferenceNames.IsValid(Name.Trim()))

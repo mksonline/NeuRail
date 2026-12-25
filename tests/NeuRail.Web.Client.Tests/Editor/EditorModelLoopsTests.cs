@@ -161,13 +161,13 @@ public sealed class EditorModelLoopsTests
         _model.Load(Chain(("c.prompt", "b.input")));
         var session = new EditorSession(_model, Guid.NewGuid());
         session.SetCheck(new CheckResultDto(
-            [new CheckIssueDto(null, ValidationIssue.Error(IssueCodes.Cycle, "The links form a loop: Prompt Template → Last → Prompt Template.").AtPath("links[1]"))],
+            [ValidationIssue.Error(IssueCodes.Cycle, "The links form a loop: Prompt Template → Last → Prompt Template.").AtPath("links[1]")],
             new CostEstimateDto(0, 0, 0, 0, null),
             []));
 
-        var loops = session.OpenIssues().Where(item => item.Issue.Code == IssueCodes.Cycle).ToList();
+        var loops = session.OpenIssues().Where(item => item.Code == IssueCodes.Cycle).ToList();
 
-        Assert.Equal("b", Assert.Single(loops).WidgetId);
+        Assert.Equal("b", Assert.Single(loops).Target?.WidgetId);
     }
 
     [Fact]
@@ -176,11 +176,11 @@ public sealed class EditorModelLoopsTests
         _model.Load(Chain());
         var session = new EditorSession(_model, Guid.NewGuid());
         session.SetCheck(new CheckResultDto(
-            [new CheckIssueDto(null, ValidationIssue.Error(IssueCodes.Cycle, "The links inside the frame of For Each form a loop: A, B.").AtPath("links[1]"))],
+            [ValidationIssue.Error(IssueCodes.Cycle, "The links inside the frame of For Each form a loop: A, B.").AtPath("links[1]")],
             new CostEstimateDto(0, 0, 0, 0, null),
             []));
 
-        Assert.Single(session.OpenIssues(), item => item.Issue.Code == IssueCodes.Cycle && item.WidgetId is null);
+        Assert.Single(session.OpenIssues(), item => item.Code == IssueCodes.Cycle && item.Target?.WidgetId is null);
     }
 
     [Fact]

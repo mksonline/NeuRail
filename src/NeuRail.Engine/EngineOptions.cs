@@ -1,3 +1,7 @@
+using System.Collections.ObjectModel;
+using System.Text.Json.Nodes;
+using NeuRail.Core.Descriptors;
+
 namespace NeuRail.Engine;
 
 /// <summary>
@@ -11,6 +15,19 @@ public sealed record EngineOptions
 
     /// <summary>How long one widget may run before it fails with a timeout; 120 seconds by default.</summary>
     public int WidgetTimeoutSeconds { get; init; } = 120;
+
+    /// <summary>
+    /// How long one widget may run when its model may call the tools it lists (R7.5), which asks the model again after
+    /// every call; 600 seconds by default (DEC-142). The larger of this and <see cref="WidgetTimeoutSeconds"/> counts.
+    /// </summary>
+    public int ToolLoopTimeoutSeconds { get; init; } = 600;
+
+    /// <summary>
+    /// The seconds a widget of one type may run, by type id, such as 900 for <c>flowchemy.agent</c> (DEC-143). A type named
+    /// here uses its number, longer or shorter, in place of <see cref="WidgetTimeoutSeconds"/> and
+    /// <see cref="ToolLoopTimeoutSeconds"/>. None by default. The dictionary decides whether casing counts.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> WidgetTimeouts { get; init; } = ReadOnlyDictionary<string, int>.Empty;
 
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; init; } = 1000;
@@ -37,8 +54,8 @@ public sealed record EngineOptions
     public int MaxWidgetRunsPerRun { get; init; } = 10_000;
 
     /// <summary>
-    /// How long a run may wait at one breakpoint before it is stopped (DEC-081, owner decision Q2); 15 minutes by
-    /// default. A paused run holds a request and maybe a connection or a model call open.
+    /// How long a run may wait at one breakpoint before it is stopped (DEC-081, owner decision Q2), and for one answer to
+    /// a widget's question before it counts as a no (DEC-141); 15 minutes by default. A paused run holds a request and maybe a connection or a model call open.
     /// </summary>
     public int PauseLimitMinutes { get; init; } = 15;
 
@@ -47,4 +64,30 @@ public sealed record EngineOptions
     /// <c>PutAsync</c> keeps nothing and the widget goes on with what it made.
     /// </summary>
     public long MaxArtifactBytesPerRun { get; init; } = 1L << 30;
+
+    /// <summary>
+    /// The server's time limit of one step, the only place that chooses it: the widget type's own number, else the time
+    /// of a loop when its model may call tools it lists or helpers in its frame (whose own time doesn't count), else the time of any widget. A project's time can only lower it.
+    /// </summary>
+    /// <param name="descriptor">The step's widget.</param>
+    /// <param name="properties">The step's property values.</param>
+    /// <returns>The limit in seconds.</returns>
+    internal int TimeoutSecondsOf(WidgetDescriptor descriptor, JsonObject? properties) =>
+        WidgetTimeouts.TryGetValue(descriptor.TypeId, out var own) ? own
+        : descriptor.MayAsk(properties) || descriptor.Frame is { CallsHelpers: true } ? Math.Max(ToolLoopTimeoutSeconds, WidgetTimeoutSeconds)
+        : WidgetTimeoutSeconds;
+
+    /// <summary>Refuses a time limit of a widget type that no step could keep.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A limit in <see cref="WidgetTimeouts"/> is below 1.</exception>
+    internal void CheckWidgetTimeouts()
+    {
+        foreach (var (type, seconds) in WidgetTimeouts)
+        {
+            if (seconds < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(WidgetTimeouts), seconds, $"Flowchemy:Limits:WidgetTimeouts gives \"{type}\" {seconds} seconds. Write a whole number of seconds, at least 1, or remove the line.");
+            }
+        }
+    }
 }

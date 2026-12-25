@@ -16,7 +16,7 @@ public sealed record PropertyDescriptor
     /// <summary>The editor key, for example <c>number</c> (see <see cref="Editors"/>).</summary>
     public required string Editor { get; init; }
 
-    /// <summary>The JSON value kind: <c>string</c>, <c>integer</c>, <c>number</c>, <c>boolean</c>, <c>enum</c>, <c>credential</c>, <c>file</c> or <c>dictionary</c>.</summary>
+    /// <summary>The JSON value kind: <c>string</c>, <c>integer</c>, <c>number</c>, <c>boolean</c>, <c>enum</c>, <c>credential</c>, <c>tool</c>, <c>tools</c>, <c>file</c> or <c>dictionary</c>.</summary>
     public required string ValueType { get; init; }
 
     /// <summary>Whether the property must have a value before the widget runs.</summary>
@@ -33,6 +33,22 @@ public sealed record PropertyDescriptor
 
     /// <summary>The largest allowed number, if limited.</summary>
     public double? Max { get; init; }
+
+    /// <summary>The most characters a text may have, if limited (R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxLength { get; init; }
+
+    /// <summary>The file types a path may end in, such as <c>.docx</c>, if limited (R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Extensions { get; init; }
+
+    /// <summary>When the property needs a value because another has a given one (<see cref="RequiredWhenAttribute"/>, R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyRequirement? RequiredWhen { get; init; }
+
+    /// <summary>The properties of which one must be set when this one isn't (<see cref="RequiredUnlessAttribute"/>, R7.15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyRequirement? RequiredUnless { get; init; }
 
     /// <summary>A hint shown in an empty field.</summary>
     public string? Placeholder { get; init; }

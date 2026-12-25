@@ -1,5 +1,5 @@
 @using NeuRail.Core.Validation
-<div class="@FieldClass">
+<div class="@FieldClass" data-field="@Property.Id">
     <div class="field-label">
         <label for="@($"{Node.Id}-{Property.Id}")">@Property.Label@(Property.Required ? " *" : string.Empty)</label>
         @if (Property.Description is { } description)
@@ -9,6 +9,10 @@
     </div>
     <DynamicComponent Type="@Registry.Find(Property.Editor)" Parameters="@Parameters" />
     @* The editor shows errors itself; warnings and advice show here, so every editor has the three levels (R4.13). *@
+    @foreach (var fix in Issues.Select(issue => issue.Fix).Distinct())
+    {
+        <FixButton Fix="fix" />
+    }
     @if (WarningText is { } warning)
     {
         <div class="field-note warning" role="status" id="@($"{Node.Id}-{Property.Id}-warning")">
@@ -43,13 +47,17 @@
     [Inject]
     private PropertyEditorRegistry Registry { get; set; } = default!;
 
-    private IReadOnlyList<CheckIssueDto> Issues => Session.IssuesOf(Node, Property.Id);
+    private IReadOnlyList<ValidationIssue> Issues => Session.IssuesOf(Node, Property.Id);
 
     private string? WarningText => EditorIssues.Text(Issues, IssueSeverity.Warning);
 
     private string? InfoText => EditorIssues.Text(Issues, IssueSeverity.Info);
 
-    private string FieldClass => EditorIssues.Highest(Issues) switch
+    private bool IsShown => Session.Shown is { } shown && shown.WidgetId == Node.Id && shown.Property == Property.Id;
+
+    private string FieldClass => LevelClass + (IsShown ? " shown" : string.Empty);
+
+    private string LevelClass => EditorIssues.Highest(Issues) switch
     {
         IssueSeverity.Error => "field has-error",
         IssueSeverity.Warning => "field has-warning",

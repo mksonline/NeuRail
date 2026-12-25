@@ -53,6 +53,20 @@ public sealed partial class FakeNeuRailApi
         return Task.FromResult(true);
     }
 
+    /// <summary>The answers to widgets that asked before they act, in order (R7.7).</summary>
+    public List<(string RunId, string ApprovalId, bool Allow)> ApprovalAnswers { get; } = [];
+
+    /// <summary>Whether the run still waits for the answers the page sends.</summary>
+    public bool TakesApprovalAnswers { get; set; } = true;
+
+    /// <inheritdoc />
+    public Task<bool> AnswerApprovalAsync(string runId, string approvalId, bool allow, CancellationToken cancellationToken)
+    {
+        Record($"AnswerApproval {runId}|{approvalId}|{allow}", cancellationToken);
+        ApprovalAnswers.Add((runId, approvalId, allow));
+        return Task.FromResult(TakesApprovalAnswers);
+    }
+
     /// <summary>The pins the fake keeps, by project and workflow (DEC-091).</summary>
     public List<(Guid ProjectId, string WorkflowId, PinDto Pin)> Pins { get; } = [];
 

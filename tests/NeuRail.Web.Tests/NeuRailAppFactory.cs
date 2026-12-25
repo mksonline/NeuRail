@@ -60,6 +60,9 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
     /// <summary>The hosting environment; Production unless a test checks Development behaviour.</summary>
     public string EnvironmentName { get; init; } = "Production";
 
+    /// <summary>More configuration, by key, as a command line or an environment variable would set it.</summary>
+    public Dictionary<string, string> Settings { get; init; } = [];
+
     /// <summary>Every message the server logged.</summary>
     public ConcurrentQueue<string> Logs { get; } = new();
 
@@ -169,6 +172,25 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         return await SignInAsync(email, password);
     }
 
+    /// <summary>Adds a member, not an administrator, to another account's workspace and signs them in.</summary>
+    /// <param name="ownerEmail">An account of the workspace.</param>
+    /// <param name="email">The member's email.</param>
+    /// <returns>The member's signed-in client.</returns>
+    public async Task<HttpClient> MemberOfAsync(string ownerEmail, string email)
+    {
+        const string password = "correct horse battery";
+        var member = await AddUserAsync(email, password, administrator: false);
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+            var owner = await db.Users.SingleAsync(user => user.Email == ownerEmail);
+            (await db.Users.SingleAsync(user => user.Id == member.Id)).WorkspaceId = owner.WorkspaceId;
+            await db.SaveChangesAsync();
+        }
+
+        return await SignInAsync(email, password);
+    }
+
     /// <summary>Signs in through the sign-in page and returns the client, with the API antiforgery header set.</summary>
     /// <param name="identifier">The email or username.</param>
     /// <param name="password">The password.</param>
@@ -252,6 +274,11 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         }
 
         builder.UseSetting("Flowchemy:Tools:Enabled", ToolsEnabled ? "true" : "false");
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {

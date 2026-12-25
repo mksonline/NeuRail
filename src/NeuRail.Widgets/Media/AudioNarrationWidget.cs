@@ -35,9 +35,6 @@ public sealed class AudioNarrationWidget : WidgetBase
     /// <summary>The most characters a narration says (about two hours).</summary>
     public const int MaxSpokenCharacters = 120_000;
 
-    /// <summary>The document types Audio Narration reads.</summary>
-    public static readonly IReadOnlyList<string> DocumentTypes = [".pdf", ".docx", ".pptx", ".txt", ".md", ".html", ".htm"];
-
     private const string AudioExtension = ".mp3";
     private const string TranscriptRole = ".transcript";
 
@@ -63,12 +60,12 @@ public sealed class AudioNarrationWidget : WidgetBase
     public string? Store { get; set; }
 
     /// <summary>The document to narrate when no deck is linked.</summary>
-    [Property("Document", Editor = Editors.Path, Placeholder = "e.g. Reports/report.pdf",
+    [Property("Document", Editor = Editors.Path, Extensions = [".pdf", ".docx", ".pptx", ".txt", ".md", ".html", ".htm"], Placeholder = "e.g. Reports/report.pdf",
         Description = "A PDF, Word, PowerPoint, text, Markdown or web page file to narrate when no deck is linked.")]
     public string? Document { get; set; }
 
     /// <summary>Narration notes: a NARRATION storyboard (.txt, .md or .docx).</summary>
-    [Property("Narration notes", Editor = Editors.Path, Placeholder = "e.g. Reports/notes.txt",
+    [Property("Narration notes", Editor = Editors.Path, Extensions = [".txt", ".md", ".docx"], Placeholder = "e.g. Reports/notes.txt",
         Description = "Optional NARRATION notes: Audience, Skip, Say it like this, End with, Author, Language.")]
     public string? NarrationNotes { get; set; }
 
@@ -98,7 +95,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     public bool Transcript { get; set; }
 
     /// <summary>Background music in the store: .mp3, .wav or .m4a.</summary>
-    [Property("Music", Editor = Editors.Path, Placeholder = "e.g. Music/calm.mp3", Description = "Optional background music (.mp3, .wav or .m4a), looped about 18 dB under the voice, with fades. Not in drafts.")]
+    [Property("Music", Editor = Editors.Path, Extensions = [".mp3", ".wav", ".m4a"], Placeholder = "e.g. Music/calm.mp3", Description = "Optional background music (.mp3, .wav or .m4a), looped about 18 dB under the voice, with fades. Not in drafts.")]
     public string? Music { get; set; }
 
     /// <summary>An assistant that rewrites (Narrated) or condenses (Summary) documents; empty for rules only.</summary>
@@ -123,27 +120,9 @@ public sealed class AudioNarrationWidget : WidgetBase
             yield return issue;
         }
 
-        foreach (var (value, path, extensions) in new[]
-        {
-            (Document, "document", DocumentTypes),
-            (NarrationNotes, "narrationNotes", [".txt", ".md", ".docx"]),
-            (Music, "music", [".mp3", ".wav", ".m4a"]),
-        })
-        {
-            if (!string.IsNullOrWhiteSpace(value) && !extensions.Contains(Path.GetExtension(value.Trim()).ToLowerInvariant()))
-            {
-                yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"\"{value.Trim()}\" isn't a {string.Join(", ", extensions)} file.", $"Pick a {string.Join(" or ", extensions)} file.").AtPath(path);
-            }
-        }
-
         if (!NarrationRange.TryParse(Range, out _))
         {
             yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"\"{Range!.Trim()}\" isn't a part to narrate.", "Write slides, pages or chapters and numbers, such as \"slides 3-6\", \"pages 1-10\" or \"chapters 2, 4\".").AtPath("range");
-        }
-
-        if (TargetMinutes is { } minutes && (double.IsNaN(minutes) || minutes < 0.5 || minutes > VideoInstructions.MaxMinutes))
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, "Target minutes is between 0.5 and 60.", "Set a length between 0.5 and 60 minutes, or leave it empty for the natural pace.").AtPath("targetMinutes");
         }
 
         if (FileOutputs.Check(FileName, ".mp3") is { } name)

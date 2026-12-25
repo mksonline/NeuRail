@@ -30,6 +30,15 @@ public sealed class PropertyAttribute(string label) : Attribute
     /// <summary>The largest allowed number, or <see cref="double.NaN"/> for no limit.</summary>
     public double Max { get; set; } = double.NaN;
 
+    /// <summary>The most characters a text may have, or 0 for no limit (R7.15, DEC-148).</summary>
+    public int MaxLength { get; set; }
+
+    /// <summary>
+    /// The file types a path may end in, each with its dot and in lower case, such as <c>.docx</c> (R7.15, DEC-148);
+    /// <see langword="null"/> for any.
+    /// </summary>
+    public string[]? Extensions { get; set; }
+
     /// <summary>An editor key from <see cref="Editors"/> (or a registered custom one) that replaces the inferred editor.</summary>
     public string? Editor { get; set; }
 

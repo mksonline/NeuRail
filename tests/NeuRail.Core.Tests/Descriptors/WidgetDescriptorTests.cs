@@ -47,6 +47,7 @@ public sealed class WidgetDescriptorTests
                   "default": "World"
                 }
               ],
+              "oneOf": [],
               "requirements": []
             }
             """;

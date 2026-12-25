@@ -187,7 +187,7 @@ public sealed class ExtractWidgetTests
     {
         var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = new() { ["valueCad"] = "nubmer: the value" } };
 
-        var issue = Assert.Single(widget.Validate());
+        var issue = Assert.Single(WidgetValidator.Validate(widget));
 
         Assert.Equal((IssueCodes.InvalidPropertyValue, "fields.valueCad"), (issue.Code, issue.Path));
         Assert.Contains("\"nubmer\" isn't a type", issue.Message, StringComparison.Ordinal);
@@ -203,7 +203,7 @@ public sealed class ExtractWidgetTests
     {
         var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = new() { [name] = spec } };
 
-        Assert.Contains(widget.Validate(), issue => issue.Message.Contains(expected, StringComparison.Ordinal));
+        Assert.Contains(WidgetValidator.Validate(widget), issue => issue.Message.Contains(expected, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class ExtractWidgetTests
     {
         var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", RowPer = ExtractRows.Entity, Name = "1x" };
 
-        var paths = widget.Validate().Select(issue => issue.Path).ToList();
+        var paths = WidgetValidator.Validate(widget).Select(issue => issue.Path).ToList();
 
         Assert.Equal(["fields", "entity", "name"], paths);
     }
@@ -221,7 +221,7 @@ public sealed class ExtractWidgetTests
     {
         var fields = Enumerable.Range(0, ExtractWidget.MaxFields + 1).ToDictionary(i => $"f{i}", _ => "text");
 
-        Assert.Contains(new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = fields }.Validate(), issue => issue.Message.Contains("at most", StringComparison.Ordinal));
+        Assert.Contains(WidgetValidator.Validate(new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = fields }), issue => issue.Message.Contains("at most", StringComparison.Ordinal));
     }
 
     [Theory]

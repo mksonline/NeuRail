@@ -71,15 +71,15 @@ public sealed class PresentationWidget : WidgetBase
     public string? Folder { get; set; }
 
     /// <summary>The storyboard file in <see cref="Folder"/>: .docx, .txt or .md.</summary>
-    [Property("Storyboard", Editor = Editors.Path, Placeholder = "e.g. storyboard.docx", Description = "The storyboard file in the folder (.docx, .txt or .md), or link Storyboard text instead.")]
+    [Property("Storyboard", Editor = Editors.Path, Extensions = [".docx", ".txt", ".md"], Placeholder = "e.g. storyboard.docx", Description = "The storyboard file in the folder (.docx, .txt or .md), or link Storyboard text instead.")]
     public string? Storyboard { get; set; }
 
     /// <summary>The template (.potx or .pptx) in <see cref="Folder"/>; empty for the built-in one.</summary>
-    [Property("Template", Editor = Editors.Path, Placeholder = "e.g. corporate.potx", Description = "Your .potx or .pptx; empty for the built-in Clean corporate style.")]
+    [Property("Template", Editor = Editors.Path, Extensions = [".potx", ".pptx"], Placeholder = "e.g. corporate.potx", Description = "Your .potx or .pptx; empty for the built-in Clean corporate style.")]
     public string? Template { get; set; }
 
     /// <summary>A logo picture in <see cref="Folder"/>, shown on every slide unless the template has one.</summary>
-    [Property("Logo", Editor = Editors.Path, Placeholder = "e.g. company_logo.png")]
+    [Property("Logo", Editor = Editors.Path, Extensions = [".png", ".jpg", ".jpeg"], Placeholder = "e.g. company_logo.png")]
     public string? Logo { get; set; }
 
     /// <summary>The deck's file name, without a folder: the handout shares it (<c>steering-q3.pptx</c>, <c>steering-q3.handout.pdf</c>).</summary>
@@ -113,19 +113,6 @@ public sealed class PresentationWidget : WidgetBase
         if (StoreField.Check(Store, "store") is { } issue)
         {
             yield return issue;
-        }
-
-        foreach (var (value, path, extensions) in new[]
-        {
-            (Storyboard, "storyboard", new[] { ".docx", ".txt", ".md" }),
-            (Template, "template", [".potx", ".pptx"]),
-            (Logo, "logo", [".png", ".jpg", ".jpeg"]),
-        })
-        {
-            if (!string.IsNullOrWhiteSpace(value) && !extensions.Contains(Path.GetExtension(value.Trim()).ToLowerInvariant()))
-            {
-                yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"\"{value.Trim()}\" isn't a {string.Join(", ", extensions)} file.", $"Pick a {string.Join(" or ", extensions)} file.").AtPath(path);
-            }
         }
 
         if (FileOutputs.Check(FileName, ".pptx") is { } name)

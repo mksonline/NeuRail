@@ -45,6 +45,14 @@ public interface IEditorApi
     /// <returns><see langword="true"/> when the run took it; <see langword="false"/> when it had moved on or ended.</returns>
     Task<bool> ControlRunAsync(string runId, RunCommand command, CancellationToken cancellationToken);
 
+    /// <summary>Answers a widget of a live run that asks before it acts (R7.7); the run's stream reports what follows.</summary>
+    /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>
+    /// <param name="approvalId">The question's id from <see cref="ApprovalRequested"/>.</param>
+    /// <param name="allow">Whether the widget may do it, once.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns><see langword="true"/> when the run took the answer; <see langword="false"/> when it no longer waits for it.</returns>
+    Task<bool> AnswerApprovalAsync(string runId, string approvalId, bool allow, CancellationToken cancellationToken);
+
     /// <summary>Lists the sample data pinned on a workflow's output ports (R3.24, DEC-091).</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="workflowId">The workflow.</param>

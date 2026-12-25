@@ -15,7 +15,8 @@ namespace NeuRail.Web.Runs;
 /// <summary>
 /// Keeps every run for Executions (R1.41, DEC-032): passes a run's events on as they come and stores them when the run
 /// ends, however it ends (a refusal, a failure, a cancellation or a closed connection). The events are the ones the
-/// browser receives, which the engine has already redacted. A run larger than <see cref="NeuRailLimits.MaxRunBytes"/>
+/// browser receives, which the engine has already redacted, but for a question's inputs: the person who answers sees
+/// them whole, so only their names are kept. A run larger than <see cref="NeuRailLimits.MaxRunBytes"/>
 /// is stored with shorter previews and trace details, and above <see cref="NeuRailLimits.MaxRunsPerWorkspace"/> the oldest runs go.
 /// </summary>
 /// <param name="db">The workspace-scoped database.</param>
@@ -86,7 +87,7 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         {
             await foreach (var runEvent in events.WithCancellation(cancellationToken))
             {
-                seen.Add(runEvent);
+                seen.Add(ToStore(runEvent));
                 yield return runEvent;
             }
         }
@@ -203,6 +204,8 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
                 IssueRaised raised => raised.WidgetId,
                 ResultPublished published => published.WidgetId,
                 RunPaused paused => paused.WidgetId,
+                ApprovalRequested asked => asked.WidgetId,
+                ToolCallReported reported => reported.WidgetId,
                 _ => null,
             })
             .OfType<string>()
@@ -247,6 +250,12 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
                 [.. events.OfType<RunCompleted>().TakeLast(1).Select(completed => completed with { Issues = [] })], JsonSerializerOptions.Web);
     }
 
+    // What a question showed is whole and unmasked, for the one person who answers it (R7.7); the record is for everyone
+    // in the workspace, and the call's own events hold the masked, shortened values.
+    private static RunEvent ToStore(RunEvent runEvent) => runEvent is ApprovalRequested asked
+        ? asked with { Inputs = asked.Inputs.ToDictionary(input => input.Key, _ => string.Empty, StringComparer.Ordinal) }
+        : runEvent;
+
     private static RunEvent Shorten(RunEvent runEvent, int keep) => runEvent switch
     {
         WidgetSucceeded succeeded => succeeded with
@@ -257,6 +266,14 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         ResultPublished published => published with
         {
             Value = Shorten(published.Value as string ?? JsonSerializer.Serialize(published.Value, JsonSerializerOptions.Web), keep),
+        },
+        ToolCallReported reported => reported with
+        {
+            Call = reported.Call with
+            {
+                Inputs = reported.Call.Inputs.ToDictionary(input => input.Key, input => Shorten(input.Value, keep)!, StringComparer.Ordinal),
+                Result = Shorten(reported.Call.Result, keep),
+            },
         },
         // Trace details (DEC-070) can each hold thousands of characters, such as a context pack: shortened alike, and
         // gone once previews are, so the run's trace lines survive (R3.4).

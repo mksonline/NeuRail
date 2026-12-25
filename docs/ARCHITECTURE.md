@@ -21,7 +21,7 @@ flowchart LR
   UI --> CORE
   WEB --> ENG & WID & INF
   ENG & WID & INF --> CORE
-  INF -->|"Ollama · OpenAI-compatible"| LLM[("LLM")]
+  INF -->|"Ollama · OpenAI-compatible · Claude"| LLM[("LLM")]
   INF --> DATA[("SQLite · data directory")]
 ```
 - The **browser** runs the editor. Canvas, widget panel and property editing happen locally, so dragging and linking never wait on the network.
@@ -38,7 +38,7 @@ flowchart LR
 | `NeuRail.Infrastructure` | DbContext and migrations, workspace scoping, the secret vaults (`SecretVault` with `CredentialVault`, `ApiKeyVault` and `DocumentStoreVault`, one Data Protection purpose each), document store access (roots, path rules, local, network and OneDrive providers), file store, credential kinds and the chat client provider, outbound guard, audit log, mail sender and account code store | Core, EF Core with SQLite, Identity stores, Data Protection, `Microsoft.Extensions.*`, provider SDKs | Engine, Web, UI, ASP.NET Core HTTP |
 | `NeuRail.Web` | host and composition root (`NeuRailHost`), API endpoints, Identity and the static account pages, security middleware | all of the above | n/a |
 | `NeuRail.Web.Client` | Blazor WebAssembly UI: layout, pages, the typed API client and the API request and response types (`NeuRail.Web.Client.Api`, DEC-023) | Core, Blazor (`Microsoft.AspNetCore.Components*`, `Microsoft.JSInterop`), MudBlazor, the canvas library (M4) | Web, Engine, Widgets, Infrastructure, EF Core, Identity, Data Protection, provider SDKs |
-| `tests/NeuRail.TestKit` | widget test harness, fakes (an Echo chat client provider using Core's `EchoChatClient`, an in-memory file store, fake widgets), fixtures | Core, Engine | n/a |
+| `tests/NeuRail.TestKit` | widget test harness, fakes (an Echo chat client provider using Core's `EchoChatClient`, a scripted chat client, an in-memory file store, fake widgets), fixtures | Core, Engine | n/a |
 
 Each project is created in the milestone that first gives it code: Iteration 1 · M1 created Core, TestKit and Core.Tests; M2 created Engine, Widgets and their test projects; M3 created Infrastructure, Web and Web.Client (moved forward from M4, DEC-023) and their test projects. Architecture tests in `tests/NeuRail.Core.Tests` (`DependencyRulesTests`, DEC-018) fail when these rules are broken; each new project adds its rule there. They check both the compiled references and the `ProjectReference` items, because the compiler drops a reference until it is used. Web, the composition root, has no reference rule, but its public classes follow the sealed rule like everyone else's.
 
@@ -76,7 +76,7 @@ Detail: [architecture/execution.md](architecture/execution.md). Code: `src/NeuRa
 1. **Check** with `WorkflowValidator`: the same checks for import, Check and runs (FCH3xxx properties and versions, FCH4xxx graph).
 2. **Order** the widgets topologically, ties in workflow order; a frame is one block.
 3. **Run** with `WorkflowRunner.RunAsync`, which returns `IAsyncEnumerable<RunEvent>`. Each widget is a new instance with its properties bound and its references (`$var:`, `$api:`, `$store:`) filled in. The step cache, kept artifacts, pins, branches, frames, requirements, the time limit per widget, token counts and sensitivity labels are all handled here, once, for every widget.
-4. **Events** are the contract with the browser: `RunStarted`, then per widget `WidgetStarted` and `WidgetSucceeded`, `WidgetFailed` (with a code) or `WidgetSkipped`, then `RunCompleted`. Previews are redacted for secret shapes. Pause, step, edit and continue, replay and the Live Terminal read the same events.
+4. **Events** are the contract with the browser: `RunStarted`, then per widget `WidgetStarted` and `WidgetSucceeded`, `WidgetFailed` (with a code) or `WidgetSkipped`, then `RunCompleted`. In between come what a widget traces, the calls its model makes (`ToolCallReported`) and its questions (`ApprovalRequested`, `ApprovalAnswered`, DEC-141). Previews are redacted for secret shapes. Pause, step, edit and continue, replay and the Live Terminal read the same events.
 5. **Limits** come from `EngineOptions` (the configuration keys in §7). Widgets run one at a time; the run stops at the first failure unless an input says to continue.
 
 ## 7. Server
@@ -102,6 +102,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 | To add… | Implement and register | Core change? |
 |---|---|---|
 | A widget | `WidgetBase` subclass with `[Widget]`; `AddNeuRailWidgets(assembly)` | No |
+| A frame whose owner calls the widgets inside it, or a widget it can call | `ICallingFrameWidget` on the owner, `IFrameHelperWidget` on the helper (DEC-145) | No |
 | A data type or conversion | data type + `IDataConverter` | No |
 | An LLM or other provider | `ICredentialKind` (fields, local or external, Test, chat client; derive from `HttpCredentialKind` for HTTP servers); `services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, MyKind>())` | No |
 | A document format | `IDocumentParser`; `services.AddSingleton<IDocumentParser, MyParser>()` | No |

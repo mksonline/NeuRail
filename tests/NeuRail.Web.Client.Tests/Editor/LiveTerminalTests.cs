@@ -76,10 +76,10 @@ public sealed class LiveTerminalTests : ClientTestContext
     public void Idle_WithOpenProblems_ListsOneLineEachWithItsAdvice()
     {
         // R4.14: with nothing running the terminal lists what the cards and fields show.
-        IReadOnlyList<NeuRail.Web.Client.Api.CheckIssueDto> problems =
+        IReadOnlyList<NeuRail.Core.Validation.ValidationIssue> problems =
         [
-            new("llm", NeuRail.Core.Validation.ValidationIssue.Error("FCH3004", "\"Model\" is required.", "Set it in the widget.")) { Property = "model" },
-            new(null, NeuRail.Core.Validation.ValidationIssue.Warning("FCH4007", "Too many widgets.")),
+            NeuRail.Core.Validation.ValidationIssue.Error("FCH3004", "\"Model\" is required.", "Set it in the widget.").On("llm", "model"),
+            NeuRail.Core.Validation.ValidationIssue.Warning("FCH4007", "Too many widgets."),
         ];
         string? shown = null;
 
@@ -98,7 +98,7 @@ public sealed class LiveTerminalTests : ClientTestContext
     [Fact]
     public void Running_WithOpenProblems_ShowsTheRunOnly()
     {
-        IReadOnlyList<NeuRail.Web.Client.Api.CheckIssueDto> problems = [new(null, NeuRail.Core.Validation.ValidationIssue.Warning("FCH4007", "Too many widgets."))];
+        IReadOnlyList<NeuRail.Core.Validation.ValidationIssue> problems = [NeuRail.Core.Validation.ValidationIssue.Warning("FCH4007", "Too many widgets.")];
 
         var cut = Render<LiveTerminal>(p => p.Add(t => t.Lines, Lines).Add(t => t.Problems, problems).Add(t => t.IsRunning, true));
 

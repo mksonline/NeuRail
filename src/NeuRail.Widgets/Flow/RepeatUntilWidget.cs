@@ -62,15 +62,20 @@ public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
     /// <summary>The stop condition as an expression.</summary>
     [Property("Condition", Placeholder = "e.g. len(result) < 2000",
         Description = "True stops. It reads result (this round's), previous (the round before's), round and tokens.")]
+    [RequiredWhen(nameof(StopWhen), StopCondition.Expression,
+        Message = "\"Condition\" is required when it stops on an expression.", Recommendation = "Write an expression, such as len(result) < 2000.")]
     public string? Condition { get; set; }
 
     /// <summary>The stop condition in plain words.</summary>
-    [Property("Condition in words", Editor = Editors.MultilineText, Placeholder = "e.g. every claim cites a contract",
+    [Property("Condition in words", MaxLength = RepeatJudge.MaxWordsLength, Editor = Editors.MultilineText, Placeholder = "e.g. every claim cites a contract",
         Description = "A model judges each round's result against these words: yes stops.")]
+    [RequiredWhen(nameof(StopWhen), StopCondition.Words,
+        Message = "\"Condition in words\" is required when a model judges.", Recommendation = "Write what a good result is, such as \"every claim cites a contract\".")]
     public string? Words { get; set; }
 
     /// <summary>The assistant that judges the words.</summary>
     [Property("Judge", Description = "The saved assistant that judges the condition in words.")]
+    [RequiredWhen(nameof(StopWhen), StopCondition.Words, Message = "\"Judge\" is required when a model judges.", Recommendation = "Pick a saved assistant to judge the rounds.")]
     public AssistantRef Judge { get; set; }
 
     /// <summary>The most rounds.</summary>
@@ -88,6 +93,8 @@ public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
 
     /// <summary>The score of a round, highest best.</summary>
     [Property("Best by", Placeholder = "e.g. len(result)", Description = "An expression giving each round a number: the highest wins. It reads result, round and tokens.")]
+    [RequiredWhen(nameof(Return), RepeatReturn.Best,
+        Message = "\"Best by\" is required to return the best round.", Recommendation = "Write an expression that scores a round, such as len(result).")]
     public string? BestBy { get; set; }
 
     /// <summary>The user's corrections of the judge's verdicts, made in the Decisions tab (DEC-093).</summary>
@@ -109,36 +116,6 @@ public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
-        if (StopWhen == StopCondition.Expression && string.IsNullOrWhiteSpace(Condition))
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "\"Condition\" is required when it stops on an expression.", "Write an expression, such as len(result) < 2000.").AtPath("condition");
-        }
-
-        if (StopWhen == StopCondition.Words && string.IsNullOrWhiteSpace(Words))
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "\"Condition in words\" is required when a model judges.", "Write what a good result is, such as \"every claim cites a contract\".").AtPath("words");
-        }
-
-        if (StopWhen == StopCondition.Words && Judge.IsEmpty)
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "\"Judge\" is required when a model judges.", "Pick a saved assistant to judge the rounds.").AtPath("judge");
-        }
-
-        if (Words is { Length: > RepeatJudge.MaxWordsLength })
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"Keep the condition to {RepeatJudge.MaxWordsLength} characters.", "Shorten it.").AtPath("words");
-        }
-
-        if (MaxRounds is < 1 or > RoundsLimit)
-        {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"Max rounds is from 1 to {RoundsLimit}.", $"Set a number from 1 to {RoundsLimit}.").AtPath("maxRounds");
-        }
-
-        if (Return == RepeatReturn.Best && string.IsNullOrWhiteSpace(BestBy))
-        {
-            yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, "\"Best by\" is required to return the best round.", "Write an expression that scores a round, such as len(result).").AtPath("bestBy");
-        }
-
         foreach (var (text, path) in new[] { (StopWhen == StopCondition.Expression ? Condition : null, "condition"), (Return == RepeatReturn.Best ? BestBy : null, "bestBy") })
         {
             if (!string.IsNullOrWhiteSpace(text) && Parse(text) is { Problem: { } problem })

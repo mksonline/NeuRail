@@ -124,11 +124,23 @@ public sealed partial class FakeNeuRailApi : IOntologyApi
         return Task.FromResult(new OntologyUsageDto(OntologyUsage.TryGetValue(id, out var workflows) ? workflows : []));
     }
 
+    /// <summary>What the server asks when an import gives no reason (R7.14); <see langword="null"/> for nothing.</summary>
+    public string? AsksWhyOnImport { get; set; }
+
+    /// <summary>The reason the last import gave.</summary>
+    public string? ImportReason { get; private set; }
+
     /// <inheritdoc />
     public Task<OntologyDto> ImportOntologyAsync(OntologyImportDto input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         Record($"ImportOntology {input.FileName}|{input.Name}", cancellationToken);
+        if (AsksWhyOnImport is { } question && input.Reason is null)
+        {
+            throw new ApiException("The ontology can't be saved.", 400, new Dictionary<string, string[]> { ["reason"] = [question] });
+        }
+
+        ImportReason = input.Reason;
         return Task.FromResult(AddOntology(input.Name ?? Path.GetFileNameWithoutExtension(input.FileName), input.Content));
     }
 

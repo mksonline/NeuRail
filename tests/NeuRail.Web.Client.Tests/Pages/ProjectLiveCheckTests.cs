@@ -27,7 +27,7 @@ public sealed class ProjectLiveCheckTests : ClientTestContext
     public void Open_ChecksTheWorkflowWithoutAClickAndShowsTheServersIssueOnItsCard()
     {
         Api.CheckResult = new CheckResultDto(
-            [new CheckIssueDto("llm", ValidationIssue.Warning(IssueCodes.SecretInProperty, "The prompt holds what looks like a secret.", "Use an API key.")) { Property = "systemPrompt" }],
+            [ValidationIssue.Warning(IssueCodes.SecretInProperty, "The prompt holds what looks like a secret.", "Use an API key.").On("llm", "systemPrompt")],
             new CostEstimateDto(0, 0, 0, 0, null),
             []);
 

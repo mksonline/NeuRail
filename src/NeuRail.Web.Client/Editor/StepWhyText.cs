@@ -23,7 +23,7 @@ public static class StepWhyText
         StepWhyKind.Changed or StepWhyKind.NoEarlierRun => "Ran: no earlier result of it is kept (its first run, or the cache was cleared or expired).",
         StepWhyKind.CacheOff => "Ran: the run was started with reuse off, so nothing was reused and what this step keeps was rebuilt.",
         StepWhyKind.RunThisStep => "Ran: Run this step always runs its widget and rebuilds what it keeps.",
-        StepWhyKind.NotCacheable => "Ran: it uses a key, a tool or a store, searches Knowledge, owns a frame or sets variables, so it always runs.",
+        StepWhyKind.NotCacheable => "Ran: it acts outside the run, uses a key or a store, searches Knowledge, owns a frame or sets variables, so it always runs.",
         StepWhyKind.Breakpoint => "Ran: it has a breakpoint, so it runs to reach its checkpoints.",
         StepWhyKind.Pinned => "Didn't run: its outputs are pinned sample data.",
         _ => "Ran.",

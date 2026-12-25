@@ -207,6 +207,20 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Serialize_ToolCalls_AreShortenedButKeepTheToolsName()
+    {
+        var text = new string('w', 10_000);
+        var call = new Core.Widgets.ToolCallEntry("1", "add_note", Core.Widgets.ToolCallState.Succeeded) { Inputs = new Dictionary<string, string> { ["text"] = text }, Result = text };
+        RunEvent[] events = [new ToolCallReported("agent", call)];
+
+        var json = RunHistory.Serialize(events, 2_000);
+
+        var stored = Assert.IsType<ToolCallReported>(Assert.Single(JsonSerializer.Deserialize<RunEvent[]>(json, JsonSerializerOptions.Web)!)).Call;
+        Assert.Equal(("add_note", true, true), (stored.Tool, stored.Inputs["text"].EndsWith('…'), stored.Result!.EndsWith('…')));
+        Assert.InRange(stored.Result.Length, 1, 1_000);
+    }
+
+    [Fact]
     public void Serialize_TooLargeEvenWithoutPreviews_KeepsOnlyHowTheRunEnded()
     {
         RunEvent[] events =

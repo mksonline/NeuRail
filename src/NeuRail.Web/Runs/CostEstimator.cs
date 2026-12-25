@@ -4,6 +4,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Widgets;
+using NeuRail.Engine;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
@@ -27,6 +28,8 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
 
     private const string MaxOutputTokensProperty = "maxOutputTokens";
     private const string MaxRoundsProperty = "maxRounds";
+    private const string MaxStepsProperty = "maxSteps";
+    private const string MaxTokensProperty = "maxTokens";
 
     /// <summary>Estimates a run of the workflow.</summary>
     /// <param name="projectId">The project.</param>
@@ -37,7 +40,8 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     public async Task<CostEstimateDto> EstimateAsync(Guid projectId, WorkflowDocument workflow, ProjectConfiguration? configuration, CancellationToken cancellationToken)
     {
         // A model step is one with a credential or assistant field; which one it uses decides where it goes.
-        var steps = new List<(string Id, string? Credential, int? MaxOutputTokens)>();
+        var steps = new List<(string Id, string? Credential, long? MaxOutputTokens, int Calls)>();
+        var leads = Leads(workflow, catalog);
         var rounds = Rounds(workflow, catalog);
         var assistants = await db.Assistants.AsNoTracking()
             .Select(assistant => new { assistant.Name, assistant.CredentialName, assistant.MaxOutputTokens })
@@ -61,24 +65,51 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
 
             var assistantName = chosen ?? (credential is null ? configuration?.DefaultAssistant : null);
             var assistant = assistantName is null ? null : assistants.FirstOrDefault(row => string.Equals(row.Name, assistantName, StringComparison.OrdinalIgnoreCase));
-            steps.Add(assistant is not null
-                ? (node.Id, assistant.CredentialName, assistant.MaxOutputTokens)
-                : (node.Id, credential, Number(node.Properties?[MaxOutputTokensProperty])));
+            var calls = Calls(node, descriptor);
+            var perCall = assistant is not null ? assistant.MaxOutputTokens : Number(node.Properties?[MaxOutputTokensProperty]);
+
+            // A step with a token budget of its own (R7.5) can't write more than that, however often it calls.
+            var budget = descriptor.Properties.FirstOrDefault(property => property.Id == MaxTokensProperty) is { } most
+                ? Math.Clamp(Number(node.Properties?[MaxTokensProperty]) ?? Number(most.Default) ?? int.MaxValue, 0, (int)(most.Max ?? int.MaxValue))
+                : (int?)null;
+            long? output = perCall is { } limit ? Math.Min((long)limit * calls, budget ?? long.MaxValue) : budget;
+            if (leads.ContainsValue(node.Id))
+            {
+                // A lead's budget is for its helpers too (DEC-145), so its own limits say nothing about the whole.
+                output = budget;
+            }
+            else if (leads.ContainsKey(node.Id))
+            {
+                output = null;
+            }
+
+            steps.Add((node.Id, assistant is not null ? assistant.CredentialName : credential, output, calls));
         }
 
         var summaries = await credentials.ListAsync(cancellationToken);
-        var external = steps.Count(step => step.Credential is { } name
-            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true });
+        bool IsOutside(string? credential) => credential is { } name
+            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true };
+
+        // Each request of a helper takes one step of its lead: a task given, or a call it made. So all helpers of a lead
+        // together make at most as many requests as it has steps; they count on one that isn't local, when there is one.
+        foreach (var team in steps.Where(step => leads.ContainsKey(step.Id)).GroupBy(step => leads[step.Id]).ToList())
+        {
+            var busiest = team.OrderByDescending(step => IsOutside(step.Credential)).First().Id;
+            var shared = steps.Where(step => step.Id == team.Key).Select(step => step.Calls - 1).FirstOrDefault(1);
+            steps = [.. steps.Select(step => leads.GetValueOrDefault(step.Id) != team.Key ? step : step with { Calls = step.Id == busiest ? shared : 0 })];
+        }
+
+        var outside = steps.Where(step => IsOutside(step.Credential)).ToList();
         if (steps.Count == 0)
         {
             return new CostEstimateDto(0, 0, 0, 0, null);
         }
 
         // A repeat frame's steps (R3.2) run up to its maximum rounds in a final run and once in a draft (R3.20).
-        var finalCalls = steps.Sum(step => rounds.GetValueOrDefault(step.Id, 1));
-        var finalExternal = external + steps.Where(step => step.Credential is { } name
-            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true })
-            .Sum(step => rounds.GetValueOrDefault(step.Id, 1) - 1);
+        var draftCalls = steps.Sum(step => step.Calls);
+        var external = outside.Sum(step => step.Calls);
+        var finalCalls = steps.Sum(step => step.Calls * rounds.GetValueOrDefault(step.Id, 1));
+        var finalExternal = outside.Sum(step => step.Calls * rounds.GetValueOrDefault(step.Id, 1));
 
         var last = await db.Runs.AsNoTracking()
             .Where(run => run.ProjectId == projectId && run.WorkflowId == workflow.Id && run.TargetWidgetId == null && run.Status == RunRecordStatus.Succeeded)
@@ -91,17 +122,45 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             var at = DateTime.SpecifyKind(last.StartedAt, DateTimeKind.Utc);
             return new CostEstimateDto(finalCalls, finalExternal, measured.Input, measured.Output, at)
             {
-                Draft = finalCalls == steps.Count ? null : new CostEstimateDto(steps.Count, external, Share(measured.Input, steps.Count, finalCalls), Share(measured.Output, steps.Count, finalCalls), at),
+                Draft = finalCalls == draftCalls ? null : new CostEstimateDto(draftCalls, external, Share(measured.Input, draftCalls, finalCalls), Share(measured.Output, draftCalls, finalCalls), at),
             };
         }
 
         var limits = steps.Where(step => step.MaxOutputTokens is not null).ToList();
-        int? Limit(bool draft) => limits.Count == 0 ? null : limits.Sum(step => step.MaxOutputTokens!.Value * (draft ? 1 : rounds.GetValueOrDefault(step.Id, 1)));
+        int? Limit(bool draft) => limits.Count == 0
+            ? null
+            : (int)Math.Min(int.MaxValue, limits.Sum(step => step.MaxOutputTokens!.Value * (draft ? 1 : rounds.GetValueOrDefault(step.Id, 1))));
         return new CostEstimateDto(finalCalls, finalExternal, null, Limit(draft: false), null)
         {
-            Draft = finalCalls == steps.Count ? null : new CostEstimateDto(steps.Count, external, null, Limit(draft: true), null),
+            Draft = finalCalls == draftCalls ? null : new CostEstimateDto(draftCalls, external, null, Limit(draft: true), null),
         };
     }
+
+    // The lead of each helper (R7.10): the owner of a frame that calls the widgets inside it.
+    private static Dictionary<string, string> Leads(WorkflowDocument workflow, IWidgetCatalog catalog)
+    {
+        var leads = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var frame in (workflow.Frames ?? []).Where(frame => IsLead(frame.Owner)))
+        {
+            foreach (var member in frame.Widgets)
+            {
+                leads[member] = frame.Owner;
+            }
+        }
+
+        return leads;
+
+        bool IsLead(string id) =>
+            workflow.Widgets.FirstOrDefault(node => node.Id == id) is { } owner
+            && catalog.TryGetDescriptor(owner.Type, out var descriptor) && descriptor.Frame is { CallsHelpers: true };
+    }
+
+    // The most requests one run of the step makes: a widget that lets its model call tools (R7.5) or helpers (R7.10) asks
+    // once per step of its budget, and once more for the last answer; any other widget asks once.
+    private static int Calls(WidgetNode node, Core.Descriptors.WidgetDescriptor descriptor) =>
+        (descriptor.MayAsk(node.Properties) || descriptor.Frame is { CallsHelpers: true }) && descriptor.Properties.FirstOrDefault(property => property.Id == MaxStepsProperty) is { } property
+            ? Math.Clamp(Number(node.Properties?[MaxStepsProperty]) ?? Number(property.Default) ?? 1, 1, (int)(property.Max ?? 50)) + 1
+            : 1;
 
     /// <summary>
     /// The most rounds each widget runs in a final run: the members of a frame whose owner has a <c>maxRounds</c>
@@ -136,8 +195,9 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     private static int Share(int tokens, int draftCalls, int finalCalls) => (int)Math.Ceiling((double)tokens * draftCalls / finalCalls);
 
     /// <summary>
-    /// The tokens the model steps read and wrote in a stored run: inputs by their full size, outputs by the size the
-    /// next step received (previews are shortened), else by the preview.
+    /// The tokens the model steps read and wrote in a stored run: what the server counted when it did, which alone knows
+    /// how often a step asked its model; else inputs by their full size, and outputs by the size the next step received
+    /// (previews are shortened) or by the preview.
     /// </summary>
     /// <param name="events">The stored run's events.</param>
     /// <param name="modelSteps">The model steps on the canvas.</param>
@@ -161,10 +221,10 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             return null;
         }
 
-        long input = ran.Sum(step => (long)step.Inputs.Sum(value => value.Size));
-        long output = ran.Sum(step => (long)(succeeded.SelectMany(next => next.Inputs).Where(value => value.FromWidgetId == step.WidgetId).Select(value => value.Size).DefaultIfEmpty(0).Max()
-            is > 0 and var received ? received : step.Outputs.Sum(value => value.Text.Length)));
-        return (Tokens(input), Tokens(output));
+        var input = ran.Sum(step => step.Usage?.InputTokens is > 0 and var counted ? counted : Tokens(step.Inputs.Sum(value => (long)value.Size)));
+        var output = ran.Sum(step => step.Usage?.OutputTokens is > 0 and var counted ? counted : Tokens(succeeded.SelectMany(next => next.Inputs).Where(value => value.FromWidgetId == step.WidgetId).Select(value => value.Size).DefaultIfEmpty(0).Max()
+            is > 0 and var received ? received : step.Outputs.Sum(value => (long)value.Text.Length)));
+        return ((int)Math.Min(int.MaxValue, input), (int)Math.Min(int.MaxValue, output));
     }
 
     private static int Tokens(long characters) => (int)Math.Min(int.MaxValue, (characters + CharactersPerToken - 1) / CharactersPerToken);

@@ -68,4 +68,16 @@ public sealed class ToolRefTests
             [new RequirementDescriptor("python", "3.10", "Runs scripts.", "Use PowerShell.", false), new RequirementDescriptor("ocr", null, null, null, true)],
             descriptor.Requirements);
     }
+
+    [Theory]
+    [InlineData("""{ "tool": "Word Count", "folder": "Not a tool" }""", "Word Count")]
+    [InlineData("""{ "tool": " " }""", null)]
+    [InlineData("""{ "tool": 5 }""", null)]
+    [InlineData("{}", null)]
+    public void NamedTools_OneToolProperty_GivesItsNameAndPlace(string properties, string? expected)
+    {
+        var named = WidgetDescriptor.Create(typeof(ToolUserWidget)).NamedTools(JsonNode.Parse(properties)!.AsObject());
+
+        Assert.Equal(expected is null ? [] : [new NamedTool(expected, "tool", "tool")], named);
+    }
 }

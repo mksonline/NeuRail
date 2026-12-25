@@ -58,6 +58,9 @@ public sealed record WidgetDescriptor
     /// <summary>The configurable properties, in declaration order.</summary>
     public required IReadOnlyList<PropertyDescriptor> Properties { get; init; }
 
+    /// <summary>The ways to set the widget up of which only one may be used (<see cref="OneOfAttribute"/>, R7.15); empty for none.</summary>
+    public IReadOnlyList<PropertyChoice> OneOf { get; init; } = [];
+
     /// <summary>The external components the widget needs on the server, from its <see cref="RequiresAttribute"/>s (R1.54); empty when it needs none.</summary>
     public IReadOnlyList<RequirementDescriptor> Requirements { get; init; } = [];
 
@@ -79,6 +82,10 @@ public sealed record WidgetDescriptor
     /// <see langword="null"/>.
     /// </summary>
     public FrameDescriptor? Frame { get; init; }
+
+    /// <summary>Whether the owner of a frame can call the widget (<see cref="IFrameHelperWidget"/>, DEC-145): its required input takes the task, its first output gives the answer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsHelper { get; init; }
 
     /// <summary>
     /// What the widget does less in a draft run (<see cref="WidgetAttribute.DraftProfile"/>, DEC-089), or
@@ -105,6 +112,23 @@ public sealed record WidgetDescriptor
         };
         return names.Select(name => name.Trim()).Where(name => name.Length > 0);
     }
+
+    /// <summary>
+    /// Every workspace tool a node of this widget names, whichever property names it (§7 of Iteration 7). The checks before
+    /// a run, the lists of who uses a tool and the editor's confirmation all ask here, so none of them can miss one.
+    /// </summary>
+    /// <param name="properties">The node's property values; a property that isn't set counts with its default.</param>
+    /// <returns>The tools, in the order the widget names them; names that are empty are left out.</returns>
+    public IEnumerable<NamedTool> NamedTools(JsonObject? properties) => Properties
+        .Where(property => property.Editor is Editors.Tool or Editors.Tools)
+        .SelectMany(property => (properties?[property.Id] ?? property.Default) switch
+        {
+            JsonArray names => names.Select((name, i) => (property.Id, Path: $"{property.Id}[{i}]", Value: name)),
+            var name => [(property.Id, Path: property.Id, Value: name)],
+        })
+        .Where(named => named.Value?.GetValueKind() == JsonValueKind.String)
+        .Select(named => new NamedTool(named.Value!.GetValue<string>(), named.Id, named.Path))
+        .Where(named => !string.IsNullOrWhiteSpace(named.Name));
 
     /// <summary>Describes a widget class.</summary>
     /// <typeparam name="TWidget">The widget class.</typeparam>
@@ -139,10 +163,12 @@ public sealed record WidgetDescriptor
             CategoryOrder = WidgetCategories.OrderOf(metadata.Widget.Category),
             Inputs = [.. metadata.Inputs.Select(port => Describe(widgetType, port, dataTypes))],
             Outputs = [.. metadata.Outputs.Select(port => Describe(widgetType, port, dataTypes))],
-            Properties = [.. metadata.Properties.Select(property => Describe(property, prototype))],
+            Properties = [.. metadata.Properties.Select(property => property.Descriptor with { Default = PropertyValues.ToJson(property, property.Property.GetValue(prototype)) })],
+            OneOf = metadata.Choices,
             Requirements = DescribeRequirements(widgetType),
             VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
             Frame = DescribeFrame(metadata, prototype),
+            IsHelper = prototype is IFrameHelperWidget,
             DraftProfile = metadata.Widget.DraftProfile,
         };
     }
@@ -158,7 +184,7 @@ public sealed record WidgetDescriptor
         }
 
         metadata.BindPorts(prototype);
-        return new FrameDescriptor(frame.ItemOutput.Id, frame.ResultInput.Id);
+        return new FrameDescriptor(frame.ItemOutput.Id, frame.ResultInput.Id) { CallsHelpers = prototype is ICallingFrameWidget };
     }
 
     private static RequirementDescriptor[] DescribeRequirements(Type widgetType) =>
@@ -177,27 +203,5 @@ public sealed record WidgetDescriptor
         var dataType = dataTypes.Find(port.ValueType)
             ?? throw WidgetMetadata.Invalid(widgetType, $"port {port.Property.Name} carries {port.ValueType.Name}, which has no registered data type");
         return new PortDescriptor(port.Id, port.Label, dataType.Id, port.Required, port.Multiple, port.Description) { Branch = port.Branch };
-    }
-
-    private static PropertyDescriptor Describe(PropertyMetadata property, WidgetBase prototype)
-    {
-        var attribute = property.Attribute;
-        return new PropertyDescriptor
-        {
-            Id = property.Id,
-            Label = attribute.Label,
-            Editor = property.Editor,
-            ValueType = property.Kind.ToString().ToLowerInvariant(),
-            Required = attribute.Required,
-            Group = attribute.Group,
-            Default = PropertyValues.ToJson(property, property.Property.GetValue(prototype)),
-            Min = double.IsNaN(attribute.Min) ? null : attribute.Min,
-            Max = double.IsNaN(attribute.Max) ? null : attribute.Max,
-            Placeholder = attribute.Placeholder,
-            Description = attribute.Description,
-            Options = property.Kind == PropertyKind.Enum ? PropertyValues.EnumNames(property.ValueType) : null,
-            SendsToServer = attribute.SendsToServer,
-            TargetHostProperty = attribute.TargetHostProperty is { } target ? WidgetMetadata.ToId(target) : null,
-        };
     }
 }

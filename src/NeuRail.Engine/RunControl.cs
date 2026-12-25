@@ -12,6 +12,11 @@ namespace NeuRail.Engine;
 /// until <see cref="StepOver"/>, <see cref="StepInto"/>, <see cref="Continue()"/> or <see cref="Stop"/>, then reports
 /// <see cref="RunResumed"/>. A pause longer than the limit stops the run. Thread-safe: the run waits on one thread while
 /// a request on another steps it.
+/// <para>
+/// It also carries the questions of widgets that ask before they act (R7.7, DEC-141). A question waits apart from a
+/// breakpoint: only <see cref="Answer"/> with its id answers it, stepping and continuing don't touch it, and a question
+/// nobody answers within the limit is a no, after which the run goes on.
+/// </para>
 /// </summary>
 public sealed class RunControl : IDisposable
 {
@@ -22,6 +27,8 @@ public sealed class RunControl : IDisposable
     private TaskCompletionSource<ResumeKind>? _waiter;
     private Func<JsonObject, IReadOnlyList<ValidationIssue>>? _editCheck;
     private JsonObject? _edits;
+    private TaskCompletionSource<ApprovalAnswer>? _answer;
+    private bool _nobodyAnswered;
     private bool _ended;
 
     /// <summary>Creates a control for one run.</summary>
@@ -39,6 +46,15 @@ public sealed class RunControl : IDisposable
     /// <summary>How long the run may wait at one breakpoint before it is stopped.</summary>
     public TimeSpan PauseLimit { get; }
 
+    /// <summary>
+    /// Whether the run pauses at breakpoints; on by default. Off for a run that only needs somebody to ask, so its
+    /// breakpoints do nothing and its steps are reused as in a run without a control.
+    /// </summary>
+    public bool StopsAtBreakpoints { get; init; } = true;
+
+    /// <summary>The question the run waits on now (R7.7), or <see langword="null"/>.</summary>
+    public ApprovalRequested? Asking { get; private set; }
+
     /// <summary>Where the run waits now, or <see langword="null"/> while it runs.</summary>
     public RunPaused? Paused { get; private set; }
 
@@ -47,6 +63,21 @@ public sealed class RunControl : IDisposable
 
     /// <summary>Cancelled when the run is stopped, by <see cref="Stop"/> or the pause limit; the runner links it to the run's token.</summary>
     public CancellationToken Stopping => _stopping.Token;
+
+    /// <summary>
+    /// Whether a question of this run went unanswered for the whole limit and nobody has stepped or continued it since.
+    /// Later questions are then a no at once, so a loop over many items can't wait the limit out for each.
+    /// </summary>
+    internal bool NobodyAnswers
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _nobodyAnswered;
+            }
+        }
+    }
 
     /// <summary>Whether the next widget should run even when its step is cached, so a step into reaches its checkpoints.</summary>
     internal bool SteppingInto
@@ -133,6 +164,69 @@ public sealed class RunControl : IDisposable
         }
     }
 
+    /// <summary>Answers the question the run waits on (R7.7). An answer counts for that one question.</summary>
+    /// <param name="questionId">The question's id, from <see cref="Asking"/>; an id of another question answers nothing.</param>
+    /// <param name="allow">Whether the widget may do it.</param>
+    /// <returns><see langword="true"/> when the answer was taken; <see langword="false"/> when the run doesn't wait on this question.</returns>
+    public bool Answer(string questionId, bool allow)
+    {
+        lock (_lock)
+        {
+            return _answer is not null && !_ended && string.Equals(Asking?.Id, questionId, StringComparison.Ordinal)
+                && _answer.TrySetResult(allow ? ApprovalAnswer.Allowed : ApprovalAnswer.Refused);
+        }
+    }
+
+    /// <summary>Asks and waits until the question is answered, the pause limit passes (a no) or the run is stopped.</summary>
+    /// <param name="question">The question.</param>
+    /// <param name="cancellationToken">Cancels the wait, for example when the run is stopped or the page is closed.</param>
+    /// <returns>The answer.</returns>
+    /// <exception cref="OperationCanceledException">The run was stopped, or <paramref name="cancellationToken"/> was cancelled.</exception>
+    /// <exception cref="InvalidOperationException">The run already waits on a question.</exception>
+    internal async Task<ApprovalAnswer> AskAsync(ApprovalRequested question, CancellationToken cancellationToken)
+    {
+        var answer = new TaskCompletionSource<ApprovalAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lock)
+        {
+            if (_answer is not null)
+            {
+                throw new InvalidOperationException("The run already waits for an answer.");
+            }
+
+            if (_ended)
+            {
+                throw new OperationCanceledException(_stopping.Token);
+            }
+
+            _answer = answer;
+            Asking = question;
+        }
+
+        using var limit = _time.CreateTimer(_ => answer.TrySetResult(ApprovalAnswer.TimedOut), null, PauseLimit, Timeout.InfiniteTimeSpan);
+        try
+        {
+            var given = await answer.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            // A yes that comes together with a stop is no yes.
+            _stopping.Token.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_lock)
+            {
+                _nobodyAnswered = given == ApprovalAnswer.TimedOut;
+            }
+
+            return given;
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _answer = null;
+                Asking = null;
+            }
+        }
+    }
+
     /// <summary>Stops the run, paused or not; it ends cancelled. Stopping twice does nothing more.</summary>
     public void Stop() => End(ResumeKind.Stop, waiter: null);
 
@@ -144,7 +238,7 @@ public sealed class RunControl : IDisposable
     {
         lock (_lock)
         {
-            return _mode switch
+            return StopsAtBreakpoints && _mode switch
             {
                 ResumeKind.StepInto => true,
                 ResumeKind.StepOver => isSet || breakpoint == WidgetBase.BreakpointBefore,
@@ -230,6 +324,7 @@ public sealed class RunControl : IDisposable
             }
 
             _mode = how;
+            _nobodyAnswered = false;
             return _waiter.TrySetResult(how);
         }
     }
@@ -238,6 +333,7 @@ public sealed class RunControl : IDisposable
     private void End(ResumeKind how, TaskCompletionSource<ResumeKind>? waiter)
     {
         TaskCompletionSource<ResumeKind>? waiting;
+        TaskCompletionSource<ApprovalAnswer>? asking;
         lock (_lock)
         {
             if (_ended || (waiter is not null && !ReferenceEquals(_waiter, waiter)))
@@ -248,6 +344,7 @@ public sealed class RunControl : IDisposable
             _ended = true;
             TimedOut = how == ResumeKind.TimedOut;
             waiting = _waiter;
+            asking = _answer;
         }
 
         // Outside the lock, since cancelling runs the run's callbacks; and before the wait ends, so the widget sees its
@@ -262,6 +359,7 @@ public sealed class RunControl : IDisposable
         }
 
         waiting?.TrySetResult(how);
+        asking?.TrySetCanceled(CancellationToken.None);
     }
 
     /// <summary>The failure reported for the widget a run waited at when the pause limit stopped it (owner decision Q2).</summary>

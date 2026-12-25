@@ -20,6 +20,7 @@ This is a stub: before the first release it becomes the full notices file, with 
 | System.Memory.Data | 10.0.9 | MIT | yes |
 | System.Numerics.Tensors | 10.0.10 | MIT | yes |
 | OllamaSharp | 5.5.2 | MIT (licence file in the package) | yes |
+| Anthropic | 13.25.0 | Apache-2.0 (its package also carries an MIT licence file for earlier contributions) | yes |
 | MudBlazor | 9.14.0 | MIT | yes |
 | PdfPig (UglyToad.PdfPig and its parts) | 0.1.16 | Apache-2.0 | yes |
 | DocumentFormat.OpenXml, DocumentFormat.OpenXml.Framework | 3.5.1 | MIT | yes |
