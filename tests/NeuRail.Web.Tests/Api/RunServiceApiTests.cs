@@ -7,7 +7,6 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
-using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Storage;
@@ -400,25 +399,5 @@ public sealed class RunServiceApiTests : IAsyncLifetime
         }
 
         return events;
-    }
-
-    /// <summary>A chat model that isn't there until the test lets it be: the run's model step waits, so the run is live.</summary>
-    private sealed class HoldingChatClients : IChatClientProvider
-    {
-        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        /// <summary>Completes when a run has reached its model step.</summary>
-        public Task Entered => _entered.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-
-        /// <summary>Lets every waiting and later model step go on.</summary>
-        public void Release() => _released.TrySetResult();
-
-        public async Task<IChatClient> GetAsync(CredentialRef credential, CancellationToken cancellationToken)
-        {
-            _entered.TrySetResult();
-            await _released.Task.WaitAsync(cancellationToken);
-            return new EchoChatClient();
-        }
     }
 }

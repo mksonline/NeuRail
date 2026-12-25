@@ -46,7 +46,7 @@ internal static class RunLogEndpoints
         }
     }
 
-    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, ServerSentEventsResult<RunEvent>>> EventsAsync(
+    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, RunStreamResult>> EventsAsync(
         string runId, int? after, HttpContext context, RunLog log, CancellationToken cancellationToken)
     {
         // A reader that reconnects by itself says where it was in Last-Event-ID; the editor says it in the address.
@@ -80,11 +80,11 @@ internal static class RunLogEndpoints
             context.Response.RegisterForDispose(place);
         }
 
-        return TypedResults.ServerSentEvents(Stream(read(context.RequestAborted), context.RequestAborted));
+        return new RunStreamResult(Stream(read(context.RequestAborted), context.RequestAborted));
     }
 
     private static async Task<Results<NotFound, NoContent, Ok<ActiveRunDto>>> ActiveAsync(
-        Guid id, string workflowId, ClaimsPrincipal user, NeuRailDbContext db, RunLog log, CancellationToken cancellationToken)
+        Guid id, string workflowId, ClaimsPrincipal user, NeuRailDbContext db, RunLog log, RunQueue queue, CancellationToken cancellationToken)
     {
         if (workflowId.Length > WorkflowRows.MaxIdLength || !await WorkflowRows.Of(db, id, workflowId).AsNoTracking().AnyAsync(cancellationToken))
         {
@@ -92,7 +92,7 @@ internal static class RunLogEndpoints
         }
 
         return user.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId && log.Active(userId, id, workflowId) is { } job
-            ? TypedResults.Ok(new ActiveRunDto(job.RunId, ApiEndpoints.Utc(job.StartedAt), job.Request.TargetWidgetId))
+            ? TypedResults.Ok(new ActiveRunDto(job.RunId, ApiEndpoints.Utc(job.StartedAt), job.Request.TargetWidgetId) { Waits = queue.Waits(job) })
             : TypedResults.NoContent();
     }
 }

@@ -41,16 +41,40 @@ public sealed class NeuRailLimits
     public int PauseLimitMinutes { get; set; } = 15;
 
     /// <summary>
-    /// How many runs that stop at breakpoints or may ask before they act (R7.7) one user may have open at once (DEC-081):
-    /// each can hold a request, a connection or a model call while it waits; 3 by default.
+    /// How many runs that may wait for a person one user may have running at once (DEC-081, R8.17): runs that stop at
+    /// breakpoints, runs with a widget that may ask before it acts (R7.7), and runs paused by command. Each can hold
+    /// memory or a model call while it waits. One more waits its turn; 3 by default.
     /// </summary>
     public int MaxControlledRunsPerUser { get; set; } = 3;
+
+    /// <summary>The same for all the users of one workspace together (R8.17); 9 by default.</summary>
+    public int MaxControlledRunsPerWorkspace { get; set; } = 9;
+
+    /// <summary>The same for the whole server (R8.17); 18 by default.</summary>
+    public int MaxControlledRuns { get; set; } = 18;
+
+    /// <summary>
+    /// How many runs of one user may run at once (R8.17), paused ones included. One more waits its turn; 5 by default.
+    /// </summary>
+    public int MaxRunningRunsPerUser { get; set; } = 5;
+
+    /// <summary>How many runs of one workspace may run at once (R8.17); 15 by default.</summary>
+    public int MaxRunningRunsPerWorkspace { get; set; } = 15;
+
+    /// <summary>How many runs may run at once on the server (R8.17); 30 by default.</summary>
+    public int MaxRunningRuns { get; set; } = 30;
 
     /// <summary>
     /// How many runs one user may have waiting or running at once (R8.10): a run no longer ends when its page closes,
     /// so without a cap a user could pile them up. A run over the cap is refused; 10 by default.
     /// </summary>
     public int MaxLiveRunsPerUser { get; set; } = 10;
+
+    /// <summary>
+    /// How many accepted runs the server keeps that haven't started (R8.17): each holds its workflow in memory while it
+    /// waits. A run over the cap is refused; 100 by default.
+    /// </summary>
+    public int MaxWaitingRuns { get; set; } = 100;
 
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; set; } = 1000;

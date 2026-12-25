@@ -634,6 +634,53 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
+    public void Run_OverACap_SaysItWaitsForAPlaceAndCancelStopsItBeforeItStarts()
+    {
+        // R8.17: the run's stream says the run's id and what it waits for before its first event, so the panel can
+        // say so and Cancel reaches a run that hasn't started.
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.Clear();
+        Api.RunAccepted = new RunWaits.Accepted("run-3", RunWaits.User);
+        var cut = RenderPage();
+        cut.On("#run", each => each.Click());
+
+        cut.On("#run-start", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Waiting for a place. You have as many runs going as one person may. It starts when one of them ends.", cut.Find("#run-status").TextContent));
+        Assert.Equal("Waiting for a place.", cut.Find("#pause-state").TextContent);
+        Assert.True(cut.Find("#pause-run").HasAttribute("disabled"));
+        cut.On("#run-cancel", each => each.Click());
+        cut.WaitForAssertion(() => Assert.Equal("The run was cancelled.", cut.Find("#run-status").TextContent));
+        Assert.Equal([("run-3", RunCommand.Stop)], Api.RunCommands);
+    }
+
+    [Fact]
+    public void Run_ThatRuns_PauseSendsThePauseCommandAndSaysWhenItIsNotTaken()
+    {
+        // R8.16: pause is a command on the run, sent by its id; a run that moved on, or has no place to wait, says so.
+        var hold = new TaskCompletionSource();
+        Api.RunHold = hold.Task;
+        Api.RunEvents.Clear();
+        Api.RunEvents.AddRange([new RunStarted("run-9", "main"), new WidgetStarted("llm")]);
+        Api.RunAccepted = new RunWaits.Accepted("run-9", null);
+        var cut = RenderPage();
+        var snackbars = Render<MudBlazor.MudSnackbarProvider>();
+        cut.On("#run", each => each.Click());
+        cut.On("#run-start", each => each.Click());
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pause-run:not([disabled])")));
+
+        cut.On("#pause-run", each => each.Click());
+        Api.RefusedCommands.Add(RunCommand.Pause);
+        cut.On("#pause-run", each => each.Click());
+
+        Assert.Equal([("run-9", RunCommand.Pause), ("run-9", RunCommand.Pause)], Api.RunCommands);
+        snackbars.WaitForAssertion(() => Assert.Contains("The run can't be paused now", snackbars.Markup, StringComparison.Ordinal));
+        hold.SetResult();
+    }
+
+    [Fact]
     public void Run_PausedAtABreakpoint_ShowsTheTerminalToolbarAndSendsItsCommands()
     {
         var hold = new TaskCompletionSource();

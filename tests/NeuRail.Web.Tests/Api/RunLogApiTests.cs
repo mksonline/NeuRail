@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,8 +6,6 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
-using NeuRail.Core.Services;
-using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.TestKit;
@@ -227,6 +226,70 @@ public sealed class RunLogApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Log_WriteThatFailsTwice_IsMadeAgainAndNothingIsMissing()
+    {
+        // M31, a fault M30 left: one failed write turned the log on disk off for the rest of the run. A write that
+        // fails is now made again with the next one, and only several failures in a row end it.
+        var failing = new FailsAtFirst(RunLogWriter.MaxFailures - 1);
+        await using var factory = new NeuRailAppFactory
+        {
+            ImportBytes = 64 * 1024,
+            ExtraServices = services => services.ConfigureDbContext<NeuRailDbContext>(options => options.AddInterceptors(failing)),
+        };
+        var client = await factory.SignedInClientAsync("ada@neurail.test");
+        var projectId = await NeuRailAppFactory.CreateProjectAsync(client, "Busy");
+        await using var run = await LiveRun.StartAsync(client, $"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(Paused, StopAtBreakpoints: true), Ct);
+        await run.NextAsync<RunPaused>();
+
+        // The run waits at its pause: everything it has said so far reaches the disk once a write works.
+        List<RunLogChunk> chunks = [];
+        for (var attempt = 0; chunks.Sum(chunk => chunk.Count) < run.Seen.Count && attempt < 300; attempt++)
+        {
+            await Task.Delay(50, Ct);
+            await using var scope = factory.Services.CreateAsyncScope();
+            chunks = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().RunLogChunks.IgnoreQueryFilters().AsNoTracking().OrderBy(chunk => chunk.First).ToListAsync(Ct);
+        }
+
+        await client.PostAsync($"api/v1/runs/{run.RunId}/continue", null, Ct);
+        await run.EndAsync();
+
+        Assert.Equal(RunLogWriter.MaxFailures - 1, failing.Failed);
+        Assert.Equal(1, chunks[0].First);
+        Assert.Equal(run.Seen.TakeWhile(seen => seen is not RunPaused).Count() + 1, chunks.Sum(chunk => chunk.Count));
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(run.Seen[^1]).Status);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public async Task Finish_WriteThatFails_IsTriedAgainSoTheRunNeverStaysRunning(int failures, bool whole)
+    {
+        // M31, a fault M30 left: a failed final write left the run marked Running until a restart. It is tried again
+        // after a moment, and the last try keeps only how the run ended.
+        var failing = new FailsTheRunsEnd(failures);
+        await using var factory = new NeuRailAppFactory
+        {
+            ImportBytes = 64 * 1024,
+            ExtraServices = services => services.ConfigureDbContext<NeuRailDbContext>(options => options.AddInterceptors(failing)),
+        };
+        var client = await factory.SignedInClientAsync("ada@neurail.test");
+        var projectId = await NeuRailAppFactory.CreateProjectAsync(client, "Busy");
+        await using var run = await LiveRun.StartAsync(client, $"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(Paused), Ct);
+        await run.EndAsync();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var record = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Runs.IgnoreQueryFilters().AsNoTracking().SingleAsync(row => row.Id == Guid.Parse(run.RunId), Ct);
+        var stored = RunHistory.ReadEvents(record.Events);
+
+        Assert.Equal(failures, failing.Failed);
+        Assert.Equal(RunRecordStatus.Succeeded, record.Status);
+        Assert.Equal(run.Seen.Count, record.EventCount);
+        Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(stored[^1]).Status);
+        Assert.Equal(whole, stored.Count == run.Seen.Count);
+        Assert.Equal(whole, record.Labels != "{}");
+    }
+
+    [Fact]
     public async Task Recovery_WhileAnotherServerHoldsTheData_MarksNothing()
     {
         // Security (review M30): a second server started on the same data by mistake must not mark the first one's
@@ -420,6 +483,33 @@ public sealed class RunLogApiTests : IAsyncLifetime
         return entries;
     }
 
+    /// <summary>A database that refuses the first writes of a run's log, then takes them.</summary>
+    private sealed class FailsAtFirst(int times) : SaveChangesInterceptor
+    {
+        private int _failed;
+
+        public int Failed => Math.Min(times, Volatile.Read(ref _failed));
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            eventData.Context!.ChangeTracker.Entries<RunLogChunk>().Any() && Interlocked.Increment(ref _failed) <= times
+                ? throw new DbUpdateException("The database is busy.")
+                : ValueTask.FromResult(result);
+    }
+
+    /// <summary>A database that refuses the first writes of a run's end, then takes them.</summary>
+    private sealed class FailsTheRunsEnd(int times) : DbCommandInterceptor
+    {
+        private int _failed;
+
+        public int Failed => Math.Min(times, Volatile.Read(ref _failed));
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("UPDATE \"Runs\"", StringComparison.Ordinal) && command.CommandText.Contains("\"Labels\" =", StringComparison.Ordinal)
+                && Interlocked.Increment(ref _failed) <= times
+                ? throw new DbUpdateException("The database is busy.")
+                : ValueTask.FromResult(result);
+    }
+
     /// <summary>A database that refuses every write of a run's log.</summary>
     private sealed class NoRunLog : SaveChangesInterceptor
     {
@@ -427,25 +517,5 @@ public sealed class RunLogApiTests : IAsyncLifetime
             eventData.Context!.ChangeTracker.Entries<RunLogChunk>().Any()
                 ? throw new DbUpdateException("The run log can't be written.")
                 : ValueTask.FromResult(result);
-    }
-
-    /// <summary>A chat model that isn't there until the test lets it be: the run's model step waits, so the run is live.</summary>
-    private sealed class HoldingChatClients : IChatClientProvider
-    {
-        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        /// <summary>Completes when a run has reached its model step.</summary>
-        public Task Entered => _entered.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-
-        /// <summary>Lets every waiting and later model step go on.</summary>
-        public void Release() => _released.TrySetResult();
-
-        public async Task<IChatClient> GetAsync(CredentialRef credential, CancellationToken cancellationToken)
-        {
-            _entered.TrySetResult();
-            await _released.Task.WaitAsync(cancellationToken);
-            return new EchoChatClient();
-        }
     }
 }

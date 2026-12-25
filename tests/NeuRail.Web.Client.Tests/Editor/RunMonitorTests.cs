@@ -86,6 +86,74 @@ public sealed class RunMonitorTests
     }
 
     [Fact]
+    public void Accepted_RunOverACap_HasItsIdAndSaysWhatItWaitsForUntilItStarts()
+    {
+        _monitor.Start(null);
+
+        _monitor.Accepted("run-7", RunWaits.User);
+        var waiting = (_monitor.RunId, _monitor.Waits, _monitor.Console[^1].Text);
+        _monitor.Apply(new RunStarted("run-7", "main"));
+
+        Assert.Equal(("run-7", RunWaits.User, "Waiting for a place. You have as many runs going as one person may. It starts when one of them ends."), waiting);
+        Assert.Null(_monitor.Waits);
+        Assert.Equal("run-7", _monitor.RunId);
+    }
+
+    [Fact]
+    public void Accepted_RunThatStartsAtOnce_HasItsIdAndLogsNothing()
+    {
+        _monitor.Start(null);
+        var lines = _monitor.Console.Count;
+
+        _monitor.Accepted("run-7", null);
+
+        Assert.Equal(("run-7", null), (_monitor.RunId, _monitor.Waits));
+        Assert.Equal(lines, _monitor.Console.Count);
+    }
+
+    [Fact]
+    public void Accepted_NoRunOrARunThatHasItsId_ChangesNothing()
+    {
+        _monitor.Accepted("run-1", RunWaits.Server);
+        var idle = (_monitor.RunId, _monitor.Waits);
+        _monitor.Start(null);
+        _monitor.Apply(new RunStarted("run-7", "main"));
+
+        _monitor.Accepted("run-8", RunWaits.Server);
+
+        Assert.Equal((null, null), idle);
+        Assert.Equal(("run-7", null), (_monitor.RunId, _monitor.Waits));
+    }
+
+    [Fact]
+    public void Stop_WhileItWaitsForAPlace_ForgetsTheWait()
+    {
+        _monitor.Start(null);
+        _monitor.Accepted("run-7", RunWaits.Workspace);
+
+        _monitor.Stop("The run was cancelled.");
+
+        Assert.Null(_monitor.Waits);
+        Assert.False(_monitor.IsRunning);
+    }
+
+    [Theory]
+    [InlineData(RunWaits.User, "You have as many runs going")]
+    [InlineData(RunWaits.Workspace, "Your workspace has as many runs going")]
+    [InlineData(RunWaits.Server, "The server runs as many runs")]
+    [InlineData(RunWaits.UserControlled, "You have as many runs open that may wait for you")]
+    [InlineData(RunWaits.WorkspaceControlled, "Your workspace has as many runs open that may wait")]
+    [InlineData(RunWaits.ServerControlled, "The server has as many runs open that may wait")]
+    [InlineData("something-new", "The server runs as many runs")]
+    public void WaitsText_EachCap_SaysWhoseItIsAndWhenTheRunStarts(string waits, string expected)
+    {
+        var text = RunWaits.Text(waits);
+
+        Assert.StartsWith(expected, text, StringComparison.Ordinal);
+        Assert.EndsWith("It starts when one of them ends.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Apply_PausedBeforeAWidget_MarksItPausedUntilResumed()
     {
         _monitor.Start(null);

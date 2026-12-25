@@ -44,6 +44,17 @@ public sealed partial class LiveTerminal
     public bool IsRunning { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the run can be asked to pause (R8.16): its id is known and it has started. Pause is then
+    /// on while it runs and doesn't already wait.
+    /// </summary>
+    [Parameter]
+    public bool Started { get; set; }
+
+    /// <summary>Gets or sets what the run waits for before it starts (R8.17), in words; <see langword="null"/> when it doesn't wait its turn.</summary>
+    [Parameter]
+    public string? Queued { get; set; }
+
+    /// <summary>
     /// Gets or sets the workflow's open problems (R4.14): listed while nothing runs, one line per problem with its code
     /// and advice, each opening its widget.
     /// </summary>
@@ -88,10 +99,13 @@ public sealed partial class LiveTerminal
 
     private bool IsPaused => Paused is not null;
 
+    private bool CanPause => IsRunning && Started && !IsPaused && !Waiting && Queued is null;
+
     private string StateText => Paused switch
     {
         { } paused => PausedText(paused, LabelOf, PlaceOf),
         _ when Waiting => "Waiting for your answer.",
+        _ when IsRunning && Queued is not null => "Waiting for a place.",
         _ when IsRunning => "Running.",
         _ => IdleText(Problems.Count),
     };

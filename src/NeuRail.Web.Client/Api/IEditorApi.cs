@@ -63,8 +63,12 @@ public interface IEditorApi
     /// <param name="projectId">The project id.</param>
     /// <param name="request">The workflow, whether to reuse cached steps, and the one step to run again, if any.</param>
     /// <param name="cancellationToken">Stops following the run.</param>
+    /// <param name="accepted">
+    /// Called once, before the first event, with the run's id and what it waits for when it is over a cap (R8.17): the
+    /// run can then be stopped before it starts.
+    /// </param>
     /// <returns>The run's events: <see cref="RunStarted"/> first and <see cref="RunCompleted"/> last.</returns>
-    IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken);
+    IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken, Action<RunWaits.Accepted>? accepted = null);
 
     /// <summary>
     /// A run's events after a position (R8.13, R8.14): what the caller missed, then each event as it happens, to the
@@ -84,7 +88,7 @@ public interface IEditorApi
     Task<ActiveRunDto?> GetActiveRunAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Steps or continues a live run that is paused (DEC-081), or stops any live run of the caller's (R8.11); the run's
+    /// Steps or continues a live run that is paused (DEC-081), pauses one that runs (R8.16), or stops any live run of the caller's (R8.11); the run's
     /// stream reports what follows.
     /// </summary>
     /// <param name="runId">The run's id from <see cref="RunStarted"/>.</param>

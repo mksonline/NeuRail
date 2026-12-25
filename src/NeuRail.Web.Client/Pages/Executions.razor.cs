@@ -10,6 +10,8 @@ namespace NeuRail.Web.Client.Pages;
 /// Executions (R1.41): every stored run of the workspace, newest first, with its project, workflow, status, start time
 /// and duration; filters by project and status; opening a run shows it in the project's Step Inspector, and two runs of
 /// the same workflow open side by side to compare (R1.58); one run, or every run before a date, can be deleted.
+/// Runs that still wait or run are listed too (R8.18): what a waiting one waits for, whether a running one waits for
+/// its starter, and a Stop for the caller's own.
 /// </summary>
 public sealed partial class Executions
 {
@@ -26,6 +28,9 @@ public sealed partial class Executions
 
     [Inject]
     private IDialogService Dialogs { get; set; } = default!;
+
+    [Inject]
+    private IEditorApi Editor { get; set; } = default!;
 
     [Inject]
     private ISnackbar Snackbar { get; set; } = default!;
@@ -98,6 +103,7 @@ public sealed partial class Executions
         return run.Stage switch
         {
             RunStage.Queued => "Waiting",
+            RunStage.Running when run.Paused => "Paused",
             RunStage.Running => "Running",
             RunStage.Interrupted => "Interrupted",
             _ => run.Status.ToString(),
@@ -158,6 +164,31 @@ public sealed partial class Executions
     }
 
     private void SetBefore(DateTime? date) => _before = date;
+
+    /// <summary>What the list says under a run's status: its first error, or what a waiting run waits for (R8.18).</summary>
+    /// <param name="run">The run.</param>
+    /// <returns>The line, or <see langword="null"/> for none.</returns>
+    public static string? NoteText(RunSummaryDto run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return run.Stage switch
+        {
+            RunStage.Queued when run.Waits is { } waits => RunWaits.Text(waits),
+            RunStage.Running when run.Paused => "It waits for the person who started it.",
+            _ => run.Message,
+        };
+    }
+
+    // Stop is for the caller's own run that still waits or runs (R8.11); the list then shows how it ended.
+    private Task StopAsync(RunSummaryDto run) => RunAsync(async () =>
+    {
+        if (!await Editor.ControlRunAsync(run.Id.ToString("N"), RunCommand.Stop, PageToken))
+        {
+            Snackbar.Add("The run had already ended.", Severity.Info);
+        }
+
+        await ReloadAsync();
+    });
 
     private async Task DeleteAsync(RunSummaryDto run)
     {

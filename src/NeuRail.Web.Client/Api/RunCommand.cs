@@ -14,4 +14,7 @@ public enum RunCommand
 
     /// <summary>Stop the run.</summary>
     Stop,
+
+    /// <summary>Ask a run that runs to wait at the next place it can (R8.16).</summary>
+    Pause,
 }

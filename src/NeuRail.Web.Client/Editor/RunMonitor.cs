@@ -125,8 +125,17 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     /// <summary>Whether the run reached <see cref="TraceEntry.MaxPerRun"/> trace entries, so later ones weren't kept (R3.4).</summary>
     public bool TraceCapped => _traces > TraceEntry.MaxPerRun;
 
-    /// <summary>The run's id from <see cref="RunStarted"/>, for the run control endpoints; <see langword="null"/> before it.</summary>
+    /// <summary>
+    /// The run's id, for the run control endpoints: from the start of its stream (<see cref="Accepted"/>) or from
+    /// <see cref="RunStarted"/>; <see langword="null"/> before either.
+    /// </summary>
     public string? RunId { get; private set; }
+
+    /// <summary>
+    /// What the run waits for before it starts (R8.17), one of <see cref="Api.RunWaits"/>; <see langword="null"/> for a
+    /// run that has started, and when nothing runs.
+    /// </summary>
+    public string? Waits { get; private set; }
 
     /// <summary>The mode of the run shown (R3.20): final until its start event says otherwise.</summary>
     public RunMode Mode { get; private set; }
@@ -153,6 +162,30 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         IsRunning = true;
         TargetWidgetId = targetWidgetId;
         Log(null, RunLevel.Info, targetWidgetId is null ? "Run requested." : $"Run this step requested for {LabelOf(targetWidgetId)}.");
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Takes what a run's stream says before its first event: the run's id, so it can be stopped while it waits, and
+    /// what it waits for when it is over a cap (R8.17).
+    /// </summary>
+    /// <param name="runId">The run's id.</param>
+    /// <param name="waits">What it waits for, one of <see cref="Api.RunWaits"/>; <see langword="null"/> when it started at once.</param>
+    public void Accepted(string runId, string? waits)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(runId);
+        if (!IsRunning || RunId is not null)
+        {
+            return;
+        }
+
+        RunId = runId;
+        Waits = waits;
+        if (waits is not null)
+        {
+            Log(null, RunLevel.Info, $"Waiting for a place. {Api.RunWaits.Text(waits)}");
+        }
+
         Changed?.Invoke();
     }
 
@@ -233,6 +266,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         _pausedBefore = null;
         IsRunning = false;
         RunId = null;
+        Waits = null;
         Paused = null;
         Approval = null;
         Status = null;
@@ -252,6 +286,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         {
             case RunStarted started:
                 RunId = started.RunId;
+                Waits = null;
                 Mode = started.Mode;
                 Log(null, RunLevel.Info, StartedText(started), LineKind.Run);
                 break;
@@ -389,6 +424,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         }
 
         IsRunning = false;
+        Waits = null;
         Paused = null;
         Approval = null;
         Status = message is null ? RunStatus.Cancelled : RunStatus.Failed;
@@ -535,6 +571,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
     private void Complete(RunCompleted completed)
     {
         IsRunning = false;
+        Waits = null;
         Paused = null;
         Approval = null;
         Status = completed.Status;

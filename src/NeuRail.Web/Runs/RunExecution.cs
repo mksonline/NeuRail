@@ -22,7 +22,6 @@ namespace NeuRail.Web.Runs;
 /// <param name="history">Stores the run.</param>
 /// <param name="chat">The scope's Chat message, for a Chat run.</param>
 /// <param name="memory">Remembers an answered Chat turn where Memory is on.</param>
-/// <param name="runs">The runs that may wait for their starter (DEC-081).</param>
 /// <param name="sweeper">Cleans up the workspace's artifacts when due.</param>
 /// <param name="engineOptions">The engine's limits.</param>
 /// <param name="database">The database's options, for the run log's own context.</param>
@@ -36,7 +35,6 @@ internal sealed class RunExecution(
     RunHistory history,
     RunChatSession chat,
     ChatMemory memory,
-    RunRegistry runs,
     ArtifactSweeper sweeper,
     EngineOptions engineOptions,
     DbContextOptions<NeuRailDbContext> database,
@@ -91,7 +89,15 @@ internal sealed class RunExecution(
         {
             if (log is not null)
             {
-                await log.DisposeAsync();
+                try
+                {
+                    await log.DisposeAsync();
+                }
+                catch (Exception exception)
+                {
+                    // The log on disk is a help, never a reason not to write the run's end (security review M31).
+                    RunExecutionLog.Failed(logger, exception, job.Id, job.ProjectId);
+                }
             }
 
             await history.FinishAsync(job, stored);
@@ -134,20 +140,19 @@ internal sealed class RunExecution(
 
         var issues = await checks.BeforeRunAsync(workflow, projectId, job.Configuration, cancellationToken);
 
-        // A run that holds a place may pause at breakpoints or ask before it acts (DEC-081, R7.7); a refused run can't.
+        // Every run that starts has a control, so its starter can pause it from any tab (R8.16). Only a run that
+        // holds a place among the runs that may wait for a person has its questions answered (DEC-081, R7.7, R8.17):
+        // in any other, a widget that asks hears at once that nobody answers. A refused run has none.
         RunControl? control = null;
-        if (job.Lease is { } lease && issues.Count == 0)
+        if (issues.Count == 0)
         {
             // Clamped so a misconfigured limit can't throw here or at the first pause (security review M12d).
             var pauseLimit = TimeSpan.FromMinutes(Math.Clamp(engineOptions.PauseLimitMinutes, 1, 1440));
             control = new RunControl(time, pauseLimit)
             {
                 StopsAtBreakpoints = request.StopAtBreakpoints && workflow.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 }),
+                AnswersQuestions = job.MayWait,
             };
-        }
-        else
-        {
-            job.Lease?.Dispose();
         }
 
         IAsyncEnumerable<RunEvent> events;
@@ -180,15 +185,14 @@ internal sealed class RunExecution(
         }
         catch
         {
-            job.Lease?.Dispose();
             control?.Dispose();
             throw;
         }
 
         if (control is not null)
         {
-            // Held for the run control endpoints while the run lives; they find it by its starter only.
-            events = runs.TrackAsync(job.Lease!, control, events, cancellationToken, new RunSubject(workflow, projectId, job.Configuration));
+            // Held by the run for the run control endpoints while its engine runs; they find it by its starter only.
+            events = Controlled(job, control, events, cancellationToken);
         }
 
         if (request.Chat is { ConversationId: { } conversationId })
@@ -201,6 +205,24 @@ internal sealed class RunExecution(
         await foreach (var runEvent in sweeper.AfterRunAsync(job.WorkspaceId, events, cancellationToken).WithCancellation(cancellationToken))
         {
             yield return runEvent;
+        }
+    }
+
+    // The run's control is reachable from before its first event until its events end, however they end.
+    private static async IAsyncEnumerable<RunEvent> Controlled(
+        RunJob job, RunControl control, IAsyncEnumerable<RunEvent> events, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        job.Attach(control);
+        try
+        {
+            await foreach (var runEvent in events.WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                yield return runEvent;
+            }
+        }
+        finally
+        {
+            job.Detach();
         }
     }
 

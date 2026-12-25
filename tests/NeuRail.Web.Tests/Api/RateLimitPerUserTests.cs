@@ -84,6 +84,7 @@ public sealed class RateLimitPerUserTests
     }
 
     [Theory]
+    [InlineData("pause")]
     [InlineData("step")]
     [InlineData("step-into")]
     [InlineData("continue")]

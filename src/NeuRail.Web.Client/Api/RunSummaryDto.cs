@@ -46,6 +46,15 @@ public sealed record RunSummaryDto(
 
     /// <summary>What started it, such as <c>editor</c>, or <see langword="null"/> when unknown.</summary>
     public string? Trigger { get; init; }
+
+    /// <summary>What a run that hasn't started waits for (R8.17, R8.18), one of <see cref="RunWaits"/>; <see langword="null"/> otherwise.</summary>
+    public string? Waits { get; init; }
+
+    /// <summary>Whether the run waits for the person who started it now: at a pause, or with a question (R8.18).</summary>
+    public bool Paused { get; init; }
+
+    /// <summary>Whether the caller may stop it: it still waits or runs, and the caller started it (R8.11).</summary>
+    public bool CanStop { get; init; }
 }
 
 /// <summary>Where a stored run is (R8.8, R8.15).</summary>

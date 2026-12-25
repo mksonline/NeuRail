@@ -91,15 +91,20 @@
                         </td>
                         <td>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(run)">@StatusText(run)</MudChip>
-                            @if (run.Message is { } message)
+                            @if (NoteText(run) is { } note)
                             {
-                                <div class="mud-text-secondary message">@message</div>
+                                <div class="mud-text-secondary message">@note</div>
                             }
                         </td>
                         <td>@RunMonitor.When(run.StartedAt)</td>
                         <td class="started-by" title="@StartedByTitle(run)">@Projects.Who(run.StartedBy)</td>
                         <td>@StepInspector.Seconds(run.ElapsedMilliseconds)</td>
                         <td class="actions">
+                            @if (run.CanStop)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Stop" Color="Color.Error" OnClick="@(() => StopAsync(run))" Disabled="Busy" aria-label="Stop this run" title="Stop this run"
+                                               Size="Size.Small" id="@($"stop-{run.Id}")" />
+                            }
                             <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Href="@OpenHref(run)" aria-label="Replay in the terminal" Size="Size.Small" />
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteAsync(run))" Disabled="Busy" aria-label="Delete this run" Size="Size.Small" />
                         </td>

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
+using NeuRail.Engine;
 using NeuRail.Web.Client.Api;
 
 namespace NeuRail.Web.Runs;
@@ -34,6 +35,7 @@ internal sealed class RunJob : IDisposable
         Workflow = workflow;
         Configuration = configuration;
         Request = request;
+        Subject = new RunSubject(workflow, projectId, configuration);
         Stopping = _stopping.Token;
     }
 
@@ -61,8 +63,27 @@ internal sealed class RunJob : IDisposable
     /// <summary>The options and inputs, as saved.</summary>
     public RunRequest Request { get; }
 
-    /// <summary>The place among the user's runs that may wait for them (DEC-081), if this run can pause or ask.</summary>
-    public RunRegistry.Lease? Lease { get; init; }
+    /// <summary>
+    /// Whether the run holds, or needs before it starts, a place among the runs that may wait for a person (DEC-081,
+    /// R8.17): it stops at breakpoints, a widget of it may ask before it acts, or it was paused by command. Changed
+    /// only by the <see cref="RunQueue"/> once the run is held.
+    /// </summary>
+    public bool MayWait { get; set; }
+
+    /// <summary>Where the run is in the queue. Changed only by the <see cref="RunQueue"/>.</summary>
+    public RunPlace Place { get; set; }
+
+    /// <summary>
+    /// The handle that pauses, steps and continues the run and answers its questions, while its engine runs (R8.16);
+    /// <see langword="null"/> before it starts, for a run refused by its checks, and once it is over.
+    /// </summary>
+    public RunControl? Control { get; private set; }
+
+    /// <summary>
+    /// The workflow as it runs now, with the edits taken at pauses (DEC-091), so the next edit builds on it and gets
+    /// the checks the run got before it started.
+    /// </summary>
+    public RunSubject Subject { get; set; }
 
     /// <summary>When the request was accepted.</summary>
     public DateTime StartedAt { get; init; }
@@ -78,6 +99,18 @@ internal sealed class RunJob : IDisposable
 
     /// <summary>Whether the server, not the person, ended the run: it is stopping (R8.15).</summary>
     public bool Interrupted { get; private set; }
+
+    /// <summary>Gives the run its control when its engine starts.</summary>
+    /// <param name="control">The control.</param>
+    public void Attach(RunControl control) => Control = control;
+
+    /// <summary>Takes the run's control away when its engine is done: no command reaches a run that is over.</summary>
+    public void Detach()
+    {
+        var control = Control;
+        Control = null;
+        control?.Dispose();
+    }
 
     /// <summary>Stops the run (R8.11): a waiting run never starts, a running one ends as cancelled. Safe to call twice, or late.</summary>
     /// <param name="interrupted">Whether the server stops it because it is shutting down.</param>
@@ -116,7 +149,7 @@ internal sealed class RunJob : IDisposable
             _disposed = true;
         }
 
-        Lease?.Dispose();
+        Detach();
         _stopping.Dispose();
     }
 }
@@ -177,3 +210,9 @@ internal sealed record RunRequest(
 /// <param name="History">The conversation so far.</param>
 /// <param name="ConversationId">The browser's conversation, when the turn may be remembered.</param>
 internal sealed record RunChat(string Message, IReadOnlyList<ChatTurn> History, Guid? ConversationId);
+
+/// <summary>What a run runs: its workflow as checked before the run or as edited at a pause, with its project (security review, Iteration 3 close).</summary>
+/// <param name="Workflow">The workflow.</param>
+/// <param name="ProjectId">The project that runs it.</param>
+/// <param name="Configuration">The project's Configuration.</param>
+internal sealed record RunSubject(WorkflowDocument Workflow, Guid ProjectId, ProjectConfiguration? Configuration);

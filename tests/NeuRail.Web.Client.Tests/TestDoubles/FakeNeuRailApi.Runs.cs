@@ -41,6 +41,12 @@ public sealed partial class FakeNeuRailApi
     /// <summary>What Continue with my edits answers: <see langword="null"/> (taken), errors, or none (the run moved on).</summary>
     public IReadOnlyList<string>? ContinueEditsAnswer { get; set; }
 
+    /// <summary>What a run's stream says before its first event: its id and what it waits for (R8.17); none by default, as before M31.</summary>
+    public RunWaits.Accepted? RunAccepted { get; set; }
+
+    /// <summary>The run commands the server doesn't take: the run moved on, or there is no place for it (409). None by default.</summary>
+    public HashSet<RunCommand> RefusedCommands { get; } = [];
+
     /// <summary>The import requests sent, in order.</summary>
     public List<ImportDto> Imports { get; } = [];
 
@@ -48,10 +54,16 @@ public sealed partial class FakeNeuRailApi
     public List<ValidationIssue> ImportIssues { get; } = [];
 
     /// <inheritdoc />
-    public async IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<RunEvent> RunWorkflowAsync(
+        Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken, Action<RunWaits.Accepted>? accepted = null)
     {
         Record($"RunWorkflow {projectId}|{request?.TargetWidgetId}|{request?.UseCache}", cancellationToken);
         RunRequests.Add(request!);
+        if (RunAccepted is { } start)
+        {
+            accepted?.Invoke(start);
+        }
+
         foreach (var runEvent in RunBreaksAfter is { } count ? RunEvents.Take(count) : RunEvents)
         {
             yield return runEvent;
@@ -112,7 +124,7 @@ public sealed partial class FakeNeuRailApi
             _stopped?.TrySetResult();
         }
 
-        return Task.FromResult(true);
+        return Task.FromResult(!RefusedCommands.Contains(command));
     }
 
     /// <summary>The answers to widgets that asked before they act, in order (R7.7).</summary>

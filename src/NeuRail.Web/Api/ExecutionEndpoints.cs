@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using NeuRail.Core.Runs;
 using NeuRail.Infrastructure.Audit;
@@ -27,7 +28,7 @@ internal static class ExecutionEndpoints
     }
 
     private static async Task<Results<ValidationProblem, Ok<RunPageDto>>> ListAsync(
-        Guid? projectId, string? workflowId, RunStatus? status, int? page, int? pageSize, NeuRailDbContext db, CancellationToken cancellationToken)
+        Guid? projectId, string? workflowId, RunStatus? status, int? page, int? pageSize, ClaimsPrincipal user, NeuRailDbContext db, RunQueue queue, CancellationToken cancellationToken)
     {
         if (ListPaging.Validate(page, pageSize, "runs") is { } problem)
         {
@@ -62,7 +63,18 @@ internal static class ExecutionEndpoints
         var items = await Summaries(rows.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id).Skip((served - 1) * size).Take(size), db)
             .ToListAsync(cancellationToken);
         var names = await UserNames.OfAsync(db, items.Select(item => item.StartedBy), cancellationToken);
-        return TypedResults.Ok(new RunPageDto([.. items.Select(item => ToDto(item, names))], total, served, size));
+
+        // Where the runs that still wait or run are now (R8.18): what a waiting one waits for, whether a running one
+        // waits for its starter, and whether the caller may stop it. Only this workspace's runs are asked for.
+        var live = db.CurrentWorkspaceId is { } workspaceId ? queue.States(workspaceId) : new Dictionary<Guid, RunLive>();
+        var caller = user.FindFirstValue(ClaimTypes.NameIdentifier);
+        return TypedResults.Ok(new RunPageDto(
+            [.. items.Select(item => ToDto(item, names) is var dto && live.TryGetValue(item.Id, out var state)
+                ? dto with { Waits = dto.Stage == RunStage.Queued ? state.Waits : null, Paused = state.Paused, CanStop = caller is not null && string.Equals(state.UserId, caller, StringComparison.Ordinal) }
+                : dto)],
+            total,
+            served,
+            size));
     }
 
     private static async Task<Results<NotFound, Ok<RunDetailDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)

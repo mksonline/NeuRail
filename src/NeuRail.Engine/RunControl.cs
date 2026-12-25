@@ -17,6 +17,10 @@ namespace NeuRail.Engine;
 /// breakpoint: only <see cref="Answer"/> with its id answers it, stepping and continuing don't touch it, and a question
 /// nobody answers within the limit is a no, after which the run goes on.
 /// </para>
+/// <para>
+/// A run can also be asked to wait while it runs, with <see cref="Pause"/>: it then waits at the next place it can,
+/// whether or not it stops at breakpoints, and is stepped and continued like a run that reached a breakpoint.
+/// </para>
 /// </summary>
 public sealed class RunControl : IDisposable
 {
@@ -29,6 +33,7 @@ public sealed class RunControl : IDisposable
     private JsonObject? _edits;
     private TaskCompletionSource<ApprovalAnswer>? _answer;
     private bool _nobodyAnswered;
+    private bool _pauseAsked;
     private bool _ended;
 
     /// <summary>Creates a control for one run.</summary>
@@ -51,6 +56,13 @@ public sealed class RunControl : IDisposable
     /// breakpoints do nothing and its steps are reused as in a run without a control.
     /// </summary>
     public bool StopsAtBreakpoints { get; init; } = true;
+
+    /// <summary>
+    /// Whether somebody answers this run's questions (R7.7); on by default. Off for a run that has a control only so it
+    /// can be paused and stopped: a widget that asks then hears at once that there is nobody to ask, as in a run without
+    /// a control.
+    /// </summary>
+    public bool AnswersQuestions { get; init; } = true;
 
     /// <summary>The question the run waits on now (R7.7), or <see langword="null"/>.</summary>
     public ApprovalRequested? Asking { get; private set; }
@@ -88,6 +100,26 @@ public sealed class RunControl : IDisposable
             {
                 return _mode == ResumeKind.StepInto;
             }
+        }
+    }
+
+    /// <summary>
+    /// Asks a run that runs to wait at the next place it can: before its next widget, or at the next checkpoint of the
+    /// widget that runs. The step under way isn't cut short. The run then reports <see cref="RunPaused"/> and waits like
+    /// one that reached a breakpoint, also when <see cref="StopsAtBreakpoints"/> is off.
+    /// </summary>
+    /// <returns><see langword="true"/> when the run will wait; <see langword="false"/> when it already waits or has ended.</returns>
+    public bool Pause()
+    {
+        lock (_lock)
+        {
+            if (_ended || _waiter is not null)
+            {
+                return false;
+            }
+
+            _pauseAsked = true;
+            return true;
         }
     }
 
@@ -238,11 +270,20 @@ public sealed class RunControl : IDisposable
     {
         lock (_lock)
         {
-            return StopsAtBreakpoints && _mode switch
+            if (_pauseAsked)
+            {
+                // Asked for once: the wait that follows answers it.
+                _pauseAsked = false;
+                return true;
+            }
+
+            // Stepping is only reached from a pause, at a breakpoint or one asked for; breakpoints count only when
+            // the run stops at them.
+            return _mode switch
             {
                 ResumeKind.StepInto => true,
-                ResumeKind.StepOver => isSet || breakpoint == WidgetBase.BreakpointBefore,
-                _ => isSet,
+                ResumeKind.StepOver => (StopsAtBreakpoints && isSet) || breakpoint == WidgetBase.BreakpointBefore,
+                _ => StopsAtBreakpoints && isSet,
             };
         }
     }

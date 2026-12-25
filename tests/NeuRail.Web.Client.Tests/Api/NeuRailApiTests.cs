@@ -208,6 +208,61 @@ public sealed class NeuRailApiTests : IDisposable
     }
 
     [Fact]
+    public async Task RunWorkflow_StreamThatSaysItsRunAndItsWait_TellsTheCallerBeforeTheFirstEvent()
+    {
+        // R8.17: the run's id and what it waits for come as headers, so they are known while the run has no event yet.
+        const string Stream = "data: {\"type\":\"runStarted\",\"runId\":\"r1\",\"workflowId\":\"main\"}\n\n";
+        _handler.Respond = _ =>
+        {
+            var response = RecordingHandler.Text(Stream, HttpStatusCode.OK, "text/event-stream");
+            response.Headers.Add(RunWaits.RunIdHeader, "r1");
+            response.Headers.Add(RunWaits.WaitsHeader, RunWaits.Workspace);
+            return response;
+        };
+        var request = new RunRequestDto(new Core.Model.WorkflowDocument { Id = "main", Name = "Main" });
+        var order = new List<string>();
+
+        await foreach (var runEvent in CreateApi("token-1").RunWorkflowAsync(Id, request, Token, accepted => order.Add($"{accepted.RunId}|{accepted.Waits}")))
+        {
+            order.Add(runEvent.GetType().Name);
+        }
+
+        Assert.Equal(["r1|workspace", "RunStarted"], order);
+    }
+
+    [Fact]
+    public async Task RunWorkflow_StreamWithoutARunId_TellsTheCallerNothing()
+    {
+        _handler.Respond = _ => RecordingHandler.Text("data: {\"type\":\"runStarted\",\"runId\":\"r1\",\"workflowId\":\"main\"}\n\n", HttpStatusCode.OK, "text/event-stream");
+        var request = new RunRequestDto(new Core.Model.WorkflowDocument { Id = "main", Name = "Main" });
+        var told = 0;
+
+        await foreach (var _ in CreateApi("token-1").RunWorkflowAsync(Id, request, Token, _ => told++))
+        {
+        }
+
+        Assert.Equal(0, told);
+    }
+
+    [Theory]
+    [InlineData(RunCommand.Pause, "pause")]
+    [InlineData(RunCommand.Step, "step")]
+    [InlineData(RunCommand.StepInto, "step-into")]
+    [InlineData(RunCommand.Continue, "continue")]
+    [InlineData(RunCommand.Stop, "stop")]
+    public async Task ControlRun_EachCommand_IsPostedToTheRunAndARunThatMovedOnIsNotAnError(RunCommand command, string path)
+    {
+        var taken = await CreateApi("token-1").ControlRunAsync("r1", command, Token);
+        _handler.Respond = _ => RecordingHandler.Text("{\"title\":\"The run isn't running.\",\"status\":409}", HttpStatusCode.Conflict, "application/problem+json");
+        var movedOn = await CreateApi("token-1").ControlRunAsync("r1", command, Token);
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var gone = await CreateApi("token-1").ControlRunAsync("r1", command, Token);
+
+        Assert.Equal((true, false, false), (taken, movedOn, gone));
+        Assert.All(_handler.Requests, sent => Assert.Equal(("POST", $"/api/v1/runs/r1/{path}", "token-1"), (sent.Method.Method, sent.PathAndQuery, sent.AntiforgeryToken)));
+    }
+
+    [Fact]
     public async Task RunWorkflow_Refused_IsAnApiException()
     {
         _handler.Respond = _ => RecordingHandler.Text("{\"title\":\"The workflow can't run.\",\"status\":400}", HttpStatusCode.BadRequest, "application/problem+json");

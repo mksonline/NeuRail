@@ -412,6 +412,7 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
             RunCommand.Step => "step",
             RunCommand.StepInto => "step-into",
             RunCommand.Continue => "continue",
+            RunCommand.Pause => "pause",
             _ => "stop",
         };
         return await TakenAsync(SendAsync(HttpMethod.Post, $"runs/{Uri.EscapeDataString(runId)}/{path}", cancellationToken)).ConfigureAwait(false);
@@ -557,12 +558,17 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
 
     /// <inheritdoc />
     public async IAsyncEnumerable<RunEvent> RunWorkflowAsync(
-        Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken, Action<RunWaits.Accepted>? accepted = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         using var response = await SendCoreAsync(
             HttpMethod.Post, $"projects/{projectId}/workflows/{Uri.EscapeDataString(request.Document.Id)}/runs", Json(request), cancellationToken, stream: true)
             .ConfigureAwait(false);
+        if (accepted is not null && response.Headers.TryGetValues(RunWaits.RunIdHeader, out var ids) && ids.FirstOrDefault() is { Length: > 0 } runId)
+        {
+            accepted(new RunWaits.Accepted(runId, response.Headers.TryGetValues(RunWaits.WaitsHeader, out var waits) ? waits.FirstOrDefault() : null));
+        }
+
         await foreach (var runEvent in ReadRunEventsAsync(response, cancellationToken).ConfigureAwait(false))
         {
             yield return runEvent;

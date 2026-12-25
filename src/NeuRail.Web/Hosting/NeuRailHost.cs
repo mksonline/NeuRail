@@ -187,7 +187,6 @@ internal static class NeuRailHost
         services.AddScoped<NeuRail.Engine.IRequirementChecker, Runs.RequirementChecker>();
         services.AddScoped<Runs.RunChecks>();
         services.AddScoped<Runs.RunHistory>();
-        services.AddSingleton<Runs.RunRegistry>();
         // The run service (R8.8, R8.9): accepted runs wait in the queue; the worker runs each in a scope of its own.
         services.AddSingleton<Runs.RunQueue>();
         services.AddScoped<Runs.RunExecution>();

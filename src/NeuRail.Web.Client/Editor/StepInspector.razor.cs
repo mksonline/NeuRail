@@ -138,6 +138,7 @@ public sealed partial class StepInspector : IDisposable
     {
         { Paused: not null } => "Paused at a breakpoint.",
         { Approval: not null } => "Waiting for your answer.",
+        { IsRunning: true, Waits: { } waits } => $"Waiting for a place. {RunWaits.Text(waits)}",
         { IsRunning: true } => "Running…",
         { Status: RunStatus.Succeeded } => $"Finished in {Seconds(Run.ElapsedMilliseconds)}.",
         { Status: RunStatus.Failed } => "The run failed. See Issues.",

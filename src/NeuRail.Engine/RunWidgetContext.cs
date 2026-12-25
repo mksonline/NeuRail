@@ -209,7 +209,7 @@ internal sealed class RunWidgetContext(
     public async ValueTask<ApprovalAnswer> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (state.Control is not { } control || state.Live is not { } live)
+        if (state.Control is not { AnswersQuestions: true } control || state.Live is not { } live)
         {
             return ApprovalAnswer.NobodyToAsk;
         }

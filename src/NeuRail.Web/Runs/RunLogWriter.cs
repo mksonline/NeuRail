@@ -13,13 +13,17 @@ namespace NeuRail.Web.Runs;
 /// happened before. Events are written in chunks: about once a second, and at once when the run starts to wait for a
 /// person (a pause or a question), since that wait can be long. It writes through a database context of its own, fixed
 /// to the run's workspace, because the run's widgets use the scope's context while this writes. The log on disk holds
-/// at most <see cref="NeuRailLimits.MaxRunBytes"/> of events; past that only the count goes on. A log that can't be
-/// written never stops the run: the run's record is still written from memory when it ends.
+/// at most <see cref="NeuRailLimits.MaxRunBytes"/> of events; past that only the count goes on. A write that fails is
+/// made again with the next one; after <see cref="MaxFailures"/> in a row the run goes on without its log on disk. A
+/// log that can't be written never stops the run: the run's record is still written from memory when it ends.
 /// </summary>
 internal sealed class RunLogWriter : IAsyncDisposable
 {
     /// <summary>How long events wait in memory before they are written.</summary>
     internal static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
+
+    /// <summary>How many writes in a row may fail before the run goes on without its log on disk.</summary>
+    internal const int MaxFailures = 3;
 
     private readonly RunJob _job;
     private readonly DbContextOptions<NeuRailDbContext> _options;
@@ -33,6 +37,7 @@ internal sealed class RunLogWriter : IAsyncDisposable
     private long _bytes;
     private bool _full;
     private bool _failed;
+    private int _failures;
 
     /// <summary>Starts the log of a run.</summary>
     /// <param name="job">The run.</param>
@@ -78,33 +83,56 @@ internal sealed class RunLogWriter : IAsyncDisposable
                 _pending.Clear();
             }
 
-            var first = _written + 1;
-            _written += batch.Count;
             if (_failed)
             {
+                _written += batch.Count;
                 return;
             }
 
-            var json = _full ? "[]" : JsonSerializer.Serialize<IReadOnlyList<RunEvent>>(batch, JsonSerializerOptions.Web);
-            _bytes += Encoding.UTF8.GetByteCount(json);
-            if (!_full && _bytes > _maxBytes)
+            var first = _written + 1;
+            try
             {
-                // The log is as large as a stored run may be: from here only the count goes on.
-                (_full, json) = (true, "[]");
-            }
+                // Inside the try with the write: nothing of the log may throw into the run (security review M31).
+                var json = _full ? "[]" : JsonSerializer.Serialize<IReadOnlyList<RunEvent>>(batch, JsonSerializerOptions.Web);
+                var bytes = _bytes + Encoding.UTF8.GetByteCount(json);
+                var full = _full;
+                if (!full && bytes > _maxBytes)
+                {
+                    // The log is as large as a stored run may be: from here only the count goes on.
+                    (full, json) = (true, "[]");
+                }
 
-            await using var db = new NeuRailDbContext(_options, new FixedWorkspaceContext(_job.WorkspaceId));
-            db.RunLogChunks.Add(new RunLogChunk { Id = Guid.NewGuid(), RunId = _job.Id, First = first, Count = batch.Count, Events = json });
-            await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
-            await db.Runs.Where(run => run.Id == _job.Id)
-                .ExecuteUpdateAsync(run => run.SetProperty(row => row.EventCount, _written), CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            // The run's project was deleted, or the database is busy or gone: the run goes on without the rest of its
-            // log on disk, and its record is still written from memory at the end. Said once, not every second.
-            _failed = true;
-            RunLogLog.NotWritten(_logger, exception, _job.Id);
+                // The chunk and the run's count are written together, so a write that fails leaves nothing behind
+                // and can be made again.
+                await using var db = new NeuRailDbContext(_options, new FixedWorkspaceContext(_job.WorkspaceId));
+                await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
+                db.RunLogChunks.Add(new RunLogChunk { Id = Guid.NewGuid(), RunId = _job.Id, First = first, Count = batch.Count, Events = json });
+                await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                var written = first + batch.Count - 1;
+                await db.Runs.Where(run => run.Id == _job.Id)
+                    .ExecuteUpdateAsync(run => run.SetProperty(row => row.EventCount, written), CancellationToken.None).ConfigureAwait(false);
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+                (_written, _bytes, _full, _failures) = (written, bytes, full, 0);
+            }
+            catch (Exception exception)
+            {
+                if (++_failures < MaxFailures)
+                {
+                    // A busy database is over in a moment: the same events wait for the next write.
+                    lock (_pending)
+                    {
+                        _pending.InsertRange(0, batch);
+                    }
+
+                    return;
+                }
+
+                // The run's project was deleted, or the database is gone: the run goes on without the rest of its
+                // log on disk, and its record is still written from memory at the end. Said once, not every second.
+                _failed = true;
+                _written += batch.Count;
+                RunLogLog.NotWritten(_logger, exception, _job.Id);
+            }
         }
         finally
         {
@@ -140,7 +168,7 @@ internal sealed class RunLogWriter : IAsyncDisposable
 /// <summary>Log messages of the run log: ids only.</summary>
 internal static partial class RunLogLog
 {
-    [LoggerMessage(EventId = 3006, Level = LogLevel.Warning, Message = "The log of run {RunId} couldn't be written; it goes on without it")]
+    [LoggerMessage(EventId = 3006, Level = LogLevel.Warning, Message = "The log of run {RunId} couldn't be written, several times in a row; it goes on without it")]
     public static partial void NotWritten(ILogger logger, Exception exception, Guid runId);
 
     [LoggerMessage(EventId = 3007, Level = LogLevel.Warning, Message = "{Count} runs were cut short by the server stopping and are marked as interrupted")]

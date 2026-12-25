@@ -3,6 +3,10 @@
     <div class="terminal-toolbar" role="toolbar" aria-label="Run control" id="terminal-toolbar">
         <span class="pause-state" role="status" id="pause-state">@StateText</span>
         <span class="spacer"></span>
+        <button type="button" class="tool" disabled="@(!CanPause)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Pause))"
+                id="pause-run" title="Pause the run before its next widget. The step that runs now finishes first.">
+            <MudIcon Icon="@Icons.Material.Filled.Pause" Size="Size.Small" aria-hidden="true" />Pause
+        </button>
         <button type="button" class="tool" disabled="@(!IsPaused)" @onclick="@(() => OnControl.InvokeAsync(RunCommand.Step))"
                 id="pause-step" title="Run this widget and pause before the next one.">
             <MudIcon Icon="@Icons.Material.Filled.Redo" Size="Size.Small" aria-hidden="true" />Step over

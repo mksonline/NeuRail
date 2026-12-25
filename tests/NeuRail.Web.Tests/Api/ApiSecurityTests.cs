@@ -40,6 +40,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "GET", $"/api/v1/runs/{Missing}" },
         { "DELETE", $"/api/v1/runs/{Missing}" },
         { "DELETE", "/api/v1/runs?before=2026-01-01" },
+        { "POST", "/api/v1/runs/abc/pause" },
         { "POST", "/api/v1/runs/abc/step" },
         { "POST", "/api/v1/runs/abc/step-into" },
         { "POST", "/api/v1/runs/abc/continue" },

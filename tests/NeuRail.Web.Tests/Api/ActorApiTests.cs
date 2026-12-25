@@ -221,18 +221,17 @@ public sealed partial class ActorApiTests : IAsyncLifetime
         // Security review, M15, as it holds since a run is a saved request (R8.8): a run whose request and start
         // can't be recorded never starts, and the place it held among the user's runs that may wait is freed, so a
         // closed tab can't use them up. Before, RunHistory took the run's events and a callback that freed the place;
-        // now the endpoint holds the place in the run's job and lets the job go when the request can't be saved.
+        // since M29 the endpoint holds the place in the run's job and lets the job go when the request can't be
+        // saved; since M31 the place is the job's own in the queue (no separate registry to ask).
         var workspaceId = (await ProjectRowAsync(_projectId)).WorkspaceId;
-        var registry = _factory.Services.GetRequiredService<RunRegistry>();
         var queue = _factory.Services.GetRequiredService<RunQueue>();
-        var limit = _factory.Services.GetRequiredService<NeuRail.Web.Hosting.NeuRailLimits>().MaxControlledRunsPerUser;
         var job = new RunJob(
             Guid.NewGuid(), workspaceId, _projectId, new RunActor(_userId, true, RunTriggers.Editor), HelloWorld, null, RunRequest.Of(new RunRequestDto(HelloWorld)))
         {
-            Lease = registry.Reserve(workspaceId, _userId),
+            MayWait = true,
             StartedAt = DateTime.UtcNow,
         };
-        Assert.True(queue.TryHold(job));
+        Assert.Null(queue.TryHold(job));
         using var gone = new CancellationTokenSource();
         await gone.CancelAsync();
 
@@ -252,9 +251,11 @@ public sealed partial class ActorApiTests : IAsyncLifetime
 
         Assert.Equal(0, queue.Count);
         Assert.Empty(job.Feed.Snapshot());
-        var places = Enumerable.Range(0, limit).Select(_ => registry.Reserve(workspaceId, _userId)).ToList();
-        Assert.DoesNotContain(null, places);
-        places.ForEach(place => place!.Dispose());
+
+        // Nothing of the run is left in the queue: the next run that may wait for the user starts at once.
+        Assert.Empty(queue.Live());
+        Assert.Empty(queue.States(workspaceId));
+        Assert.Null(queue.Find(workspaceId, _userId, job.RunId));
     }
 
     [Fact]

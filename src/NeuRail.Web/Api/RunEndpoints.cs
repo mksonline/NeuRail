@@ -20,6 +20,7 @@ namespace NeuRail.Web.Api;
 /// changes included, and streams its <see cref="RunEvent"/>s as server-sent events (DEC-009, DEC-020), one JSON event
 /// per <c>data:</c> line. The request is saved and queued before anything runs (R8.8), and a worker runs it (R8.9):
 /// closing the connection ends the stream, not the run (R8.10); <c>POST /api/v1/runs/{runId}/stop</c> stops it.
+/// A run over a cap waits its turn (R8.17): the answer's headers (<see cref="RunWaits"/>) name the run and what it waits for.
 /// Every run is stored for Executions (R1.41).
 /// <c>POST …/check</c> is the Check button (R1.24, R1.58): the issues a run would raise, a cost estimate and the
 /// widgets with a newer version, without running anything.
@@ -42,7 +43,7 @@ internal static class RunEndpoints
     // A run is a saved request (R8.8): it is checked and stored here, with who asked read from the signed-in caller,
     // then waits for the run worker. The answer follows the run's events and ends when the run is stored; closing the
     // connection only ends the answer, never the run (R8.10).
-    private static async Task<Results<NotFound, ValidationProblem, ServerSentEventsResult<RunEvent>>> RunAsync(
+    private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, RunStreamResult>> RunAsync(
         Guid id,
         string workflowId,
         RunRequestDto input,
@@ -51,7 +52,6 @@ internal static class RunEndpoints
         NeuRailLimits limits,
         RunHistory history,
         IWidgetCatalog catalog,
-        RunRegistry runs,
         RunQueue queue,
         TimeProvider time,
         WorkflowReading reading,
@@ -70,34 +70,30 @@ internal static class RunEndpoints
 
         // A run started in the editor with "Stop at breakpoints" pauses at its breakpoints (DEC-081, Q4); others never do.
         // A run with a widget that may ask before it acts (R7.7) has somebody to answer either way: the person who started it.
+        // Both need a place among the runs that may wait for a person before they start (R8.17).
         var workspace = db.CurrentWorkspaceId!.Value;
         var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-        RunRegistry.Lease? lease = null;
         var stopsAtBreakpoints = input.StopAtBreakpoints && workflow!.Widgets.Any(widget => widget.Breakpoints is { Count: > 0 });
-        if (stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties)))
-        {
-            lease = runs.Reserve(workspace, userId);
-            if (lease is null)
-            {
-                return stopsAtBreakpoints
-                    ? Problem("stopAtBreakpoints", $"You already have {limits.MaxControlledRunsPerUser} runs open that stop at breakpoints or may ask you something. Stop one of them, or run without stopping at breakpoints.")
-                    : Problem("document", $"You already have {limits.MaxControlledRunsPerUser} runs open that may wait for you. Finish or stop one of them, then run again.");
-            }
-        }
 
         // Who runs it is the signed-in caller, here and nowhere else: nothing in the request's body names a person, a
         // workspace or a role (R8.9).
         var actor = new RunActor(userId, ApiEndpoints.IsAdministrator(context.User), Infrastructure.Audit.RunTriggers.Editor);
         var job = new RunJob(Guid.NewGuid(), workspace, id, actor, workflow!, configuration, RunRequest.Of(input))
         {
-            Lease = lease,
+            MayWait = stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties)),
             StartedAt = time.GetUtcNow().UtcDateTime,
             StartedTimestamp = time.GetTimestamp(),
         };
-        if (!queue.TryHold(job))
+        switch (queue.TryHold(job))
         {
-            job.Dispose();
-            return Problem("document", $"You already have {limits.MaxLiveRunsPerUser} runs waiting or running. Wait for one to finish, or stop one on its page, then run again.");
+            case RunRefusal.UserFull:
+                job.Dispose();
+                return Problem("document", $"You already have {limits.MaxLiveRunsPerUser} runs waiting or running. Wait for one to finish, or stop one in Executions, then run again.");
+            case RunRefusal.ServerFull:
+                job.Dispose();
+                return TypedResults.Problem(
+                    "The server already has as many runs waiting as it keeps. Try again in a moment.",
+                    statusCode: StatusCodes.Status429TooManyRequests, title: "The workflow can't run now.");
         }
 
         try
@@ -111,9 +107,17 @@ internal static class RunEndpoints
             throw;
         }
 
-        queue.Enqueue(job);
+        // The stream starts with the run's id, so its starter can stop it before its first event, and with what it
+        // waits for when it is over a cap (R8.17): it then starts when a place is free.
+        var waits = queue.Enqueue(job);
+        context.Response.Headers[RunWaits.RunIdHeader] = job.RunId;
+        if (waits is not null)
+        {
+            context.Response.Headers[RunWaits.WaitsHeader] = waits;
+        }
+
         // The run's own reader (R8.14): each event goes out with its position, as the run log's endpoint sends it.
-        return TypedResults.ServerSentEvents(RunLogEndpoints.Stream(job.Feed.ReadAsync(0, context.RequestAborted), context.RequestAborted));
+        return new RunStreamResult(RunLogEndpoints.Stream(job.Feed.ReadAsync(0, context.RequestAborted), context.RequestAborted));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<CheckResultDto>>> CheckAsync(

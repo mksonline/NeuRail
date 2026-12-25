@@ -584,7 +584,7 @@ public sealed partial class ProjectPage : IDisposable
     private bool _stopWhenStarted;
 
     // Cancel stops the run on the server (R8.11): closing its stream no longer does (R8.10). The run's own stream
-    // then reports its end. Before the run's first event there is no id to stop yet, so the stop waits for it.
+    // then reports its end. Until the run's stream has opened there is no id to stop yet, so the stop waits for it.
     private async Task CancelRunAsync()
     {
         if (Session is not { Run.IsRunning: true } session)
@@ -683,7 +683,7 @@ public sealed partial class ProjectPage : IDisposable
                     UsePins = session.UsePins && session.Pins.Count > 0,
                     Mode = mode ?? session.RunMode,
                 };
-                return Editor.RunWorkflowAsync(Id, request, token);
+                return Editor.RunWorkflowAsync(Id, request, token, accepted => Accept(session, accepted.RunId, accepted.Waits));
             },
             runId: null,
             token);
@@ -704,6 +704,20 @@ public sealed partial class ProjectPage : IDisposable
         return _run.Token;
     }
 
+    // The run's stream opened: its id is known before its first event, so Cancel reaches a run that still waits its
+    // turn (R8.17), and the panel says what it waits for.
+    private void Accept(EditorSession session, string runId, string? waits)
+    {
+        session.Run.Accepted(runId, waits);
+        if (_stopWhenStarted)
+        {
+            _stopWhenStarted = false;
+            _ = CancelRunAsync();
+        }
+
+        StateHasChanged();
+    }
+
     // After a reload (R8.13): the user's own run of this workflow that still waits or runs is found and followed from
     // its first event, so the terminal catches up and goes on. Nothing is asked of a run that isn't there.
     private async Task FollowActiveRunAsync(EditorSession session)
@@ -717,6 +731,7 @@ public sealed partial class ProjectPage : IDisposable
 
             var token = FollowToken();
             session.Run.Start(active.TargetWidgetId);
+            session.Run.Accepted(active.RunId, active.Waits);
             session.RunDocument = session.Model.ToDocument();
             _inspectorOpen = true;
             await FollowRunAsync(session, () => Editor.FollowRunAsync(active.RunId, 0, token), active.RunId, token);
@@ -775,7 +790,8 @@ public sealed partial class ProjectPage : IDisposable
         return confirmTools;
     }
 
-    // Steps, continues or stops the paused run; the run's stream reports the pause ending, so nothing changes here.
+    // Pauses the run, or steps, continues or stops the paused one; the run's stream reports a pause and its end, so
+    // nothing changes here. A command the run can't take says why.
     private async Task ControlRunAsync(RunCommand command)
     {
         if (Session is not { Run.RunId: { } runId } session)
@@ -791,7 +807,10 @@ public sealed partial class ProjectPage : IDisposable
                 return;
             }
 
-            await Editor.ControlRunAsync(runId, command, PageToken);
+            if (!await Editor.ControlRunAsync(runId, command, PageToken) && command == RunCommand.Pause)
+            {
+                Snackbar.Add("The run can't be paused now: it has moved on, or you have as many runs waiting for you as you may.", Severity.Info);
+            }
         }
         catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
         {

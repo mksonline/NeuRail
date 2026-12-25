@@ -127,31 +127,60 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
         var completed = events.OfType<RunCompleted>().LastOrDefault();
         var status = job.Interrupted ? RunRecordStatus.Interrupted : RunStatuses.ToRecord(completed?.Status);
         var elapsed = completed?.ElapsedMilliseconds ?? (long)time.GetElapsedTime(job.StartedTimestamp).TotalMilliseconds;
+        // One statement, not the run's tracked rows: whatever a widget left unsaved in this scope's context can't
+        // stop the run's end from being written (security review M29). The project may have been deleted while it
+        // ran: then there is no record to finish, and nothing changes. A write that fails is tried again after a
+        // moment, and the last try keeps only how the run ended: a busy database, or events that can't be written,
+        // must not leave the run looking as if it still ran. Nothing may throw here: a worker has nobody to throw to.
+        var written = false;
+        for (var attempt = 0; attempt <= FinishWaits.Length; attempt++)
+        {
+            try
+            {
+                var last = attempt == FinishWaits.Length;
+                var message = Shorten(FirstError(events), RunRecord.MaxMessageLength);
+                var labels = last ? "{}" : JsonSerializer.Serialize(Labels(job.Workflow, events), JsonSerializerOptions.Web);
+
+                // The last try doesn't touch the run's other events at all: one of them may be what can't be written.
+                var json = last
+                    ? Serialize([.. events.OfType<RunCompleted>().TakeLast(1).Select(ended => ended with { Issues = [] })], limits.MaxRunBytes)
+                    : Serialize(events, limits.MaxRunBytes);
+                await db.Runs.Where(run => run.Id == job.Id).ExecuteUpdateAsync(
+                    run => run
+                        .SetProperty(row => row.Status, status)
+                        .SetProperty(row => row.ElapsedMilliseconds, elapsed)
+                        .SetProperty(row => row.Message, message)
+                        .SetProperty(row => row.Labels, labels)
+                        .SetProperty(row => row.Events, json)
+                        .SetProperty(row => row.EventCount, events.Count),
+                    CancellationToken.None);
+
+                written = true;
+                break;
+            }
+            catch (Exception exception)
+            {
+                RunHistoryLog.NotStored(logger, exception, job.ProjectId);
+                if (attempt < FinishWaits.Length)
+                {
+                    await Task.Delay(FinishWaits[attempt], time, CancellationToken.None);
+                }
+            }
+        }
+
         try
         {
-            // One statement, not the run's tracked rows: whatever a widget left unsaved in this scope's context can't
-            // stop the run's end from being written (security review M29). The project may have been deleted while it
-            // ran: then there is no record to finish, and nothing changes.
-            var message = Shorten(FirstError(events), RunRecord.MaxMessageLength);
-            var labels = JsonSerializer.Serialize(Labels(job.Workflow, events), JsonSerializerOptions.Web);
-            var json = Serialize(events, limits.MaxRunBytes);
-            await db.Runs.Where(run => run.Id == job.Id).ExecuteUpdateAsync(
-                run => run
-                    .SetProperty(row => row.Status, status)
-                    .SetProperty(row => row.ElapsedMilliseconds, elapsed)
-                    .SetProperty(row => row.Message, message)
-                    .SetProperty(row => row.Labels, labels)
-                    .SetProperty(row => row.Events, json)
-                    .SetProperty(row => row.EventCount, events.Count),
-                CancellationToken.None);
-
-            // The record holds the run's events now: its log on disk has done its work (R8.12).
-            await db.RunLogChunks.Where(chunk => chunk.RunId == job.Id).ExecuteDeleteAsync(CancellationToken.None);
+            // The record holds the run's events now: its log on disk has done its work (R8.12). Apart from the write
+            // above, so a delete that fails never makes that write happen again in its shorter form (security review
+            // M31); chunks left behind go with their run. A run whose end couldn't be written keeps its log: the next
+            // start of the server folds it into the record (R8.15).
+            if (written)
+            {
+                await db.RunLogChunks.Where(chunk => chunk.RunId == job.Id).ExecuteDeleteAsync(CancellationToken.None);
+            }
         }
         catch (Exception exception)
         {
-            // The database is unavailable or busy, or the run can't be written down: the run itself still happened,
-            // and its end is still audited. Nothing may throw here: a worker has nobody to throw to.
             RunHistoryLog.NotStored(logger, exception, job.ProjectId);
         }
 
@@ -224,6 +253,9 @@ internal sealed class RunHistory(NeuRailDbContext db, IWidgetCatalog catalog, Ne
             return [];
         }
     }
+
+    /// <summary>How long a run's end waits before each new try to write it down; after the last, only how it ended is written.</summary>
+    internal static readonly TimeSpan[] FinishWaits = [TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1)];
 
     /// <summary>The statuses of a run that isn't over: Executions' deletes and the run cap leave such runs alone.</summary>
     internal static readonly RunRecordStatus[] Live = [RunRecordStatus.Queued, RunRecordStatus.Running];
