@@ -273,7 +273,7 @@ public sealed class ToolsPropertyEditorTests : ClientTestContext
     {
         _session.SetTools([Tool("find_order", onlyReads: true), Tool("add_note", network: true)]);
         var cut = RenderField();
-        Assert.False(_node.Properties.ContainsKey("tools"));
+        Assert.False(_node.IsSet("tools"));
 
         await cut.InvokeAsync(() => cut.FindComponent<MudBlazor.MudSelect<string>>().Instance.ValueChanged.InvokeAsync("find_order"));
         await cut.InvokeAsync(() => cut.FindComponent<MudBlazor.MudSelect<string>>().Instance.ValueChanged.InvokeAsync("add_note"));

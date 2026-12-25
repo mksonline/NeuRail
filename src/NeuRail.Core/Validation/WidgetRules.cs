@@ -23,22 +23,21 @@ public static class WidgetRules
         ArgumentNullException.ThrowIfNull(choices);
         ArgumentNullException.ThrowIfNull(valueOf);
         var known = properties as IReadOnlyList<PropertyDescriptor> ?? [.. properties];
-        foreach (var choice in choices)
+        var conflicts =
+            from choice in choices
+            where IsSet(choice.Property)
+            from other in choice.Others.Where(IsSet).Take(1)
+            select (choice, other);
+        foreach (var (choice, other) in conflicts)
         {
-            if (IsSet(choice.Property) && choice.Others.FirstOrDefault(IsSet) is { } other)
-            {
-                // Each side says it, so whichever field the user looks at offers the way out.
-                yield return Both(choice, choice.Property);
-                yield return Both(choice, other);
-            }
+            // Each side says it, so whichever field the user looks at offers the way out.
+            yield return Both(choice, choice.Property);
+            yield return Both(choice, other);
         }
 
-        foreach (var property in known)
+        foreach (var issue in known.Where(property => !IsSet(property.Id)).Select(Missing).OfType<ValidationIssue>())
         {
-            if (Unmet(property) is { } requirement && !IsSet(property.Id))
-            {
-                yield return ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, requirement.Message, requirement.Recommendation).AtPath(property.Id);
-            }
+            yield return issue;
         }
 
         bool IsSet(string id) => !PropertyRules.IsEmpty(valueOf(id));
@@ -46,6 +45,10 @@ public static class WidgetRules
         PropertyRequirement? Unmet(PropertyDescriptor property) =>
             property.RequiredWhen is { } when && string.Equals(Text(valueOf(when.Properties[0])), when.Value, StringComparison.OrdinalIgnoreCase) ? when
             : property.RequiredUnless is { } unless && !unless.Properties.Any(IsSet) ? unless
+            : null;
+
+        ValidationIssue? Missing(PropertyDescriptor property) => Unmet(property) is { } requirement
+            ? ValidationIssue.Error(IssueCodes.RequiredPropertyMissing, requirement.Message, requirement.Recommendation).AtPath(property.Id)
             : null;
 
         ValidationIssue Both(PropertyChoice choice, string id) =>

@@ -140,19 +140,19 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     private static Dictionary<string, string> Leads(WorkflowDocument workflow, IWidgetCatalog catalog)
     {
         var leads = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var frame in workflow.Frames ?? [])
+        foreach (var frame in (workflow.Frames ?? []).Where(frame => IsLead(frame.Owner)))
         {
-            if (workflow.Widgets.FirstOrDefault(node => node.Id == frame.Owner) is { } owner
-                && catalog.TryGetDescriptor(owner.Type, out var descriptor) && descriptor.Frame is { CallsHelpers: true })
+            foreach (var member in frame.Widgets)
             {
-                foreach (var member in frame.Widgets)
-                {
-                    leads[member] = owner.Id;
-                }
+                leads[member] = frame.Owner;
             }
         }
 
         return leads;
+
+        bool IsLead(string id) =>
+            workflow.Widgets.FirstOrDefault(node => node.Id == id) is { } owner
+            && catalog.TryGetDescriptor(owner.Type, out var descriptor) && descriptor.Frame is { CallsHelpers: true };
     }
 
     // The most requests one run of the step makes: a widget that lets its model call tools (R7.5) or helpers (R7.10) asks

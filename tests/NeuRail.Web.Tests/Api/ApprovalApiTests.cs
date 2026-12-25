@@ -295,17 +295,13 @@ public sealed class ApprovalApiTests : IAsyncLifetime
     {
         var (workspaceId, userId) = await IdsAsync();
         var registry = _factory.Services.GetRequiredService<RunRegistry>();
-        var leases = Enumerable.Range(0, 3).Select(_ => registry.Reserve(workspaceId, userId)!).ToList();
-        try
-        {
-            var response = await _client.PostAsJsonAsync(RunPath(), new RunRequestDto(Workflow()), Ct);
+        using var first = registry.Reserve(workspaceId, userId)!;
+        using var second = registry.Reserve(workspaceId, userId)!;
+        using var third = registry.Reserve(workspaceId, userId)!;
 
-            await ProjectApiTests.AssertProblemAsync(response, "document");
-        }
-        finally
-        {
-            leases.ForEach(lease => lease.Dispose());
-        }
+        var response = await _client.PostAsJsonAsync(RunPath(), new RunRequestDto(Workflow()), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "document");
     }
 
     [Fact]

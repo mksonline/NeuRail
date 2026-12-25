@@ -231,7 +231,12 @@ internal sealed class CallLoop
         }
 
         // Too large from the start is the widget's own setting; a budget somebody else used up is just used up.
-        return _budget.Tokens > 0 || next < _budget.MaxTokens ? false : throw new WidgetException(
+        if (_budget.Tokens > 0 || next < _budget.MaxTokens)
+        {
+            return false;
+        }
+
+        throw new WidgetException(
             $"The question and its context are about {Number(next)} tokens, more than the {Number(_budget.MaxTokens)} the step may use, so the model wasn't asked.",
             "Raise Most tokens, or give it less context.");
     }

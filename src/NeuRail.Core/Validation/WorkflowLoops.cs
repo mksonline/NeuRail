@@ -104,13 +104,11 @@ public sealed class WorkflowLoops
 
             links.Add(edge.Index);
             var loop = FromFirst(new WorkflowLoop([edge.From, .. back.Widgets.SkipLast(1)], [edge.Index, .. back.Links]));
-            foreach (var id in loop.Widgets)
+
+            // A widget on several loops shows the shortest, so the widgets of one loop say the same thing.
+            foreach (var id in loop.Widgets.Where(id => !loops.TryGetValue(id, out var known) || loop.Widgets.Count < known.Widgets.Count))
             {
-                // A widget on several loops shows the shortest, so the widgets of one loop say the same thing.
-                if (!loops.TryGetValue(id, out var known) || loop.Widgets.Count < known.Widgets.Count)
-                {
-                    loops[id] = loop;
-                }
+                loops[id] = loop;
             }
         }
 
@@ -144,7 +142,8 @@ public sealed class WorkflowLoops
         {
             foreach (var edge in _out[id])
             {
-                if (--waitingFor[edge.To] == 0)
+                waitingFor[edge.To]--;
+                if (waitingFor[edge.To] == 0)
                 {
                     ready.Enqueue(edge.To);
                 }
@@ -174,12 +173,10 @@ public sealed class WorkflowLoops
                 return new WorkflowLoop(widgets, links);
             }
 
-            foreach (var edge in _out[current])
+            foreach (var edge in _out[current].Where(edge => (within is null || within.Contains(edge.To)) && !cameBy.ContainsKey(edge.To)))
             {
-                if ((within is null || within.Contains(edge.To)) && cameBy.TryAdd(edge.To, edge))
-                {
-                    pending.Enqueue(edge.To);
-                }
+                cameBy[edge.To] = edge;
+                pending.Enqueue(edge.To);
             }
         }
 

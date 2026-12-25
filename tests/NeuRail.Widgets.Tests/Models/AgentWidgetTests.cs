@@ -127,7 +127,7 @@ public sealed class AgentWidgetTests
     [Fact]
     public async Task Execute_ManyCallsPastTheBudget_AreToldOnceAndNoneRuns()
     {
-        _model.Calls([.. Enumerable.Range(0, 200).Select(number => ("find_order", (IDictionary<string, object?>?)With("number", $"{number}")))]).Says("Enough.");
+        _model.Calls([.. Enumerable.Range(0, 200).Select(number => ("find_order", With("number", $"{number}")))]).Says("Enough.");
         var harness = Agent(_model, w => w.MaxSteps = 2);
 
         await harness.RunAsync(Token);

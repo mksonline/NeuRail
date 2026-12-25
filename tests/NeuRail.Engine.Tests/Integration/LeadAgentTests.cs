@@ -187,7 +187,7 @@ public sealed class LeadAgentTests
     [Fact]
     public async Task Refusal_ToOneHelper_IsNotAskedAgainByAnother()
     {
-        var note = ("add_note", (IDictionary<string, object?>)With("text", "x"));
+        var note = ("add_note", With("text", "x"));
         _lead.Calls(("order_clerk", With("task", "note x"))).Calls(("note_writer", With("task", "note x"))).Says("Refused.");
         _clerk.Calls(note).Says("Refused.");
         _writer.Calls(note).Says("Refused.");
@@ -203,7 +203,7 @@ public sealed class LeadAgentTests
     public async Task Refusal_ToAHelperThatAsksBeforeEveryCall_HoldsForOneThatNeedNotAsk()
     {
         // Both may look an order up. The clerk asks before every call; the writer need not, as the tool only reads.
-        var find = ("find_order", (IDictionary<string, object?>)With("number", "7"));
+        var find = ("find_order", With("number", "7"));
         _lead.Calls(("order_clerk", With("task", "Order 7?"))).Calls(("note_writer", With("task", "Order 7?"))).Says("Refused.");
         _clerk.Calls(find).Says("Refused.");
         _writer.Calls(find, ("find_order", With("number", "8"))).Says("Only 8.");
