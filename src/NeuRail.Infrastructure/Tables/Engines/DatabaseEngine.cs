@@ -138,7 +138,7 @@ internal abstract class DatabaseEngine
     }
 
     /// <summary>
-    /// A token that changes when the data does, for the freshness rule of M44; nothing asks for it before that. It holds
+    /// A token that changes when the data does, for the freshness rule of M57; nothing asks for it before that. It holds
     /// no data.
     /// </summary>
     /// <param name="values">The credential's values.</param>
