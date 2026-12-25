@@ -12,7 +12,7 @@ NeuRail is a Flowise-style application on a pure .NET stack: .NET 10 on the back
 | P2 | Highly secure; follows security best practices and legal constraints. | `SECURITY.md` baseline; safe defaults; package licence policy. |
 | P3 | The community can add front-end or back-end features without circumventing the core principles. | UI registries (editors, node renderers, output renderers) and back-end contracts; nobody needs to fork the core. |
 | P4 | The community can add features easily, with minimal code change, through reusable interfaces. | A widget is one class plus tests; one line registers a widget assembly. |
-| P5 | Runs on Windows, macOS, Linux and Docker. | No OS-specific APIs; CI on all three OSes; one container image. |
+| P5 | Runs on Windows and Linux, directly or in Docker; no macOS for now (owner, 2026-12-24, DEC-150). | No OS-specific APIs; CI on both OSes; one container image. |
 | P6 | One public code repository: https://github.com/mksonline/NeuRail. | Code, docs and iteration history all live in the repo. |
 | P7 | Very easy local installation and setup, standalone or with Docker. | `dotnet run` or `docker compose up` with zero configuration; first-run setup in the browser. |
 | P8 | Users can import and export projects as JSON (or a similarly simple template) that is easy to read and edit in Notepad++. Imports show detailed errors and recommendations. | `WORKFLOW_FORMAT.md`; every issue has a code, a location and a suggested fix. |

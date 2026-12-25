@@ -34,14 +34,14 @@ Thank you for helping. NeuRail is Apache-2.0; by sending a pull request you agre
 - **Tests**: xUnit v3, NSubstitute and bUnit; names like `Method_Scenario_ExpectedResult`; deterministic (no real network, clock or randomness). Never skip or weaken a test to get green.
 - **XML doc comments** on every public type and member; update the docs your change touches.
 - **Packages**: ask first. Every package needs a licence check of the exact version and a row in DECISIONS → Packages. Not accepted: GPL or AGPL code, Moq, FluentAssertions 8 or later, AutoMapper 15 or later, MediatR 13 or later.
-- **Cross-platform**: no OS-specific APIs or hard-coded path separators. CI builds and tests on Linux, Windows and macOS.
+- **Cross-platform**: no OS-specific APIs or hard-coded path separators. CI builds and tests on Linux and Windows.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `feat(widgets): add the CSV loader`, `fix(engine): …`, `docs: …`. Never commit secrets, databases or `App_Data`.
 
 More detail: [CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ## What CI checks
 Every push and pull request runs `.github/workflows/ci.yml`:
-- build and tests on Linux, Windows and macOS;
+- build and tests on Linux and Windows;
 - the full check with the coverage gates on Linux;
 - a Docker build that starts the container and probes it over HTTPS.
 

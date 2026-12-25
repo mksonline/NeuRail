@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace NeuRail.Infrastructure.Tests.Media;
 
 /// <summary>
-/// The system's own voices (M13.4d): Windows voices through Windows PowerShell and System.Speech, macOS <c>say</c>, run
-/// as declared programs (stand-ins here, so the tests pass without either), and the derived local voice status.
+/// The system's own voices (M13.4d): Windows voices through Windows PowerShell and System.Speech, run as a
+/// declared program (a stand-in here, so the tests pass without it), and the derived local voice status.
 /// </summary>
 public sealed class SystemSpeechEngineTests : IAsyncLifetime
 {
@@ -35,16 +35,6 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
             [("Microsoft David Desktop", VoiceGender.Male, "en-US"), ("Microsoft Zira Desktop", VoiceGender.Female, "en-US"), ("Any", VoiceGender.Female, "*")],
             voices.Select(voice => (voice.Id, voice.Gender, voice.Language)));
         Assert.All(voices, voice => Assert.True(voice.IsLocal));
-    }
-
-    [Fact]
-    public void ParseMac_SayList_GendersTheCommonVoices()
-    {
-        var voices = SystemSpeechEngine.ParseMac("Alex                en_US    # Most people recognize me by my voice.\nSamantha            en_US    # Hello, my name is Samantha.\nSamantha            en_US    # Again\nGood News           en_US    # Hello\nAmélie              fr_CA    # Bonjour\nnot a voice line\n");
-
-        Assert.Equal(
-            [("Alex", VoiceGender.Male, "en-US"), ("Samantha", VoiceGender.Female, "en-US")],
-            voices.Select(voice => (voice.Id, voice.Gender, voice.Language)));
     }
 
     [Theory]
@@ -80,7 +70,7 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
     [Fact]
     public void Start_Windows_PutsTheTextVoiceAndRateInFilesAndOnlyNeuRailsArguments()
     {
-        var start = SystemSpeechEngine.Start(SystemVoicePlatform.Windows, new SpeechRequest("Hi'; Remove-Item C:\\ -Recurse", "Microsoft Zira Desktop", "en-US") { Rate = 2 });
+        var start = SystemSpeechEngine.Start(new SpeechRequest("Hi'; Remove-Item C:\\ -Recurse", "Microsoft Zira Desktop", "en-US") { Rate = 2 });
 
         Assert.Equal(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "say.ps1"], start.Arguments);
         Assert.Equal("Hi'; Remove-Item C:\\ -Recurse", Encoding.UTF8.GetString(start.InputFiles["say.txt"].Span));
@@ -92,25 +82,15 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Start_MacOs_PassesTheVoiceAndWordsPerMinuteAndTheTextInAFile()
-    {
-        var start = SystemSpeechEngine.Start(SystemVoicePlatform.MacOs, new SpeechRequest("-o /etc/passwd", "Samantha", "en-US") { Rate = 0.8 });
-
-        Assert.Equal(["-v", "Samantha", "-r", "140", "-f", "say.txt", "-o", "say.wav", "--file-format=WAVE", "--data-format=LEI16@22050"], start.Arguments);
-        Assert.Equal("-o /etc/passwd", Encoding.UTF8.GetString(start.InputFiles["say.txt"].Span));
-        Assert.Equal(["say.wav"], start.OutputFiles);
-    }
-
-    [Fact]
     public void Start_TooLong_IsRefused() =>
-        Assert.Throws<WidgetException>(() => SystemSpeechEngine.Start(SystemVoicePlatform.Windows, new SpeechRequest(new string('a', SpeechRequest.MaxTextLength + 1), "Zira", "en-US")));
+        Assert.Throws<WidgetException>(() => SystemSpeechEngine.Start(new SpeechRequest(new string('a', SpeechRequest.MaxTextLength + 1), "Zira", "en-US")));
 
     [Fact]
     public async Task SynthesizeAsync_WindowsVoice_ListsVoicesAndKeepsTheWavWithEngineTimings()
     {
         using var program = Voices(words: "0,7,0\r\n8,4,700\r\n13,6,1200");
         Pin(program.Path);
-        var engine = new SystemSpeechEngine(_host.Services.GetRequiredService<MediaPrograms>(), SystemVoicePlatform.Windows);
+        var engine = new SystemSpeechEngine(_host.Services.GetRequiredService<MediaPrograms>());
         using var wav = new MemoryStream();
 
         var voices = await engine.ListVoicesAsync(Token);
@@ -129,7 +109,7 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
     {
         using var program = Voices(words: null);
         Pin(program.Path);
-        var engine = new SystemSpeechEngine(_host.Services.GetRequiredService<MediaPrograms>(), SystemVoicePlatform.Windows);
+        var engine = new SystemSpeechEngine(_host.Services.GetRequiredService<MediaPrograms>());
 
         var clip = await engine.SynthesizeAsync(new SpeechRequest("Revenue grew always.", "Microsoft David Desktop", "en-US"), Stream.Null, Token);
 
@@ -141,7 +121,7 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
     {
         using var program = new FakeProgram("if exist say.txt (exit /b 0) else (echo Microsoft Zira Desktop^|Female^|en-US)", "if [ -f say.txt ]; then exit 0; else echo 'Microsoft Zira Desktop|Female|en-US'; fi");
         Pin(program.Path);
-        var engine = new SystemSpeechEngine(_host.Services.GetRequiredService<MediaPrograms>(), SystemVoicePlatform.Windows);
+        var engine = new SystemSpeechEngine(_host.Services.GetRequiredService<MediaPrograms>());
 
         var unknown = await Assert.ThrowsAsync<WidgetException>(() => engine.SynthesizeAsync(new SpeechRequest("Hi", "Microsoft Hacker", "en-US"), Stream.Null, Token));
         var silent = await Assert.ThrowsAsync<WidgetException>(() => engine.SynthesizeAsync(new SpeechRequest("Hi", "Microsoft Zira Desktop", "en-US"), Stream.Null, Token));
@@ -151,7 +131,7 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetAsync_LocalWithSystemVoices_UsesThemOnWindowsAndMacOsElseFlite()
+    public async Task GetAsync_LocalWithSystemVoices_UsesThemOnWindowsElseFlite()
     {
         using var program = Voices(words: null);
         Pin(program.Path, flite: program.Path);
@@ -159,7 +139,7 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
 
         var engine = (await scope.ServiceProvider.GetRequiredService<ISpeechEngines>().GetAsync(SpeechSource.Local, Token))!;
 
-        var expected = OperatingSystem.IsWindows() ? "windows-voices" : OperatingSystem.IsMacOS() ? "macos-say" : FliteSpeechEngine.EngineName;
+        var expected = OperatingSystem.IsWindows() ? "windows-voices" : FliteSpeechEngine.EngineName;
         Assert.Equal((expected, true), (engine.Name, engine.IsLocal));
     }
 
@@ -174,7 +154,7 @@ public sealed class SystemSpeechEngineTests : IAsyncLifetime
         Pin(null, flite: null);
         var none = await detector.FindAsync(EnvironmentDetector.LocalVoice, Token);
 
-        Assert.Equal((true, OperatingSystem.IsMacOS() ? "macOS voices (2)" : "Windows voices (2)", "voices"), (system!.Found, system.Version, system.ExecutablePath));
+        Assert.Equal((true, "Windows voices (2)", "voices"), (system!.Found, system.Version, system.ExecutablePath));
         Assert.Equal((true, "Flite 2.2", "flite"), (flite!.Found, flite.Version, flite.ExecutablePath));
         Assert.False(none!.Found);
         Assert.Null(await detector.FindAsync("no-such-component", Token));

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Readiness;
@@ -10,13 +9,12 @@ using NeuRail.Infrastructure.Tools;
 namespace NeuRail.Infrastructure.Media;
 
 /// <summary>
-/// The operating system's own voices (M13.4d, DEC-099): on Windows the installed SAPI voices through Windows PowerShell
-/// 5.1 and System.Speech, with word timings from the engine; on macOS <c>say</c>, with word timings estimated. Local, so
-/// Confidential text may go to it. NeuRail's own script and the text go into work-folder files, never arguments.
+/// Windows' own voices (M13.4d, DEC-099): the installed SAPI voices through Windows PowerShell 5.1 and System.Speech, with
+/// word timings from the engine. Linux uses <see cref="FliteSpeechEngine"/> instead (DEC-150). Local, so Confidential text
+/// may go to it. NeuRail's own script and the text go into work-folder files, never arguments.
 /// </summary>
-/// <param name="programs">Starts PowerShell or <c>say</c>.</param>
-/// <param name="platform">Which system's voices.</param>
-public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoicePlatform platform) : ISpeechEngine
+/// <param name="programs">Starts PowerShell.</param>
+public sealed class SystemSpeechEngine(MediaPrograms programs) : ISpeechEngine
 {
     /// <summary>The longest synthesis, before the program is stopped.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
@@ -32,6 +30,7 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
         "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
         "foreach ($v in $s.GetInstalledVoices()) { if ($v.Enabled) { $i = $v.VoiceInfo; '{0}|{1}|{2}' -f $i.Name, $i.Gender, $i.Culture.Name } }; $s.Dispose()";
 
+    private const string Label = "Windows voice";
     private const string ScriptFile = "say.ps1";
     private const string TextFile = "say.txt";
     private const string SettingsFile = "say.json";
@@ -67,19 +66,15 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
         }
         """;
 
-    // The voices macOS speaks with commonly, by gender (say -v ? doesn't say).
-    private static readonly HashSet<string> MacFemale = new(StringComparer.OrdinalIgnoreCase) { "Samantha", "Ava", "Allison", "Susan", "Victoria", "Karen", "Moira", "Tessa", "Fiona", "Zoe" };
-    private static readonly HashSet<string> MacMale = new(StringComparer.OrdinalIgnoreCase) { "Alex", "Daniel", "Fred", "Tom", "Oliver", "Aaron", "Rishi" };
-
     // Listing starts PowerShell (seconds), so lists are kept per program for a while; engines are made per run.
     private static readonly Lock ListLock = new();
     private static readonly Dictionary<string, (DateTimeOffset At, IReadOnlyList<SpeechVoice> Voices)> Listed = new(StringComparer.Ordinal);
 
-    /// <summary>The platform whose voices this server has, or <see langword="null"/> (Linux uses Flite).</summary>
-    public static SystemVoicePlatform? Current => OperatingSystem.IsWindows() ? SystemVoicePlatform.Windows : OperatingSystem.IsMacOS() ? SystemVoicePlatform.MacOs : null;
+    /// <summary>Whether this server's system has voices of its own: Windows does, Linux uses Flite.</summary>
+    public static bool IsSupported => OperatingSystem.IsWindows();
 
     /// <inheritdoc />
-    public string Name => platform == SystemVoicePlatform.Windows ? "windows-voices" : "macos-say";
+    public string Name => "windows-voices";
 
     /// <inheritdoc />
     public bool IsLocal => true;
@@ -96,12 +91,9 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
             }
         }
 
-        var start = platform == SystemVoicePlatform.Windows
-            ? new ProgramStart("powershell", ["-NoProfile", "-NonInteractive", "-Command", WindowsListCommand], TimeSpan.FromSeconds(30), null, null)
-            : new ProgramStart("say", ["-v", "?"], TimeSpan.FromSeconds(30), null, null);
+        var start = new ProgramStart("powershell", ["-NoProfile", "-NonInteractive", "-Command", WindowsListCommand], TimeSpan.FromSeconds(30), null, null);
         var result = await programs.RunAsync(EnvironmentDetector.SystemVoice, Label, start, cancellationToken).ConfigureAwait(false);
-        var text = Encoding.UTF8.GetString(result.Output);
-        var voices = platform == SystemVoicePlatform.Windows ? ParseWindows(text) : ParseMac(text);
+        var voices = ParseWindows(Encoding.UTF8.GetString(result.Output));
         lock (ListLock)
         {
             Listed[program] = (DateTimeOffset.UtcNow, voices);
@@ -118,7 +110,7 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
         var voices = await ListVoicesAsync(cancellationToken).ConfigureAwait(false);
         var voice = voices.FirstOrDefault(item => item.Id == request.VoiceId)
             ?? throw new WidgetException($"This server has no voice \"{request.VoiceId}\".", "Choose Female or Male; the Environment page lists the voices.");
-        var result = await programs.RunAsync(EnvironmentDetector.SystemVoice, Label, Start(platform, request with { VoiceId = voice.Id }), cancellationToken).ConfigureAwait(false);
+        var result = await programs.RunAsync(EnvironmentDetector.SystemVoice, Label, Start(request with { VoiceId = voice.Id }), cancellationToken).ConfigureAwait(false);
         if (!result.Files.TryGetValue(WavFile, out var bytes))
         {
             throw new WidgetException($"The {Label} wrote no audio.", "Check the voices on the server (Environment page).");
@@ -135,11 +127,10 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
     }
 
     /// <summary>What the program is started with: NeuRail's arguments only; the text, voice and rate in files.</summary>
-    /// <param name="platform">Which system.</param>
     /// <param name="request">What to say, with a listed voice.</param>
     /// <returns>The start.</returns>
     /// <exception cref="WidgetException">The text is too long.</exception>
-    internal static ProgramStart Start(SystemVoicePlatform platform, SpeechRequest request)
+    internal static ProgramStart Start(SpeechRequest request)
     {
         if (request.Text.Length > SpeechRequest.MaxTextLength)
         {
@@ -148,31 +139,16 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
 
         var rate = Math.Clamp(request.Rate, 0.5, 2);
         var text = Encoding.UTF8.GetBytes(request.Text);
-        if (platform == SystemVoicePlatform.Windows)
+        var settings = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["voice"] = request.VoiceId, ["rate"] = SapiRate(rate) });
+        return new ProgramStart("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ScriptFile], Timeout, null, null)
         {
-            var settings = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["voice"] = request.VoiceId, ["rate"] = SapiRate(rate) });
-            return new ProgramStart("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ScriptFile], Timeout, null, null)
+            InputFiles = new Dictionary<string, ReadOnlyMemory<byte>>
             {
-                InputFiles = new Dictionary<string, ReadOnlyMemory<byte>>
-                {
-                    [ScriptFile] = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(WindowsScript)).ToArray(),
-                    [TextFile] = text,
-                    [SettingsFile] = settings,
-                },
-                OutputFiles = [WavFile, WordsFile],
-                MaxOutputFileBytes = WavAudio.MaxBytes,
-            };
-        }
-
-        return new ProgramStart(
-            "say",
-            ["-v", request.VoiceId, "-r", ((int)Math.Round(175 * rate)).ToString(CultureInfo.InvariantCulture), "-f", TextFile, "-o", WavFile, "--file-format=WAVE", "--data-format=LEI16@22050"],
-            Timeout,
-            null,
-            null)
-        {
-            InputFiles = new Dictionary<string, ReadOnlyMemory<byte>> { [TextFile] = text },
-            OutputFiles = [WavFile],
+                [ScriptFile] = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(WindowsScript)).ToArray(),
+                [TextFile] = text,
+                [SettingsFile] = settings,
+            },
+            OutputFiles = [WavFile, WordsFile],
             MaxOutputFileBytes = WavAudio.MaxBytes,
         };
     }
@@ -191,23 +167,6 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
             .Select(line => line.Split('|'))
             .Where(parts => parts.Length == 3 && parts[0].Length is > 0 and <= 200 && Gender(parts[1]) is not null)
             .Select(parts => new SpeechVoice(parts[0], parts[0], Gender(parts[1])!.Value, parts[2].Length > 0 ? parts[2] : "*", IsLocal: true))
-            .DistinctBy(voice => voice.Id)
-            .Take(MaxVoices),
-    ];
-
-    /// <summary>Reads macOS's <c>say -v ?</c> list (<c>Name  en_US  # Hello</c> lines).</summary>
-    /// <param name="text">The output.</param>
-    /// <returns>The common voices, gendered from a built-in list; others are left out, as voices are chosen by gender.</returns>
-    internal static IReadOnlyList<SpeechVoice> ParseMac(string text) =>
-    [
-        .. text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => MacVoiceLine().Match(line))
-            .Where(match => match.Success && (MacFemale.Contains(match.Groups["name"].Value.Trim()) || MacMale.Contains(match.Groups["name"].Value.Trim())))
-            .Select(match =>
-            {
-                var name = match.Groups["name"].Value.Trim();
-                return new SpeechVoice(name, name, MacFemale.Contains(name) ? VoiceGender.Female : VoiceGender.Male, match.Groups["lang"].Value.Replace('_', '-'), IsLocal: true);
-            })
             .DistinctBy(voice => voice.Id)
             .Take(MaxVoices),
     ];
@@ -259,19 +218,4 @@ public sealed partial class SystemSpeechEngine(MediaPrograms programs, SystemVoi
         "Male" => VoiceGender.Male,
         _ => null,
     };
-
-    private string Label => platform == SystemVoicePlatform.Windows ? "Windows voice" : "macOS voice";
-
-    [GeneratedRegex(@"^(?<name>\S.*?)\s{2,}(?<lang>[a-z]{2,3}[_-][A-Za-z0-9]+)\s+#", RegexOptions.CultureInvariant, 500)]
-    private static partial Regex MacVoiceLine();
-}
-
-/// <summary>Which operating system's voices <see cref="SystemSpeechEngine"/> uses.</summary>
-public enum SystemVoicePlatform
-{
-    /// <summary>Windows' SAPI voices through System.Speech.</summary>
-    Windows,
-
-    /// <summary>macOS's <c>say</c>.</summary>
-    MacOs,
 }

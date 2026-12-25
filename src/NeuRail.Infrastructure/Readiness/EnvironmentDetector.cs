@@ -48,7 +48,7 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
     /// <summary>The id of Flite, the local voice of the media widgets (M13.2).</summary>
     public const string Flite = "flite";
 
-    /// <summary>The id of the operating system's own voices (M13.4d): Windows voices through Windows PowerShell 5.1, or macOS <c>say</c>.</summary>
+    /// <summary>The id of the operating system's own voices (M13.4d): Windows voices through Windows PowerShell 5.1.</summary>
     public const string SystemVoice = "system-voice";
 
     /// <summary>The id of the local voice the media widgets use (M13.4d): the system's voices, else Flite. Derived, never probed.</summary>
@@ -95,18 +95,14 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
         new(Flite, "Flite", "Speaks Doodle Video and Audio Narration on this server (English voices slt and rms).",
             "Install Flite (CMU) from the system's package manager or a build from the Flite project, and put it on the PATH. Or use an OpenAI-compatible speech credential.",
             [("flite", ["--version"])]),
-        new(SystemVoice, "System voices", "Speak Doodle Video and Audio Narration on this server: Windows voices (System.Speech in Windows PowerShell 5.1) or macOS's say.",
-            "Windows: add voices under Settings › Time & Language › Speech. macOS: voices under System Settings › Accessibility › Spoken Content. Linux uses Flite instead.",
-            OperatingSystem.IsWindows() ? [("powershell", ["-NoProfile", "-NonInteractive", "-Command", Media.SystemSpeechEngine.WindowsListCommand])]
-            : OperatingSystem.IsMacOS() ? [("say", ["-v", "?"])]
-            : []),
+        new(SystemVoice, "System voices", "Speak Doodle Video and Audio Narration on this server: Windows voices (System.Speech in Windows PowerShell 5.1).",
+            "Windows: add voices under Settings › Time & Language › Speech. Linux uses Flite instead.",
+            OperatingSystem.IsWindows() ? [("powershell", ["-NoProfile", "-NonInteractive", "-Command", Media.SystemSpeechEngine.WindowsListCommand])] : []),
         new(LocalVoice, "Local voice", "The voice Doodle Video and Audio Narration use when the Voice source is Local: the system voices, else Flite.",
-            "Windows and macOS have voices built in. Linux: install Flite. Or use an OpenAI-compatible speech credential.", []),
+            "Windows has voices built in. Linux: install Flite. Or use an OpenAI-compatible speech credential.", []),
         new(NetworkIsolation, "Network isolation for tools", "Keeps tools without network permission off the network.",
-            "Linux: allow unprivileged user namespaces (unshare). macOS: sandbox-exec is built in. Windows has none; see Flowchemy:Tools:AllowWithoutNetworkIsolation.",
-            OperatingSystem.IsLinux() ? [("unshare", ["--user", "--map-root-user", "--net", "true"])]
-            : OperatingSystem.IsMacOS() ? [("sandbox-exec", ["-p", "(version 1)(allow default)", "/usr/bin/true"])]
-            : []),
+            "Linux: allow unprivileged user namespaces (unshare). Windows has none; see Flowchemy:Tools:AllowWithoutNetworkIsolation.",
+            OperatingSystem.IsLinux() ? [("unshare", ["--user", "--map-root-user", "--net", "true"])] : []),
     ];
 
     /// <summary>Whether a path is a program the detector would run: a file, and on Windows not a 0-byte app execution alias.</summary>
@@ -166,7 +162,7 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
         var component = Components.First(item => item.Id == LocalVoice);
         if (statuses.FirstOrDefault(status => status.Component.Id == SystemVoice) is { Found: true } system)
         {
-            var name = OperatingSystem.IsMacOS() ? "macOS voices" : "Windows voices";
+            const string name = "Windows voices";
             return new ComponentStatus(component, true, system.Version is { } count ? $"{name} ({count.Split(' ')[0]})" : name, system.Command, system.ExecutablePath);
         }
 
@@ -201,7 +197,7 @@ public sealed partial class EnvironmentDetector(TimeProvider timeProvider)
             // The system voices are found when at least one is installed; the count stands in for a version.
             if (component.Id == SystemVoice)
             {
-                var voices = OperatingSystem.IsMacOS() ? Media.SystemSpeechEngine.ParseMac(output).Count : Media.SystemSpeechEngine.ParseWindows(output).Count;
+                var voices = Media.SystemSpeechEngine.ParseWindows(output).Count;
                 if (exitCode == 0 && voices > 0)
                 {
                     return new ComponentStatus(component, true, voices == 1 ? "1 voice" : $"{voices} voices", command, path);

@@ -77,7 +77,7 @@ public sealed class ToolProcessTests
 
         Assert.Equal("isolate", command[0]);
         Assert.Equal(["py", "-I", "-X", "utf8", "s.py"], command.TakeLast(5));
-        Assert.Contains(OperatingSystem.IsMacOS() ? ToolProcess.MacProfile : "--net", command);
+        Assert.Contains("--net", command);
     }
 
     [Fact]

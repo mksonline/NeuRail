@@ -102,7 +102,7 @@ internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings fi
         engine ??= engines is null ? null : await engines.GetAsync(source, cancellationToken);
         if (engine is null)
         {
-            findings.Error(0, IssueCodes.NoVoiceEngine, $"{widget} has no voice: no local voice is installed and no voice source is chosen.", "Add a system voice (Windows, macOS) or install Flite (Linux) on the server, or choose an OpenAI-compatible speech credential as the Voice source.");
+            findings.Error(0, IssueCodes.NoVoiceEngine, $"{widget} has no voice: no local voice is installed and no voice source is chosen.", "Add a system voice (Windows) or install Flite (Linux) on the server, or choose an OpenAI-compatible speech credential as the Voice source.");
             return false;
         }
 

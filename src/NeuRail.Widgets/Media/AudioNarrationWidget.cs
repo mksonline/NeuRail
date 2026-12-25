@@ -23,7 +23,7 @@ namespace NeuRail.Widgets.Media;
 [Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, audio, narrate, chapters", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
-[Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows and macOS, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
+[Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
 public sealed class AudioNarrationWidget : WidgetBase
 {
     /// <summary>The widget's type id.</summary>
@@ -74,7 +74,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     public VoiceGender Voice { get; set; } = VoiceGender.Female;
 
     /// <summary>An OpenAI-compatible speech credential; empty for the local voice.</summary>
-    [Property("Voice source", Description = "Empty: the local voice (the system voices on Windows and macOS, Flite on Linux). Or an OpenAI-compatible credential with a speech endpoint; Confidential text needs a local one.")]
+    [Property("Voice source", Description = "Empty: the local voice (the system voices on Windows, Flite on Linux). Or an OpenAI-compatible credential with a speech endpoint; Confidential text needs a local one.")]
     public CredentialRef VoiceSource { get; set; }
 
     /// <summary>How closely the narration follows the text.</summary>

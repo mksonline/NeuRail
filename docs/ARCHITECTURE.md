@@ -124,7 +124,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 ## 11. Quality
 - One test project per source project; `NeuRail.TestKit` for shared fakes, fixtures and the widget harness.
 - Architecture tests for the dependency rules; security tests for every endpoint (401 when unauthenticated, 404 across workspaces). `NeuRail.Web.Tests` runs the real server in memory (`WebApplicationFactory`, Production environment over HTTPS); `NeuRail.Web.Client.Tests` renders the pages with bUnit over a fake API.
-- `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu, Windows and macOS, and enforces the coverage gates on Ubuntu.
+- `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu and Windows, and enforces the coverage gates on Ubuntu.
 
 ## 12. Approved, not built yet
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. Nothing at present.
