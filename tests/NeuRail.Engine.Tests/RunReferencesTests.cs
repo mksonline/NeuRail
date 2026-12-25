@@ -391,6 +391,24 @@ public sealed class RunReferencesTests
         Assert.Equal("Waiting didn't finish within 10 seconds.", Assert.IsType<WidgetFailed>(events.Current).Message);
     }
 
+    // R7.12: a click on the failure opens the field, as it does for Check's issues (DEC-149).
+    [Theory]
+    [InlineData("test.call", "note", "\"For $var:Nobody\"", IssueCodes.VariableNotFound)]
+    [InlineData("test.call", "headers", """{"X-Tone":"$var:Nobody"}""", IssueCodes.VariableNotFound)]
+    [InlineData("test.call", "token", "\"$api:Nobody\"", IssueCodes.ApiKeyNotFound)]
+    [InlineData("test.remember", "value", "\"1 / 0\"", IssueCodes.InvalidExpression)]
+    [InlineData("test.source", "value", "\"$var:Empty\"", IssueCodes.RequiredPropertyMissing)]
+    public async Task RunAsync_FailureAboutOneProperty_NamesIt(string type, string property, string value, string code)
+    {
+        var workflow = Workflow([Node("w", type, new JsonObject { [property] = JsonNode.Parse(value) })]);
+
+        var events = await Harness(new FakeReferences { Variables = { ["Empty"] = "" } }).RunAsync(workflow, Token);
+
+        var failed = Assert.Single(events.OfType<WidgetFailed>());
+        Assert.Equal((code, property), (failed.Code, failed.Property));
+        Assert.All(events.OfType<IssueRaised>(), raised => Assert.Equal(new IssueTarget { WidgetId = "w", Property = property }, raised.Issue.Target));
+    }
+
     private static EngineHarness Harness(FakeReferences references, EngineOptions? options = null)
     {
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();

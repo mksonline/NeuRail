@@ -303,7 +303,8 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
                 _steps[failed.WidgetId] = new StepState(failed.WidgetId, StepStatus.Failed) { Message = failed.Message, Recommendation = failed.Recommendation, Metrics = StepMetrics.From(failed), ToolCalls = CallsOf(failed.WidgetId) };
                 AddFailure(failed);
                 _timeline.Add(new TimelineEntry(failed.WidgetId, ItemOf(failed.WidgetId), StepStatus.Failed, StepMetrics.From(failed)) { IsTask = _current?.HelperId is not null });
-                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed ({failed.Code ?? IssueCodes.WidgetFailure}): {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail);
+                Log(failed.WidgetId, RunLevel.Error, $"{LabelOf(failed.WidgetId)} failed ({failed.Code ?? IssueCodes.WidgetFailure}): {failed.Message}{Advice(failed.Recommendation)}" + TokensSuffix(failed.Usage), LineKind.Fail,
+                    target: failed.Property is null ? null : new IssueTarget { WidgetId = failed.WidgetId, Property = failed.Property });
                 LogWhy(failed.WidgetId, failed.Why, fromCache: false);
                 break;
             case WidgetSkipped { Kind: SkipKind.NotTaken } skipped:
@@ -527,7 +528,7 @@ public sealed class RunMonitor(Func<string, string> labelOf, Func<string, Core.D
         var code = failed.Code ?? IssueCodes.WidgetFailure;
         if (!_issues.Exists(item => item.Target?.WidgetId == failed.WidgetId && item.Code == code && item.Message == failed.Message))
         {
-            _issues.Add(ValidationIssue.Error(code, failed.Message, failed.Recommendation).On(failed.WidgetId));
+            _issues.Add(ValidationIssue.Error(code, failed.Message, failed.Recommendation).On(failed.WidgetId, failed.Property));
         }
     }
 

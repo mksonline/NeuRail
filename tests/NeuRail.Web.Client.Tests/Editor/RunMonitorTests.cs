@@ -466,6 +466,21 @@ public sealed class RunMonitorTests
         Assert.Equal("A failed (FCH6010): The file is gone. Make it again.", _monitor.Console[^1].Text);
     }
 
+    [Theory]
+    [InlineData("query")]
+    [InlineData(null)]
+    public void Apply_Failure_IsAboutThePropertyItNames(string? property)
+    {
+        // R7.12: the Issues tab and the terminal line open the field; a failure about no field opens the step, as before.
+        _monitor.Start(null);
+
+        _monitor.Apply(new WidgetFailed("a", "No such variable.", null) { Code = IssueCodes.VariableNotFound, Property = property });
+
+        var target = new IssueTarget { WidgetId = "a", Property = property };
+        Assert.Equal(target, Assert.Single(_monitor.Issues).Target);
+        Assert.Equal(property is null ? null : target, _monitor.Console[^1].Target);
+    }
+
     [Fact]
     public void Apply_FailureStoredBeforeCodes_ReadsAsAPlainWidgetFailure()
     {

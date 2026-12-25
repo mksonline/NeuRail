@@ -45,6 +45,11 @@ public sealed class RunEventTests
             """{"type":"widgetFailed","widgetId":"save","message":"The file is gone.","recommendation":"Run the widget that made it.","code":"FCH6010"}"""
         },
         {
+            // R7.12: a failure about one property names it; without one the JSON is as before.
+            new WidgetFailed("llm", "Nope.", null) { Code = "FCH5004", Property = "prompt" },
+            """{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null,"code":"FCH5004","property":"prompt"}"""
+        },
+        {
             new ResultPublished("result", "Greeting", "text", "ECHO: Hi"),
             """{"type":"resultPublished","widgetId":"result","title":"Greeting","dataType":"text","value":"ECHO: Hi"}"""
         },
@@ -95,6 +100,7 @@ public sealed class RunEventTests
 
         var failed = Assert.IsType<WidgetFailed>(read);
         Assert.Null(failed.Code);
+        Assert.Null(failed.Property);
         Assert.Equal("Nope.", failed.Message);
     }
 

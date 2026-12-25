@@ -209,7 +209,8 @@ public sealed class WorkflowRunnerTests
     {
         var events = await new EngineHarness().RunAsync(Workflow([Node("c", "test.coded", new JsonObject { ["code"] = code })]), Token);
 
-        Assert.Equal(code, Assert.Single(events.OfType<WidgetFailed>()).Code);
+        var failed = Assert.Single(events.OfType<WidgetFailed>());
+        Assert.Equal((code, null), (failed.Code, failed.Property));
         Assert.Equal(code, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
     }
 

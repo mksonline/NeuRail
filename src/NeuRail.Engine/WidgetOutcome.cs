@@ -29,9 +29,10 @@ internal sealed record WidgetOutcome(
     /// <param name="message">What went wrong.</param>
     /// <param name="recommendation">What to do, or <see langword="null"/>.</param>
     /// <param name="code">The failure's code; a plain widget failure (FCH6012) when <see langword="null"/> (R4.15).</param>
+    /// <param name="property">The property it is about, by id, when it is about one (DEC-149).</param>
     /// <returns>The outcome.</returns>
-    public static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation, string? code = null) =>
-        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation) { Code = code ?? IssueCodes.WidgetFailure });
+    public static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation, string? code = null, string? property = null) =>
+        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation) { Code = code ?? IssueCodes.WidgetFailure, Property = property });
 
     /// <summary>A failure a widget threw, with its secrets redacted and its code checked (DEC-118).</summary>
     /// <param name="widget">The widget that failed.</param>
@@ -39,14 +40,18 @@ internal sealed record WidgetOutcome(
     /// <param name="secrets">The run's secrets.</param>
     /// <returns>The outcome.</returns>
     public static WidgetOutcome Failed(AnalyzedWidget widget, WidgetException exception, IReadOnlyCollection<string> secrets) =>
-        new(RunStatus.Failed, FailureText.Of(widget.Id, exception, secrets));
+        new(RunStatus.Failed, FailureText.Of(widget, exception, secrets));
 
     /// <summary>A failure that also raises an error issue with its code, such as a refused reference.</summary>
     /// <param name="widget">The widget that failed.</param>
     /// <param name="code">The issue code.</param>
     /// <param name="message">What went wrong.</param>
     /// <param name="recommendation">What to do, or <see langword="null"/>.</param>
+    /// <param name="property">The property it is about, by id, when it is about one (DEC-149).</param>
     /// <returns>The outcome.</returns>
-    public static WidgetOutcome Refused(AnalyzedWidget widget, string code, string message, string? recommendation) =>
-        new(RunStatus.Failed, new WidgetFailed(widget.Id, message, recommendation) { Code = code }, Advice: [ValidationIssue.Error(code, message, recommendation ?? string.Empty)]);
+    public static WidgetOutcome Refused(AnalyzedWidget widget, string code, string message, string? recommendation, string? property = null) =>
+        new(
+            RunStatus.Failed,
+            new WidgetFailed(widget.Id, message, recommendation) { Code = code, Property = property },
+            Advice: [ValidationIssue.Error(code, message, recommendation ?? string.Empty).On(widget.Id, property)]);
 }

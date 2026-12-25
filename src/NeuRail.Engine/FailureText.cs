@@ -15,14 +15,15 @@ internal static class FailureText
     public const int MaxCodeLength = 32;
 
     /// <summary>The event for a failure a widget threw.</summary>
-    /// <param name="widgetId">The widget that failed.</param>
+    /// <param name="widget">The widget that failed.</param>
     /// <param name="exception">What it threw.</param>
     /// <param name="secrets">The run's secrets.</param>
     /// <returns>The event, safe to show and to store.</returns>
-    public static WidgetFailed Of(string widgetId, WidgetException exception, IReadOnlyCollection<string> secrets) =>
-        new(widgetId, SecretText.Redact(exception.Message, secrets), exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, secrets))
+    public static WidgetFailed Of(AnalyzedWidget widget, WidgetException exception, IReadOnlyCollection<string> secrets) =>
+        new(widget.Id, SecretText.Redact(exception.Message, secrets), exception.Recommendation is null ? null : SecretText.Redact(exception.Recommendation, secrets))
         {
             Code = Code(exception.Code, secrets),
+            Property = Property(widget, exception),
         };
 
     /// <summary>
@@ -34,6 +35,11 @@ internal static class FailureText
     /// <returns>The code, or FCH6012.</returns>
     public static string Code(string? code, IReadOnlyCollection<string> secrets) =>
         code is not null && IsClean(code, secrets) ? code : IssueCodes.WidgetFailure;
+
+    // The check a widget starts with leaves the property in the exception's data (WidgetBase, DEC-149). Only the id of one
+    // of the widget's own properties is taken, so nothing else can come through.
+    private static string? Property(AnalyzedWidget widget, WidgetException exception) =>
+        exception.Data[nameof(WidgetFailed.Property)] is string id && widget.Descriptor.Properties.Any(property => property.Id == id) ? id : null;
 
     private static bool IsClean(string code, IReadOnlyCollection<string> secrets) =>
         code.Length is > 0 and <= MaxCodeLength

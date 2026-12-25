@@ -16,6 +16,14 @@ public sealed record WidgetFailed(string WidgetId, string Message, string? Recom
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Code { get; init; }
 
+    /// <summary>
+    /// The property the failure is about, by id (R7.12, DEC-149), so a click opens its field: one whose reference,
+    /// expression or value the engine refused. <see langword="null"/> when it is about the step as a whole, and in runs
+    /// stored before it existed.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Property { get; init; }
+
     /// <summary>The model tokens it used before it failed (DEC-091); <see langword="null"/> when it called no model.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelUsage? Usage { get; init; }
