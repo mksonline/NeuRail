@@ -1,4 +1,5 @@
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
@@ -12,7 +13,7 @@ namespace NeuRail.Widgets.Numbers;
 /// group. Formulas are evaluated in the expression sandbox (M6): they read only the rows' columns and the earlier
 /// formulas. Errors name the formula and the column.
 /// </summary>
-[Widget(TypeId, "Calculate", "Numbers", Icon = "Calculate", Keywords = "formula, join, group, sum, aggregate, lookup",
+[Widget(TypeId, "Calculate", WidgetCategories.Gather, Icon = "Calculate", Keywords = "formula, join, group, sum, aggregate, lookup",
     Description = "Matches tables on a column, groups rows and adds columns from formulas, like a spreadsheet.")]
 public sealed class CalculateWidget : WidgetBase
 {

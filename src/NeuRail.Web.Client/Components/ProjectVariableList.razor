@@ -12,7 +12,7 @@
                           MaxLength="ReferenceNames.MaxLength" id="@($"configuration-variable-name-{index}")" />
             <MudSelect T="VariableType" Value="@row.Type" ValueChanged="@(type => Set(row, () => row.Type = type))" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                        id="@($"configuration-variable-type-{index}")">
-                @foreach (var type in Types)
+                @foreach (var type in VariableTypes.All)
                 {
                     <MudSelectItem Value="@type">@VariableTypes.Label(type)</MudSelectItem>
                 }

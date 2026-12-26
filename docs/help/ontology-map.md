@@ -97,7 +97,7 @@ If the other table holds the value, NeuRail turns the link round and says so.
 other circle, Enter to finish. Esc stops.
 
 ## Get the rows together
-Link a **Data Map**'s **Joined table** to a Calculate or a Spreadsheet Writer, or to nothing: the map then shows it as a result. It gives one row per thing, with
+Link a **Data Map**'s **Joined table** to a Calculate or a Spreadsheet, or to nothing: the map then shows it as a result. It gives one row per thing, with
 what its confirmed links find beside it, from any mix of databases and files. No model is asked.
 - **One row per** says what each row is, such as *Employee*. Left empty, NeuRail takes the thing whose links reach the most.
 - Columns from a link carry its name: *department_name*, *department_location_city*.

@@ -8,7 +8,7 @@ namespace NeuRail.Web.Client.Editor;
 /// The live check (R4.12, AR-F13): a short moment after an edit the editor asks the server to check the workflow as it
 /// is on the canvas, so cards and fields show the server's issues, the widgets' own rules included, without pressing
 /// Check. Edits that follow each other restart the wait; an answer for an older edit is dropped; nothing is sent while
-/// a run is active (the check follows when it ends) or when only positions changed; and at most one check goes out per
+/// a run is active (the check follows when it ends) or when cards were only moved or collapsed; and at most one check goes out per
 /// <see cref="LiveCheckSettings.MinInterval"/>, so typing stays far below Check's rate limit. A check that fails is skipped quietly: the
 /// browser's own checks still show.
 /// </summary>
@@ -156,9 +156,9 @@ public sealed class LiveCheck : IDisposable
         }
     }
 
-    // Moving a card changes nothing a check reads, so positions are left out of what counts as an edit.
+    // Moving or collapsing a card changes nothing a check reads, so neither counts as an edit.
     private static string Fingerprint(WorkflowDocument document) =>
-        WorkflowSerializer.Write(document with { Widgets = [.. document.Widgets.Select(widget => widget with { Position = new Position(0, 0) })] });
+        WorkflowSerializer.Write(document with { Widgets = [.. document.Widgets.Select(widget => widget with { Position = new Position(0, 0), Collapsed = false })] });
 }
 
 /// <summary>The waits of the <see cref="LiveCheck"/>.</summary>

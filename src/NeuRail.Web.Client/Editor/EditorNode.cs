@@ -47,6 +47,9 @@ public sealed class EditorNode
     /// <summary>Gets the name the card shows: the label, else the widget's name, else its type.</summary>
     public string DisplayName => Label ?? Descriptor?.Name ?? Type;
 
+    /// <summary>Gets whether the card is collapsed (R9.16).</summary>
+    public bool Collapsed { get; internal set; }
+
     /// <summary>Gets the left edge on the canvas.</summary>
     public double X { get; internal set; }
 
@@ -123,5 +126,6 @@ public sealed class EditorNode
         Inputs = _inputs.Count == 0 ? null : new Dictionary<string, InputSettings>(_inputs, StringComparer.Ordinal),
         Result = Result,
         Breakpoints = _breakpoints.Count == 0 ? null : [.. _breakpoints],
+        Collapsed = Collapsed,
     };
 }

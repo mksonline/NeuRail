@@ -17,7 +17,8 @@ public static class VariableRules
         ArgumentNullException.ThrowIfNull(descriptor);
         var names = new HashSet<string>(ReferenceNames.Comparer);
         var ports = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (index, row) in rows)
+        // The list itself is reported as too long when it is read; the rows past the most aren't gone through one by one.
+        foreach (var (index, row) in rows.Take(VariableRow.MaxRows))
         {
             var path = $"{descriptor.VariablesProperty}.{index}";
             if (row.Problem() is { } problem)

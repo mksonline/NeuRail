@@ -31,11 +31,13 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
 
     private static readonly InputSettings DefaultInputSettings = new();
 
+    private IReadOnlyList<PortDescriptor>? _outputs;
+
     /// <summary>The widget type's descriptor.</summary>
     public WidgetDescriptor Descriptor { get; } = descriptor;
 
     /// <summary>The node's outputs: its type's, and one per variable of a widget whose outputs follow them (R9.10).</summary>
-    public IReadOnlyList<PortDescriptor> Outputs => Descriptor.OutputsOf(Node.Properties);
+    public IReadOnlyList<PortDescriptor> Outputs => _outputs ??= Descriptor.OutputsOf(Node.Properties);
 
     /// <summary>The configured widget that runs.</summary>
     public WidgetBase Widget { get; private set; } = widget;
@@ -50,6 +52,7 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
     public void Edit(System.Text.Json.Nodes.JsonObject properties, WidgetBase bound)
     {
         Node = Node with { Properties = properties };
+        _outputs = null;
         Widget = bound;
     }
 

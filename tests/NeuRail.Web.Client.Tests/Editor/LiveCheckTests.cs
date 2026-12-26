@@ -113,7 +113,7 @@ public sealed class LiveCheckTests
     }
 
     [Fact]
-    public async Task Move_OnlyPositionsChanged_SendsNothingNew()
+    public async Task MoveOrCollapse_NothingACheckReads_SendsNothingNew()
     {
         _model.SetProperty(_node.Id, "model", JsonValue.Create("a"));
         _waits[^1].Done.SetResult();
@@ -121,6 +121,7 @@ public sealed class LiveCheckTests
         await _check.Current;
 
         _model.MoveNode(_node.Id, 40, 60);
+        _model.SetCollapsed(_node.Id, true);
         _waits[^1].Done.SetResult();
         await _check.Current;
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
@@ -18,7 +19,7 @@ namespace NeuRail.Widgets.Flow;
 /// runs more than Max rounds (at most 10) and stops when the token budget is spent. Final result is the last round's or
 /// the best one by an expression; Rounds lists every round. A draft runs one round (DEC-089).
 /// </summary>
-[Widget(TypeId, "Repeat Until", "Flow", Icon = "Loop", Keywords = "loop, retry, iterate, while, frame, judge", DraftProfile = "one round",
+[Widget(TypeId, "Repeat Until", WidgetCategories.Steer, Icon = "Loop", Keywords = "loop, retry, iterate, while, frame, judge", DraftProfile = "one round",
     Description = "Repeats the widgets in its frame until a condition holds, an expression or words a model judges, at most a few rounds.")]
 public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
 {

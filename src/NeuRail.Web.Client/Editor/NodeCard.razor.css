@@ -103,13 +103,45 @@
     cursor: grab;
 }
 
+/* Collapse and expand (R9.16): a 24 px target. */
+.fold {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: -4px -4px -4px -6px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.fold:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
+.fold:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* A collapsed card is its header and its ports, closer together. */
+.card.folded .section {
+    padding-block: 4px;
+    border: 0;
+}
+
 .card-header ::deep .card-icon {
     --glyph-size: 24px;
 }
 
 .label {
     overflow: hidden;
-    max-width: 190px;
+    max-width: 170px;
     padding: 0;
     border: 0;
     background: none;

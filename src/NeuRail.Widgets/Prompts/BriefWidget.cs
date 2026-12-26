@@ -1,4 +1,5 @@
 using System.Text;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Widgets.Prompts;
@@ -10,7 +11,7 @@ namespace NeuRail.Widgets.Prompts;
 /// earlier texts are kept as numbered versions. One Brief can feed several widgets, so tone and audience stay the same
 /// everywhere.
 /// </summary>
-[Widget(TypeId, "Brief", "Prompts", Version = 2, Icon = "Assignment", Keywords = "prompt, prompt template, instructions, template, placeholders, versions, audience, tone",
+[Widget(TypeId, "Brief", WidgetCategories.Think, Version = 2, Icon = "Assignment", Keywords = "prompt, prompt template, instructions, template, placeholders, versions, audience, tone",
     Description = "Says what to do in plain words, with {input} and {name} placeholders, and keeps earlier versions.")]
 public sealed class BriefWidget : WidgetBase, IPlaceholderWidget
 {

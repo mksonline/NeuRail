@@ -51,6 +51,12 @@ public static class BonusDemo
     /// <summary>The question of demo step 1: it names Employee and Salary.</summary>
     public const string Question = "What is the salary of each employee?";
 
+    /// <summary>The name of the project file of use case 1.</summary>
+    public const string DepartmentsProjectFile = "bonus-by-department.flowchemy.json";
+
+    /// <summary>The question use case 1 asks Chat about the totals.</summary>
+    public const string DepartmentsQuestion = "Which department got the most bonus in total, and how much was it?";
+
     /// <summary>The ontology, as LinkML YAML: four confirmed things, a salary's amount Confidential.</summary>
     public const string Ontology = $$"""
         id: https://neurail.local/onto/hr_bonus
@@ -134,11 +140,22 @@ public static class BonusDemo
         Workflows = [Linked()],
     };
 
+    /// <summary>The project of use case 1 (Iteration 9, first pass): the total bonus by department, as a chart, a workbook and an answer.</summary>
+    /// <returns>The project.</returns>
+    public static ProjectDocument DepartmentsProject() => new()
+    {
+        Name = "Bonus by department",
+        Description = $"The total bonus by department: people and departments from a database, bonuses from Excel, the sums by Calculate. Chat uses the credential \"{ModelCredential}\".",
+        Category = "Demos",
+        Workflows = [ByDepartment()],
+    };
+
     /// <summary>The text files of the demo, by their path inside the folder; the script writes the database and the workbook.</summary>
     /// <returns>The files' texts.</returns>
     public static IReadOnlyDictionary<string, string> Files() => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [ProjectFile] = ProjectSerializer.Write(Project()),
+        [DepartmentsProjectFile] = ProjectSerializer.Write(DepartmentsProject()),
         [OntologyFile] = Ontology + "\n",
         ["README.md"] = Readme,
     };
@@ -151,14 +168,15 @@ public static class BonusDemo
         - `{DatabaseFile}`: a SQLite database with Employees, Departments and Salaries.
         - `{WorkbookFile}`: the bonuses of 2025 and 2026, on the sheet {BonusSheet}.
         - `{OntologyFile}`: what the tables mean. A salary's amount is Confidential.
-        - `{ProjectFile}`: the project to import.
+        - `{ProjectFile}`: the project of step 1, to import.
+        - `{DepartmentsProjectFile}`: the project of "Total bonus by department", to import.
 
         ## Once, in NeuRail
         1. Stores: add a store named **{StoreName}** that points at this folder, and offer `.db` and `.xlsx` in it.
         2. Credentials: add a SQLite database credential named **{DatabaseCredential}** with the store `$store:{StoreName}` and the file `{DatabaseFile}`.
         3. Credentials: add a model credential named **{ModelCredential}**, for example a local Ollama. The Chat widget names the model `{Model}`: change it to one you have.
         4. Ontologies: import `{OntologyFile}`. It is named **{OntologyName}**.
-        5. Projects: import `{ProjectFile}`.
+        5. Projects: import `{ProjectFile}` and `{DepartmentsProjectFile}`.
 
         ## Step 1: only what is linked
         Open the project **Bonus demo**, open the run panel and choose **Developer** above the terminal, then **Run**.
@@ -168,6 +186,12 @@ public static class BonusDemo
         Now add a **Data Table**: Database `{DatabaseCredential}`, Table `Salaries`, and under its advanced settings Ontology
         `$onto:{OntologyName}`. Drag from its **Source** output to Chat's **Tables** input and run again: Chat reads both
         tables, and the amounts reach the model as ••••, because they are Confidential.
+
+        ## Total bonus by department
+        Open the project **Bonus by department** and choose **Run**. Calculate matches Employees with Departments and with
+        the bonuses of the workbook, and adds them up: Management 42,438, Engineering 30,628 and Analytics 10,306 over both
+        years. The result is a bar chart, the workbook `bonus-by-department.xlsx`, and Chat's answer to "{DepartmentsQuestion}".
+        The sums are Calculate's: Chat reads them in its Brief and doesn't add anything up itself.
 
         """.ReplaceLineEndings(Environment.NewLine);
 
@@ -191,6 +215,46 @@ public static class BonusDemo
             Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }) with { Result = new ResultSettings { Name = "Chat's answer" } },
         ],
         Links = [new Link("employees.source", "chat.tables"), new Link("question.question", "chat.question")],
+    };
+
+    private static WorkflowDocument ByDepartment() => new()
+    {
+        Id = WorkflowDocument.MainId,
+        Name = "Total bonus by department",
+        Widgets =
+        [
+            Node("employees", "flowchemy.data-table", "Employees", 60, 40, OnTheDatabase("Employees")),
+            Node("departments", "flowchemy.data-table", "Departments", 60, 560, OnTheDatabase("Departments")),
+            Node("bonus", "flowchemy.data-table", "Bonus", 60, 1080, new JsonObject
+            {
+                ["store"] = $"$store:{StoreName}",
+                ["path"] = WorkbookFile,
+                ["sheet"] = BonusSheet,
+                ["ontology"] = $"$onto:{OntologyName}",
+            }),
+            Node("totals", "flowchemy.calculate", "Total by department", 480, 40, new JsonObject
+            {
+                ["matches"] = "Employees.DeptID = Departments.DeptID\nEmployees.EmpID = Bonus.EmpID",
+                ["groupBy"] = "Departments.Name",
+                ["formulas"] = new JsonObject { ["TotalBonus"] = "sum(Bonus.Bonus)" },
+                ["name"] = "Totals",
+            }),
+            Variables("question", 480, 700, "Question", DepartmentsQuestion),
+            Node("chart", "flowchemy.chart", "Chart", 900, 40, new JsonObject { ["kind"] = "bar", ["title"] = "Total bonus by department" }),
+            Node("workbook", "flowchemy.spreadsheet-writer", "Workbook", 900, 560, new JsonObject { ["fileName"] = "bonus-by-department" }) with { Version = 2 },
+            Node("chat", "flowchemy.chat", "Chat", 900, 1080, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }),
+        ],
+        Links =
+        [
+            new Link("employees.table", "totals.tables"),
+            new Link("departments.table", "totals.tables"),
+            new Link("bonus.table", "totals.tables"),
+            new Link("totals.result", "chart.table"),
+            new Link("totals.result", "workbook.tables"),
+            new Link("departments.source", "chat.tables"),
+            new Link("totals.result", "chat.brief"),
+            new Link("question.question", "chat.question"),
+        ],
     };
 
     private static JsonObject OnTheDatabase(string table) =>

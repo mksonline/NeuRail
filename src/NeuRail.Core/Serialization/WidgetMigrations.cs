@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NeuRail.Core.Model;
 using NeuRail.Core.Validation;
 
@@ -54,7 +55,15 @@ public static class WidgetMigrations
                 }
 
                 before ??= node;
-                var result = migration.Migrate(workflow, node!);
+                if (TryMigrate(migration, workflow, node!) is not { } result)
+                {
+                    notes.Add((ValidationIssue.Warning(
+                        IssueCodes.WidgetMigrated,
+                        $"Widget \"{id}\" is version {node!.Version} and couldn't be upgraded: something in it isn't as its version writes it.",
+                        "Correct the widget in the file, or remove it and add the new one."), id));
+                    break;
+                }
+
                 if (result.Workflow.Widgets.Count > maxWidgets)
                 {
                     notes.Add((ValidationIssue.Warning(
@@ -87,6 +96,19 @@ public static class WidgetMigrations
 
         issues.AddRange(notes.Select(note => IndexOf(workflow, note.At) is >= 0 and var index ? note.Issue.AtPath($"{pathPrefix}widgets[{index}]") : note.Issue));
         return workflow;
+    }
+
+    // A stored or imported node can hold anything; what a migration can't handle stays as it was, and the workflow opens.
+    private static WidgetMigrationResult? TryMigrate(IWidgetMigration migration, WorkflowDocument workflow, WidgetNode node)
+    {
+        try
+        {
+            return migration.Migrate(workflow, node);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or FormatException or JsonException or KeyNotFoundException or NullReferenceException or InvalidCastException or IndexOutOfRangeException or TimeoutException)
+        {
+            return null;
+        }
     }
 
     private static int IndexOf(WorkflowDocument workflow, string? id) => workflow.Widgets.ToList().FindIndex(node => node.Id == id);

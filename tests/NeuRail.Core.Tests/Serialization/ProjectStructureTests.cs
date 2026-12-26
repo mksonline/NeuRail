@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
 
@@ -99,13 +100,16 @@ public sealed class ProjectStructureTests
         ["input combine unknown"] = (p => Input(p)["combine"] = "sum", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.combine"),
         ["input combine not text"] = (p => Input(p)["combine"] = 1, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.combine"),
         ["input if source fails unknown"] = (p => Input(p)["ifSourceFails"] = "retry", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.ifSourceFails"),
+        ["collapsed null"] = (p => Widget(p, 1)["collapsed"] = null, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].collapsed"),
+        ["project variable type null"] = (p => p["configuration"] = new JsonObject { ["variables"] = new JsonArray(new JsonObject { ["name"] = "A", ["type"] = null, ["value"] = "x" }) }, IssueCodes.InvalidFieldValue, "configuration.variables[0].type"),
+        ["collapsed not yes or no"] = (p => Widget(p, 1)["collapsed"] = "yes", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].collapsed"),
         ["result not object"] = (p => Widget(p, 1)["result"] = "on", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].result"),
         ["result show not a choice"] = (p => Widget(p, 1)["result"] = new JsonObject { ["show"] = "yes" }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].result.show"),
         ["result name not text"] = (p => Widget(p, 1)["result"] = new JsonObject { ["name"] = 5 }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].result.name"),
         ["result name too long"] = (p => Widget(p, 1)["result"] = new JsonObject { ["name"] = new string('n', 201) }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].result.name"),
         ["result outputs not object"] = (p => Widget(p, 1)["result"] = new JsonObject { ["outputs"] = new JsonArray() }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].result.outputs"),
         ["result output name not text"] = (p => Widget(p, 1)["result"] = new JsonObject { ["outputs"] = new JsonObject { ["yes"] = null } }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].result.outputs.yes"),
-        ["result names too many outputs"] = (p => Widget(p, 1)["result"] = new JsonObject { ["outputs"] = new JsonObject(Enumerable.Range(0, 21).Select(i => KeyValuePair.Create($"o{i}", (JsonNode?)JsonValue.Create("n")))) }, IssueCodes.TooLargeOrTooDeep, "workflows[0].widgets[1].result.outputs"),
+        ["result names too many outputs"] = (p => Widget(p, 1)["result"] = new JsonObject { ["outputs"] = new JsonObject(Enumerable.Range(0, ResultSettings.MaxOutputs + 1).Select(i => KeyValuePair.Create($"o{i}", (JsonNode?)JsonValue.Create("n")))) }, IssueCodes.TooLargeOrTooDeep, "workflows[0].widgets[1].result.outputs"),
         ["link name not text"] = (p => FirstLink(p)["name"] = 5, IssueCodes.InvalidFieldValue, "workflows[0].links[0].name"),
         ["link name undeclared"] = (p => { Input(p)["names"] = new JsonArray("tone"); FirstLink(p)["name"] = "mood"; }, IssueCodes.InvalidLink, "workflows[0].links[0].name"),
         ["link name without names"] = (p => FirstLink(p)["name"] = "tone", IssueCodes.InvalidLink, "workflows[0].links[0].name"),

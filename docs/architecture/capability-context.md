@@ -33,25 +33,25 @@ A closed set of brokers on the context. Each takes the workspace, the run and th
 | # | Service today | Used by | Becomes | What changes for the widget |
 |---|---|---|---|---|
 | 1 | `DataTypeRegistry` | no widget | **dropped from the list** in M49 | Nothing: converting values is the engine's work. It was listed and never asked for. |
-| 2 | `DocumentParserRegistry` | Data Source, Audio Narration | `Stores.ReadDocumentsAsync(file)` | The broker picks the parser and applies the size limits; the widget never sees a stream it could parse another way. |
+| 2 | `DocumentParserRegistry` | Data Source, Audio | `Stores.ReadDocumentsAsync(file)` | The broker picks the parser and applies the size limits; the widget never sees a stream it could parse another way. |
 | 3 | `IAssistantProvider` | every model widget (`ModelWidgetBase`), the Repeat judge, the notes and script writers | `Models.For(assistantReference)` | The widget names the property; the broker resolves the assistant and applies its settings. |
 | 4 | `IChatClientProvider` | the same | `Models.AskAsync`, `Models.AskWithToolsAsync` | One call in place of "resolve, build options, call, count". The broker counts tokens, and from M52 applies the label policy as it sends. |
 | 5 | `IChatSession` | Chat | `Run.Chat` | The Chat tab's message is an input of the run, so it is read from the run. |
 | 6 | `IDataTableSource` | Data Table, Data Map, Chat | `Tables.ReadAsync(query)` | The broker records the read and tags the columns; `DataTableQuery.TagByHints` moves behind it (Iteration 4's follow-up). |
 | 7 | `IDeckWriter` | Presentation | `Documents.WriteDeckAsync` | The same call; the result goes to `Artifacts`. |
 | 8 | `IDocumentStores` | six widgets | `Stores.ListAsync`, `ReadAsync`, `WriteAsync`, `SensitivityAsync` | No workspace argument. Only the stores the widget's own store properties name. Reads are recorded and labelled by the broker, which `RecordingDocumentStores` does today from outside. |
-| 9 | `IDocumentWriter` | Document Writer, Presentation | `Documents.WriteAsync` | The same call. |
+| 9 | `IDocumentWriter` | Document, Presentation | `Documents.WriteAsync` | The same call. |
 | 10 | `IFileStore` | Data Source | `Stores.OpenFileAsync(fileId)` | Only files of the project that runs. |
-| 11 | `IFrameRenderer` | Doodle Video | `Media.RenderFramesAsync` | The same call. |
+| 11 | `IFrameRenderer` | Video | `Media.RenderFramesAsync` | The same call. |
 | 12 | `IKnowledgeSearch` | Chat | `Stores.SearchAsync(store, question)` | The embedding call is the broker's, counted under `Models`. |
 | 13 | `IOntologies` | Data Map, Chat | `Tables.OntologyAsync(reference)` | Only the ontology a property names. |
 | 14 | `ISpeechEngines` | the media widgets' voice stage | `Media.SpeakAsync` | A cloud voice's key stays with the broker. |
-| 15 | `ISpreadsheetWriter` | Spreadsheet Writer | `Documents.WriteWorkbookAsync` | The same call. |
+| 15 | `ISpreadsheetWriter` | Spreadsheet | `Documents.WriteWorkbookAsync` | The same call. |
 | 16 | `IStoryboardFileReader` | Presentation, the media file helper | `Documents.ReadStoryboardAsync` | The same call. |
 | 17 | `IToolCatalog` | the Agent's tools (`CallableTool`) | `Tools.Describe(names)` | Only the tools the widget's own tool properties list, and only confirmed ones. |
 | 18 | `IToolRunner` | Run Tool, the Agent's tools | `Tools.RunAsync(name, inputs)` | The same rule; the approval before a tool that changes something stays the widget's call to `RequestApprovalAsync`. |
-| 19 | `IVideoEncoder` | Doodle Video | `Media.EncodeVideoAsync` | The same call. |
-| 20 | `IAudioEncoder` | Audio Narration | `Media.EncodeAudioAsync` | The same call. |
+| 19 | `IVideoEncoder` | Video | `Media.EncodeVideoAsync` | The same call. |
+| 20 | `IAudioEncoder` | Audio | `Media.EncodeAudioAsync` | The same call. |
 | 21 | `IWidgetHttp` | HTTP Request | `Http.SendAsync(request)` | The request carries `$api:Name` as a handle. The broker puts the key in, for the host the key is bound to, and refuses any other host. |
 | 22 | `IWorkbookReader` | Presentation | `Documents.ReadWorkbookAsync` | The same call. |
 

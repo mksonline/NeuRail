@@ -27,13 +27,14 @@ public sealed record ProjectVariable(string Name, string Value)
     public string? Problem() =>
         !ReferenceNames.IsValid(Name) ? $"\"{Name}\" can't be a variable's name. {ReferenceNames.Rule}"
         : Value is null ? $"{Name} has no value."
+        : !Enum.IsDefined(Type) ? $"{Name} has no type NeuRail knows."
         : HoldsSecret() ? $"The value of {Name} looks like a secret. A project's file holds its variables, so keep it under API Keys and use $api:{Name}."
         : Value.Length > 0 && VariableTypes.Problem(Type, Value) is { } wrong ? $"The value of {Name} {wrong}"
         : null;
 
-    /// <summary>Whether the value looks like a secret someone typed.</summary>
+    /// <summary>Whether the value looks like a secret someone typed, by itself or under this name, such as <c>Password</c>.</summary>
     /// <returns><see langword="true"/> when it does.</returns>
-    public bool HoldsSecret() => Value is not null && SecretText.HoldsTypedSecret(Value);
+    public bool HoldsSecret() => Value is not null && (SecretText.HoldsTypedSecret(Value) || SecretText.HoldsTypedSecret($"{Name}={Value}"));
 
     /// <summary>What is wrong with a project's variables together: too many, too long, or a name twice.</summary>
     /// <param name="variables">The variables.</param>

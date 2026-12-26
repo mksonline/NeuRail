@@ -1,4 +1,5 @@
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Widgets;
 
@@ -12,7 +13,7 @@ namespace NeuRail.Widgets.Flow;
 /// after the last item, Results is a table with one row per item. The engine runs the frame (<see cref="IFrameWidget"/>);
 /// items run one at a time, and a failed item stops the run unless "Continue when an item fails" is on.
 /// </summary>
-[Widget(TypeId, "For Each", "Flow", Icon = "Repeat", Keywords = "loop, iterate, repeat, list, items, frame",
+[Widget(TypeId, "For Each", WidgetCategories.Steer, Icon = "Repeat", Keywords = "loop, iterate, repeat, list, items, frame",
     Description = "Repeats the widgets in its frame once per item of a list and collects the results.")]
 public sealed class ForEachWidget : WidgetBase, IFrameWidget
 {

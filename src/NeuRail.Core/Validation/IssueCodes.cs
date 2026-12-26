@@ -226,7 +226,7 @@ public static class IssueCodes
     public const string RoundsUsedUp = "FCH6008";
 
     /// <summary>
-    /// FCH6009: a warning after a step: Document Writer left something out of the document: raw HTML, an image, or a link
+    /// FCH6009: a warning after a step: Document left something out of the document: raw HTML, an image, or a link
     /// that isn't http, https or mailto; or text the PDF's standard fonts can't show (runs only, DEC-094).
     /// </summary>
     public const string ContentLeftOut = "FCH6009";
@@ -330,7 +330,7 @@ public static class IssueCodes
     /// <summary>FCH8301: a warning: a doodle video or narration misses its target length even after the ±10 % speaking-rate change (M13.2, M13.3) (runs only).</summary>
     public const string LengthMissed = "FCH8301";
 
-    /// <summary>FCH8302: an error: FFmpeg isn't installed on the server, so Doodle Video or Audio Narration can't encode (runs only).</summary>
+    /// <summary>FCH8302: an error: FFmpeg isn't installed on the server, so Video or Audio can't encode (runs only).</summary>
     public const string FfmpegMissing = "FCH8302";
 
     /// <summary>FCH8303: an error: FFmpeg has no H.264 or no AAC encoder (runs only).</summary>
@@ -375,7 +375,7 @@ public static class IssueCodes
     /// <summary>FCH8316: information: the video storyboard's Length differs from Target minutes; the storyboard wins (runs only).</summary>
     public const string LengthFromStoryboard = "FCH8316";
 
-    /// <summary>FCH8401: an error: Audio Narration has no input (no Deck linked, no Document set) or both (runs only).</summary>
+    /// <summary>FCH8401: an error: Audio has no input (no Deck linked, no Document set) or both (runs only).</summary>
     public const string NarrationInputMissing = "FCH8401";
 
     /// <summary>FCH8402: an error: the document can't be narrated: no reader for its type, too large, or no text left after clean-up (runs only).</summary>
@@ -393,7 +393,7 @@ public static class IssueCodes
     /// <summary>FCH8406: information: clean-up left out running headers and footers, page numbers, contents, footnote markers, links or repeated text (runs only).</summary>
     public const string NarrationCleanedUp = "FCH8406";
 
-    /// <summary>FCH8407: a warning: a narration notes Skip name matches no chapter, or the notes use a label Audio Narration doesn't know (runs only).</summary>
+    /// <summary>FCH8407: a warning: a narration notes Skip name matches no chapter, or the notes use a label Audio doesn't know (runs only).</summary>
     public const string NarrationNoteUnmatched = "FCH8407";
 
     /// <summary>FCH8408: a warning: the assistant's rewrite or summary of a chapter holds a number the chapter doesn't, so the rules' version is used (runs only).</summary>

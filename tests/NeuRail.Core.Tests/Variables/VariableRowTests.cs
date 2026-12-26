@@ -106,6 +106,19 @@ public sealed class VariableRowTests
         Assert.DoesNotContain(key, problem, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Password", "Hunter2!x", true)]
+    [InlineData("ApiKey", "abc123def456ghi", true)]
+    [InlineData("Password", "$x", false)]
+    [InlineData("PasswordRule", "Hunter2!x", false)]
+    [InlineData("Token", "EMEA", false)]
+    public void HoldsSecret_AProjectVariableNamedAfterOne_CountsItsName(string name, string value, bool expected) =>
+        Assert.Equal(expected, new ProjectVariable(name, value).HoldsSecret());
+
+    [Fact]
+    public void Problem_OfATypeThatIsntOne_IsRefused() =>
+        Assert.Equal("Region has no type NeuRail knows.", new ProjectVariable("Region", "EMEA") { Type = (VariableType)7 }.Problem());
+
     [Fact]
     public void ProblemOf_TooManyTooLongOrTwice_IsRefused()
     {

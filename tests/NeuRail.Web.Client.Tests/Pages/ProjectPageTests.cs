@@ -52,7 +52,7 @@ public sealed class ProjectPageTests : ClientTestContext
             ["Close the widget panel", "Check the workflow", "Open the run panel"],
             new[] { "#add-widget", "#check", "#run" }.Select(id => cut.Find(id).GetAttribute("aria-label")));
         Assert.Equal(
-            ["Zoom in", "Zoom out", "Fit view", "Lock positions", "Undo a fix"],
+            ["Zoom in", "Zoom out", "Fit view", "Collapse all cards", "Expand all cards", "Lock positions", "Undo a fix"],
             cut.FindAll(".controls button").Select(button => button.GetAttribute("aria-label")));
     }
 

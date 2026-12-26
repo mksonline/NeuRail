@@ -93,14 +93,14 @@ public sealed class RealToolsDemoTests : IAsyncLifetime
         Assert.True(File.Exists(Path.Join(Decks, "steering-q3.pptx")));
 
         // 2. A 20 % Smart draft of the video with the local voice.
-        var draft = await TimedAsync("2. Doodle Video draft (20 % Smart)", projectId, RunMode.Draft, Deck(video: true));
+        var draft = await TimedAsync("2. Video draft (20 % Smart)", projectId, RunMode.Draft, Deck(video: true));
         var draftFile = Path.Join(Decks, "steering-q3.doodle.draft.mp4");
         Assert.True(IsMp4(draftFile), "The draft isn't an MP4.");
         Line($"   draft: {draftFile} ({new FileInfo(draftFile).Length:N0} bytes){Probe(draftFile)}");
         Assert.True(draft < TimeSpan.FromSeconds(60), $"The draft took {draft.TotalSeconds:F1} s (target under 60 s).");
 
         // 3. The final video with captions and the render plan.
-        await TimedAsync("3. Doodle Video final", projectId, RunMode.Final, Deck(video: true));
+        await TimedAsync("3. Video final", projectId, RunMode.Final, Deck(video: true));
         var video = Path.Join(Decks, "steering-q3.doodle.mp4");
         Assert.True(IsMp4(video), "The video isn't an MP4.");
         Assert.True(File.Exists(Path.Join(Decks, "steering-q3.doodle.srt")));
@@ -115,8 +115,8 @@ public sealed class RealToolsDemoTests : IAsyncLifetime
         Assert.True(fix < TimeSpan.FromMinutes(1), $"The fix took {fix.TotalSeconds:F1} s (target under 1 min).");
 
         // 5. Audio Narration of the deck: a draft, then the MP3 with chapters.
-        await TimedAsync("5a. Audio Narration draft (20 % Smart)", projectId, RunMode.Draft, Deck(audio: true));
-        await TimedAsync("5b. Audio Narration final", projectId, RunMode.Final, Deck(audio: true));
+        await TimedAsync("5a. Audio draft (20 % Smart)", projectId, RunMode.Draft, Deck(audio: true));
+        await TimedAsync("5b. Audio final", projectId, RunMode.Final, Deck(audio: true));
         var mp3 = Path.Join(Decks, "steering-q3.narration.mp3");
         Assert.True(File.Exists(mp3), "No MP3 was saved.");
         Line($"   narration: {mp3} ({new FileInfo(mp3).Length:N0} bytes){Probe(mp3)}");

@@ -63,11 +63,11 @@ public sealed class SetVariableWidgetTests
     }
 
     [Fact]
-    public void Descriptor_Always_HasAnExpressionValueInTheLogicCategory()
+    public void Descriptor_Always_HasAnExpressionValueInTheSteerGroup()
     {
         var descriptor = WidgetDescriptor.Create<SetVariableWidget>();
 
-        Assert.Equal(("flowchemy.set-variable", "Logic"), (descriptor.TypeId, descriptor.Category));
+        Assert.Equal(("flowchemy.set-variable", "Steer"), (descriptor.TypeId, descriptor.Category));
         Assert.False(descriptor.Inputs.Single().Required);
         Assert.Equal(["name", "value"], descriptor.Properties.Select(property => property.Id));
         Assert.Equal(Editors.Expression, descriptor.Properties[1].Editor);

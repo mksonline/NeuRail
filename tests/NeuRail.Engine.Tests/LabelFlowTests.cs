@@ -148,6 +148,18 @@ public sealed class LabelFlowTests
     }
 
     [Fact]
+    public async Task RunAsync_CardsCollapsedSinceTheCachedRun_ReusesEveryStep()
+    {
+        // R9.16: a collapsed card is view, so it reruns nothing.
+        var workflow = ReadThenKeep();
+        await _harness.RunAsync(workflow, Cached, Token);
+
+        var second = await _harness.RunAsync(workflow with { Widgets = [.. workflow.Widgets.Select(widget => widget with { Collapsed = true })] }, Cached, Token);
+
+        Assert.All(second.OfType<WidgetSucceeded>(), step => Assert.True(step.FromCache));
+    }
+
+    [Fact]
     public async Task RunAsync_CachedReader_KeepsItsLabelForTheNextStep()
     {
         _stores.Label = Sensitivity.Internal;

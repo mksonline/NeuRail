@@ -29,7 +29,7 @@ internal static class ProjectStructureValidator
     private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "frames", "viewport"];
     private static readonly string[] FrameFields = ["id", "owner", "position", "size", "widgets"];
     private static readonly string[] SizeFields = ["width", "height"];
-    private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs", "result", "breakpoints"];
+    private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs", "result", "breakpoints", "collapsed"];
     private static readonly string[] ResultFields = ["show", "name", "outputs"];
     private static readonly string[] LinkEnds = ["from", "to"];
     private static readonly string[] LinkFields = ["from", "to", "name"];
@@ -195,7 +195,7 @@ internal static class ProjectStructureValidator
             }
 
             ReportUnknownFields(row, VariableFields, rowPath, issues);
-            var type = row["type"] is { } typeNode ? VariableTypes.FromJsonName(typeNode is JsonValue text && text.GetValueKind() == JsonValueKind.String ? text.GetValue<string>() : null) : VariableType.Text;
+            var type = row.TryGetPropertyValue("type", out var typeNode) ? VariableTypes.FromJsonName(typeNode is JsonValue text && text.GetValueKind() == JsonValueKind.String ? text.GetValue<string>() : null) : VariableType.Text;
             if (type is null)
             {
                 issues.Add(WrongType(Join(rowPath, "type"), "text, longText, number or yesNo"));
@@ -437,6 +437,11 @@ internal static class ProjectStructureValidator
         }
 
         ValidateResult(widget, path, issues);
+        if (widget.TryGetPropertyValue("collapsed", out var collapsed) && collapsed?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            issues.Add(WrongType(Join(path, "collapsed"), "true or false"));
+        }
+
         Breakpoints(widget, path, issues);
         var inputs = OptionalObject(widget, "inputs", path, issues);
         if (inputs is not null && widget["id"] is JsonValue id && id.GetValueKind() == JsonValueKind.String)

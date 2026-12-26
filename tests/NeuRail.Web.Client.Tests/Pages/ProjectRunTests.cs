@@ -550,7 +550,7 @@ public sealed class ProjectRunTests : ClientTestContext
         RenderHosts();
         var cut = RenderPage();
         cut.On("#add-widget", each => each.Click());
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         OpenMenu(cut);
 
         Popovers.On("#export-menu", each => each.Click());

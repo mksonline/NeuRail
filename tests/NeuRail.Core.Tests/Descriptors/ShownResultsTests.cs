@@ -20,6 +20,19 @@ public sealed class ShownResultsTests
         Assert.Empty(Shown(Widget()));
     }
 
+    [Theory]
+    [InlineData("table", "table-source")]
+    [InlineData("documents", "knowledge")]
+    public void Of_OnlyThePointerToTheDataLinked_ShowsNothingByItself(string main, string pointer)
+    {
+        // As for Chat: the widget reads nothing then, so its card doesn't say it shows a result.
+        var widget = Widget(Port("rows", main), Port("source", pointer));
+
+        Assert.Equal(["rows"], Shown(widget));
+        Assert.Empty(Shown(widget, linked: ["source"]));
+        Assert.Equal(["rows"], Shown(widget, new ResultSettings { Show = true }, linked: ["source"]));
+    }
+
     [Fact]
     public void Of_FrameOwner_NeverShowsTheOutputThatFeedsItsFrame() =>
         Assert.Equal(["results"], Shown(Widget(Port("item"), Port("results")) with { Frame = new FrameDescriptor("item", "result") }));

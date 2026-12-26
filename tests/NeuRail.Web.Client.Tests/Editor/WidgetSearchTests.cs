@@ -9,7 +9,7 @@ public sealed class WidgetSearchTests
     private static readonly WidgetDescriptor[] Widgets =
     [
         Widget("Calculate", "Numbers", "Matches tables and adds columns from formulas, like a spreadsheet.", "formula", "join"),
-        Widget("Spreadsheet Writer", "Outputs", "Makes an Excel workbook or a CSV file of tables.", "excel", "xlsx", "csv"),
+        Widget("Spreadsheet", "Outputs", "Makes an Excel workbook or a CSV file of tables.", "excel", "xlsx", "csv"),
         Widget("Data Table", "Data", "Reads rows from a database or a CSV file.", "sql", "database", "sql server"),
         Widget("Chat", "Models", "Answers questions from the knowledge linked to it.", "ai", "llm"),
         Widget("LLM Chat", "Models", "Sends a prompt to a chat model and returns the reply.", "ai", "llm"),
@@ -35,7 +35,7 @@ public sealed class WidgetSearchTests
     [Fact]
     public void Find_Spreadsheet_PutsTheNameMatchBeforeTheDescriptionMatch()
     {
-        Assert.Equal(["Spreadsheet Writer", "Calculate"], Find("spreadsheet"));
+        Assert.Equal(["Spreadsheet", "Calculate"], Find("spreadsheet"));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class WidgetSearchTests
         Assert.Equal(["Models Guide", "Chat", "LLM Chat"], Find("models"));
 
         // "csv": a keyword (Spreadsheet Writer) before a description (Data Table).
-        Assert.Equal(["Spreadsheet Writer", "Data Table"], Find("csv"));
+        Assert.Equal(["Spreadsheet", "Data Table"], Find("csv"));
 
         // "result": a keyword of Text Output, which the description would also match.
         Assert.Equal(["Text Output"], Find("result"));

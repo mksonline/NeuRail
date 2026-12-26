@@ -7,7 +7,7 @@ namespace NeuRail.Web.Runs;
 
 /// <summary>
 /// A workflow's versions (R8.4 to R8.6, DEC-153): the one place a version is made, at a save, at a restore and for a
-/// run. A version is named by the hash of its content, which leaves the view (pan and zoom) out, so a save that only
+/// run. A version is named by the hash of its content, which leaves the view (pan, zoom and collapsed cards) out, so a save that only
 /// moved the view makes none. Nothing here saves: the caller saves the version with the row or the run it belongs to,
 /// in one write.
 /// </summary>
@@ -16,7 +16,11 @@ internal static class WorkflowVersions
     /// <summary>The hash that names a workflow's content: its canonical JSON without the view, as a SHA-256 in hex.</summary>
     /// <param name="workflow">The workflow.</param>
     /// <returns>64 hex characters.</returns>
-    public static string HashOf(WorkflowDocument workflow) => WorkflowHash.Of(workflow with { Viewport = null });
+    public static string HashOf(WorkflowDocument workflow) => WorkflowHash.Of(workflow with
+    {
+        Viewport = null,
+        Widgets = [.. workflow.Widgets.Select(widget => widget.Collapsed ? widget with { Collapsed = false } : widget)],
+    });
 
     /// <summary>The content hash of a stored workflow, or none when its text can't be read.</summary>
     /// <param name="canonicalJson">The stored text.</param>

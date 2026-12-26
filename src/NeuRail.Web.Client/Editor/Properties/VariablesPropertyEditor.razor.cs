@@ -10,8 +10,6 @@ namespace NeuRail.Web.Client.Editor.Properties;
 /// </summary>
 public sealed partial class VariablesPropertyEditor
 {
-    private static readonly VariableType[] Types = [VariableType.Text, VariableType.LongText, VariableType.Number, VariableType.YesNo];
-
     private static readonly IReadOnlyDictionary<VariableSource, string> Sources = new Dictionary<VariableSource, string>
     {
         [VariableSource.Here] = "Typed here",

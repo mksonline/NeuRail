@@ -110,7 +110,10 @@ public sealed record WidgetDescriptor
 
     /// <summary>The names of the run variables a node of this widget sets, from its <see cref="VariablesProperty"/>.</summary>
     /// <param name="properties">The node's property values.</param>
-    /// <returns>The names, trimmed, empty ones left out; none when the widget sets no variables.</returns>
+    /// <returns>
+    /// The names, trimmed, empty ones left out; none when the widget sets no variables. Of rows at most
+    /// <see cref="VariableRow.MaxRows"/>: a file may hold any number, and Check reports the rest.
+    /// </returns>
     public IEnumerable<string> VariableNames(JsonObject? properties)
     {
         if (VariablesProperty is null || properties?[VariablesProperty] is not { } value)
@@ -122,7 +125,7 @@ public sealed record WidgetDescriptor
         {
             JsonValue text when text.GetValueKind() == JsonValueKind.String => [text.GetValue<string>()],
             JsonObject pairs => pairs.Select(pair => pair.Key),
-            JsonArray rows => VariableRow.ReadAll(rows).Select(row => row.Name),
+            JsonArray rows => rows.Take(VariableRow.MaxRows).Select(each => VariableRow.TryFromJson(each, out var row) ? row!.Name : string.Empty),
             _ => [],
         };
         return names.Select(name => name.Trim()).Where(name => name.Length > 0);
@@ -142,7 +145,7 @@ public sealed record WidgetDescriptor
         }
 
         var ports = new List<PortDescriptor>(Outputs);
-        foreach (var name in VariableNames(properties))
+        foreach (var name in VariableNames(properties).Take(VariableRow.MaxRows))
         {
             if (OutputIdOf(name) is { } id && !ports.Exists(port => port.Id == id))
             {

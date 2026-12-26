@@ -68,11 +68,15 @@ internal static class StepReport
     public static string Preview(string text, int length)
     {
         text = SecretText.Redact(text);
-        if (text.Length <= length)
-        {
-            return text;
-        }
+        return text.Length <= length ? text : Cut(text, length);
+    }
 
+    /// <summary>The start of a text that is too long, with "…"; a pair of surrogates isn't cut in two.</summary>
+    /// <param name="text">The text, longer than <paramref name="length"/>.</param>
+    /// <param name="length">How much to keep.</param>
+    /// <returns>The start.</returns>
+    public static string Cut(string text, int length)
+    {
         if (char.IsHighSurrogate(text[length - 1]))
         {
             length--;

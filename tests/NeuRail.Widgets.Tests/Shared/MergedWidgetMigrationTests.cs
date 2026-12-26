@@ -50,6 +50,40 @@ public sealed class MergedWidgetMigrationTests
         Assert.Equal("Widget \"result\" isn't needed any more and was removed. \"llm\" shows its own result as \"Greeting\".", issue.Message);
     }
 
+    // Security review of M32 to M34: every old node asked every other one, and the rows, again. Minutes then; about a second now.
+    [Fact]
+    public void Upgrade_ManyOldWidgetsBesideAFarTooLongList_StaysQuick()
+    {
+        var rows = new JsonArray([.. Enumerable.Range(0, 100_000).Select(i => (JsonNode)new JsonObject { ["name"] = $"V{i}", ["value"] = "steps" })]);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var workflow = WidgetMigrations.Apply(
+            new WorkflowDocument
+            {
+                Id = "main",
+                Name = "Main",
+                Widgets =
+                [
+                    Node("start", "flowchemy.start", new() { ["rows"] = rows }) with { Version = 2 },
+                    .. Enumerable.Range(0, 240).Select(i => Node($"p{i}", "flowchemy.prompt-template", new() { ["template"] = "Hi" })),
+                    .. Enumerable.Range(0, 240).Select(i => Node($"t{i}", "flowchemy.text-input", new() { ["value"] = "x" })),
+                ],
+            },
+            Migrations,
+            []);
+
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+        Assert.Equal(480, workflow.Widgets.Count(node => node.Type == "flowchemy.brief"));
+    }
+
+    [Fact]
+    public void PromptTemplate_WithAPropertyItsTypeNeverHad_StillOpens()
+    {
+        var (workflow, _) = Upgrade([Node("p", "flowchemy.prompt-template", new() { ["brief"] = "odd", ["template"] = "Say hello" })], []);
+
+        Assert.Equal("Say hello", Assert.Single(workflow.Widgets).Properties!["brief"]!.GetValue<string>());
+    }
+
     [Fact]
     public void ShownResults_TwoFedByOneOutput_KeepBothNamesJoined_AndByTwoOutputs_OneNameEach()
     {

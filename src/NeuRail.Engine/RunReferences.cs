@@ -6,7 +6,9 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Model;
 using NeuRail.Core.References;
+using NeuRail.Core.Security;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Variables;
@@ -34,6 +36,9 @@ internal sealed class RunReferences(
     private readonly Dictionary<string, string> _project = new(projectVariables, ReferenceNames.Comparer);
     private Dictionary<string, string>? _workspace;
     private (string Item, int Index, ReferenceSyntax? Reference)? _loop;
+
+    // What variables and the item have added to the current widget's properties so far, all of them together.
+    private long _filledLength;
 
     /// <summary>
     /// Starts one item of a frame (DEC-074): until <see cref="LeaveItem"/>, expressions read <c>item</c> and
@@ -109,6 +114,12 @@ internal sealed class RunReferences(
         var filled = new StringBuilder();
         foreach (var token in ReferenceSyntax.Variable.Tokenize(text))
         {
+            // Stopped while it is built: a short text can name a long variable thousands of times.
+            if (filled.Length > VariableTypes.MaxLongLength)
+            {
+                throw new WidgetException($"With its variables filled in, the text is longer than {VariableTypes.MaxLongLength:N0} characters.", "Use fewer or shorter variables in it.");
+            }
+
             filled.Append(token.Kind switch
             {
                 ReferenceTokenKind.Text => text.Substring(token.Start, token.Length),
@@ -173,10 +184,23 @@ internal sealed class RunReferences(
         {
             await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
             name = string.Concat(ReferenceSyntax.Variable.Tokenize(name).Select(token =>
-                token.Kind == ReferenceTokenKind.Reference && TryGetVariable(token.Name!, out var value) ? value : name.Substring(token.Start, token.Length)));
+                token.Kind == ReferenceTokenKind.Reference && TryGetVariable(token.Name!, out var value) ? ShortName(value) : name.Substring(token.Start, token.Length)));
         }
 
-        return _loop is { } loop ? FillLoop(name, loop) : name;
+        return ShortName(_loop is { } loop ? FillLoop(name, loop with { Item = ShortName(loop.Item) }) : name);
+    }
+
+    // A name is shown on one line and kept with every run, so what fills it is cut like a name typed in full; masked
+    // first, since half a secret no longer looks like one.
+    private string ShortName(string text)
+    {
+        if (text.Length <= ResultSettings.MaxNameLength)
+        {
+            return text;
+        }
+
+        text = SecretText.Redact(text, Secrets);
+        return text.Length <= ResultSettings.MaxNameLength ? text : StepReport.Cut(text, ResultSettings.MaxNameLength - 1);
     }
 
     private static string FillLoop(string text, (string Item, int Index, ReferenceSyntax? Reference) loop)
@@ -201,6 +225,7 @@ internal sealed class RunReferences(
             return new FillResult(source, source, false, null);
         }
 
+        _filledLength = 0;
         var filled = (JsonObject)source.DeepClone();
         var keyed = new List<PropertyDescriptor>();
         var parameters = new List<BoundParameter>();
@@ -321,6 +346,11 @@ internal sealed class RunReferences(
                         "Put the widget inside a For Each frame, or remove the fill.");
                 }
 
+                if (Fills(widget, property, ItemLength(bound, loop.Item)) is { } tooLong)
+                {
+                    return tooLong;
+                }
+
                 bound = bound
                     .Replace("{{index}}", (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
                     .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
@@ -433,6 +463,11 @@ internal sealed class RunReferences(
                 "Remove the reference from the item's data, or read the item through an input instead."));
         }
 
+        if (Fills(widget, property, ItemLength(text, loop.Item)) is { } tooLong)
+        {
+            return (null, tooLong);
+        }
+
         var filled = FillLoop(text, loop);
         return (filled == text ? null : filled, null);
     }
@@ -475,6 +510,32 @@ internal sealed class RunReferences(
         return null;
     }
 
+    // The longest a widget's properties may get together by what is filled in, as long as its whole output may be by default.
+    private const int MaxFilledLength = 1_000_000;
+
+    // Counted before the text is built: a short text can name a long variable, or the item, thousands of times.
+    private Failure? Fills(AnalyzedWidget widget, PropertyDescriptor property, long length)
+    {
+        _filledLength += length;
+        return _filledLength <= MaxFilledLength ? null : Fail(
+            widget,
+            property,
+            IssueCodes.InvalidPropertyValue,
+            $"\"{property.Label}\" is too long with its variables and items filled in: a widget's settings take at most {MaxFilledLength:N0} characters of them.",
+            "Use fewer or shorter variables and items in it.");
+    }
+
+    private static long ItemLength(string text, string item)
+    {
+        long times = 0;
+        for (var at = text.IndexOf("{{item}}", StringComparison.Ordinal); at >= 0; at = text.IndexOf("{{item}}", at + 8, StringComparison.Ordinal))
+        {
+            times++;
+        }
+
+        return times * item.Length;
+    }
+
     /// <summary>The text with <c>$var:</c> filled in, or <see langword="null"/> when it has no variables, or the failure.</summary>
     private async Task<(string? Value, Failure? Failure)> FillVariablesAsync(
         AnalyzedWidget widget, PropertyDescriptor property, string text, CancellationToken cancellationToken)
@@ -504,6 +565,11 @@ internal sealed class RunReferences(
                             IssueCodes.VariableNotFound,
                             $"\"{property.Label}\" uses the variable {token.Name}, which has no value: it doesn't exist and no earlier step set it.",
                             MissingAdvice));
+                    }
+
+                    if (Fills(widget, property, value.Length) is { } tooLong)
+                    {
+                        return (null, tooLong);
                     }
 
                     result.Append(value);

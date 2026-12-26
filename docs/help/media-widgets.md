@@ -1,4 +1,4 @@
-# Presentation, Doodle Video and Audio Narration: user guide
+# Presentation, Video and Audio: user guide
 
 > The owner's guide, copied from the claude.ai doc (tab *User guide*) on 2026-12-19. The widgets are planned for Iteration 3 (M13.1–M13.3) and not built yet. Exact rules: `docs/superpowers/specs/2026-12-19-media-widgets-design.md`.
 
@@ -9,8 +9,8 @@ NeuRail turns your data and a storyboard into three outputs: a presentation, a d
 | Widget | You give it | It gives you |
 |---|---|---|
 | Presentation | Data files, a presentation storyboard, optional template, images and settings | A PowerPoint deck with charts, images and speaker notes, plus a deck package for the next widget |
-| Doodle Video | The deck package, a few video settings, and optionally a video storyboard and music | A 16:9 MP4 whiteboard video with captions |
-| Audio Narration | The deck package or any document, a voice and a mode | An MP3 with chapters, and optionally a transcript |
+| Video | The deck package, a few video settings, and optionally a video storyboard and music | A 16:9 MP4 whiteboard video with captions |
+| Audio | The deck package or any document, a voice and a mode | An MP3 with chapters, and optionally a transcript |
 
 **You write the storyboard outside NeuRail.** Use any AI assistant, such as Claude or Gemini, with the template and prompt in this guide. NeuRail does not have a storyboard editor; it reads the storyboard you bring.
 
@@ -20,9 +20,9 @@ The agent and developer spec (`docs/superpowers/specs/2026-12-19-media-widgets-d
 
 ## How the widgets connect
 
-You write the storyboard with an AI assistant. The Presentation widget builds the deck and a deck package, which the Doodle Video and Audio Narration widgets read. Audio Narration can also take any document on its own.
+You write the storyboard with an AI assistant. The Presentation widget builds the deck and a deck package, which the Video and Audio widgets read. Audio can also take any document on its own.
 
-**Where the files go.** Each widget keeps the files it makes in the project's workspace and gives you links to them as outputs: Presentation's **Deck file** and **Handout file**, Doodle Video's **Video**, **Captions file** and **Render plan**, Audio Narration's **Audio** and **Transcript file**. Download a file from the Step Inspector (the **Download** button beside the output) or from the Artifacts view. To put files in a document store, link them to a **Save to Store** widget: it saves every file linked to its **Files** input in the store and folder you pick, keeps a deck and its handout under one name, and never overwrites a file unless you say so. It refuses a file labelled higher than the store, such as a Confidential deck for an Internal store. Each widget's **File name** setting names its files; by default the name comes from the deck or document. Workflows from before this change open with a Save to Store added beside each widget, set to the old store and place.
+**Where the files go.** Each widget keeps the files it makes in the project's workspace and gives you links to them as outputs: Presentation's **Deck file** and **Handout file**, Video's **Video**, **Captions file** and **Render plan**, Audio's **Audio** and **Transcript file**. Download a file from the Step Inspector (the **Download** button beside the output) or from the Artifacts view. To put files in a document store, link them to a **Save to Store** widget: it saves every file linked to its **Files** input in the store and folder you pick, keeps a deck and its handout under one name, and never overwrites a file unless you say so. It refuses a file labelled higher than the store, such as a Confidential deck for an Internal store. Each widget's **File name** setting names its files; by default the name comes from the deck or document. Workflows from before this change open with a Save to Store added beside each widget, set to the old store and place.
 
 ## The example used in this guide
 
@@ -380,9 +380,9 @@ ON: point 3
 SAY: And by June the legacy order system is switched off for good.
 ```
 
-## Doodle Video widget
+## Video widget
 
-Link the Presentation widget’s output to the Doodle Video widget, choose a voice, and run it. The slides, speaker notes, beats and VIDEO hints are already in the deck package, so most videos need nothing else.
+Link the Presentation widget’s output to the Video widget, choose a voice, and run it. The slides, speaker notes, beats and VIDEO hints are already in the deck package, so most videos need nothing else.
 
 **What you set**
 
@@ -462,9 +462,9 @@ When instructions disagree, the widget follows the first that applies:
 - The speaker notes and beats
 - The widget’s own choices
 
-## Audio Narration widget
+## Audio widget
 
-The Audio Narration widget makes an MP3 from either the Presentation widget’s deck or any document. Choose a voice and it runs; the mode decides how closely it follows the text. The MP3 has a chapter marker for each slide or document heading, so a podcast or audiobook player can jump between them.
+The Audio widget makes an MP3 from either the Presentation widget’s deck or any document. Choose a voice and it runs; the mode decides how closely it follows the text. The MP3 has a chapter marker for each slide or document heading, so a podcast or audiobook player can jump between them.
 
 **What you set**
 
@@ -497,7 +497,7 @@ The widget has three outputs: **Audio**, a link to the MP3 kept in the workspace
 - Describes a table in one or two sentences (the highest and lowest values, and the trend when the rows are years, quarters or months) instead of reading every number.
 - Describes a picture by its caption or description, and skips pictures without one.
 - Says that a code example or formula is shown, and in which language, instead of reading symbols. With an assistant, it can explain what the code does.
-- Spells out initialisms (“A W S”) but says words such as NASA as words; money, percentages and quarters are said in full, as in Doodle Video.
+- Spells out initialisms (“A W S”) but says words such as NASA as words; money, percentages and quarters are said in full, as in Video.
 - Adds a chapter marker for each slide or document heading. A document without headings becomes one chapter.
 
 **The assistant (optional)**

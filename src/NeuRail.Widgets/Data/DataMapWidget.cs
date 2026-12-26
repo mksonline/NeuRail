@@ -1,5 +1,6 @@
 using System.Globalization;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
@@ -15,7 +16,7 @@ namespace NeuRail.Widgets.Data;
 /// ontology (Q-O6). Link Data Tables (their Source output) and Data Sources (their Knowledge output) into it; the
 /// ontology field opens the Data Map editor, which drafts the sources' things. A run passes the ontology downstream.
 /// </summary>
-[Widget(TypeId, "Data Map", "Data", Icon = "Hub", Keywords = "ontology, schema, relationships, entities, meaning",
+[Widget(TypeId, "Data Map", WidgetCategories.Gather, Icon = "Hub", Keywords = "ontology, schema, relationships, entities, meaning",
     Description = "Describes what your linked data means and how it connects, as things and links on a map.")]
 public sealed class DataMapWidget : WidgetBase
 {

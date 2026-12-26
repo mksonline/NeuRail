@@ -81,7 +81,7 @@ public sealed class WorkflowSerializerTests
                 new WidgetNode { Id = "each", Type = "flowchemy.for-each", Version = 1, Position = new Position(200, 0), Properties = new JsonObject { ["continueOnFailure"] = true } },
                 new WidgetNode { Id = "sum", Type = "flowchemy.llm-chat", Version = 1, Position = new Position(420, 40) },
                 new WidgetNode { Id = "if", Type = "flowchemy.if-else", Version = 1, Position = new Position(700, 0), Properties = new JsonObject { ["condition"] = "$var:margin < 0.10" } },
-                new WidgetNode { Id = "end", Type = "flowchemy.brief", Version = 2, Position = new Position(900, 0), Properties = new JsonObject { ["brief"] = "{input}" }, Result = new ResultSettings { Show = true, Name = "Review", Outputs = new Dictionary<string, string> { ["prompt"] = "Mine" } } },
+                new WidgetNode { Id = "end", Type = "flowchemy.brief", Version = 2, Position = new Position(900, 0), Properties = new JsonObject { ["brief"] = "{input}" }, Result = new ResultSettings { Show = true, Name = "Review", Outputs = new Dictionary<string, string> { ["prompt"] = "Mine" } }, Collapsed = true },
             ],
             Links = [new Link("each.item", "sum.prompt"), new Link("sum.response", "each.result"), new Link("if.yes", "end.input")],
             Frames = [new Frame { Id = "frame-1", Owner = "each", Position = new Position(380, 0), Size = new CanvasSize(260.5, 180), Widgets = ["sum"] }],

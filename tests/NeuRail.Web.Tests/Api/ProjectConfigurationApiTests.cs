@@ -80,6 +80,26 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Configure_TwoVariablesThatDifferOnlyInSpaces_Is400()
+    {
+        // Stored trimmed, they would make a file that can't be imported.
+        var response = await ConfigureAsync(new ProjectConfiguration { Variables = [new("Region", "EMEA"), new(" Region ", "APAC")] });
+
+        await ProjectApiTests.AssertProblemAsync(response, "variables");
+    }
+
+    [Fact]
+    public async Task List_AProjectWithVariables_LeavesThemOut()
+    {
+        await ConfigureAsync(new ProjectConfiguration { WidgetTimeoutSeconds = 30, Variables = [new("Region", "EMEA")] });
+
+        var listed = Assert.Single((await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", Ct))!.Items, project => project.Id == _projectId);
+
+        Assert.Equal((30, true), (listed.Configuration!.WidgetTimeoutSeconds, listed.Configuration.Variables is null));
+        Assert.Single((await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{_projectId}", Ct))!.Configuration!.Variables!);
+    }
+
+    [Fact]
     public async Task Configure_Empty_ClearsIt()
     {
         await ConfigureAsync(new ProjectConfiguration { WidgetTimeoutSeconds = 30 });

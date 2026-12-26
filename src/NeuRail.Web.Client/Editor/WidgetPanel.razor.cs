@@ -7,7 +7,7 @@ namespace NeuRail.Web.Client.Editor;
 
 /// <summary>
 /// The widget panel (R1.26): opened with the round +, floating over the canvas or pinned to dock at its left; search
-/// over names, keywords, categories and descriptions; collapsible categories in the order a flow is built; click to add a widget in the
+/// over names, keywords, categories and descriptions; four groups in the order a flow is built (R9.13), all collapsed when a project loads (R9.15); click to add a widget in the
 /// middle of the canvas, or drag it onto the canvas. Its Designer and Expert toggle switches how cards show advanced
 /// settings (R1.50). Designer view leaves out the widgets whose audience is experts, which a simpler widget replaces
 /// there (R2.3, R4.20); a workflow that already has one still shows and runs it in either view. A search ranks its
@@ -15,7 +15,6 @@ namespace NeuRail.Web.Client.Editor;
 /// </summary>
 public sealed partial class WidgetPanel
 {
-    private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
     private string? _search;
 
     /// <summary>The editor's shared state.</summary>
@@ -66,9 +65,9 @@ public sealed partial class WidgetPanel
 
     private void Toggle(string category)
     {
-        if (!_collapsed.Remove(category))
+        if (!Session.OpenGroups.Remove(category))
         {
-            _collapsed.Add(category);
+            Session.OpenGroups.Add(category);
         }
     }
 

@@ -31,7 +31,8 @@ public static class ShownResults
     /// <param name="insideFrame">Whether the node is a step inside a frame, which never shows by itself.</param>
     /// <returns>
     /// The outputs to show. By itself a widget shows its main output while nothing is linked to it; not one that sets run
-    /// variables, whose values are read by name, nor an ontology, which describes data and isn't a result.
+    /// variables, whose values are read by name, nor an ontology, which describes data and isn't a result. A widget linked
+    /// only by what tells another where to read (a table source, knowledge) reads nothing itself, so it shows nothing.
     /// </returns>
     public static IReadOnlyList<ShownResult> Of(
         WidgetDescriptor descriptor, JsonObject? properties, ResultSettings? settings, Func<string, bool> isLinked, bool insideFrame)
@@ -56,10 +57,13 @@ public static class ShownResults
             return [.. main.Select(port => new ShownResult(port, name, true))];
         }
 
-        return insideFrame || descriptor.VariablesProperty is not null
+        return insideFrame || descriptor.VariablesProperty is not null || descriptor.Outputs.Any(port => PointsAtData(port) && isLinked(port.Id))
             ? []
             : [.. main.Where(port => port.DataType != BuiltInDataTypes.Ontology.Id && !isLinked(port.Id)).Select(port => new ShownResult(port, name, false))];
     }
+
+    // An output that says where data is, without reading it: the widget linked to it does the reading (DEC-067).
+    private static bool PointsAtData(PortDescriptor port) => port.DataType == BuiltInDataTypes.TableSource.Id || port.DataType == BuiltInDataTypes.Knowledge.Id;
 }
 
 /// <summary>One output a node shows as a result.</summary>

@@ -74,6 +74,75 @@ public sealed class VariablesTests
         Assert.Equal("Its outputs: values, region.", issue.Recommendation);
     }
 
+    // Security review of M32 to M34: a file can hold any number of rows, and a link per widget that names a port of them.
+    [Fact]
+    public void Validate_FarMoreRowsThanAWidgetHolds_IsReportedWithoutGoingThroughThem()
+    {
+        var rows = new JsonArray([.. Enumerable.Range(0, 200_000).Select(i => (JsonNode)new JsonObject { ["name"] = $"V{i}" })]);
+        var workflow = Workflow(
+            [Node("start", VariablesWidget.TypeId, new JsonObject { ["rows"] = rows }), Brief("{input}")],
+            [.. Enumerable.Range(0, 500).Select(i => ($"start.none{i}", "brief.input"))]);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var issues = new WorkflowValidator(Catalog).Validate(workflow);
+
+        // Comparing every row with every other would take minutes.
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+        Assert.Contains(issues, issue => issue.Code == IssueCodes.InvalidPropertyValue && issue.Message.Contains("at most 50 rows", StringComparison.Ordinal));
+        var ports = issues.First(issue => issue.Code == IssueCodes.UnknownPort).Recommendation!;
+        Assert.EndsWith("v18 and 31 more.", ports, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_ATextThatNamesALongVariableOften_StopsBeforeItIsBuilt()
+    {
+        var often = string.Concat(Enumerable.Repeat("$var:Policy ", 5_000));
+        var policy = new VariableRow("Policy") { Type = VariableType.LongText, Value = new string('a', VariableTypes.MaxLongLength) };
+
+        var property = await Harness().RunAsync(Workflow([Rows(policy), Brief(often)]), Token);
+        var row = await Harness(("Policy", policy.Value!)).RunAsync(Workflow([Rows(new VariableRow("Twice") { Type = VariableType.LongText, Value = often })]), Token);
+
+        Assert.Contains("take at most 1,000,000 characters", Assert.Single(property.OfType<WidgetFailed>()).Message, StringComparison.Ordinal);
+        Assert.Contains("longer than 100,000 characters", Assert.Single(row.OfType<WidgetFailed>()).Message, StringComparison.Ordinal);
+    }
+
+    // The limit is one for all of a widget's settings: many pairs with a few variables each add up too.
+    [Fact]
+    public async Task Run_ManyValuesThatEachNameALongVariable_StopsAtOneLimitForAll()
+    {
+        var policy = new VariableRow("Policy") { Type = VariableType.LongText, Value = new string('a', VariableTypes.MaxLongLength) };
+        var versions = new JsonObject(Enumerable.Range(1, 1_000).Select(i => KeyValuePair.Create($"{i}", (JsonNode?)JsonValue.Create("$var:Policy $var:Policy"))));
+        var brief = Node("brief", BriefWidget.TypeId, new JsonObject { ["brief"] = "Hi", ["versions"] = versions });
+
+        var events = await Harness().RunAsync(Workflow([Rows(policy), brief]), Token);
+
+        Assert.Contains("take at most 1,000,000 characters", Assert.Single(events.OfType<WidgetFailed>()).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_AResultsNameCutInsideASecret_IsMaskedFirst()
+    {
+        const string key = "sk-abcdefghijklmnopqrstuvwx";
+        var note = new VariableRow("Note") { Value = new string('a', ResultSettings.MaxNameLength - 10) + " " + key + new string(' ', 5) + "b" };
+
+        var events = await Harness().RunAsync(Workflow([Rows(note), Brief("Hi") with { Result = new ResultSettings { Name = "$var:Note" } }]), Token);
+
+        Assert.DoesNotContain("sk-", events.OfType<ResultPublished>().Single(result => result.WidgetId == "brief").Title, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_AResultsNameWithALongVariable_IsCut()
+    {
+        var policy = new VariableRow("Policy") { Type = VariableType.LongText, Value = new string('a', 5_000) };
+
+        var events = await Harness().RunAsync(Workflow([Rows(policy), Brief("Hi") with { Result = new ResultSettings { Name = "$var:Policy and $var:Policy" } }]), Token);
+
+        var title = events.OfType<ResultPublished>().Single(result => result.WidgetId == "brief").Title;
+        Assert.NotNull(title);
+        Assert.Equal(ResultSettings.MaxNameLength, title.Length);
+        Assert.EndsWith("…", title, StringComparison.Ordinal);
+    }
+
     // R9.11: more than a text variable holds, whole in the variable and on the output; a text one says what to do.
     [Fact]
     public async Task Run_LongText_IsReadWhole()

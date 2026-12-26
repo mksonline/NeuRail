@@ -75,13 +75,17 @@ internal static class ProjectConfigurations
         if (configuration.Variables is { } variables
             && (variables.Any(variable => variable is null)
                 ? "Each variable needs a name and a value."
-                : ProjectVariable.ProblemOf(variables) ?? variables.Select(variable => (variable with { Name = variable.Name?.Trim() ?? string.Empty }).Problem()).FirstOrDefault(problem => problem is not null)) is { } problem)
+                : ProblemOf([.. variables.Select(variable => variable with { Name = variable.Name?.Trim() ?? string.Empty })])) is { } problem)
         {
             errors["variables"] = [problem];
         }
 
         return errors;
     }
+
+    // The names as they are stored, so two that differ only in spaces are found.
+    private static string? ProblemOf(List<ProjectVariable> variables) =>
+        ProjectVariable.ProblemOf(variables) ?? variables.Select(variable => variable.Problem()).FirstOrDefault(problem => problem is not null);
 
     private static List<string>? Names(IReadOnlyList<string>? names) =>
         names is null ? null : [.. names.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];

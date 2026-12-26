@@ -1,3 +1,4 @@
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared;
@@ -9,7 +10,7 @@ namespace NeuRail.Widgets.Models;
 /// Sends a prompt to a chat model and returns the reply, through an assistant or a connection and a model
 /// (<see cref="ModelWidgetBase"/>).
 /// </summary>
-[Widget("flowchemy.llm-chat", "LLM Chat", "Models", Icon = "SmartToy", Keywords = "ai, llm, model, prompt, assistant, completion",
+[Widget("flowchemy.llm-chat", "LLM Chat", WidgetCategories.Think, Icon = "SmartToy", Keywords = "ai, llm, model, prompt, assistant, completion",
     Description = "Sends a prompt to a chat model, directly or through an assistant, and returns the reply.")]
 public sealed class LlmChatWidget : ModelWidgetBase
 {

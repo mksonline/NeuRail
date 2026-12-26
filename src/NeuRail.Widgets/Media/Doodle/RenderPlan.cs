@@ -47,17 +47,17 @@ internal sealed record RenderPlan
     {
         if (Encoding.UTF8.GetByteCount(json ?? string.Empty) > MaxBytes)
         {
-            throw new WidgetException("The render plan is larger than 4 MB.", "Run Doodle Video again.");
+            throw new WidgetException("The render plan is larger than 4 MB.", "Run Video again.");
         }
 
         try
         {
             return JsonSerializer.Deserialize(json ?? string.Empty, RenderPlanJsonContext.Default.RenderPlan)
-                ?? throw new WidgetException("The render plan is empty.", "Run Doodle Video again.");
+                ?? throw new WidgetException("The render plan is empty.", "Run Video again.");
         }
         catch (JsonException exception)
         {
-            throw new WidgetException($"The render plan can't be read: {exception.Message}", "Run Doodle Video again.");
+            throw new WidgetException($"The render plan can't be read: {exception.Message}", "Run Video again.");
         }
     }
 }

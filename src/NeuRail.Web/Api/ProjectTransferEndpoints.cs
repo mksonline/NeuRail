@@ -111,7 +111,7 @@ internal static class ProjectTransferEndpoints
     /// <summary>The most refused properties an export's answer lists.</summary>
     internal const int MaxSecretsListed = 10;
 
-    /// <summary>The property values of a project file that look like secrets (DEC-109), each named after its workflow when the project has several.</summary>
+    /// <summary>The property values and project variables of a project file that look like secrets (DEC-109), a property named after its workflow when the project has several.</summary>
     /// <param name="document">The project file.</param>
     /// <returns>The issues, as errors, at <c>workflows[i].widgets[j].properties.name</c>.</returns>
     internal static List<ValidationIssue> SecretsIn(ProjectDocument document) =>
@@ -121,6 +121,10 @@ internal static class ProjectTransferEndpoints
             Message = document.Workflows.Count > 1 ? $"{workflow.Name}: {issue.Message}" : issue.Message,
             Path = $"workflows[{index}].{issue.Path}",
         })),
+
+        // They are checked when they are saved; this finds one stored before NeuRail knew what its value looks like.
+        .. (document.Configuration?.Variables ?? []).Where(variable => variable.HoldsSecret()).Select(variable =>
+            new ValidationIssue(IssueCodes.SecretInProperty, IssueSeverity.Error, $"The project's variable {variable.Name} holds what looks like a secret.", SecretProperties.Recommendation) { Path = "configuration.variables" }),
     ];
 
     /// <summary>

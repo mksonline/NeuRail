@@ -34,7 +34,7 @@ internal sealed record NarrationNotes(string? Audience, IReadOnlyList<string> Sk
         ArgumentNullException.ThrowIfNull(findings);
         foreach (var field in notes.Header.Where(field => !Known.Contains(field.Label, StringComparer.OrdinalIgnoreCase)))
         {
-            findings.Warning(0, IssueCodes.NarrationNoteUnmatched, $"Narration notes, line {field.Line}: Audio Narration doesn't use \"{Cut(field.Label)}\", so it is ignored.", $"Use {string.Join(", ", Known)}.");
+            findings.Warning(0, IssueCodes.NarrationNoteUnmatched, $"Narration notes, line {field.Line}: Audio doesn't use \"{Cut(field.Label)}\", so it is ignored.", $"Use {string.Join(", ", Known)}.");
         }
 
         var say = notes.Header.Where(field => string.Equals(field.Label, "Say it like this", StringComparison.OrdinalIgnoreCase)).Select(field => ("Say it like this: " + field.Text, field.Line)).ToList();

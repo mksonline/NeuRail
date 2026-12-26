@@ -37,7 +37,7 @@
                 {
                     <MudSelect T="VariableType" Value="@row.Type" ValueChanged="@(type => Set(index, row with { Type = type }))" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                aria-label="@($"Type of {what}")">
-                        @foreach (var type in Types)
+                        @foreach (var type in VariableTypes.All)
                         {
                             <MudSelectItem Value="@type">@VariableTypes.Label(type)</MudSelectItem>
                         }

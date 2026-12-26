@@ -9,9 +9,13 @@ namespace NeuRail.Web.Client.Editor;
 // The rows of Variables (R9.9) and the outputs that follow them (R9.10).
 public sealed partial class EditorModel
 {
+    // Rows that lost their output to a name that can't have one, such as "Hire year", with the output they had: their links
+    // still leave from it, and follow once the row has a good name again.
+    private readonly Dictionary<string, List<(int Index, string Name, string Port)>> _heldPorts = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Sets the rows of a widget that keeps variables. A row that was there before keeps its links and the name its result
-    /// is shown under when its variable is renamed.
+    /// is shown under when its variable is renamed, also through a name that can't have an output.
     /// </summary>
     /// <param name="id">The widget.</param>
     /// <param name="rows">The rows, each with its place before the change, or <see langword="null"/> for a new one.</param>
@@ -26,11 +30,23 @@ public sealed partial class EditorModel
         // Of two rows with one name, the first has the output.
         var before = descriptor.VariableRows(node.Properties).Select(each => (each.Index, Port: PortOf(node, each.Row.Name)))
             .DistinctBy(each => each.Port ?? each.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToDictionary(each => each.Index, each => each.Port);
+        foreach (var (index, name, port) in _heldPorts.GetValueOrDefault(id) ?? [])
+        {
+            // Unless another variable has taken that output since, and its links with it.
+            if (before.TryGetValue(index, out var has) && has is null && descriptor.VariableRows(node.Properties).Any(each => each.Index == index && each.Row.Name == name)
+                && node.Outputs.All(output => output.Id != port))
+            {
+                before[index] = port;
+            }
+        }
+
         if (!Write(id, property, rows.Count == 0 ? null : new JsonArray([.. rows.Select(each => (JsonNode)each.Row.ToJson())])))
         {
             return;
         }
 
+        _heldPorts[id] = [.. rows.Select((each, index) => (Index: index, each.Row.Name, Port: each.Was is { } was && PortOf(node, each.Row.Name) is null ? before.GetValueOrDefault(was) : null))
+            .Where(each => each.Port is not null).Select(each => (each.Index, each.Name, each.Port!))];
         var moved = rows.Where(each => each.Was is not null)
             .Select(each => (From: before.GetValueOrDefault(each.Was!.Value), To: PortOf(node, each.Row.Name)))
             .Where(each => each.From is not null && each.To is not null && each.From != each.To)

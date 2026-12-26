@@ -55,7 +55,9 @@ internal sealed class RunChecks(
                 WidgetPropertyBinder.Bind(widget, node.Properties);
                 var preview = text.Preview();
                 const int Most = Client.Api.CheckResultDto.MaxPreviewLength;
-                previews[node.Id] = preview.Length <= Most ? preview : string.Concat(preview.AsSpan(0, Most - 1), "…");
+                // A pair of surrogates isn't cut in two.
+                var end = Most - (preview.Length > Most && char.IsHighSurrogate(preview[Most - 2]) ? 2 : 1);
+                previews[node.Id] = preview.Length <= Most ? preview : string.Concat(preview.AsSpan(0, end), "…");
             }
         }
 

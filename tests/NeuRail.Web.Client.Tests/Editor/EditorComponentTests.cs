@@ -272,10 +272,10 @@ public sealed class EditorComponentTests : ClientTestContext
         _session.View = EditorView.Expert;
         var cut = RenderPanel();
 
-        Assert.Equal(["Inputs", "Loaders", "Prompts", "Models", "Outputs", "Testing"], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
+        Assert.Equal(["Gather", "Think", "Shape", "Testing"], cut.FindAll(".category-name").Select(header => header.TextContent));
         cut.On("#widget-search", each => each.Input("chat"));
         Assert.Equal(["LLM Chat"], cut.FindAll(".widget-name").Select(name => name.TextContent));
-        cut.On("#widget-search", each => each.Input("outputs"));
+        cut.On("#widget-search", each => each.Input("shape"));
         Assert.Equal(["Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent));
         cut.On("#widget-search", each => each.Input("nothing like this"));
         Assert.Contains("No widget matches", cut.Find("#no-widgets").TextContent, StringComparison.Ordinal);
@@ -287,8 +287,10 @@ public sealed class EditorComponentTests : ClientTestContext
         var session = new EditorSession(new EditorModel([.. TestWidgets.All, TestWidgets.DataSource]), Guid.NewGuid());
         var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
 
+        cut.OpenGroups();
         var designer = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
         cut.On("#view-expert", each => each.Click());
+        cut.OpenGroups();
         var expert = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
 
         Assert.Contains("Data Source", designer);
@@ -306,23 +308,23 @@ public sealed class EditorComponentTests : ClientTestContext
 
         cut.On("#widget-search", each => each.Input("text"));
 
-        Assert.Equal([WidgetPanel.ResultsHeading], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
+        Assert.Equal([WidgetPanel.ResultsHeading], cut.FindAll(".category-name").Select(header => header.TextContent));
         Assert.Equal(["Text Input", "Text Output"], cut.FindAll(".widget-name").Select(name => name.TextContent).Take(2));
         cut.On("#widget-search", each => each.Input(string.Empty));
-        Assert.Equal("Inputs", cut.FindAll(".category-header span:not(.count)")[0].TextContent);
+        Assert.Equal("Gather", cut.FindAll(".category-name")[0].TextContent);
     }
 
     [Fact]
     public void WidgetPanel_Categories_FollowTheDescriptorsOrderThenTheName()
     {
-        // R4.20: the order comes from the widgets' metadata; Flow leads, and categories Core doesn't list go by name.
+        // R4.20: the order comes from the widgets' metadata; Gather leads, and categories Core doesn't list go by name.
         NeuRail.Core.Descriptors.WidgetDescriptor In(string category, int order) =>
             TestWidgets.TextInput with { TypeId = "test." + category, Name = category + " widget", Category = category, CategoryOrder = order };
-        var session = new EditorSession(new EditorModel([In("Zebra", 11), In("Outputs", 9), In("Acme", 11), In("Flow", 0)]), Guid.NewGuid());
+        var session = new EditorSession(new EditorModel([In("Zebra", 4), In("Shape", 2), In("Acme", 4), In("Gather", 0)]), Guid.NewGuid());
 
         var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
 
-        Assert.Equal(["Flow", "Outputs", "Acme", "Zebra"], cut.FindAll(".category-header span:not(.count)").Select(header => header.TextContent));
+        Assert.Equal(["Gather", "Shape", "Acme", "Zebra"], cut.FindAll(".category-name").Select(header => header.TextContent));
     }
 
     [Fact]
@@ -333,6 +335,7 @@ public sealed class EditorComponentTests : ClientTestContext
         var session = new EditorSession(new EditorModel([TestWidgets.TextInput, expertOnly]), Guid.NewGuid());
 
         var cut = Render<WidgetPanel>(parameters => parameters.AddCascadingValue(session));
+        cut.OpenGroups();
         var designer = cut.FindAll(".widget-name").Select(name => name.TextContent).ToList();
         cut.On("#view-expert", each => each.Click());
 
@@ -450,16 +453,32 @@ public sealed class EditorComponentTests : ClientTestContext
     private static NeuRail.Core.Descriptors.WidgetDescriptor Looping { get; } = TestWidgets.PromptTemplate with { TypeId = "test.looping", Name = "Looping" };
 
     [Fact]
-    public void WidgetPanel_CollapseCategory_HidesItsWidgets()
+    public void WidgetPanel_AProjectLoads_EveryGroupIsCollapsedUntilOpened()
     {
         var cut = RenderPanel();
 
+        Assert.All(cut.FindAll(".category-header"), header => Assert.Equal("false", header.GetAttribute("aria-expanded")));
+        Assert.Empty(cut.FindAll(".widget-name"));
+        Assert.Equal("Bring in what you know", cut.FindAll(".category-hint")[0].TextContent);
         cut.On(screen => screen.FindAll(".category-header")[0].Click());
 
-        Assert.Equal("false", cut.FindAll(".category-header")[0].GetAttribute("aria-expanded"));
-        Assert.DoesNotContain("Text Input", cut.FindAll(".widget-name").Select(name => name.TextContent));
-        cut.On(screen => screen.FindAll(".category-header")[0].Click());
+        Assert.Equal("true", cut.FindAll(".category-header")[0].GetAttribute("aria-expanded"));
         Assert.Contains("Text Input", cut.FindAll(".widget-name").Select(name => name.TextContent));
+
+        // The panel closes after a widget is added; opened again, it still shows the group.
+        Assert.Contains("Text Input", RenderPanel().FindAll(".widget-name").Select(name => name.TextContent));
+        cut.On(screen => screen.FindAll(".category-header")[0].Click());
+        Assert.Empty(cut.FindAll(".widget-name"));
+    }
+
+    [Fact]
+    public void WidgetPanel_Search_ShowsMatchesOfCollapsedGroups()
+    {
+        var cut = RenderPanel();
+
+        cut.On("#widget-search", each => each.Input("chat"));
+
+        Assert.Equal(["LLM Chat"], cut.FindAll(".widget-name").Select(name => name.TextContent));
     }
 
     [Fact]
@@ -468,8 +487,8 @@ public sealed class EditorComponentTests : ClientTestContext
         string? added = null;
         var cut = RenderPanel(onAdd: type => added = type);
 
-        cut.On("[data-widget='flowchemy.llm-chat']", each => each.Click());
-        cut.On("[data-widget='flowchemy.text-output']", each => each.DragStart());
+        cut.OnWidget("flowchemy.llm-chat", each => each.Click());
+        cut.OnWidget("flowchemy.text-output", each => each.DragStart());
 
         Assert.Equal("flowchemy.llm-chat", added);
         Assert.Equal("flowchemy.text-output", _session.DraggedWidget);

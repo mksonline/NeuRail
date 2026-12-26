@@ -50,7 +50,10 @@ public sealed partial class NodeCard
     [CascadingParameter]
     public EditorSession Session { get; set; } = default!;
 
-    private string CardClass => (Selected ? "card selected" : "card") + Step?.Status switch
+    // A collapsed card keeps its name, ports, run status and problems (R9.16). It opens by itself only to ask something.
+    private bool Folded => Node.Collapsed && Asked is null;
+
+    private string CardClass => (Selected ? "card selected" : "card") + (Folded ? " folded" : string.Empty) + Step?.Status switch
     {
         StepStatus.Running => " run-running",
         StepStatus.Succeeded => " run-succeeded",
@@ -225,6 +228,8 @@ public sealed partial class NodeCard
 
     // "Run to here" (DEC-091): the page that shows the session runs the workflow up to this widget.
     private Task RunToHereAsync() => Session.RunToHere?.Invoke(Node.Id) ?? Task.CompletedTask;
+
+    private void ToggleFold() => Session.Model.SetCollapsed(Node.Id, !Folded);
 
     private void ToggleAdvanced()
     {

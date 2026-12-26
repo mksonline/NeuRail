@@ -150,6 +150,19 @@ public sealed class VariablesMigrationTests
         Assert.Equal(["flowchemy.start", "flowchemy.brief", "flowchemy.brief"], workflow.Widgets.Select(node => node.Type));
     }
 
+    // Security review of M32 to M34: each text shown as a result keeps its name, and the file can be read again.
+    [Fact]
+    public void TextInputs_EachShownByATextOutput_MergeIntoAWorkflowThatReadsBack()
+    {
+        var count = VariableRow.MaxRows;
+        var (workflow, _) = Upgrade(
+            [.. Enumerable.Range(0, count).Select(i => Text($"t{i}", $"T{i}", "x")), .. Enumerable.Range(0, count).Select(i => Node($"o{i}", "flowchemy.text-output", new() { ["title"] = $"Shown {i}" }))],
+            [.. Enumerable.Range(0, count).Select(i => new Link($"t{i}.text", $"o{i}.text"))]);
+
+        Assert.Equal(count, Assert.Single(workflow.Widgets).Result!.Outputs!.Count);
+        Assert.Empty(WorkflowSerializer.Read(WorkflowSerializer.Write(workflow)).Issues);
+    }
+
     private static IReadOnlyList<VariableRow> Rows(WidgetNode node) => VariableRow.ReadAll(node.Properties!["rows"]);
 
     private static WidgetNode Text(string id, string? label, string text) => Node(id, "flowchemy.text-input", new() { ["value"] = text }, label);

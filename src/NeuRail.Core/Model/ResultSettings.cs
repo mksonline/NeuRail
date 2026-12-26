@@ -10,8 +10,8 @@ public sealed record ResultSettings
     /// <summary>The longest name, in characters.</summary>
     public const int MaxNameLength = 200;
 
-    /// <summary>The most outputs <see cref="Outputs"/> may name.</summary>
-    public const int MaxOutputs = 20;
+    /// <summary>The most outputs <see cref="Outputs"/> may name: those of a Variables with every row it can hold, and its own.</summary>
+    public const int MaxOutputs = Variables.VariableRow.MaxRows + 1;
 
     /// <summary>On, off, or <see langword="null"/> to decide by itself.</summary>
     public bool? Show { get; init; }

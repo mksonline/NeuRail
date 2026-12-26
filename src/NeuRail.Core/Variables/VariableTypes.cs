@@ -18,6 +18,9 @@ public static class VariableTypes
     /// <summary>The longest value of a <see cref="VariableType.LongText"/> variable (R9.11).</summary>
     public const int MaxLongLength = 100_000;
 
+    /// <summary>The types a person can choose, in the order to offer them.</summary>
+    public static IReadOnlyList<VariableType> All { get; } = [VariableType.Text, VariableType.LongText, VariableType.Number, VariableType.YesNo];
+
     /// <summary>The longest value a type takes.</summary>
     /// <param name="type">The type.</param>
     /// <returns>The number of characters.</returns>

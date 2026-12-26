@@ -25,7 +25,7 @@ public sealed class WidgetDescriptorTests
               "version": 1,
               "keywords": [],
               "audience": "everyone",
-              "categoryOrder": 1,
+              "categoryOrder": 4,
               "inputs": [],
               "outputs": [
                 {
@@ -92,15 +92,16 @@ public sealed class WidgetDescriptorTests
     }
 
     [Theory]
-    [InlineData("Flow", 0)]
-    [InlineData("flow", 0)]
-    [InlineData("Inputs", 1)]
-    [InlineData("Media", 10)]
-    [InlineData("My Package", 11)]
-    [InlineData(null, 11)]
-    public void OrderOf_Category_FollowsTheOrderAFlowIsBuilt(string? category, int expected)
+    [InlineData("Gather", 0, "Bring in what you know")]
+    [InlineData("gather", 0, "Bring in what you know")]
+    [InlineData("Think", 1, "Put AI to work")]
+    [InlineData("Shape", 2, "Turn it into what you need")]
+    [InlineData("Steer", 3, "Decide, repeat and reach out")]
+    [InlineData("My Package", 4, null)]
+    [InlineData(null, 4, null)]
+    public void OrderOf_Category_FollowsTheOrderAFlowIsBuilt(string? category, int expected, string? hint)
     {
-        Assert.Equal(expected, WidgetCategories.OrderOf(category));
+        Assert.Equal((expected, hint), (WidgetCategories.OrderOf(category), WidgetCategories.HintOf(category)));
     }
 
     [Fact]

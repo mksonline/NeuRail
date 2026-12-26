@@ -206,7 +206,7 @@ internal sealed class WorkflowAnalysis
         else
         {
             var kind = output ? "outputs" : "inputs";
-            var recommendation = ports.Count == 0 ? $"It has no {kind}." : $"Its {kind}: {string.Join(", ", ports.Select(candidate => candidate.Id))}.";
+            var recommendation = ports.Count == 0 ? $"It has no {kind}." : $"Its {kind}: {string.Join(", ", ports.Take(MaxPortsNamed).Select(candidate => candidate.Id))}{(ports.Count > MaxPortsNamed ? $" and {ports.Count - MaxPortsNamed} more" : string.Empty)}.";
             _issues.Add(ValidationIssue.Error(
                     IssueCodes.UnknownPort,
                     $"Widget \"{address.WidgetId}\" ({widget.Descriptor.Name}) has no {(output ? "output" : "input")} \"{address.PortId}\".",
@@ -216,6 +216,9 @@ internal sealed class WorkflowAnalysis
 
         return null;
     }
+
+    // Each link to a port that isn't there says which ones are.
+    private const int MaxPortsNamed = 20;
 
     /// <summary>Finds each frame's owner and members (DEC-074), then checks that the links fit the frames.</summary>
     private void AddFrames(IReadOnlyList<Frame>? frames)

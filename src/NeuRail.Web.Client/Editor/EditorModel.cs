@@ -80,6 +80,7 @@ public sealed partial class EditorModel
         _nodes.Clear();
         _links.Clear();
         _fixes.Clear();
+        _heldPorts.Clear();
         _loops = null;
         foreach (var widget in workflow.Widgets)
         {
@@ -94,6 +95,7 @@ public sealed partial class EditorModel
             {
                 Label = widget.Label,
                 Result = widget.Result,
+                Collapsed = widget.Collapsed,
             });
             _nodes[^1].SetBreakpoints(widget.Breakpoints);
         }
@@ -263,6 +265,30 @@ public sealed partial class EditorModel
         const string before = NeuRail.Core.Widgets.WidgetBase.BreakpointBefore;
         node.SetBreakpoints(on ? node.Breakpoints.Prepend(before) : node.Breakpoints.Where(name => name != before));
         Touch(node);
+    }
+
+    /// <summary>Collapses or expands a card (R9.16).</summary>
+    /// <param name="id">The widget id.</param>
+    /// <param name="collapsed">Whether the card shows only its name, ports and state.</param>
+    public void SetCollapsed(string id, bool collapsed)
+    {
+        if (Find(id) is { } node && node.Collapsed != collapsed)
+        {
+            node.Collapsed = collapsed;
+            Touch(node);
+        }
+    }
+
+    /// <summary>Collapses or expands every card, as one change (R9.16).</summary>
+    /// <param name="collapsed">Whether the cards show only their name, ports and state.</param>
+    public void SetAllCollapsed(bool collapsed)
+    {
+        var changed = _nodes.Where(node => node.Collapsed != collapsed).ToList();
+        foreach (var node in changed)
+        {
+            node.Collapsed = collapsed;
+            Touch(node, raise: node == changed[^1]);
+        }
     }
 
     /// <summary>Whether any widget has a breakpoint, so the editor can offer "Stop at breakpoints".</summary>

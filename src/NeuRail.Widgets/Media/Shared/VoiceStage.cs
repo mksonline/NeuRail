@@ -40,7 +40,7 @@ internal sealed record BeatRequest(string Spoken, IReadOnlyList<Pronunciation> P
 /// <param name="sensitivity">The words' label; Confidential keeps them on a local voice.</param>
 /// <param name="widget">The widget's name in messages, such as Doodle Video.</param>
 /// <param name="source">What the words come from in messages, such as deck or document.</param>
-internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings findings, Sensitivity? sensitivity, string widget = "Doodle Video", string source = "deck")
+internal sealed partial class VoiceStage(IWidgetContext context, DeckFindings findings, Sensitivity? sensitivity, string widget = "Video", string source = "deck")
 {
     /// <summary>The version of the voice clips: raise it when the same inputs give different clips.</summary>
     public const int Version = 1;

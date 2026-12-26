@@ -12,7 +12,7 @@ namespace NeuRail.Widgets.Inputs;
 /// run, the workflow, the project, the workspace. Each is also an output, so it can be linked (R9.10). It has no inputs,
 /// so it runs first (DEC-074).
 /// </summary>
-[Widget(TypeId, "Variables", "Inputs", Version = 2, Icon = "DataObject", VariablesProperty = nameof(Rows), VariableOutputs = true,
+[Widget(TypeId, "Variables", WidgetCategories.Gather, Version = 2, Icon = "DataObject", VariablesProperty = nameof(Rows), VariableOutputs = true,
     Keywords = "start, run inputs, text input, fixed text, constant, note, parameters, form",
     Description = "Values the workflow starts from: typed here, asked before a run, or shared by the project or the workspace.")]
 public sealed class VariablesWidget : WidgetBase

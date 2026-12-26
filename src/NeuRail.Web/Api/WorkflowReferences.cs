@@ -172,7 +172,7 @@ internal static class WorkflowReferences
         async Task<IEnumerable<(string Path, string Text)>> CheckRowsAsync()
         {
             var rows = workflow.Widgets.SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
-                ? descriptor.VariableRows(node.Properties).Select(each => (Path: $"widgets[{i}].properties.{descriptor.VariablesProperty}.{each.Index}", each.Row))
+                ? descriptor.VariableRows(node.Properties).Take(VariableRow.MaxRows).Select(each => (Path: $"widgets[{i}].properties.{descriptor.VariablesProperty}.{each.Index}", each.Row))
                 : []).ToList();
             foreach (var (path, row) in rows.Where(each => each.Row.From == VariableSource.Project && !shared.Contains(each.Row.Name)))
             {
@@ -183,8 +183,8 @@ internal static class WorkflowReferences
             if (wanted.Count > 0)
             {
                 var names = wanted.Select(each => each.Row.Name).Distinct().ToList();
-                var known = await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name) && !row.IsRuntime).Select(row => row.Name).ToListAsync(cancellationToken);
-                issues.AddRange(wanted.Where(each => !known.Contains(each.Row.Name, ReferenceNames.Comparer))
+                var known = (await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name) && !row.IsRuntime).Select(row => row.Name).ToListAsync(cancellationToken)).ToHashSet(ReferenceNames.Comparer);
+                issues.AddRange(wanted.Where(each => !known.Contains(each.Row.Name))
                     .Select(each => ReferenceRules.MissingShared(each.Row, severity).AtPath(pathPrefix + each.Path)));
             }
 

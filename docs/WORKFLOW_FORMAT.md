@@ -23,8 +23,8 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
       "id": "main",
       "name": "Main",
       "widgets": [
-        { "id": "name", "type": "flowchemy.text-input", "version": 1, "label": "Name",
-          "position": { "x": 80, "y": 120 }, "properties": { "value": "World" } },
+        { "id": "name", "type": "flowchemy.start", "version": 2, "label": "Name",
+          "position": { "x": 80, "y": 120 }, "properties": { "rows": [ { "name": "Name", "value": "World" } ] } },
         { "id": "greeting", "type": "flowchemy.brief", "version": 2,
           "position": { "x": 380, "y": 120 },
           "properties": { "brief": "Write a cheerful one-line hello to {input}." } },
@@ -34,7 +34,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
           "result": { "name": "Greeting" } }
       ],
       "links": [
-        { "from": "name.text", "to": "greeting.input" },
+        { "from": "name.name", "to": "greeting.input" },
         { "from": "greeting.prompt", "to": "llm.prompt" }
       ],
       "viewport": { "x": 0, "y": 0, "zoom": 1 }
@@ -68,9 +68,10 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `properties` | no | only declared properties; omitted ones take their defaults |
 | | `inputs` | no | by input port id: `{ names, combine, ifSourceFails }` for an input that takes several links (R1.48) |
 | | `result` | no | what the widget shows as a result: `{ show, name, outputs }` (R9.4, DEC-168); absent when it follows the default |
-| Result | `show` | no | `true` or `false`; absent: the main output shows while nothing is linked to it, never inside a frame |
+| | `collapsed` | no | `true` when the card is collapsed on the canvas (DEC-170); absent when it isn't. Part of the view, like `viewport`: it makes no new version |
+| Result | `show` | no | `true` or `false`; absent: the main output shows while nothing is linked to it, never inside a frame, nor on a Data Table linked only by Source or a Data Source linked only by Knowledge |
 | | `name` | no | up to 200 characters; may use `$var:Name`, `{{item}}`, `{{index}}` and `{{round}}`, never `$api:` |
-| | `outputs` | no | at most 20: a name (may be empty) by output port id, to show those outputs instead of the main one, such as `{ "yes": "Approved", "no": "Needs review" }` |
+| | `outputs` | no | at most 51: a name (may be empty) by output port id, to show those outputs instead of the main one, such as `{ "yes": "Approved", "no": "Needs review" }` |
 | Input settings | `names` | no | the named inputs added with "+ input", in card order; each like a port id (`tone`), unique in the input |
 | | `combine` | no | `list` (default), `concatenate`, `mergeByName` or `zip` |
 | | `ifSourceFails` | no | `wait` (default), `continue` or `stop` |
@@ -105,7 +106,7 @@ Rules:
 - Ontologies are referenced as `$onto:Name` (DEC-069, M11.2b) in a widget's ontology field, such as Data Table's `ontology` (Advanced group). The file stores the reference as written, never the ontology itself; the ontology lives in the workspace, in YAML or JSON, a LinkML subset with `neurail.*` annotations (`source`, `table`, `column`, `status`, `match`, `sensitivity`). With one, QueryGuard lets the query read only confirmed things, details and links (FCH7407, FCH7408), and a whole-table read selects the confirmed columns only. `formatVersion` stays 1.
 - Three keys say what one table really holds (M18.1, DEC-124). On a class, `neurail.values_of: <column>` makes the thing from a column: one per distinct, non-empty value of that column of `neurail.table`, with one detail that reads the column and is its identifier (FCH7114, FCH7209). On a slot, `title` is what a link's arrow says, 1 to 60 characters on one line (FCH7210), and `aliases` lists other words for a detail or a link. They are written after `description`; a document without them is written as before.
 - `neurail.table: photos/`, a path of a store that ends in a slash, makes a folder a thing (M21, DEC-134): one per file directly in it, with the text columns `name` (without its ending), `file` and `link` (`$store:HR/photos/101.jpg`). A document without one is read and written as before.
-- Files a widget makes have the data type `file` (DEC-099, M13.4): a link to the file kept in the project's workspace (its artifact, name and family), never its bytes. Presentation (`deckFile`, `handoutFile`), Doodle Video (`video`, `captionsFile`, `renderPlan`), Audio Narration (`audio`, `transcriptFile`), Document Writer (`wordFile`, `pdfFile`, `markdownFile`) and Spreadsheet Writer (`file`) output links and have a `fileName` property instead of Save as, If the file exists and an output-only Store. Save to Store's optional `files` input (many) saves linked files to a store by family, under one free name per family. A `file → text` converter gives the name and size. Version 1 of those widgets is upgraded on read (§6). `formatVersion` stays 1.
+- Files a widget makes have the data type `file` (DEC-099, M13.4): a link to the file kept in the project's workspace (its artifact, name and family), never its bytes. Presentation (`deckFile`, `handoutFile`), Video (`video`, `captionsFile`, `renderPlan`), Audio (`audio`, `transcriptFile`), Document (`wordFile`, `pdfFile`, `markdownFile`) and Spreadsheet (`file`) output links and have a `fileName` property instead of Save as, If the file exists and an output-only Store. Save to Store's optional `files` input (many) saves linked files to a store by family, under one free name per family. A `file → text` converter gives the name and size. Version 1 of those widgets is upgraded on read (§6). `formatVersion` stays 1.
 - Presentation's `Deck` output has the data type `deck` (DEC-086, DEC-096): the deck file's link (DEC-099) and the deck manifest, with a `deck → text` converter (the title, the path, then each slide's title and spoken notes). The package itself (manifest, each chart's rows, pictures) is kept as artifacts, never in the workflow file. `formatVersion` stays 1.
 - Data Table's optional `sheet` names the sheet to read from an `.xlsx` file; empty or absent is the first one (DEC-129, M18). `formatVersion` stays 1.
 - The Data Map widget (`flowchemy.data-map`, M11.2c) stores `ontologyName` (`$onto:Name`, required) and, since M21, `rowsOf` (optional: the thing its `joined` output has a row for each of). A workflow without them runs as before. Its optional inputs take Data Tables' `Source` output (data type `table-source`: what a table reads, without its rows) and Data Sources' Knowledge; Data Source has an Advanced `ontology` field too. A Data Table linked only through `Source` reads no rows. A CSV read under an ontology returns only confirmed columns. `formatVersion` stays 1.
@@ -204,7 +205,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6012 | error | A widget failed without a code of its own; its message says what happened (runs only, DEC-118). Also what a failure reads as in a run stored before failures carried codes | Follow the message's advice. |
 | FCH6013 | error | A widget didn't finish within the time limit of a step (runs only, DEC-118) | Try again, or allow more time per widget in the project's Configuration. |
 | FCH6014 | warning | Cells of an Excel sheet were read as empty: they hold an error, or a formula with no saved value; the message names the cells (runs only, DEC-129) | Open the workbook in Excel, fix the cells that show an error, and save it. |
-| FCH6009 | warning | Document Writer left something out of the document: raw HTML, images, links that aren't http, https or mailto, rows past the limit, or characters the PDF's standard fonts can't show (runs only, DEC-094) | Nothing to do if the rest is right; the Word and Markdown files keep accents and other scripts. |
+| FCH6009 | warning | Document left something out of the document: raw HTML, images, links that aren't http, https or mailto, rows past the limit, or characters the PDF's standard fonts can't show (runs only, DEC-094) | Nothing to do if the rest is right; the Word and Markdown files keep accents and other scripts. |
 | FCH7001 | error | An ontology can't be read as YAML or JSON; the message gives the line and column (M11.2b, DEC-069) | Fix the syntax at that place. |
 | FCH7002 | warning | An ontology key NeuRail doesn't use; it is kept and written back unchanged | Check the spelling, or leave it for other LinkML tools. |
 | FCH7003 | error | An ontology uses a YAML anchor, alias, merge key or tag, which JSON can't hold | Write the value out in full. |
@@ -292,7 +293,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH8207 | warning | A pivot over 8 rows × 6 columns shows the largest on the slide and the full table on an appendix slide (runs only) | Filter the data, or ask for fewer rows in CHART. |
 | FCH8208 | warning | A Redraw picture was kept as it is: redrawing diagrams as shapes isn't available yet (runs only) | Keep it, or redraw it yourself and use the new picture. |
 | FCH8301 | warning | The doodle video or narration misses its target length by more than 5 % even after the ±10 % speaking-rate change (runs only) | Shorten or lengthen the SAY text (for a narration, choose Summary), or change Target minutes. |
-| FCH8302 | error | FFmpeg isn't installed on the server, so Doodle Video or Audio Narration can't encode (runs only) | Install FFmpeg and put it on the PATH (Environment page). |
+| FCH8302 | error | FFmpeg isn't installed on the server, so Video or Audio can't encode (runs only) | Install FFmpeg and put it on the PATH (Environment page). |
 | FCH8303 | error | FFmpeg has no H.264 or no AAC encoder (runs only) | Install an FFmpeg build with an H.264 encoder (libx264, OpenH264 or the system's) and AAC. |
 | FCH8304 | warning or error | The voice engine can't speak the deck's or document's language, or has no voice of the chosen gender, so the nearest voice speaks; an error for a Confidential deck or document (runs only) | Choose another voice or voice source. |
 | FCH8305 | info | The voice engine gave no word timings, so captions and highlights are timed from the text (runs only) | Nothing to do. |
@@ -307,7 +308,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH8314 | warning | An unknown SPECIAL instruction was kept as a note and ignored, or a "Say it like this" line isn't "word = respelling"; the message gives its line (runs only) | Use Skip, Slow down, Pause after, Hold N seconds, No music or Say it like this. |
 | FCH8315 | error | No voice: no local voice (Flite) is installed and no voice source is chosen (runs only) | Install Flite, or choose an OpenAI-compatible speech credential. |
 | FCH8316 | info | The video storyboard's Length differs from Target minutes; the storyboard wins (runs only) | Change one of them. |
-| FCH8401 | error | Audio Narration has nothing to narrate (no deck linked and no Document), or got both (runs only) | Link Presentation's Deck output, or set a Document, not both. |
+| FCH8401 | error | Audio has nothing to narrate (no deck linked and no Document), or got both (runs only) | Link Presentation's Deck output, or set a Document, not both. |
 | FCH8402 | error | The document can't be read (no reader for its type, over 64 MB), or the narration would be over about two hours, or nothing is left to say (runs only) | Use a PDF, Word, PowerPoint, text, Markdown or web page file; narrate a part, or choose Summary. |
 | FCH8403 | warning or error | Part to narrate names slides, pages or chapters the input doesn't have (an error when it names none it has), or the unit doesn't fit the input (runs only) | Check the numbers and the unit in Part to narrate. |
 | FCH8404 | error | FFmpeg has no MP3 encoder (runs only) | Install an FFmpeg build with the LAME MP3 encoder (libmp3lame). |

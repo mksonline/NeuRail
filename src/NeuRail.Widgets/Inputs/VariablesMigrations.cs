@@ -81,13 +81,14 @@ public sealed partial class TextInputMigration : IWidgetMigration
         var text = node.Properties?["value"] is JsonValue value && value.TryGetValue<string>(out var typed) ? typed : string.Empty;
 
         // The last one, so a text that reads a run input still finds it set.
-        var target = workflow.Widgets.LastOrDefault(each => each.Type == VariablesWidget.TypeId && !InFrame(workflow, each.Id));
-        var rows = VariableRow.ReadAll(target?.Properties?[VariableRows.Property]);
-        if (StaysInPlace(workflow, node, text) || rows.Count >= VariableRow.MaxRows)
+        var target = workflow.Widgets.LastOrDefault(each => each.Type == VariablesWidget.TypeId && !workflow.HoldsInFrame(each.Id));
+        var held = target?.Properties?[VariableRows.Property] as JsonArray;
+        if (held?.Count >= VariableRow.MaxRows || StaysInPlace(workflow, node, text))
         {
             return AsBrief(workflow, node, text);
         }
 
+        var rows = VariableRow.ReadAll(held);
         var name = NameFor(workflow, node, rows);
         var row = new VariableRow(name) { Type = text.Length > VariableTypes.MaxLength || text.Contains('\n', StringComparison.Ordinal) ? VariableType.LongText : VariableType.Text, Value = text };
         var port = VariablesWidget.OutputIdOf(name)!;
@@ -138,7 +139,7 @@ public sealed partial class TextInputMigration : IWidgetMigration
         {
             Type = BriefWidget.TypeId,
             Version = 2,
-            Properties = new JsonObject { ["brief"] = TemplateText.Escape(text, InFrame(workflow, node.Id)) },
+            Properties = new JsonObject { ["brief"] = TemplateText.Escape(text, workflow.HoldsInFrame(node.Id)) },
             Result = ShownAs(node) is { } shown ? (node with { Result = null }).Showing("prompt", shown).Result : node.Result,
         };
         var kept = workflow with
@@ -193,8 +194,6 @@ public sealed partial class TextInputMigration : IWidgetMigration
         .Select(each => each.Text("name"))
         .Where(name => name.Length > 0)
         .ToHashSet(ReferenceNames.Comparer);
-
-    private static bool InFrame(WorkflowDocument workflow, string id) => workflow.Frames?.Any(frame => frame.Widgets.Contains(id)) == true;
 
     private static WorkflowDocument OutOfFrames(WorkflowDocument workflow, string id) => workflow with
     {

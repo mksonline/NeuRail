@@ -45,6 +45,35 @@ public sealed class VariablesEditorTests : ClientTestContext
     }
 
     [Fact]
+    public void Rename_ThroughANameWithoutAnOutput_KeepsTheLinkOnceTheNameIsGood()
+    {
+        // "Hire year" can't name a variable: the link stays where it was, reported, and follows the next good name.
+        Set((null, new("Note") { Value = "Hi" }), (null, new("Year") { Value = "2026" }));
+        _model.Connect(new("start", "note"), new("llm-chat", "prompt"));
+
+        Set((0, new("Hire year") { Value = "Hi" }), (1, new("Year") { Value = "2026" }));
+        Assert.Equal(["note"], _model.LostOutputsOf(Start));
+        Set((1, new("Year") { Value = "2027" }), (0, new("Hire year") { Value = "Hi" }));
+        Set((0, new("Year") { Value = "2027" }), (1, new("HireYear") { Value = "Hi" }));
+
+        Assert.Equal([new Link("start.hireYear", "llm-chat.prompt")], _model.ToDocument().Links);
+        Assert.Empty(_model.LostOutputsOf(Start));
+    }
+
+    [Fact]
+    public void Rename_AfterAnotherVariableTookTheOutput_LeavesTheLinkWithThatOne()
+    {
+        Set((null, new("Note") { Value = "Hi" }));
+        _model.Connect(new("start", "note"), new("llm-chat", "prompt"));
+
+        Set((0, new("My note") { Value = "Hi" }));
+        Set((0, new("My note") { Value = "Hi" }), (null, new("Note") { Value = "New" }));
+        Set((0, new("MyNote") { Value = "Hi" }), (1, new("Note") { Value = "New" }));
+
+        Assert.Equal([new Link("start.note", "llm-chat.prompt")], _model.ToDocument().Links);
+    }
+
+    [Fact]
     public void Remove_ALinkedVariable_ReportsTheLink_AndTheCardStillShowsWhereItCameFrom()
     {
         Set((null, new("Note") { Value = "Hi" }));

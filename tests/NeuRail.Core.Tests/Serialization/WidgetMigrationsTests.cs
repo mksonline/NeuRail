@@ -131,6 +131,22 @@ public sealed class WidgetMigrationsTests
         Assert.InRange(message.Length, 100, 100 + WidgetMigrations.MaxMessageLength);
     }
 
+    [Fact]
+    public void Apply_NodeAMigrationCantHandle_StaysAsItWas_AndTheOthersAreUpgraded()
+    {
+        // "renamed" is a number here, which the migration reads as text: what a file holds is anyone's.
+        var issues = new List<ValidationIssue>();
+        var odd = Node("a", 1) with { Properties = new JsonObject { ["renamed"] = 5 } };
+
+        var workflow = WidgetMigrations.Apply(Workflow(odd, Node("b", 1)), Chain, issues);
+
+        Assert.Same(odd, workflow.Widgets[0]);
+        Assert.Equal(3, workflow.Widgets[1].Version);
+        var warning = Assert.Single(issues, issue => issue.Severity == IssueSeverity.Warning);
+        Assert.Equal((IssueCodes.WidgetMigrated, "widgets[0]"), (warning.Code, warning.Path));
+        Assert.Contains("couldn't be upgraded", warning.Message, StringComparison.Ordinal);
+    }
+
     // Appends "v<from>" to a property, so the order of the steps shows.
     private sealed class Rename(int from) : IWidgetMigration
     {

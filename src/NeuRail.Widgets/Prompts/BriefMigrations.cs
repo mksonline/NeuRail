@@ -25,6 +25,8 @@ public sealed class PromptTemplateMigration : IWidgetMigration
         properties.Remove("template");
         if (template is not null)
         {
+            // An old node can hold a property its type never had.
+            properties.Remove("brief");
             properties.Insert(0, "brief", template);
         }
 
@@ -57,7 +59,7 @@ public sealed class BriefVariablesMigration : IWidgetMigration
         properties.Remove("variables");
         var text = node.Text("brief") is { Length: > 0 } ? properties["brief"]!.GetValue<string>() : string.Empty;
         var links = workflow.Links.Where(link => link.To == $"{node.Id}.input").Select(link => link.Name ?? BriefWidget.InputPlaceholder).ToHashSet(StringComparer.Ordinal);
-        var inFrame = workflow.Frames?.Any(frame => frame.Widgets.Contains(node.Id)) == true;
+        var inFrame = workflow.HoldsInFrame(node.Id);
         var used = TemplateText.Placeholders(text).ToHashSet(StringComparer.Ordinal);
         var values = (variables ?? [])
             .Where(pair => used.Contains(pair.Key) && !links.Contains(pair.Key) && pair.Value?.GetValueKind() == JsonValueKind.String)

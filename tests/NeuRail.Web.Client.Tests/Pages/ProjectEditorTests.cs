@@ -81,7 +81,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
 
         Assert.Single(cut.FindAll(".card"));
         Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
@@ -100,7 +100,7 @@ public sealed class ProjectEditorTests : ClientTestContext
 
         Assert.Contains(Api.SavedPreferences, change => change.WidgetPanel == WidgetPanelMode.Docked);
         Assert.Contains("docked", cut.Find("#widget-panel").ClassName, StringComparison.Ordinal);
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         Assert.NotNull(cut.Find("#widget-panel"));
     }
 
@@ -160,10 +160,10 @@ public sealed class ProjectEditorTests : ClientTestContext
     public async Task Save_Twice_SendsTheNewVersion()
     {
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         cut.On("button#save", each => each.Click());
         cut.On("#add-widget", each => each.Click());
-        cut.On("[data-widget='flowchemy.text-output']", each => each.Click());
+        cut.OnWidget("flowchemy.text-output", each => each.Click());
 
         await cut.InvokeAsync(() => cut.FindComponent<CommandShortcut>().Instance.PressedAsync());
 
@@ -186,7 +186,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         var hold = new TaskCompletionSource();
         Api.SaveWorkflowHold = hold.Task;
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
 
         cut.On("button#save", each => each.Click());
 
@@ -202,7 +202,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         var hold = new TaskCompletionSource();
         Api.SaveWorkflowHold = hold.Task;
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         cut.On("button#save", each => each.Click());
 
         cut.On(_ => cut.FindComponent<WorkflowCanvas>().Instance.NodeMoved("text-input", 480, 480));
@@ -215,7 +215,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     public void Save_Stale_ShowsTheConflictAndReloadGetsTheLatest()
     {
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         Api.Workflows[_project.Id] = (5, EditorModelTests.HelloWorld());
 
         cut.On("button#save", each => each.Click());
@@ -234,7 +234,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         Api.FailWith(nameof(IEditorApi.SaveWorkflowAsync), new ApiException("The workflow has problems.", 400));
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
 
         cut.On("button#save", each => each.Click());
 
@@ -295,9 +295,9 @@ public sealed class ProjectEditorTests : ClientTestContext
     public async Task Canvas_LinkDropped_AddsTheLink()
     {
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         cut.On("#add-widget", each => each.Click());
-        cut.On("[data-widget='flowchemy.text-output']", each => each.Click());
+        cut.OnWidget("flowchemy.text-output", each => each.Click());
 
         await cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.LinkDropped("text-input", "text", "text-output", "text", null));
 
@@ -506,7 +506,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     public void Canvas_DropFromThePanel_AddsWhereDropped()
     {
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.llm-chat']", each => each.DragStart());
+        cut.OnWidget("flowchemy.llm-chat", each => each.DragStart());
 
         cut.On("#canvas", each => each.Drop(new Microsoft.AspNetCore.Components.Web.DragEventArgs { OffsetX = 400, OffsetY = 300 }));
         cut.On("#canvas", each => each.Drop(new Microsoft.AspNetCore.Components.Web.DragEventArgs { OffsetX = 400, OffsetY = 300 }));
@@ -520,7 +520,7 @@ public sealed class ProjectEditorTests : ClientTestContext
     {
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
 
         Navigation.NavigateTo("projects");
         dialogs.WaitForAssertion(() => Assert.Contains("Leave without saving?", dialogs.Markup, StringComparison.Ordinal));
@@ -548,7 +548,7 @@ public sealed class ProjectEditorTests : ClientTestContext
         };
         var dialogs = RenderHosts();
         var cut = RenderPage();
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
 
         Navigation.NavigateTo("projects");
         await ClickButtonAsync(dialogs, "Leave");

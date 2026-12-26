@@ -1,4 +1,5 @@
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -12,7 +13,7 @@ namespace NeuRail.Widgets.Loaders;
 /// through the store's search index; its Documents output loads the files themselves. A file uploaded to the project is
 /// the alternative to a store (R9.7): it has documents and no knowledge, since only a store has an index.
 /// </summary>
-[Widget(TypeId, "Data Source", "Loaders", Icon = "Storage", Keywords = "files, document loader, pdf, upload, knowledge, store, rag, search",
+[Widget(TypeId, "Data Source", WidgetCategories.Gather, Icon = "Storage", Keywords = "files, document loader, pdf, upload, knowledge, store, rag, search",
     Description = "A document store's files, or an uploaded file: as documents, and as knowledge that Chat searches.")]
 [Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.",
     Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]

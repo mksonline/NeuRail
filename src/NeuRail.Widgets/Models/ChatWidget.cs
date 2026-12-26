@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
@@ -16,7 +17,7 @@ namespace NeuRail.Widgets.Models;
 /// the Question input or, in the run panel's Chat tab, from the message; a follow-up is first rewritten into a full
 /// question using the conversation. Passages go to the model as quoted data, never as instructions.
 /// </summary>
-[Widget("flowchemy.chat", "Chat", "Models", Icon = "Forum", Keywords = "ai, llm, rag, question, answer, citations, knowledge",
+[Widget("flowchemy.chat", "Chat", WidgetCategories.Think, Icon = "Forum", Keywords = "ai, llm, rag, question, answer, citations, knowledge",
     Description = "Answers questions from the knowledge linked to it, and cites the files it used.")]
 public sealed partial class ChatWidget : ModelWidgetBase
 {

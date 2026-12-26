@@ -1,5 +1,6 @@
 using System.Text;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
@@ -15,7 +16,7 @@ namespace NeuRail.Widgets.Stores;
 /// name. It never overwrites: when a name is taken it adds a number, or stops (<see cref="StoreFileSaver"/>). A file goes
 /// only to a store labelled at least as high as the file (FCH5015).
 /// </summary>
-[Widget("flowchemy.save-to-store", "Save to Store", "Outputs", PublishesResult = true, Icon = "SaveAlt", Keywords = "save, deliver, file, write, document store",
+[Widget("flowchemy.save-to-store", "Save to Store", WidgetCategories.Shape, PublishesResult = true, Icon = "SaveAlt", Keywords = "save, deliver, file, write, document store",
     Description = "Adds text, or the files other widgets made, as new files to a document store that reads and adds. It never overwrites a file.")]
 public sealed class SaveToStoreWidget : WidgetBase
 {

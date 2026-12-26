@@ -114,8 +114,12 @@ internal static class ProjectEndpoints
         var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
             .ToLookup(workflow => workflow.ProjectId);
         var names = await UserNames.OfAsync(db, items.Select(project => project.UpdatedBy), cancellationToken);
-        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog, names, reading))], total, served, size));
+        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => WithoutVariables(ToDto(project, workflows[project.Id], catalog, names, reading)))], total, served, size));
     }
+
+    // A project's variables can be a megabyte, and no list shows them: GET /projects/{id} has them.
+    private static ProjectDto WithoutVariables(ProjectDto project) =>
+        project.Configuration?.Variables is null ? project : project with { Configuration = project.Configuration with { Variables = null } };
 
     private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, WorkflowReading reading, CancellationToken cancellationToken) =>
         await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is { } project

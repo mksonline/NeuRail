@@ -36,6 +36,18 @@ public sealed class SecretPropertiesTests
         Assert.Equal((IssueCodes.SecretInProperty, "widgets[0].result", "llm: the name of its result holds what looks like a secret."), (issue.Code, issue.Path, issue.Message));
     }
 
+    // A row of Variables is a name and a value; a reference to a key is where the value belongs (R9.9).
+    [Theory]
+    [InlineData("Password", "Hunter2!x", 1)]
+    [InlineData("Password", "$api:Crm", 0)]
+    [InlineData("Region", "Hunter2!x", 0)]
+    public void Find_ARowNamedAfterASecret_CountsItsName(string name, string value, int expected)
+    {
+        var rows = new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = name, ["value"] = value }) };
+
+        Assert.Equal(expected, SecretProperties.Find(Workflow(Node("start", null, rows)), IssueSeverity.Warning).Count);
+    }
+
     [Fact]
     public void Find_KeyInsideAListOrObject_IsFoundAndNamedAfterTheWidgetId()
     {

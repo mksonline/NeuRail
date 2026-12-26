@@ -79,7 +79,7 @@
         "name": { "type": "string", "maxLength": 200, "description": "The name the result is shown under; may use $var:Name." },
         "outputs": {
           "type": "object",
-          "maxProperties": 20,
+          "maxProperties": 51,
           "description": "The outputs to show, by port id, each with its name (empty for none).",
           "additionalProperties": { "type": "string", "maxLength": 200 }
         }
@@ -108,7 +108,8 @@
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
           "uniqueItems": true,
           "description": "Where a run pauses (DEC-070): \"before\" or a checkpoint's name, such as \"before-query\". Saved from M11.2; runs pause from M12."
-        }
+        },
+        "collapsed": { "type": "boolean", "default": false, "description": "Whether the card is collapsed on the canvas. Part of the view: it makes no new version." }
       }
     },
     "inputSettings": {

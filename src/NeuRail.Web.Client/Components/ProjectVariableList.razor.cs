@@ -7,8 +7,6 @@ namespace NeuRail.Web.Client.Components;
 /// <summary>The project's variables in its Configuration (R9.8): a name, a type and a value each. The server checks them again when they are saved.</summary>
 public sealed partial class ProjectVariableList
 {
-    private static readonly VariableType[] Types = [VariableType.Text, VariableType.LongText, VariableType.Number, VariableType.YesNo];
-
     /// <summary>The variables.</summary>
     [Parameter]
     public IReadOnlyList<ProjectVariable> Variables { get; set; } = [];

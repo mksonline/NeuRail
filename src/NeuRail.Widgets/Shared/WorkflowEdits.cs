@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 
@@ -28,7 +30,7 @@ internal static class WorkflowEdits
     public static WidgetNode Retyped(this WorkflowDocument workflow, WidgetNode node, string type, int version, string oldName)
     {
         var readByName = string.IsNullOrWhiteSpace(node.Label)
-            && workflow.Widgets.Any(each => each.Properties?.Any(property => Reads(property.Value, oldName)) == true);
+            && workflow.Widgets.Any(each => Reads(each.Properties, oldName));
         return node with { Type = type, Version = version, Label = readByName ? oldName : node.Label };
     }
 
@@ -42,6 +44,9 @@ internal static class WorkflowEdits
         return node with { Result = (node.Result ?? new ResultSettings()) with { Show = null, Outputs = outputs } };
     }
 
+    /// <summary>Whether a frame holds the widget as a step.</summary>
+    public static bool HoldsInFrame(this WorkflowDocument workflow, string id) => workflow.Frames?.Any(frame => frame.Widgets.Contains(id)) == true;
+
     /// <summary>A text property, trimmed; empty when it isn't set or isn't text.</summary>
     public static string Text(this WidgetNode node, string property) =>
         node.Properties?[property] is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() : string.Empty;
@@ -52,6 +57,10 @@ internal static class WorkflowEdits
     /// <summary>Whether a link's end is a port of the widget.</summary>
     public static bool Touches(string end, string id) => end.StartsWith(id + ".", StringComparison.Ordinal);
 
-    private static bool Reads(JsonNode? value, string name) =>
-        value?.ToJsonString() is { } text && text.Contains("steps", StringComparison.OrdinalIgnoreCase) && text.Contains(name, StringComparison.OrdinalIgnoreCase);
+    // Every old node of a workflow asks this of every other one, so each node's properties are gone through once per name.
+    private static readonly ConditionalWeakTable<JsonObject, ConcurrentDictionary<string, bool>> ReadNames = [];
+
+    private static bool Reads(JsonObject? properties, string name) => properties is not null
+        && ReadNames.GetOrCreateValue(properties).GetOrAdd(name, _ => properties.Any(property => property.Value?.ToJsonString() is { } text
+            && text.Contains("steps", StringComparison.OrdinalIgnoreCase) && text.Contains(name, StringComparison.OrdinalIgnoreCase)));
 }

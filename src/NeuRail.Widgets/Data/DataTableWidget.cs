@@ -1,5 +1,6 @@
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
@@ -14,7 +15,7 @@ namespace NeuRail.Widgets.Data;
 /// <c>SELECT</c>; or a CSV file or an Excel sheet in a document store. The read itself happens in <see cref="IDataTableSource"/>, which
 /// refuses anything but a single read before it reaches the database and caps rows and time.
 /// </summary>
-[Widget(TypeId, "Data Table", "Data", Icon = "TableChart", Keywords = "database, query, csv, excel, xlsx, sqlite, sql server, rows",
+[Widget(TypeId, "Data Table", WidgetCategories.Gather, Icon = "TableChart", Keywords = "database, query, csv, excel, xlsx, sqlite, sql server, rows",
     Description = "Reads rows from a database (SQLite, SQL Server), a CSV file or an Excel sheet, as a table with typed columns.")]
 [OneOf(nameof(Connection), nameof(Store), nameof(Path), nameof(Sheet),
     Message = "Choose a database or a file in a store, not both.", Recommendation = "Clear the database, or clear the store, the file and the sheet.")]

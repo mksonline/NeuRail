@@ -572,7 +572,7 @@ public sealed class DoodleVideoWidgetTests
     {
         var descriptor = WidgetDescriptor.Create<DoodleVideoWidget>();
 
-        Assert.Equal((DoodleVideoWidget.TypeId, "Media"), (descriptor.TypeId, descriptor.Category));
+        Assert.Equal((DoodleVideoWidget.TypeId, "Shape"), (descriptor.TypeId, descriptor.Category));
         Assert.Equal([("ffmpeg", false), ("local-voice", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
         Assert.NotNull(descriptor.DraftProfile);
         Assert.Equal(["deck", "videoStoryboardText"], descriptor.Inputs.Select(port => port.Id));

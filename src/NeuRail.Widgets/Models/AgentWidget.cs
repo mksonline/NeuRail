@@ -1,3 +1,4 @@
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared.ModelCalls;
@@ -11,7 +12,7 @@ namespace NeuRail.Widgets.Models;
 /// started the run allowed that one call. In the frame of a <see cref="LeadAgentWidget"/> it is a helper: the lead's task is
 /// its question, and it also counts in the lead's budget (DEC-145).
 /// </summary>
-[Widget("flowchemy.agent", "Agent", "Models", Icon = "SupportAgent", Keywords = "ai, llm, model, tools, assistant, automate, function calling, research",
+[Widget("flowchemy.agent", "Agent", WidgetCategories.Think, Icon = "SupportAgent", Keywords = "ai, llm, model, tools, assistant, automate, function calling, research",
     Description = "Lets a model answer a question with the tools you list. It asks you before it changes anything, and stops at its budget.")]
 public sealed class AgentWidget : ModelWidgetBase, IFrameHelperWidget
 {

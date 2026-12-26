@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace NeuRail.Core.Model;
 
@@ -42,4 +43,11 @@ public sealed record WidgetNode
     /// stops at breakpoints pauses at them (DEC-081). <see langword="null"/> when none is set.
     /// </summary>
     public IReadOnlyList<string>? Breakpoints { get; init; }
+
+    /// <summary>
+    /// Whether the card is collapsed on the canvas (R9.16): it shows its name, ports, links, run status and problems.
+    /// Part of the view, like the pan and zoom, so it isn't in the hash that names a version (DEC-153).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Collapsed { get; init; }
 }

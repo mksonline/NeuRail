@@ -48,11 +48,15 @@ public static class SecretProperties
         ValidationIssue Issue(string message, string path) => new(IssueCodes.SecretInProperty, severity, message, Recommendation) { Path = path };
     }
 
+    private static string? TextOf(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
     // Any text inside the value counts, however deep: a header list, a table of parameters, a correction.
     private static bool HoldsSecret(JsonNode? value) => value switch
     {
         JsonValue text when text.TryGetValue<string>(out var content) => SecretText.HoldsTypedSecret(content),
-        JsonObject fields => fields.Any(field => HoldsSecret(field.Value)),
+        // A row of Variables is a name with a value: "Password" says what its value is (R9.9).
+        JsonObject fields => fields.Any(field => HoldsSecret(field.Value))
+            || (TextOf(fields["name"]) is { } name && TextOf(fields["value"]) is { } held && SecretText.HoldsTypedSecret($"{name}={held}")),
         JsonArray items => items.Any(HoldsSecret),
         _ => false,
     };
