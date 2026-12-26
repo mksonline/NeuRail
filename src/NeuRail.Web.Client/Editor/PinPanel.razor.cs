@@ -1,6 +1,5 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
-using NeuRail.Core.Model;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -34,8 +33,8 @@ public sealed partial class PinPanel
     [Inject]
     private ISnackbar Snackbar { get; set; } = default!;
 
-    // Only text and table outputs take pins (P1).
-    private List<PortDescriptor> Ports => [.. Node.Outputs.Where(port => port.DataType == BuiltInDataTypes.Text.Id || IsTable(port))];
+    // Only text and table outputs take pins (P1); an answer, such as a Hub's, is pinned as its text (DEC-173).
+    private List<PortDescriptor> Ports => [.. Node.Outputs.Where(port => port.DataType == BuiltInDataTypes.Text.Id || port.DataType == BuiltInDataTypes.Answer.Id || IsTable(port))];
 
     private static bool IsTable(PortDescriptor port) => port.DataType == BuiltInDataTypes.Table.Id;
 
@@ -52,7 +51,7 @@ public sealed partial class PinPanel
         _saving = true;
         try
         {
-            await Editor.PinAsync(Session.ProjectId, WorkflowDocument.MainId, Node.Id, port.Id, new PinInputDto(port.DataType, _draft), CancellationToken.None);
+            await Editor.PinAsync(Session.ProjectId, Session.WorkflowId, Node.Id, port.Id, new PinInputDto(IsTable(port) ? BuiltInDataTypes.Table.Id : BuiltInDataTypes.Text.Id, _draft), CancellationToken.None);
             _editing = null;
             await ReloadAsync();
         }
@@ -70,7 +69,7 @@ public sealed partial class PinPanel
     {
         try
         {
-            await Editor.UnpinAsync(Session.ProjectId, WorkflowDocument.MainId, Node.Id, port.Id, CancellationToken.None);
+            await Editor.UnpinAsync(Session.ProjectId, Session.WorkflowId, Node.Id, port.Id, CancellationToken.None);
             await ReloadAsync();
         }
         catch (ApiException exception)
@@ -79,5 +78,5 @@ public sealed partial class PinPanel
         }
     }
 
-    private async Task ReloadAsync() => Session.SetPins(await Editor.GetPinsAsync(Session.ProjectId, WorkflowDocument.MainId, CancellationToken.None));
+    private async Task ReloadAsync() => Session.SetPins(await Editor.GetPinsAsync(Session.ProjectId, Session.WorkflowId, CancellationToken.None));
 }

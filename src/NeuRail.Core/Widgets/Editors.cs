@@ -57,6 +57,12 @@ public static class Editors
     /// <summary>An assistant picker, inferred for <see cref="AssistantRef"/> properties (R1.36).</summary>
     public const string Assistant = "assistant";
 
+    /// <summary>
+    /// A picker of the project's agents, inferred for <see cref="AgentRef"/> properties (R10.6, DEC-172): it offers the
+    /// agents the project has, makes a new one and opens one to change it.
+    /// </summary>
+    public const string Agent = "agent";
+
     /// <summary>A tool picker, inferred for <see cref="ToolRef"/> properties (R1.37).</summary>
     public const string Tool = "tool";
 

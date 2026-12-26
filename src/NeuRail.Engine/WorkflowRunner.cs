@@ -149,14 +149,14 @@ public sealed class WorkflowRunner
 
         var outputs = new Dictionary<(string WidgetId, string PortId), object>();
         var references = new RunReferences(
-            _services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs, options.ProjectVariables);
+            _services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs, options.ProjectVariables, options.Agents);
         var state = new RunState(
             runId,
             workspaceId,
             options,
             outputs,
             references,
-            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger) { Variables = references })
+            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger) { Variables = references, Agents = options.Agents })
         {
             Pinned = pinned,
             ArtifactBudget = new RunArtifactBudget(_options.MaxArtifactBytesPerRun),

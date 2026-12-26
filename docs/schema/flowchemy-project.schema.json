@@ -27,7 +27,28 @@
         "credentials": { "$ref": "#/$defs/names" },
         "assistants": { "$ref": "#/$defs/names" },
         "stores": { "$ref": "#/$defs/names" },
-        "variables": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/projectVariable" }, "description": "The variables the project's workflows share (DEC-161), read as $var:Name. Never a secret: this file holds them in clear." }
+        "variables": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/projectVariable" }, "description": "The variables the project's workflows share (DEC-161), read as $var:Name. Never a secret: this file holds them in clear." },
+        "agents": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/agent" }, "description": "The agents the project's workflows share (DEC-172): a widget names one in an agent property. Never a secret: an agent names its assistant, and the assistant's key stays in the vault." }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["name"],
+      "description": "An agent: who does a piece of work. Its name is unique in the project, ignoring case.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "purpose": { "type": "string", "maxLength": 500, "description": "What it is for, on one line; a lead that splits a task among agents chooses by it." },
+        "assistant": { "type": "string", "maxLength": 100, "description": "The assistant of the workspace it talks through, by name." },
+        "model": { "type": "string", "maxLength": 200, "description": "Without it, the assistant's first model." },
+        "role": { "type": "string", "description": "A role id, such as \"critic\"." },
+        "roleDials": { "type": "object", "maxProperties": 20, "additionalProperties": { "type": "string", "maxLength": 10 }, "description": "The role's dials, each with its level." },
+        "instructions": { "type": "string", "maxLength": 20000, "description": "Added after the role's instructions." },
+        "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+        "tools": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 100 }, "description": "The tools of the workspace it may call, by name." },
+        "maxOutputTokens": { "type": "integer", "minimum": 1, "description": "The most tokens of one reply." },
+        "maxSteps": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many tool calls it may make; without it, 10." },
+        "maxTokens": { "type": "integer", "minimum": 1000, "maximum": 10000000, "description": "What it may read and write in all; without it, 50,000." },
+        "askBeforeEveryCall": { "type": "boolean", "description": "Ask before every tool call; a tool that may change something always asks." }
       }
     },
     "projectVariable": {

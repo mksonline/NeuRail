@@ -1,14 +1,13 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
-using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Infrastructure.Tests.Tables;
 
-/// <summary>One run of Chat on a host's own table source, with the Echo model.</summary>
+/// <summary>One question to a Conversation whose Hub links tables of a host's own table source, with the Echo model. It was Chat's run before the Hub (DEC-173).</summary>
 /// <param name="Asked">The reads it asked the source for.</param>
 /// <param name="Sent">Every message the model was sent.</param>
 /// <param name="Told">The instructions, with the pack.</param>
@@ -19,31 +18,20 @@ internal sealed record ChatRun(IReadOnlyList<DataTableQuery> Asked, string Sent,
     /// <summary>Everything that leaves the widget: to the model, to the answer and to the trace.</summary>
     public string Everything => Sent + Answer + Traced;
 
-    /// <summary>Runs Chat with the tables linked.</summary>
+    /// <summary>Asks a Conversation whose Hub has the tables linked.</summary>
     /// <param name="host">The host whose table source reads.</param>
-    /// <param name="ontology">The ontology linked to Chat; <see langword="null"/> to use the tables' own.</param>
+    /// <param name="ontology">The Hub's Blueprint; <see langword="null"/> to use the tables' own ontology.</param>
     /// <param name="question">The question.</param>
     /// <param name="tables">The linked tables.</param>
     public static async Task<ChatRun> AskAsync(TestHost host, OntologyDocument? ontology, string question, params TableSource[] tables)
     {
         await using var scope = host.CreateScope();
         var asked = new AskedTables(scope.ServiceProvider.GetRequiredService<IDataTableSource>());
-        var harness = new WidgetTestHarness<ChatWidget>(
-            w =>
-            {
-                w.Credential = new CredentialRef("Local");
-                w.Model = "llama3.2";
-            },
-            services => services.AddSingleton<IDataTableSource>(asked).AddSingleton(scope.ServiceProvider.GetRequiredService<IOntologies>()));
-        foreach (var table in tables)
-        {
-            harness.WithInput(w => w.Tables, table);
-        }
-
-        if (ontology is not null)
-        {
-            harness.WithInput(w => w.Ontology, ontology);
-        }
+        var harness = new WidgetTestHarness<ConversationWidget>(
+            null,
+            services => services.AddSingleton<IDataTableSource>(asked).AddSingleton(scope.ServiceProvider.GetRequiredService<IOntologies>()))
+            .WithAgent(TestAgents.On("Local", "llama3.2"))
+            .WithInput(w => w.Hub, new HubValue { Agent = "Agent", Tables = tables, Blueprint = ontology });
 
         await harness.WithInput(w => w.Question, question).RunAsync(TestContext.Current.CancellationToken);
 

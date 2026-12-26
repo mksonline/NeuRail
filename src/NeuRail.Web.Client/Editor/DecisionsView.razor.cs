@@ -1,5 +1,4 @@
 using NeuRail.Core.Artifacts;
-using NeuRail.Core.Model;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 
@@ -99,7 +98,7 @@ public sealed partial class DecisionsView : IDisposable
         _loadedRevision = Session.ArtifactsRevision;
         try
         {
-            var found = await Editor.GetDecisionsAsync(Session.ProjectId, WorkflowDocument.MainId, CancellationToken.None);
+            var found = await Editor.GetDecisionsAsync(Session.ProjectId, Session.WorkflowId, CancellationToken.None);
             _rows = [.. found.Widgets
                 .SelectMany(widget => widget.Decisions.Select(decision => new Row(widget.WidgetId, decision.ArtifactId, decision.Masked, decision.Inference)))
                 .OrderBy(row => row.Inference.Status == InferenceStatus.Stale ? 0 : 1)

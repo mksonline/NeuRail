@@ -38,8 +38,8 @@ public sealed class LeadRunApiTests : IAsyncLifetime
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Teams");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local"), Ct);
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local", Ct);
+        await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-0000", Ct);
         await AddToolAsync("find_order", onlyReads: true);
         await AddToolAsync("add_note", onlyReads: false);
     }
@@ -147,8 +147,9 @@ public sealed class LeadRunApiTests : IAsyncLifetime
         var completed = await run.NextAsync<RunCompleted>();
 
         Assert.Equal(RunStatus.Failed, completed.Status);
-        var index = Team().Widgets.ToList().FindIndex(node => node.Id == outside);
-        Assert.Contains(completed.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Path!.StartsWith($"widgets[{index}]", StringComparison.Ordinal));
+        // Said where the agent is named: on the lead itself, and for a helper on the Agent card its Hub got (DEC-173).
+        var named = outside == "lead" ? "lead" : $"{outside}-agent";
+        Assert.Contains(completed.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == named && issue.Path!.EndsWith(".properties.agent", StringComparison.Ordinal));
         Assert.Empty(_model.Requests);
     }
 

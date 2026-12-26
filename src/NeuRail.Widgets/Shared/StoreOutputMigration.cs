@@ -81,7 +81,7 @@ public abstract class StoreOutputMigration : IWidgetMigration
         string message;
         if (store.Length > 0)
         {
-            var saveId = FreeId(workflow, node.Id + "-save");
+            var saveId = WorkflowEdits.FreeId(workflow, node.Id + "-save");
             var saveProperties = new JsonObject
             {
                 [StoreProperty] = store,
@@ -152,18 +152,6 @@ public abstract class StoreOutputMigration : IWidgetMigration
 
     private static string Text(JsonObject properties, string name) =>
         properties[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() : string.Empty;
-
-    private static string FreeId(WorkflowDocument workflow, string wanted)
-    {
-        var stem = wanted.Length > 60 ? wanted[..60] : wanted;
-        var candidate = stem;
-        for (var number = 2; workflow.Widgets.Any(node => node.Id == candidate); number++)
-        {
-            candidate = $"{stem}-{number}";
-        }
-
-        return candidate;
-    }
 
     // Where the deck feeding this widget was saved: the Presentation's store and folder, before or after its own upgrade.
     private static (string Store, string Folder)? DeckSave(WorkflowDocument workflow, WidgetNode node)

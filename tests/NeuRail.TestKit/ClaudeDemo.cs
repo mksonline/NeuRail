@@ -6,14 +6,17 @@ namespace NeuRail.TestKit;
 
 /// <summary>
 /// The files of the Claude demo (Iteration 7's demo steps 1 to 3, prepared in Iteration 8): one project with three
-/// workflows that name a Claude credential, and the two tools its agents use. <c>scripts/make-claude-demo.cs</c> writes
+/// workflows that name a Claude assistant, and the two tools its agents use. <c>scripts/make-claude-demo.cs</c> writes
 /// them into a folder; <c>docs/help/claude-demo.md</c> is the walkthrough. No file holds a key: the key lives only in
-/// the credential the owner creates.
+/// the assistant and the credential the owner creates.
 /// </summary>
 public static class ClaudeDemo
 {
-    /// <summary>The name of the credential every workflow of the demo uses: the one place the key goes.</summary>
-    public const string CredentialName = "Claude demo";
+    /// <summary>The name of the assistant every workflow of the demo uses.</summary>
+    public const string AssistantName = "Claude demo";
+
+    /// <summary>The name of the vault credential the assistant uses: the one place the key goes.</summary>
+    public const string KeyName = "Claude_demo";
 
     /// <summary>What the walkthrough shows where the key goes. It is no key and can't be mistaken for one.</summary>
     public const string KeyPlaceholder = "PASTE-YOUR-CLAUDE-KEY-HERE";
@@ -27,7 +30,7 @@ public static class ClaudeDemo
     /// <summary>The file the tool <c>add_note</c> writes to, in the demo folder.</summary>
     public const string NotesFile = "notes.txt";
 
-    /// <summary>The id of the workflow with Claude in an LLM Chat.</summary>
+    /// <summary>The id of the workflow with Claude in a Hub.</summary>
     public const string ChatWorkflow = "chat";
 
     /// <summary>The id of the workflow with one Agent and two tools.</summary>
@@ -51,15 +54,38 @@ public static class ClaudeDemo
         public string File => $"tools/{Name}.ps1";
     }
 
-    /// <summary>The project: three workflows on the credential <see cref="CredentialName"/>.</summary>
+    /// <summary>The agent of the first workflow's Hub and of the lead: it only names the assistant and the model.</summary>
+    public const string PlainAgent = "Claude";
+
+    /// <summary>The agent of the second workflow, with both tools.</summary>
+    public const string OrderAgent = "Order agent";
+
+    /// <summary>The lead's helper that looks orders up.</summary>
+    public const string ClerkAgent = "Order clerk";
+
+    /// <summary>The lead's helper that adds notes.</summary>
+    public const string WriterAgent = "Note writer";
+
+    /// <summary>The project: three workflows whose agents talk through the assistant <see cref="AssistantName"/>.</summary>
     /// <returns>The project.</returns>
     public static ProjectDocument Project() => new()
     {
         Name = "Claude demo",
-        Description = $"Claude in an LLM Chat, an Agent with two tools and a Lead Agent with two helpers. Every model widget uses the credential \"{CredentialName}\": put your key there. Walkthrough: docs/help/claude-demo.md.",
+        Description = $"Claude in a Hub, an agent with two tools in a Hub, and a Lead Agent with two helpers. The project's four agents use the assistant \"{AssistantName}\", whose key is the credential \"{KeyName}\": put your key there. Walkthrough: docs/help/claude-demo.md.",
         Category = "Demos",
+        Configuration = new ProjectConfiguration { Agents = Agents() },
         Workflows = [Chat(), Agent(), Lead()],
     };
+
+    /// <summary>The project's agents (DEC-172): every one on <see cref="AssistantName"/> and <see cref="Model"/>.</summary>
+    /// <returns>The agents.</returns>
+    public static IReadOnlyList<AgentDefinition> Agents() =>
+    [
+        OnClaude(PlainAgent),
+        OnClaude(OrderAgent) with { Tools = ["find_order", "add_note"] },
+        OnClaude(ClerkAgent) with { Purpose = "Finds an order by its number and says its status and whether it is late.", Tools = ["find_order"] },
+        OnClaude(WriterAgent) with { Purpose = "Adds a note to an order. Give it the order's number and what the note should say.", Tools = ["add_note"] },
+    ];
 
     /// <summary>The two tools: <c>find_order</c> only reads, <c>add_note</c> writes a line to a file in the folder.</summary>
     /// <param name="folder">The demo folder, where <see cref="NotesFile"/> is.</param>
@@ -131,7 +157,7 @@ public static class ClaudeDemo
             string.Empty,
             "Follow the walkthrough in the repository: `docs/help/claude-demo.md`.",
             string.Empty,
-            $"- `{ProjectFile}`: the project to import. Its three workflows use the credential **{CredentialName}**.",
+            $"- `{ProjectFile}`: the project to import. Its four agents use the assistant **{AssistantName}**, which uses the credential **{KeyName}**.",
             $"- The key goes into that credential only, in NeuRail under Credentials, where the walkthrough shows `{KeyPlaceholder}`. No file here holds a key, and none should.",
             $"- `{NotesFile}`: where the tool `add_note` writes.",
             string.Empty,
@@ -160,13 +186,14 @@ public static class ClaudeDemo
     private static WorkflowDocument Chat() => new()
     {
         Id = ChatWorkflow,
-        Name = "1 Claude in LLM Chat",
+        Name = "1 Claude in a Hub",
         Widgets =
         [
             Variables("question", 80, 120, "Question", "In two sentences: what is a visual workflow builder good for?"),
-            Node("claude", "flowchemy.llm-chat", "Claude", 380, 120, OnClaude()) with { Result = new ResultSettings { Name = "Claude's answer" } },
+            Card("claude-agent", 80, 320, PlainAgent),
+            Hub("claude", "Claude", 380, 120, "Claude's answer"),
         ],
-        Links = [new Link("question.question", "claude.prompt")],
+        Links = [new Link("question.question", "claude.brief"), new Link("claude-agent.out", "claude.agent")],
     };
 
     private static WorkflowDocument Agent() => new()
@@ -176,9 +203,10 @@ public static class ClaudeDemo
         Widgets =
         [
             Variables("question", 80, 120, "Question", "Look up order 1042. If it is late, add a note to it that the customer must be told the new date. Then say what you found and what you did."),
-            Node("agent", "flowchemy.agent", "Order agent", 380, 120, OnClaude(new JsonObject { ["tools"] = new JsonArray("find_order", "add_note") })) with { Result = new ResultSettings { Name = "The agent's answer" } },
+            Card("order-agent", 80, 320, OrderAgent),
+            Hub("agent", "Order agent", 380, 120, "The agent's answer"),
         ],
-        Links = [new Link("question.question", "agent.question")],
+        Links = [new Link("question.question", "agent.brief"), new Link("order-agent.out", "agent.agent")],
     };
 
     private static WorkflowDocument Lead() => new()
@@ -188,34 +216,34 @@ public static class ClaudeDemo
         Widgets =
         [
             Variables("task", 80, 160, "Task", "Find out whether order 1042 is late. If it is, have a note added to it that the customer must be told the new date. Then say who did what."),
-            Node("lead", "flowchemy.lead-agent", "Lead", 380, 160, OnClaude()) with { Result = new ResultSettings { Name = "The lead's answer" } },
-            Node("clerk", "flowchemy.agent", "Order clerk", 420, 420, OnClaude(new JsonObject
-            {
-                ["purpose"] = "Finds an order by its number and says its status and whether it is late.",
-                ["tools"] = new JsonArray("find_order"),
-            })),
-            Node("writer", "flowchemy.agent", "Note writer", 760, 420, OnClaude(new JsonObject
-            {
-                ["purpose"] = "Adds a note to an order. Give it the order's number and what the note should say.",
-                ["tools"] = new JsonArray("add_note"),
-            })),
+            Node("lead", "flowchemy.lead-agent", "Lead", 380, 160, Names(PlainAgent)) with { Version = 2, Result = new ResultSettings { Name = "The lead's answer" } },
+            Hub("clerk", "Order clerk", 420, 420, null),
+            Hub("writer", "Note writer", 760, 420, null),
+            Card("clerk-agent", 420, 820, ClerkAgent),
+            Card("writer-agent", 760, 820, WriterAgent),
         ],
         Links =
         [
             new Link("task.task", "lead.task"),
-            new Link("lead.toHelpers", "clerk.question"), new Link("clerk.answer", "lead.fromHelpers"),
-            new Link("lead.toHelpers", "writer.question"), new Link("writer.answer", "lead.fromHelpers"),
+            new Link("lead.toHelpers", "clerk.brief"), new Link("clerk.answer", "lead.fromHelpers"),
+            new Link("lead.toHelpers", "writer.brief"), new Link("writer.answer", "lead.fromHelpers"),
+            new Link("clerk-agent.out", "clerk.agent"), new Link("writer-agent.out", "writer.agent"),
         ],
         Frames = [new Frame { Id = "team", Owner = "lead", Position = new Position(380, 360), Size = new CanvasSize(720, 384), Widgets = ["clerk", "writer"] }],
     };
 
-    private static JsonObject OnClaude(JsonObject? more = null)
+    private static AgentDefinition OnClaude(string name) => new() { Name = name, Assistant = AssistantName, Model = Model };
+
+    private static JsonObject Names(string agent) => new() { ["agent"] = agent };
+
+    // An Agent card: it names an agent of the project, and its link gives the agent to a Hub (DEC-173).
+    private static WidgetNode Card(string id, double x, double y, string agent) => Node(id, "flowchemy.agent", null, x, y, Names(agent)) with { Version = 2 };
+
+    // A Hub: the agent linked to it answers its Brief. With a result name, its Answer is a result of the run.
+    private static WidgetNode Hub(string id, string label, double x, double y, string? result) => Node(id, "flowchemy.hub", label, x, y, []) with
     {
-        var properties = more ?? [];
-        properties["credential"] = CredentialName;
-        properties["model"] = Model;
-        return properties;
-    }
+        Result = result is null ? null : new ResultSettings { Outputs = new Dictionary<string, string> { ["answer"] = result } },
+    };
 
     private static WidgetNode Variables(string id, double x, double y, string name, string value) =>
         Node(id, "flowchemy.start", null, x, y, new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = name, ["value"] = value }) }) with { Version = 2 };

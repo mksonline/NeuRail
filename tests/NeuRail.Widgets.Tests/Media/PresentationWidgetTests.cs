@@ -7,6 +7,7 @@ using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Media;
 using NeuRail.Widgets.Media.Presentation;
+using NeuRail.Widgets.Tests.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Media;
@@ -63,6 +64,34 @@ public sealed class PresentationWidgetTests
         Assert.Equal("q3.pptx", harness.Output(w => w.DeckFile)!.Name);
         Assert.Equal("q3.pptx (2 slides)", Assert.Single(harness.Published).Title);
         Assert.Equal(["Sales › Orders: Quarter, Revenue › Actual, revenue › target"], harness.Output(w => w.Deck)!.Manifest.Slides[1].Sources);
+    }
+
+    [Fact]
+    public async Task Execute_AHubAndARequest_BuildsTheDeckFromTheStoryboardItsAgentWrites()
+    {
+        var model = new ScriptedChatClient(Header + "SLIDE 1 – Opening\n");
+        var harness = Harness(w => w.Request = "Three slides on the third quarter.", services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)))
+            .WithAgent(TestAgents.On("Local", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Q3 update", harness.Output(w => w.Deck)!.Manifest.Deck.Title);
+        var asked = model.Requests.Single().Messages.Last().Text!;
+        Assert.Contains("Three slides on the third quarter.", asked, StringComparison.Ordinal);
+        Assert.Contains("PRESENTATION", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_StoryboardTextAndAHub_UsesTheTextAndAsksNoModel()
+    {
+        var model = new ScriptedChatClient();
+        var harness = Harness(w => w.Request = "Unused: the storyboard is ready.", services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)))
+            .WithAgent(TestAgents.On("Local", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.StoryboardText, Header + "SLIDE 1 – Opening\n");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Q3 update", harness.Output(w => w.Deck)!.Manifest.Deck.Title);
+        Assert.Empty(model.Requests);
     }
 
     [Fact]

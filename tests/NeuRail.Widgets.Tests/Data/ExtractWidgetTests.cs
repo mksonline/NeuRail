@@ -9,7 +9,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Data;
 
-/// <summary>Extract (R2.11): JSON checked against the fields, one retry with the problems, empty values, cited lines.</summary>
+/// <summary>
+/// Data (R10.14; Extract until its version 2, R2.11): JSON checked against the fields, one retry with the problems, empty
+/// values, cited lines; the rows as a table and as JSON or XML; the agent of a Hub reads, and can answer a request first.
+/// </summary>
 public sealed class ExtractWidgetTests
 {
     private static readonly Document Acme = new("acme.md", "Service agreement\nClient: Acme Corp\nValue: CAD 12,000.00\nEnds: March 31, 2027");
@@ -154,7 +157,7 @@ public sealed class ExtractWidgetTests
     {
         var recorder = new OptionsRecorder();
         var harness = new WidgetTestHarness<ExtractWidget>(Configure, services => services.AddSingleton<IChatClientProvider>(recorder))
-            .WithInput(w => w.Documents, [Acme]);
+            .WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Documents, [Acme]);
 
         await harness.RunAsync(Token);
 
@@ -185,7 +188,7 @@ public sealed class ExtractWidgetTests
     [Fact]
     public void Validate_MisspeltType_SuggestsTheClosest()
     {
-        var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = new() { ["valueCad"] = "nubmer: the value" } };
+        var widget = new ExtractWidget { Fields = new() { ["valueCad"] = "nubmer: the value" } };
 
         var issue = Assert.Single(WidgetValidator.Validate(widget));
 
@@ -201,7 +204,7 @@ public sealed class ExtractWidgetTests
     [InlineData("client", "e.g.", "gives no example")]
     public void Validate_BadField_SaysWhy(string name, string spec, string expected)
     {
-        var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = new() { [name] = spec } };
+        var widget = new ExtractWidget { Fields = new() { [name] = spec } };
 
         Assert.Contains(WidgetValidator.Validate(widget), issue => issue.Message.Contains(expected, StringComparison.Ordinal));
     }
@@ -209,7 +212,7 @@ public sealed class ExtractWidgetTests
     [Fact]
     public void Validate_NoFieldsNoEntityAndABadName_ReportsEach()
     {
-        var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", RowPer = ExtractRows.Entity, Name = "1x" };
+        var widget = new ExtractWidget { RowPer = ExtractRows.Entity, Name = "1x" };
 
         var paths = WidgetValidator.Validate(widget).Select(issue => issue.Path).ToList();
 
@@ -221,7 +224,7 @@ public sealed class ExtractWidgetTests
     {
         var fields = Enumerable.Range(0, ExtractWidget.MaxFields + 1).ToDictionary(i => $"f{i}", _ => "text");
 
-        Assert.Contains(WidgetValidator.Validate(new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = fields }), issue => issue.Message.Contains("at most", StringComparison.Ordinal));
+        Assert.Contains(WidgetValidator.Validate(new ExtractWidget { Fields = fields }), issue => issue.Message.Contains("at most", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -243,15 +246,114 @@ public sealed class ExtractWidgetTests
         Assert.Equal(expected, ExtractReply.OnLine((decimal)number, line));
 
     [Fact]
-    public void Descriptor_Shape_HasDocumentsInTableOutAndTheModelProperties()
+    public void Descriptor_Shape_IsDataWithAHubDocumentsAndTextInAndATableAndTextOut()
     {
         var descriptor = Core.Descriptors.WidgetDescriptor.Create(typeof(ExtractWidget));
 
-        Assert.Equal(("flowchemy.extract", "Shape"), (descriptor.TypeId, descriptor.Category));
-        Assert.Equal("documents", Assert.Single(descriptor.Inputs).DataType);
-        Assert.Equal("table", Assert.Single(descriptor.Outputs).DataType);
+        Assert.Equal(("flowchemy.extract", 3, "Data", "Shape"), (descriptor.TypeId, descriptor.Version, descriptor.Name, descriptor.Category));
+        Assert.Equal([("hub", "hub"), ("documents", "documents"), ("text", "text")], descriptor.Inputs.Select(port => (port.Id, port.DataType)));
+        Assert.All(descriptor.Inputs, port => Assert.False(port.Required));
+        Assert.Equal([("table", "table"), ("data", "text")], descriptor.Outputs.Select(port => (port.Id, port.DataType)));
         Assert.Contains(descriptor.Properties, property => property.Id == "fields");
-        Assert.Contains(descriptor.Properties, property => property.Id == "credential");
+        Assert.Contains(descriptor.Properties, property => property.Id == "format");
+        Assert.DoesNotContain(descriptor.Properties, property => property.Id is "agent" or "credential" or "model" or "assistant");
+    }
+
+    [Fact]
+    public async Task Execute_Always_GivesTheRowsAsJsonTypedAsTheFieldsAre()
+    {
+        var harness = Harness([Acme, Globex]);
+
+        await harness.RunAsync(Token);
+
+        var table = harness.Output(w => w.Table)!;
+        var list = System.Text.Json.Nodes.JsonNode.Parse(harness.Output(w => w.Data)!)!.AsArray();
+        Assert.Equal(table.Rows.Count, list.Count);
+        Assert.Equal(table.Columns.Select(column => column.Name), list[0]!.AsObject().Select(pair => pair.Key));
+        Assert.Equal(Acme.Name, (string?)list[0]!["document"]);
+    }
+
+    [Fact]
+    public async Task Execute_FormatXml_GivesARowElementPerRow()
+    {
+        var harness = Harness([Acme, Globex], w => w.Format = DataFormat.Xml);
+
+        await harness.RunAsync(Token);
+
+        var xml = System.Xml.Linq.XDocument.Parse(harness.Output(w => w.Data)!);
+        Assert.Equal("rows", xml.Root!.Name.LocalName);
+        Assert.Equal(harness.Output(w => w.Table)!.Rows.Count, xml.Root.Elements("row").Count());
+        Assert.Equal(Globex.Name, xml.Root.Elements("row").Last().Element("document")!.Value);
+    }
+
+    [Fact]
+    public async Task Execute_ATextLinked_IsReadAsADocument()
+    {
+        var harness = new WidgetTestHarness<ExtractWidget>(Configure).WithAgent(TestAgents.On("Local Ollama", "llama3.2"))
+            .WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Text, Acme.Content);
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Text 1", Assert.Single(harness.Output(w => w.Table)!.Rows)[0]);
+    }
+
+    [Fact]
+    public async Task Execute_StopOnAnEmptyValue_FailsBeforeAnythingGoesOn()
+    {
+        var harness = Harness([Acme, Globex], w => w.RequireAll = true);
+        harness.ChatClients.ReplyWith(
+            """{"rows":[{"client":{"value":"Acme Corp","line":2},"valueCad":{"value":12000,"line":3},"endDate":{"value":"2027-03-31","line":4}}]}""",
+            """{"rows":[{"client":{"value":"Globex","line":1},"valueCad":null,"endDate":null}]}""");
+
+        var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Equal("\"globex.md\" doesn't state valueCad, and 1 more value is empty too.", failure.Message);
+        Assert.Contains("turn off Stop on an empty value", failure.Recommendation, StringComparison.Ordinal);
+        Assert.Null(harness.Output(w => w.Table));
+        Assert.Null(harness.Output(w => w.Data));
+    }
+
+    [Fact]
+    public async Task Execute_StopOnAnEmptyValueAndEveryValueStated_GoesOn()
+    {
+        var harness = Harness([Acme], w => w.RequireAll = true);
+        harness.ChatClients.ReplyWith("""{"rows":[{"client":{"value":"Acme Corp","line":2},"valueCad":{"value":12000,"line":3},"endDate":{"value":"2027-03-31","line":4}}]}""");
+
+        await harness.RunAsync(Token);
+
+        var entry = System.Text.Json.Nodes.JsonNode.Parse(harness.Output(w => w.Data)!)![0]!;
+        Assert.Equal(("Acme Corp", 12000m, "2027-03-31"), ((string?)entry["client"], (decimal)entry["valueCad"]!, (string?)entry["endDate"]));
+    }
+
+    [Fact]
+    public async Task Execute_ARequestAndNothingToRead_ReadsTheFieldsFromTheAnswerOfTheHubsAgent()
+    {
+        var harness = new WidgetTestHarness<ExtractWidget>(w =>
+        {
+            Configure(w);
+            w.Request = "The contract with Acme.";
+        }).WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent", Brief = "Unused: Data has its own request." });
+        harness.ChatClients.ReplyWith(
+            "client: Acme Corp, valueCad: 12000, endDate: 2027-03-31",
+            """{"rows":[{"client":{"value":"Acme Corp","line":1},"valueCad":{"value":12000,"line":1},"endDate":{"value":"2027-03-31","line":1}}]}""");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["Answer", "Acme Corp", 12000m, new DateTimeOffset(2027, 3, 31, 0, 0, 0, TimeSpan.Zero)], harness.Output(w => w.Table)!.Rows.Single());
+        var asked = harness.ChatClients.Sent[0].Last().Text!;
+        Assert.Contains("The contract with Acme.", asked, StringComparison.Ordinal);
+        Assert.Contains("state these by name: client, valueCad, endDate", asked, StringComparison.Ordinal);
+        Assert.Contains("1: client: Acme Corp, valueCad: 12000, endDate: 2027-03-31", harness.ChatClients.Sent[1].Last().Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_NoHub_SaysToLinkOne()
+    {
+        var harness = new WidgetTestHarness<ExtractWidget>(Configure).WithInput(w => w.Documents, [Acme]);
+
+        var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+
+        Assert.Contains("Hub", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -265,8 +367,6 @@ public sealed class ExtractWidgetTests
 
     private static void Configure(ExtractWidget widget)
     {
-        widget.Credential = new CredentialRef("Local Ollama");
-        widget.Model = "llama3.2";
         widget.Name = "Contracts";
         widget.Fields = new()
         {
@@ -281,7 +381,7 @@ public sealed class ExtractWidgetTests
         {
             Configure(w);
             configure?.Invoke(w);
-        }).WithInput(w => w.Documents, documents);
+        }).WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Documents, documents);
 
     private sealed class OptionsRecorder : IChatClientProvider
     {

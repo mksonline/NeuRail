@@ -1,4 +1,3 @@
-using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Web.Client.Api;
@@ -70,9 +69,22 @@ public sealed partial class ProjectPage
         var answer = session.Run.LastAnswer;
         var failure = session.Run.Steps.Values.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Message
             ?? session.Run.Issues.FirstOrDefault()?.Message
-            ?? "No Chat widget answered. Check that Chat's Question isn't linked.";
+            ?? "No Conversation answered. Check that its Question isn't linked and that a Hub is linked to it.";
         session.Chat.Add(new ChatEntry(message, answer?.WidgetId, answer?.Answer, answer is null ? failure : null));
         _inspectorTab = StepInspector.ChatTab;
+    }
+
+    // Use this (R10.12): one run that asks nothing. The Conversation passes the chosen answer on, and what is linked
+    // after it runs; the terminal shows it.
+    private async Task UseThisAsync(ChatEntry entry)
+    {
+        if (Session is not { } session || session.Run.IsRunning || entry.Answer is not { } answer)
+        {
+            return;
+        }
+
+        var question = entry.Question.Length <= ChatRequestDto.MaxMessageLength ? entry.Question : entry.Question[..ChatRequestDto.MaxMessageLength];
+        await RunWorkflowAsync(null, new ChatRequestDto(question, [], null) { UseThis = answer });
     }
 
     // "Render final" after a draft (R3.20): the same run in final mode, once; the mode menu's pick stays.
@@ -101,7 +113,7 @@ public sealed partial class ProjectPage
 
         var token = FollowToken();
         session.Run.Start(target);
-        _inspectorTab = chat is not null ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
+        _inspectorTab = chat is { UseThis: null } ? StepInspector.ChatTab : target is null ? 0 : StepInspector.StepTab;
         var confirmTools = await FollowRunAsync(
             session,
             () =>
@@ -164,7 +176,7 @@ public sealed partial class ProjectPage
                 return;
             }
 
-            if (await Editor.GetActiveRunAsync(Id, WorkflowDocument.MainId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
+            if (await Editor.GetActiveRunAsync(Id, WorkflowId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
             {
                 return;
             }
@@ -289,7 +301,7 @@ public sealed partial class ProjectPage
     {
         try
         {
-            session.SetPins(await Editor.GetPinsAsync(Id, WorkflowDocument.MainId, PageToken));
+            session.SetPins(await Editor.GetPinsAsync(Id, WorkflowId, PageToken));
             await InvokeAsync(StateHasChanged);
         }
         catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
@@ -307,7 +319,7 @@ public sealed partial class ProjectPage
     {
         try
         {
-            var listing = await Editor.GetArtifactsAsync(Id, WorkflowDocument.MainId, null, null, PageToken);
+            var listing = await Editor.GetArtifactsAsync(Id, WorkflowId, null, null, PageToken);
             session.SetArtifactCounts(listing.Counts, ranAgain);
             await InvokeAsync(StateHasChanged);
         }

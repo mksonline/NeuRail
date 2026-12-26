@@ -12,7 +12,7 @@
                 <MudAlert Severity="Severity.Error" Dense="true" id="index-error">@Error</MudAlert>
             }
             <MudSelect T="string" Label="Connection" @bind-Value="Credential" Disabled="Busy" id="index-credential"
-                       Error="@HasProblem("credential")" ErrorText="@ProblemText("credential")" HelperText="The credential that runs the embedding model.">
+                       Error="@HasProblem("credential")" ErrorText="@ProblemText("credential")" HelperText="The assistant that runs the embedding model.">
                 @foreach (var credential in Credentials)
                 {
                     <MudSelectItem T="string" Value="@credential.Name">@credential.Name (@(credential.IsLocal ? "local" : "external"))</MudSelectItem>

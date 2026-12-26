@@ -7,7 +7,7 @@ namespace NeuRail.Infrastructure.Credentials;
 
 /// <summary>
 /// Reads and writes a stored credential's values: settings as plain JSON, secrets as JSON protected by the vault. Shared
-/// by the chat client provider and the credential service (rule of two).
+/// by the credential service, the model connections and the database reads.
 /// </summary>
 internal static class CredentialRows
 {

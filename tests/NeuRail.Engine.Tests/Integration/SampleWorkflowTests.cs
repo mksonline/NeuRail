@@ -30,7 +30,8 @@ public sealed class SampleWorkflowTests
         Assert.Equal("ECHO: Write a cheerful one-line hello to World.", result.Value);
         Assert.Equal("Greeting", result.Title);
         Assert.Equal(new CredentialRef("Local Ollama"), Assert.Single(chatClients.Requests));
-        Assert.Equal(["name", "greeting", "llm"], events.OfType<WidgetSucceeded>().Select(succeeded => succeeded.WidgetId));
+        // The Agent card is a step that names the agent; the Hub it is linked to asks the model (DEC-173).
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], events.OfType<WidgetSucceeded>().Select(succeeded => succeeded.WidgetId));
 
         // Echo repeats its prompt, which the step recommendations point out (FCH6003).
         var advice = Assert.Single(events.OfType<IssueRaised>());
@@ -80,7 +81,8 @@ public sealed class SampleWorkflowTests
         var events = await RunAsync(Fixtures.DocumentSummary, services => services.AddSingleton<IFileStore>(files));
 
         var result = Assert.Single(events.OfType<ResultPublished>());
-        Assert.Equal("ECHO: Summarize in 3 bullets:\n" + sample.ReplaceLineEndings("\n"), result.Value);
+        // A Hub's answer has no blank space around it, as Chat's had none: the sample's last line break is gone.
+        Assert.Equal("ECHO: Summarize in 3 bullets:\n" + sample.ReplaceLineEndings("\n").TrimEnd(), result.Value);
         Assert.Equal("Summary", result.Title);
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
     }
@@ -94,6 +96,7 @@ public sealed class SampleWorkflowTests
             .AddNeuRailWidgets(typeof(VariablesWidget).Assembly)
             .AddNeuRailEngine()
             .AddSingleton<IChatClientProvider>(new EchoChatClientProvider())
+            .AddSingleton<IAssistantProvider>(new AssistantsByName()).AddWidgetService<IAssistantProvider>()
             .AddSingleton<IFileStore>(new InMemoryFileStore())
             .AddSingleton<IDocumentParser, PlainTextDocumentParser>()
             .AddSingleton<DocumentParserRegistry>().AddWidgetService<IChatClientProvider>().AddWidgetService<IFileStore>().AddWidgetService<DocumentParserRegistry>();
@@ -103,7 +106,7 @@ public sealed class SampleWorkflowTests
         var runner = scope.ServiceProvider.GetRequiredService<WorkflowRunner>();
 
         var events = new List<RunEvent>();
-        await foreach (var runEvent in runner.RunAsync(read.Project!.Workflows[0], "workspace-1", Token))
+        await foreach (var runEvent in runner.RunAsync(read.Project!.Workflows[0], "workspace-1", RunOptions.Default with { Agents = read.Project.Configuration?.Agents ?? [] }, Token))
         {
             TestContext.Current.TestOutputHelper?.WriteLine(EngineHarness.Describe(runEvent));
             events.Add(runEvent);

@@ -139,6 +139,10 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         SendAsync<AssistantTestDto>(HttpMethod.Post, $"assistants/{id}/test", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<AssistantModelsDto> ListAssistantModelsAsync(AssistantModelsInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<AssistantModelsDto>(HttpMethod.Post, "assistants/models", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<string>> GetProjectCategoriesAsync(CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<string>>(HttpMethod.Get, "projects/categories", null, cancellationToken);
 
@@ -377,6 +381,10 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
     /// <inheritdoc />
     public Task<WorkflowDto> GetWorkflowAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
         SendAsync<WorkflowDto>(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProjectWorkflowDto> CreateWorkflowAsync(Guid projectId, WorkflowCreateDto input, CancellationToken cancellationToken) =>
+        SendAsync<ProjectWorkflowDto>(HttpMethod.Post, $"projects/{projectId}/workflows", Json(input), cancellationToken);
 
     /// <inheritdoc />
     public Task<WorkflowSavedDto> SaveWorkflowAsync(Guid projectId, WorkflowSaveDto save, CancellationToken cancellationToken)

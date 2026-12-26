@@ -23,9 +23,9 @@ public sealed class ReferenceGroupTests
     {
         var groups = ReferenceGroup.ForText(Names, sendsToServer: true);
 
-        Assert.Equal(["Variables", "API keys"], groups.Select(group => group.Title));
+        Assert.Equal(["Variables", "Credentials"], groups.Select(group => group.Title));
         Assert.Equal(["OpenAIKey"], groups[1].Names);
-        Assert.Contains("API Keys page", ReferenceGroup.ForText(WorkspaceNames.Empty, sendsToServer: true)[1].Empty, StringComparison.Ordinal);
+        Assert.Contains("Credentials page", ReferenceGroup.ForText(WorkspaceNames.Empty, sendsToServer: true)[1].Empty, StringComparison.Ordinal);
     }
 
     [Theory]

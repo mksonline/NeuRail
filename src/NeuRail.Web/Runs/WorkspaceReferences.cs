@@ -43,8 +43,10 @@ internal sealed class WorkspaceReferences(NeuRailDbContext db, ApiKeyUsage keys)
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The stamp hashes the saved settings, an assistant's together with its credential's, since the assistant talks
-    /// through it. The credential's secret goes in encrypted, and only into the hash.
+    /// The stamp hashes the saved settings. A connection to a model and an assistant both name an assistant (DEC-171):
+    /// its provider, address, models and saved setup, together with its credential's hosts and secret, since a changed
+    /// key or binding changes what a run can reach. The secret goes in encrypted, and only into the hash. A connection
+    /// that names a database hashes that row.
     /// </remarks>
     public async Task<string?> GetSettingsStampAsync(string editor, string name, CancellationToken cancellationToken)
     {
@@ -55,41 +57,45 @@ internal sealed class WorkspaceReferences(NeuRailDbContext db, ApiKeyUsage keys)
             return OntologyReference.TryParse(name, out var ontology) ? await OntologyStampAsync(ontology!.Name, cancellationToken).ConfigureAwait(false) : null;
         }
 
-        var parts = new List<string?>();
-        var credentialName = name;
-        if (editor == Editors.Assistant)
+        if (editor is not (Editors.Assistant or Editors.Credential))
         {
-            var assistant = await db.Assistants.AsNoTracking()
-                .FirstOrDefaultAsync(row => row.Name == name, cancellationToken)
-                .ConfigureAwait(false);
-            if (assistant is null)
-            {
-                return null;
-            }
+            return null;
+        }
 
+        var parts = new List<string?>();
+        var assistant = await db.Assistants.AsNoTracking()
+            .FirstOrDefaultAsync(row => row.Name == name, cancellationToken)
+            .ConfigureAwait(false);
+        var database = editor == Editors.Credential
+            ? await db.Credentials.AsNoTracking()
+                .Where(row => row.Name == name)
+                .Select(row => new { row.Kind, row.Settings, row.ProtectedSecrets })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false)
+            : null;
+        if (assistant is null && database is null)
+        {
+            return null;
+        }
+
+        if (assistant is not null)
+        {
+            var key = assistant.CredentialName is null
+                ? null
+                : await db.ApiKeys.AsNoTracking()
+                    .Where(row => row.Name == assistant.CredentialName)
+                    .Select(row => new { row.Hosts, row.ProtectedValue })
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
             parts.AddRange([
-                assistant.CredentialName, assistant.Model, assistant.Role, assistant.RoleDials, assistant.SystemPrompt,
+                assistant.Provider, assistant.Settings, assistant.Models, assistant.CredentialName, key?.Hosts, key?.ProtectedValue,
+                assistant.Model, assistant.Role, assistant.RoleDials, assistant.SystemPrompt,
                 assistant.Temperature?.ToString("R", CultureInfo.InvariantCulture),
                 assistant.MaxOutputTokens?.ToString(CultureInfo.InvariantCulture),
             ]);
-            credentialName = assistant.CredentialName;
-        }
-        else if (editor != Editors.Credential)
-        {
-            return null;
         }
 
-        var credential = await db.Credentials.AsNoTracking()
-            .Where(row => row.Name == credentialName)
-            .Select(row => new { row.Kind, row.Settings, row.ProtectedSecrets })
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
-        if (credential is null && editor == Editors.Credential)
-        {
-            return null;
-        }
-
-        parts.AddRange([credential?.Kind, credential?.Settings, credential?.ProtectedSecrets]);
+        parts.AddRange([database?.Kind, database?.Settings, database?.ProtectedSecrets]);
         var text = string.Join('\u001f', parts.Select(part => part ?? "\u0000"));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }

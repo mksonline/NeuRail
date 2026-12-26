@@ -12,14 +12,16 @@ public static class ShownResults
 {
     /// <summary>
     /// The outputs that stand for a widget's result: its first output, or every branch when the first one is a branch,
-    /// as in If / Else. The output that feeds a frame (<see cref="FrameDescriptor.ItemOutput"/>) is never one.
+    /// as in If / Else. The output that feeds a frame (<see cref="FrameDescriptor.ItemOutput"/>) is never one, and neither
+    /// is an output that names what a Hub links (<see cref="BuiltInDataTypes.Hub"/>).
     /// </summary>
     /// <param name="descriptor">The widget type.</param>
     /// <returns>The outputs; none for a widget without any.</returns>
     public static IReadOnlyList<PortDescriptor> MainOutputs(WidgetDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        var outputs = descriptor.Outputs.Where(port => port.Id != descriptor.Frame?.ItemOutput).ToList();
+        // What a Hub names (DEC-173) is for the outputs linked to it and has no text: never a result of its own.
+        var outputs = descriptor.Outputs.Where(port => port.Id != descriptor.Frame?.ItemOutput && port.DataType != BuiltInDataTypes.Hub.Id).ToList();
         return outputs is [{ Branch: true }, ..] ? [.. outputs.Where(port => port.Branch)] : [.. outputs.Take(1)];
     }
 
@@ -62,8 +64,10 @@ public static class ShownResults
             : [.. main.Where(port => port.DataType != BuiltInDataTypes.Ontology.Id && !isLinked(port.Id)).Select(port => new ShownResult(port, name, false))];
     }
 
-    // An output that says where data is, without reading it: the widget linked to it does the reading (DEC-067).
-    private static bool PointsAtData(PortDescriptor port) => port.DataType == BuiltInDataTypes.TableSource.Id || port.DataType == BuiltInDataTypes.Knowledge.Id;
+    // An output that says where data is, without reading it: the widget linked to it does the reading (DEC-067). A Hub's
+    // is one too (DEC-173): the outputs linked to it ask the agent, and the Hub answers nothing by itself then.
+    private static bool PointsAtData(PortDescriptor port) =>
+        port.DataType == BuiltInDataTypes.TableSource.Id || port.DataType == BuiltInDataTypes.Knowledge.Id || port.DataType == BuiltInDataTypes.Hub.Id;
 }
 
 /// <summary>One output a node shows as a result.</summary>

@@ -32,8 +32,8 @@ public sealed class RateLimitPerUserTests
         await using var factory = new NeuRailAppFactory { EditingRequestsPerMinute = 2 };
         var ada = await factory.SignedInClientAsync("ada@neurail.test");
         var grace = await factory.SignedInClientAsync("grace@neurail.test");
-        var adasProject = await NeuRailAppFactory.CreateProjectAsync(ada, "Ada's");
-        var gracesProject = await NeuRailAppFactory.CreateProjectAsync(grace, "Grace's");
+        var adasProject = await NeuRailAppFactory.CreateSampleProjectAsync(ada, "Ada's");
+        var gracesProject = await NeuRailAppFactory.CreateSampleProjectAsync(grace, "Grace's");
 
         var adas = new List<HttpStatusCode>();
         for (var attempt = 0; attempt < 3; attempt++)
@@ -52,7 +52,7 @@ public sealed class RateLimitPerUserTests
         await using var factory = new NeuRailAppFactory { EditingRequestsPerMinute = 2 };
         var first = await factory.SignedInClientAsync("ada@neurail.test");
         var second = await factory.SignInAsync("ada@neurail.test", Password);
-        var project = await NeuRailAppFactory.CreateProjectAsync(first, "Hello World");
+        var project = await NeuRailAppFactory.CreateSampleProjectAsync(first, "Hello World");
 
         Assert.Equal(HttpStatusCode.OK, await CheckAsync(first, project));
         Assert.Equal(HttpStatusCode.OK, await CheckAsync(second, project));
@@ -65,7 +65,7 @@ public sealed class RateLimitPerUserTests
     {
         await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 4, EditingRequestsPerMinute = 10 };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var project = await NeuRailAppFactory.CreateProjectAsync(client, "Hello World");
+        var project = await NeuRailAppFactory.CreateSampleProjectAsync(client, "Hello World");
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -120,7 +120,7 @@ public sealed class RateLimitPerUserTests
     {
         await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3 };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var project = await NeuRailAppFactory.CreateProjectAsync(client, "Hello World");
+        var project = await NeuRailAppFactory.CreateSampleProjectAsync(client, "Hello World");
 
         var statuses = new List<HttpStatusCode>
         {
@@ -138,7 +138,7 @@ public sealed class RateLimitPerUserTests
     {
         await using var factory = new NeuRailAppFactory();
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var project = await NeuRailAppFactory.CreateProjectAsync(client, "Hello World");
+        var project = await NeuRailAppFactory.CreateSampleProjectAsync(client, "Hello World");
 
         var response = await client.GetAsync($"api/v1/projects/{project}/export?check=true", Ct);
 
@@ -176,7 +176,7 @@ public sealed class RateLimitPerUserTests
         await using var factory = new NeuRailAppFactory();
         var ada = await factory.SignedInClientAsync("ada@neurail.test");
         var eve = await factory.SignedInClientAsync("eve@neurail.test");
-        var project = await NeuRailAppFactory.CreateProjectAsync(ada, "Hello World");
+        var project = await NeuRailAppFactory.CreateSampleProjectAsync(ada, "Hello World");
 
         var anonymous = await factory.CreateClient().GetAsync($"api/v1/projects/{project}/export?check=true", Ct);
         var other = await eve.GetAsync($"api/v1/projects/{project}/export?check=true", Ct);

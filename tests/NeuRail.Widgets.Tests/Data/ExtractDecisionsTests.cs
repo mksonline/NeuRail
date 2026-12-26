@@ -140,7 +140,7 @@ public sealed class ExtractDecisionsTests
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
-        Assert.Contains("You rejected 1 value Extract found (client in acme.md)", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("You rejected 1 value Data found (client in acme.md)", failure.Message, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Error, Assert.Single(harness.Context.Reported, issue => issue.Code == IssueCodes.RejectedGuess).Severity);
         Assert.Contains(store.Puts, put => put.Kind == Inferences.Kind); // the decisions are kept, so the tab can show them
     }
@@ -208,8 +208,6 @@ public sealed class ExtractDecisionsTests
 
     private static void Configure(ExtractWidget widget)
     {
-        widget.Credential = new CredentialRef("Local Ollama");
-        widget.Model = "llama3.2";
         widget.Name = "Contracts";
         widget.Fields = new()
         {
@@ -227,7 +225,7 @@ public sealed class ExtractDecisionsTests
         {
             Configure(w);
             w.Overrides = corrections ?? [];
-        }).WithInput(w => w.Documents, documents);
+        }).WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Documents, documents);
         harness.Context.Artifacts = store;
         return (harness, store);
     }

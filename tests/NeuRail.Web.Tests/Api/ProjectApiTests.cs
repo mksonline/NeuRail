@@ -220,7 +220,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
         Assert.Equal(
             [
                 new ProjectWidgetDto("flowchemy.start", "Variables", "DataObject"), // stored as Text Input, which became Variables
-                new ProjectWidgetDto("flowchemy.llm-chat", "LLM Chat", "SmartToy"),
+                new ProjectWidgetDto("flowchemy.hub", "Hub", "Hub"), // stored as LLM Chat, which became the Hub (DEC-173)
                 new ProjectWidgetDto("acme.mystery", "acme.mystery", null),
                 new ProjectWidgetDto("flowchemy.brief", "Brief", "Assignment"),
             ],

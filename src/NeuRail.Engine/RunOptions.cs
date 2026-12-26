@@ -56,6 +56,12 @@ public sealed record RunOptions
     public IReadOnlyDictionary<string, string> ProjectVariables { get; init; } = new Dictionary<string, string>();
 
     /// <summary>
+    /// The project's agents (R10.6, DEC-172), which a widget names and reads through
+    /// <see cref="Core.Services.IProjectAgents"/>. The caller checks them first. Empty by default.
+    /// </summary>
+    public IReadOnlyList<Core.Model.AgentDefinition> Agents { get; init; } = [];
+
+    /// <summary>
     /// Lets one person steer the run: it pauses at its widgets' breakpoints when <see cref="RunControl.StopsAtBreakpoints"/>
     /// says so (DEC-081), and carries the questions of widgets that ask before they act (DEC-141). <see langword="null"/>,
     /// the default, never pauses and has nobody to ask: runs nobody watches go straight through. A widget with a breakpoint

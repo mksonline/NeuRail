@@ -71,7 +71,7 @@ internal sealed class ModelCall
             {
                 // In the order the tool declares them, not the model's: it must not choose what the user reads last.
                 Target = target,
-                Inputs = target.Inputs.ToDictionary(input => input.Name, input => values[input.Name], StringComparer.Ordinal),
+                Inputs = target.Inputs.Where(input => values.ContainsKey(input.Name)).ToDictionary(input => input.Name, input => values[input.Name], StringComparer.Ordinal),
             }
             : new ModelCall(call.CallId, target.Name)
             {
@@ -115,7 +115,7 @@ internal sealed class ModelCall
             values.Add(input.Name, text);
         }
 
-        var missing = target.Inputs.Where(input => !values.ContainsKey(input.Name)).Select(input => input.Name).ToList();
+        var missing = target.Inputs.Where(input => !values.ContainsKey(input.Name) && !target.Optional.Contains(input.Name)).Select(input => input.Name).ToList();
         return missing.Count == 0 ? null : $"Missing: {string.Join(", ", missing)}.";
     }
 

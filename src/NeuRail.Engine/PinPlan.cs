@@ -26,7 +26,7 @@ internal static class PinPlan
             var ports = pins
                 .Where(pin => pin.WidgetId == widget.Id && widget.Outputs.FirstOrDefault(port => port.Id == pin.PortId) is { } port && Fits(pin.Value, port.DataType))
                 .GroupBy(pin => pin.PortId, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.Ordinal);
+                .ToDictionary(group => group.Key, group => As(group.Last().Value, widget.Outputs.First(port => port.Id == group.Key).DataType), StringComparer.Ordinal);
             var linked = widget.Outgoing.Select(link => link.FromPort.Id).Distinct(StringComparer.Ordinal).ToList();
             if (ports.Count > 0 && linked.All(ports.ContainsKey))
             {
@@ -63,6 +63,14 @@ internal static class PinPlan
         return [.. order.Where(widget => !left.Contains(widget.Id))];
     }
 
-    private static bool Fits(object value, string dataType) =>
-        (value is string && dataType == BuiltInDataTypes.Text.Id) || (value is Table && dataType == BuiltInDataTypes.Table.Id);
+    // Text is pinned on a text output, and on an answer, such as a Hub's (DEC-173): the pinned text is the answer, with no source.
+    private static bool Fits(object value, string dataType) => value switch
+    {
+        string => dataType == BuiltInDataTypes.Text.Id || dataType == BuiltInDataTypes.Answer.Id,
+        Table => dataType == BuiltInDataTypes.Table.Id,
+        _ => false,
+    };
+
+    private static object As(object value, string dataType) =>
+        value is string text && dataType == BuiltInDataTypes.Answer.Id ? new Answer(text, []) : value;
 }

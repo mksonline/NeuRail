@@ -21,4 +21,20 @@ public sealed record ProjectDto(
 {
     /// <summary>The user name of who last updated it (R4.11), or <see langword="null"/> when unknown, as for a project from before actors were recorded.</summary>
     public string? UpdatedBy { get; init; }
+
+    /// <summary>The project's workflows, the main one first (R10.7): the editor opens any of them.</summary>
+    public IReadOnlyList<ProjectWorkflowDto> Workflows { get; init; } = [];
+}
+
+/// <summary>One workflow of a project, as the editor's workflow list shows it.</summary>
+/// <param name="Id">Its id within the project, such as <c>main</c>.</param>
+/// <param name="Name">Its name.</param>
+public sealed record ProjectWorkflowDto(string Id, string Name);
+
+/// <summary>A new workflow of a project (<c>POST /api/v1/projects/{id}/workflows</c>).</summary>
+/// <param name="Name">Its name, 1 to <see cref="MaxNameLength"/> characters.</param>
+public sealed record WorkflowCreateDto(string Name)
+{
+    /// <summary>The longest name of a workflow.</summary>
+    public const int MaxNameLength = 100;
 }

@@ -25,11 +25,24 @@ public static class WidgetMigrations
     /// <param name="maxWidgets">The most widgets the workflow may hold; a migration that would add more is not applied (a warning says so).</param>
     /// <param name="pathPrefix">Put before each issue's path, such as <c>workflows[0].</c> inside a project file.</param>
     /// <returns>The upgraded workflow, or the same instance when nothing applied.</returns>
-    public static WorkflowDocument Apply(WorkflowDocument workflow, IReadOnlyList<IWidgetMigration> migrations, List<ValidationIssue> issues, int maxWidgets = ProjectReadOptions.DefaultMaxWidgetsPerWorkflow, string pathPrefix = "")
+    public static WorkflowDocument Apply(WorkflowDocument workflow, IReadOnlyList<IWidgetMigration> migrations, List<ValidationIssue> issues, int maxWidgets = ProjectReadOptions.DefaultMaxWidgetsPerWorkflow, string pathPrefix = "") =>
+        Apply(workflow, migrations, issues, new MigrationContext(), maxWidgets, pathPrefix);
+
+    /// <summary>Upgrades the workflow's nodes with what the read knows of the project (DEC-172).</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="migrations">The migrations; nothing happens when empty.</param>
+    /// <param name="issues">Gets an FCH3005 Info per upgraded node.</param>
+    /// <param name="context">The project's agents and the assistants' saved setups; it gets the agents the upgrades make.</param>
+    /// <param name="maxWidgets">The most widgets the workflow may hold; a migration that would add more is not applied (a warning says so).</param>
+    /// <param name="pathPrefix">Put before each issue's path, such as <c>workflows[0].</c> inside a project file.</param>
+    /// <returns>The upgraded workflow, or the same instance when nothing applied.</returns>
+    public static WorkflowDocument Apply(
+        WorkflowDocument workflow, IReadOnlyList<IWidgetMigration> migrations, List<ValidationIssue> issues, MigrationContext context, int maxWidgets = ProjectReadOptions.DefaultMaxWidgetsPerWorkflow, string pathPrefix = "")
     {
         ArgumentNullException.ThrowIfNull(workflow);
         ArgumentNullException.ThrowIfNull(migrations);
         ArgumentNullException.ThrowIfNull(issues);
+        ArgumentNullException.ThrowIfNull(context);
         if (migrations.Count == 0)
         {
             return workflow;
@@ -55,7 +68,7 @@ public static class WidgetMigrations
                 }
 
                 before ??= node;
-                if (TryMigrate(migration, workflow, node!) is not { } result)
+                if (TryMigrate(migration, workflow, node!, context) is not { } result)
                 {
                     notes.Add((ValidationIssue.Warning(
                         IssueCodes.WidgetMigrated,
@@ -99,11 +112,11 @@ public static class WidgetMigrations
     }
 
     // A stored or imported node can hold anything; what a migration can't handle stays as it was, and the workflow opens.
-    private static WidgetMigrationResult? TryMigrate(IWidgetMigration migration, WorkflowDocument workflow, WidgetNode node)
+    private static WidgetMigrationResult? TryMigrate(IWidgetMigration migration, WorkflowDocument workflow, WidgetNode node, MigrationContext context)
     {
         try
         {
-            return migration.Migrate(workflow, node);
+            return migration.Migrate(workflow, node, context);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or FormatException or JsonException or KeyNotFoundException or NullReferenceException or InvalidCastException or IndexOutOfRangeException or TimeoutException)
         {

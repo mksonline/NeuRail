@@ -1,0 +1,76 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/NeuRail/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Document Summary",
+  "description": "Summarizes an uploaded document in three bullets",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "loader",
+          "type": "flowchemy.data-source",
+          "version": 1,
+          "label": "Document",
+          "position": {
+            "x": 80,
+            "y": 120
+          },
+          "properties": {
+            "file": {
+              "id": "sample-md",
+              "name": "sample.md"
+            }
+          }
+        },
+        {
+          "id": "summary",
+          "type": "flowchemy.brief",
+          "version": 2,
+          "position": {
+            "x": 380,
+            "y": 120
+          },
+          "properties": {
+            "brief": "Summarize in 3 bullets:\n{input}"
+          }
+        },
+        {
+          "id": "llm",
+          "type": "flowchemy.llm-chat",
+          "version": 1,
+          "position": {
+            "x": 680,
+            "y": 120
+          },
+          "properties": {
+            "credential": "Echo",
+            "model": "echo"
+          },
+          "result": {
+            "outputs": {
+              "response": "Summary"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": "loader.documents",
+          "to": "summary.input"
+        },
+        {
+          "from": "summary.prompt",
+          "to": "llm.prompt"
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  ]
+}

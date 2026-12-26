@@ -65,10 +65,10 @@ public sealed class BonusDemoTests : IAsyncLifetime
         // The workspace takes these names as they are: an ontology's and a store's name has no hyphen or space.
         Assert.True(ReferenceNames.IsValid(BonusDemo.OntologyName));
         Assert.True(ReferenceNames.IsValid(BonusDemo.StoreName));
-        // The editor opens a project's main workflow. Step 1 starts with Employees linked to Chat and no card that reads Salaries.
+        // The editor opens a project's main workflow. Step 1 starts with Employees linked to the Hub and no card that reads Salaries.
         var workflow = Assert.Single(project.Project!.Workflows);
         Assert.Equal(WorkflowDocument.MainId, workflow.Id);
-        Assert.Contains(workflow.Links, link => link is { From: "employees.source", To: "chat.tables" });
+        Assert.Contains(workflow.Links, link => link is { From: "employees.source", To: "hub.tables" });
         Assert.DoesNotContain(workflow.Widgets, widget => widget.Properties?.ToJsonString().Contains("Salaries", StringComparison.Ordinal) == true);
     }
 

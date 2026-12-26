@@ -8,7 +8,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Web.Tests.Api;
 
-/// <summary>The assistant endpoints (R1.36): a named model setup with a role, kept per workspace, tested and audited.</summary>
+/// <summary>
+/// The assistant endpoints (R1.36, R10.2, R10.3): the AI as a provider, an address, its models and the name of its
+/// credential, kept per workspace, tested and audited. A credential's secret goes only to a host it is bound to.
+/// </summary>
 public sealed class AssistantApiTests : IAsyncLifetime
 {
     private readonly NeuRailAppFactory _factory = new();
@@ -19,13 +22,14 @@ public sealed class AssistantApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     internal static AssistantInputDto Input(string name = "Reviewer") => new(
-        name, " Reviews drafts ", "Local Ollama", "llama3.2", "critic", new Dictionary<string, string> { ["harshness"] = "4" }, "Be brief.", 0.3, 200);
+        name, " Reviews drafts ", "echo", null, null, [" llama3.2 ", "llama3.2", "qwen3:4b"], "critic", new Dictionary<string, string> { ["harshness"] = "4" }, "Be brief.", 0.3, 200);
+
+    private const string Secret = "sk-test-do-not-leak-0123456789";
 
     [Fact]
     public async Task Create_Valid_Returns201AndIsAudited()
@@ -34,15 +38,18 @@ public sealed class AssistantApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var assistant = (await response.Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
-        Assert.Equal(("Reviewer", "Reviews drafts", "Local Ollama", "llama3.2", "critic", "4"), (assistant.Name, assistant.Description, assistant.Credential, assistant.Model, assistant.Role, assistant.RoleDials["harshness"]));
+        Assert.Equal(("Reviewer", "Reviews drafts", "echo", null, "llama3.2", "critic", "4"), (assistant.Name, assistant.Description, assistant.Provider, assistant.Credential, assistant.Model, assistant.Role, assistant.RoleDials["harshness"]));
+        Assert.Equal(["llama3.2", "qwen3:4b"], assistant.Models);
+        Assert.True(assistant.IsLocal);
         Assert.Equal($"/api/v1/assistants/{assistant.Id}", response.Headers.Location?.OriginalString);
         Assert.Contains(await AuditTypesAsync(), type => type == AuditEventTypes.AssistantCreated);
     }
 
     [Theory]
     [InlineData("name")]
+    [InlineData("provider")]
     [InlineData("credential")]
-    [InlineData("model")]
+    [InlineData("models")]
     [InlineData("role")]
     [InlineData("roleDials")]
     [InlineData("temperature")]
@@ -53,8 +60,9 @@ public sealed class AssistantApiTests : IAsyncLifetime
         var input = field switch
         {
             "name" => Input() with { Name = " " },
-            "credential" => Input() with { Credential = "Nobody" },
-            "model" => Input() with { Model = "" },
+            "provider" => Input() with { Provider = "database" },
+            "credential" => AssistantSeeds.At("Hosted", "openai-compatible", AssistantSeeds.OpenAiUrl, "Nobody"),
+            "models" => Input() with { Models = [new string('m', 201)] },
             "role" => Input() with { Role = "wizard" },
             "roleDials" => Input() with { RoleDials = new Dictionary<string, string> { ["harshness"] = "9" } },
             "temperature" => Input() with { Temperature = 3 },
@@ -75,6 +83,28 @@ public sealed class AssistantApiTests : IAsyncLifetime
         var response = await _client.PostAsJsonAsync("api/v1/assistants", Input("REVIEWER"), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "name");
+    }
+
+    [Fact]
+    public async Task Create_NameThatDiffersOnlyInALetterOutsideAscii_Is400()
+    {
+        // The database tells É from é, the checks before a run don't: two such names would let one stand in for the other.
+        await _client.PostAsJsonAsync("api/v1/assistants", Input("Émile"), Ct);
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", Input("émile"), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "name");
+    }
+
+    [Fact]
+    public async Task Create_ModelNamesTooLongTogetherAsStored_Is400AtTheModels()
+    {
+        // Each name is within its limit; written out for the database, the list isn't.
+        var models = Enumerable.Range(0, 100).Select(number => new string('é', 190) + number).ToList();
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", Input() with { Models = models }, Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "models");
     }
 
     [Fact]
@@ -167,6 +197,227 @@ public sealed class AssistantApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("Reviewer", Assert.Single((await _client.GetFromJsonAsync<AssistantPageDto>("api/v1/assistants", Ct))!.Items).Name);
+    }
+
+    [Fact]
+    public async Task Create_WithACredentialBoundToItsHost_Is201AndNeverCarriesTheSecret()
+    {
+        var response = await AssistantSeeds.OpenAiAsync(_client, "Hosted", Secret, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        var assistant = (await response.Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
+        Assert.Equal(("openai-compatible", AssistantSeeds.KeyOf("Hosted"), false), (assistant.Provider, assistant.Credential, assistant.IsLocal));
+        Assert.Equal(AssistantSeeds.OpenAiUrl, assistant.Settings["baseUrl"]);
+        Assert.DoesNotContain(Secret, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, await _client.GetStringAsync("api/v1/assistants", Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(_factory.Logs, message => message.Contains(Secret, StringComparison.Ordinal));
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Assistants.IgnoreQueryFilters().SingleAsync(row => row.Id == assistant.Id, Ct);
+        Assert.DoesNotContain(Secret, row.Settings, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_SecretAmongTheSettings_Is400AndStoresNothing()
+    {
+        var input = AssistantSeeds.At("Hosted", "openai-compatible", AssistantSeeds.OpenAiUrl, null) with
+        {
+            Settings = new Dictionary<string, string> { ["baseUrl"] = AssistantSeeds.OpenAiUrl, ["apiKey"] = Secret },
+        };
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", input, Ct);
+
+        var errors = await ProjectApiTests.AssertProblemAsync(response, "apiKey");
+        Assert.DoesNotContain(Secret, errors.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, (await _client.GetFromJsonAsync<AssistantPageDto>("api/v1/assistants", Ct))!.Total);
+    }
+
+    [Fact]
+    public async Task Create_CredentialBoundToAnotherHost_Is400AtTheCredential()
+    {
+        await AssistantSeeds.KeyAsync(_client, "OpenAiKey", Secret, "api.openai.com", Ct);
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At("Hosted", "openai-compatible", "https://evil.example.test/v1", "OpenAiKey"), Ct);
+
+        var errors = await ProjectApiTests.AssertProblemAsync(response, "credential");
+        Assert.Contains("evil.example.test", errors.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, (await _client.GetFromJsonAsync<AssistantPageDto>("api/v1/assistants", Ct))!.Total);
+    }
+
+    [Fact]
+    public async Task Create_CredentialForAProviderThatTakesNone_Is400AtTheCredential()
+    {
+        await AssistantSeeds.KeyAsync(_client, "OpenAiKey", Secret, "api.openai.com", Ct);
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.Echo("Offline") with { Credential = "OpenAiKey" }, Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "credential");
+    }
+
+    [Fact]
+    public async Task Create_CredentialOfAnotherWorkspace_Is400AsIfItDidntExist()
+    {
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+        await AssistantSeeds.KeyAsync(other, "BobsKey", Secret, "api.example.test", Ct);
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At("Hosted", "openai-compatible", AssistantSeeds.OpenAiUrl, "BobsKey"), Ct);
+
+        var errors = await ProjectApiTests.AssertProblemAsync(response, "credential");
+        Assert.Contains("doesn't have", errors.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_PlainHttpToAPublicHostWithACredential_Is400AtTheAddress()
+    {
+        await AssistantSeeds.KeyAsync(_client, "Key", Secret, "api.example.test", Ct);
+
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At("Hosted", "openai-compatible", "http://api.example.test/v1", "Key"), Ct);
+
+        var errors = await ProjectApiTests.AssertProblemAsync(response, "baseUrl");
+        Assert.Contains("https", errors.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("not a url")]
+    [InlineData("file:///etc/passwd")]
+    [InlineData("http://169.254.169.254/latest")]
+    [InlineData("http://127.0.0.1:11434")]
+    public async Task Create_BlockedOrBadAddress_Is400(string baseUrl)
+    {
+        // This test server allows no private networks, so loopback is refused like a metadata address (R1.12).
+        var response = await _client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At("Ollama", "ollama", baseUrl, null), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "baseUrl");
+    }
+
+    // Demo step 1 (R10.3): an assistant pointed at another host is refused until its key is entered again for that host.
+    [Fact]
+    public async Task Update_AddressOnAnotherHost_IsRefusedUntilTheKeyIsEnteredAgainForIt()
+    {
+        var assistant = (await (await AssistantSeeds.OpenAiAsync(_client, "Hosted", Secret, Ct)).Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
+        var moved = AssistantSeeds.At("Hosted", "openai-compatible", "https://other.example.test/v1", assistant.Credential);
+        var key = Assert.Single((await _client.GetFromJsonAsync<ApiKeyPageDto>("api/v1/api-keys", Ct))!.Items);
+
+        var refused = await _client.PutAsJsonAsync($"api/v1/assistants/{assistant.Id}", moved, Ct);
+        var hostAlone = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, null, "api.example.test other.example.test"), Ct);
+        var stillRefused = await _client.PutAsJsonAsync($"api/v1/assistants/{assistant.Id}", moved, Ct);
+        var hostWithValue = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, Secret, "api.example.test other.example.test"), Ct);
+        var accepted = await _client.PutAsJsonAsync($"api/v1/assistants/{assistant.Id}", moved, Ct);
+
+        await ProjectApiTests.AssertProblemAsync(refused, "credential");
+        await ProjectApiTests.AssertProblemAsync(hostAlone, "value");
+        await ProjectApiTests.AssertProblemAsync(stillRefused, "credential");
+        Assert.Equal(HttpStatusCode.OK, hostWithValue.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+    }
+
+    // The address and the key are two rows that two people may edit, so the binding is checked at every use too.
+    [Fact]
+    public async Task Test_KeyReboundElsewhereAfterTheSave_IsRefusedWithoutACall()
+    {
+        var assistant = (await (await AssistantSeeds.OpenAiAsync(_client, "Hosted", Secret, Ct, shape: input => input with { Models = ["gpt-test"] })).Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
+        var key = Assert.Single((await _client.GetFromJsonAsync<ApiKeyPageDto>("api/v1/api-keys", Ct))!.Items);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, Secret, "elsewhere.example.test"), Ct)).StatusCode);
+
+        var result = (await (await _client.PostAsync($"api/v1/assistants/{assistant.Id}/test", null, Ct)).Content.ReadFromJsonAsync<AssistantTestDto>(Ct))!;
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("elsewhere.example.test", result.Message, StringComparison.Ordinal);
+        Assert.Contains("api.example.test", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Test_OllamaNotRunning_FailsWithARecommendation()
+    {
+        // As on a developer machine: private networks allowed, and nothing listening on the Ollama port.
+        await using var factory = new NeuRailAppFactory { AllowPrivateNetworks = true };
+        var client = await factory.SignedInClientAsync("ada@neurail.test");
+        var created = await client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At("Ollama", "ollama", $"http://127.0.0.1:{ClosedPort()}", null, "llama3.2"), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var assistant = (await created.Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
+
+        var result = (await (await client.PostAsync($"api/v1/assistants/{assistant.Id}/test", null, Ct)).Content.ReadFromJsonAsync<AssistantTestDto>(Ct))!;
+
+        Assert.True(assistant.IsLocal);
+        Assert.False(result.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(result.Message));
+        Assert.False(string.IsNullOrWhiteSpace(result.Recommendation));
+    }
+
+    [Fact]
+    public async Task Test_NoModelListed_SaysSoUnlessTheProviderNeedsNone()
+    {
+        await using var factory = new NeuRailAppFactory { AllowPrivateNetworks = true };
+        var client = await factory.SignedInClientAsync("ada@neurail.test");
+        var ollama = (await (await client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At("Ollama", "ollama", "http://127.0.0.1:11434", null), Ct)).Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
+        var echo = (await (await AssistantSeeds.EchoAsync(client, "Echo", Ct)).Content.ReadFromJsonAsync<AssistantDto>(Ct))!;
+
+        var without = (await (await client.PostAsync($"api/v1/assistants/{ollama.Id}/test", null, Ct)).Content.ReadFromJsonAsync<AssistantTestDto>(Ct))!;
+        var offline = (await (await client.PostAsync($"api/v1/assistants/{echo.Id}/test", null, Ct)).Content.ReadFromJsonAsync<AssistantTestDto>(Ct))!;
+
+        Assert.False(without.Succeeded);
+        Assert.Contains("no model", without.Message, StringComparison.Ordinal);
+        Assert.True(offline.Succeeded, offline.Message);
+    }
+
+    [Fact]
+    public async Task Models_AProviderThatListsNone_SaysToTypeThem()
+    {
+        var response = await _client.PostAsJsonAsync("api/v1/assistants/models", new AssistantModelsInputDto("Echo", "echo", null, null), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var listed = (await response.Content.ReadFromJsonAsync<AssistantModelsDto>(Ct))!;
+        Assert.True(listed.Succeeded);
+        Assert.Empty(listed.Models);
+        Assert.Contains("Type", listed.Recommendation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Models_CredentialBoundToAnotherHost_IsRefusedWithoutACall()
+    {
+        await AssistantSeeds.KeyAsync(_client, "OpenAiKey", Secret, "api.openai.com", Ct);
+
+        var response = await _client.PostAsJsonAsync(
+            "api/v1/assistants/models",
+            new AssistantModelsInputDto("Hosted", "openai-compatible", new Dictionary<string, string> { ["baseUrl"] = "https://evil.example.test/v1" }, "OpenAiKey"),
+            Ct);
+
+        var listed = (await response.Content.ReadFromJsonAsync<AssistantModelsDto>(Ct))!;
+        Assert.False(listed.Succeeded);
+        Assert.Contains("evil.example.test", listed.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Models_CredentialOfAnotherWorkspace_IsRefusedAsIfItDidntExist()
+    {
+        var other = await _factory.SignedInClientAsync("bob@neurail.test");
+        await AssistantSeeds.KeyAsync(other, "BobsKey", Secret, "api.example.test", Ct);
+
+        var response = await _client.PostAsJsonAsync(
+            "api/v1/assistants/models",
+            new AssistantModelsInputDto("Hosted", "openai-compatible", new Dictionary<string, string> { ["baseUrl"] = AssistantSeeds.OpenAiUrl }, "BobsKey"),
+            Ct);
+
+        var listed = (await response.Content.ReadFromJsonAsync<AssistantModelsDto>(Ct))!;
+        Assert.False(listed.Succeeded);
+        Assert.Contains("doesn't have", listed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Models_UnknownProvider_Is400()
+    {
+        var response = await _client.PostAsJsonAsync("api/v1/assistants/models", new AssistantModelsInputDto("X", "database", null, null), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "provider");
+    }
+
+    // A loopback port nobody listens on once the listener is disposed.
+    private static int ClosedPort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private async Task<AssistantDto> CreateAsync(string name = "Reviewer") =>

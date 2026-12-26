@@ -1,0 +1,47 @@
+@inherits PropertyEditorBase
+@inject IDialogService Dialogs
+
+@* The project's agents (R10.6): pick one, change it, or make a new one. Every workflow of the project picks from the same list. *@
+<div class="picker">
+    <MudSelect T="string" Value="@Text" ValueChanged="SetText" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="@(!Property.Required)"
+               InputId="@FieldId" aria-label="@Property.Label" Placeholder="Choose an agent"
+               Error="@(ErrorText is not null)" ErrorText="@ErrorText">
+        @foreach (var name in Names)
+        {
+            <MudSelectItem Value="@name">@name</MudSelectItem>
+        }
+    </MudSelect>
+    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="EditAsync" Disabled="@(Chosen is null || Session.SaveAgent is null)"
+                   aria-label="@($"Change the agent of {Property.Label}")" id="@($"{FieldId}-edit")" />
+    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="NewAsync" Disabled="@(Session.SaveAgent is null)"
+                   aria-label="@($"Make a new agent for {Property.Label}")" id="@($"{FieldId}-new")" />
+</div>
+@if (Session.Agents.Count == 0)
+{
+    @* Its own line: a select hides its helper text while it shows an error, and an empty required field has one. *@
+    <MudText Typo="Typo.caption" Class="mud-text-secondary agent-none" id="@($"{FieldId}-none")">The project has no agents yet: make one with +.</MudText>
+}
+@if (Chosen is { } agent)
+{
+    <MudText Typo="Typo.caption" Class="mud-text-secondary agent-summary" id="@($"{FieldId}-summary")">@AgentText.Summary(agent)</MudText>
+}
+
+@code {
+    // A name typed in an imported file stays listed, so the field shows it even when the project has no agent of that name.
+    private IEnumerable<string> Names => Text.Length > 0 && Chosen is null ? [.. Session.Agents.Select(agent => agent.Name), Text] : Session.Agents.Select(agent => agent.Name);
+
+    private NeuRail.Core.Model.AgentDefinition? Chosen => NeuRail.Core.Model.AgentDefinition.Find(Session.Agents, Text);
+
+    private Task EditAsync() => Chosen is { } agent ? ShowAsync(agent) : Task.CompletedTask;
+
+    private Task NewAsync() => ShowAsync(null);
+
+    private async Task ShowAsync(NeuRail.Core.Model.AgentDefinition? existing)
+    {
+        var agent = await AgentDialog.ShowAsync(Dialogs, existing, [.. Session.Agents.Select(each => each.Name)], Session.Assistants, [.. Session.Tools.Select(tool => tool.Name)]);
+        if (agent is not null && Session.SaveAgent is { } save && await save(agent))
+        {
+            SetText(agent.Name);
+        }
+    }
+}

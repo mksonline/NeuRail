@@ -18,6 +18,8 @@ namespace NeuRail.Core.Serialization;
     MaxDepth = ProjectReadOptions.MaxDepth)]
 [JsonSerializable(typeof(ProjectDocument))]
 [JsonSerializable(typeof(WorkflowDocument))]
+[JsonSerializable(typeof(AgentDefinition))]
+[JsonSerializable(typeof(IReadOnlyList<AgentDefinition>))]
 [JsonSerializable(typeof(WidgetDescriptor))]
 [JsonSerializable(typeof(IReadOnlyList<WidgetDescriptor>))]
 public sealed partial class NeuRailJsonContext : JsonSerializerContext;

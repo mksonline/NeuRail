@@ -171,6 +171,30 @@ public sealed class CallingConversationTests
     public void Create_TwoOfOneName_IsRefused() =>
         Assert.Throws<WidgetException>(() => new CallingConversation(Setup(), [], [_note, new FakeCallable("ADD_NOTE")]));
 
+    [Fact]
+    public async Task Call_OptionalInputLeftOut_RunsWithoutItAndTheSchemaDoesntRequireIt()
+    {
+        var sum = new FakeCallable("sum", "formulas", "where") { Optional = new HashSet<string> { "where" } };
+        _model.Calls(("sum", Arguments("""{"formulas":"count(x)"}"""))).Calls(("sum", Arguments("""{"where":"x > 1"}""")));
+        var conversation = new CallingConversation(Setup(), [new(ChatRole.User, "Hi")], [sum]);
+
+        var given = Assert.Single((await conversation.AskAsync(mayCall: true, Token)).Calls);
+        var result = await given.RunAsync(Token);
+
+        // What was left out isn't among the values, so the tool sees that nothing was said.
+        Assert.False(result.Failed);
+        Assert.Equal(["formulas"], Assert.Single(sum.Calls).Keys);
+        var schema = Assert.IsAssignableFrom<AIFunctionDeclaration>(Assert.Single(_model.Requests[0].Options!.Tools!)).JsonSchema;
+        Assert.Equal(["formulas"], schema.GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal(["formulas", "where"], schema.GetProperty("properties").EnumerateObject().Select(property => property.Name));
+
+        // A required one that is missing is still refused.
+        conversation.Answer([result]);
+        var missing = await Assert.Single((await conversation.AskAsync(mayCall: true, Token)).Calls).RunAsync(Token);
+        Assert.True(missing.Failed);
+        Assert.Contains("Missing: formulas.", missing.Text, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, object?> Arguments(string json) =>
         JsonDocument.Parse(json).RootElement.EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value, StringComparer.Ordinal);
 
@@ -189,6 +213,8 @@ public sealed class CallingConversationTests
         public List<IReadOnlyDictionary<string, string>> Calls { get; } = [];
 
         public WidgetException? Fails { get; set; }
+
+        public IReadOnlySet<string> Optional { get; init; } = new HashSet<string>();
 
         public string Name => name;
 

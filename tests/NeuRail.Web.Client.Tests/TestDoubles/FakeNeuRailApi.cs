@@ -33,6 +33,8 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
     /// <summary>The projects that use each API key, by key id.</summary>
     public Dictionary<Guid, IReadOnlyList<string>> ApiKeyUsage { get; } = [];
 
+    public Dictionary<Guid, IReadOnlyList<string>> ApiKeyAssistants { get; } = [];
+
     /// <summary>The workspace's document stores.</summary>
     public List<DocumentStoreDto> DocumentStores { get; } = [];
 
@@ -112,7 +114,7 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
     /// <returns>The project.</returns>
     public ProjectDto AddProject(string name, string? description = null, IReadOnlyList<ProjectWidgetDto>? widgets = null, string? category = null)
     {
-        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? [], category);
+        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? [], category) { Workflows = [new ProjectWorkflowDto(Core.Model.WorkflowDocument.MainId, "Main")] };
         Projects.Add(project);
         return project;
     }
@@ -337,7 +339,7 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
     public Task<UsageDto> GetApiKeyUsageAsync(Guid id, CancellationToken cancellationToken)
     {
         Record($"GetApiKeyUsage {id}", cancellationToken);
-        return Task.FromResult(new UsageDto(ApiKeyUsage.TryGetValue(id, out var projects) ? projects : []));
+        return Task.FromResult(new UsageDto(ApiKeyUsage.TryGetValue(id, out var projects) ? projects : [], ApiKeyAssistants.TryGetValue(id, out var assistants) ? assistants : []));
     }
 
     /// <inheritdoc />

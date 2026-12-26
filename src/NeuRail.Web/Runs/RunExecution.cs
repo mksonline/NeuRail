@@ -136,7 +136,7 @@ internal sealed class RunExecution(
         var (request, workflow, projectId) = (job.Request, job.Workflow, job.ProjectId);
         if (request.Chat is { } message)
         {
-            chat.Start(message.Message, message.History);
+            chat.Start(message.Message, message.History, message.UseThis);
         }
 
         var issues = await checks.BeforeRunAsync(workflow, projectId, job.Configuration, cancellationToken);
@@ -165,6 +165,10 @@ internal sealed class RunExecution(
 
             // Draft and plan preview only for the editor's runs (R3.20, DEC-089).
             var (mode, sample) = RunModes.For(RunSource.Editor, request.Mode, request.Sample);
+
+            // A message to the Chat tab is answered by the Conversation and what it needs: what else the workflow makes
+            // isn't made again for each message, and what is linked after the Conversation waits for Use this (R10.12).
+            var chatTarget = request.Chat is { UseThis: null } ? ChatTarget(workflow) : null;
             var options = new RunOptions
             {
                 RunId = job.RunId,
@@ -172,12 +176,13 @@ internal sealed class RunExecution(
                 Sample = sample,
                 UseCache = request.UseCache,
                 Pins = pins,
-                TargetWidgetId = request.TargetWidgetId,
-                TargetMode = request.RunToHere ? RunTargetMode.RunToHere : RunTargetMode.RunThisStep,
+                TargetWidgetId = request.TargetWidgetId ?? chatTarget,
+                TargetMode = request.RunToHere || (request.TargetWidgetId is null && chatTarget is not null) ? RunTargetMode.RunToHere : RunTargetMode.RunThisStep,
                 Scope = $"{projectId:N}/{workflow.Id}",
                 WidgetTimeoutSeconds = job.Configuration?.WidgetTimeoutSeconds,
                 Inputs = request.Inputs,
                 ProjectVariables = (job.Configuration?.Variables ?? []).DistinctBy(variable => variable.Name, ReferenceNames.Comparer).ToDictionary(variable => variable.Name, variable => variable.Value, ReferenceNames.Comparer),
+                Agents = job.Configuration?.Agents ?? [],
                 Control = control,
                 Project = new RunProject(projectId.ToString(), projectName, workflow.Id),
             };
@@ -209,6 +214,10 @@ internal sealed class RunExecution(
             yield return runEvent;
         }
     }
+
+    // The Conversation that takes its question from the Chat tab: the first whose Question isn't linked.
+    private static string? ChatTarget(NeuRail.Core.Model.WorkflowDocument workflow) => workflow.Widgets
+        .FirstOrDefault(node => node.Type == NeuRail.Widgets.Models.ConversationWidget.TypeId && !workflow.Links.Any(link => link.To == $"{node.Id}.question"))?.Id;
 
     // The run's control is reachable from before its first event until its events end, however they end.
     private static async IAsyncEnumerable<RunEvent> Controlled(

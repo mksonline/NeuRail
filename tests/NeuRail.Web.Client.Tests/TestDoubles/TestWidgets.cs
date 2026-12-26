@@ -87,6 +87,12 @@ public static class TestWidgets
             Property("roleDials", "Role dials", Editors.RoleDials, "dictionary"),
         ]);
 
+    /// <summary>A widget that names an agent of the project (R10.8). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Agented { get; } = Widget("test.agented", "Agented", "Think", null,
+        inputs: [Port("prompt", "Prompt", "text", required: false)],
+        outputs: [Port("response", "Response", "text")],
+        properties: [Property("agent", "Agent", Editors.Agent, "agent", required: true)]);
+
     public static WidgetDescriptor RunTool { get; } = Widget("flowchemy.run-tool", "Run Tool", "Steer", "Terminal",
         inputs: [Port("inputs", "Inputs", "text", required: false, multiple: true)],
         outputs: [Port("result", "Result", "text")],
@@ -97,6 +103,13 @@ public static class TestWidgets
         inputs: [Port("question", "Question", "text")],
         outputs: [Port("answer", "Answer", "text")],
         properties: [Property("tools", "Tools", Editors.Tools, "tools")]) with
+    { IsHelper = true };
+
+    /// <summary>The Hub (DEC-173): no input is required, it names what is linked and answers its Brief. A lead's helper. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Hub { get; } = Widget("flowchemy.hub", "Hub", "Think", "Hub",
+        inputs: [Port("agent", "Agent", "agent", required: false), Port("brief", "Brief", "text", required: false), Port("context", "Context", "text", required: false, multiple: true)],
+        outputs: [Port("hub", "Hub", "hub"), Port("answer", "Answer", "answer")],
+        properties: []) with
     { IsHelper = true };
 
     /// <summary>Lead Agent (R7.10), which calls the Agents in its frame. Not in <see cref="All"/>.</summary>

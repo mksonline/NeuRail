@@ -12,6 +12,7 @@ using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using NeuRail.Widgets.Models;
 
 namespace NeuRail.Widgets.Media.Presentation;
 
@@ -21,7 +22,7 @@ namespace NeuRail.Widgets.Media.Presentation;
 /// quoted), else by rules — with FCH8204. Every note is kept as display and spoken text; numbers in notes that aren't
 /// in the slide's data are FCH8203.
 /// </summary>
-internal sealed partial class NotesWriter(IWidgetContext context, AssistantRef assistant, StoryboardDocument storyboard, DeckFindings findings)
+internal sealed partial class NotesWriter(IWidgetContext context, AgentRef agent, StoryboardDocument storyboard, DeckFindings findings)
 {
     public const int MinWords = 40;
     public const int MaxWords = 80;
@@ -58,11 +59,11 @@ internal sealed partial class NotesWriter(IWidgetContext context, AssistantRef a
         else
         {
             var facts = Facts(chart, data);
-            var text = assistant.IsEmpty
+            var text = agent.IsEmpty
                 ? ByRules(slide, headline, bullets, facts)
                 : await ByModelAsync(slide, headline, bullets, facts, cancellationToken);
             notes = new DeckNotes([new DeckBeat(null, text, SpokenText.Of(text, language))], Authored: false);
-            findings.Info(slide.Number, IssueCodes.NotesGenerated, $"Slide {slide.Number}: speaker notes written {(assistant.IsEmpty ? "from the slide's data by rules" : $"by {assistant.Name}")}, because the storyboard has no NOTES for it.", "Add NOTES with SAY to the slide to use your own words.");
+            findings.Info(slide.Number, IssueCodes.NotesGenerated, $"Slide {slide.Number}: speaker notes written {(agent.IsEmpty ? "from the slide's data by rules" : $"by {agent.Name}")}, because the storyboard has no NOTES for it.", "Add NOTES with SAY to the slide to use your own words.");
         }
 
         if (!SpokenText.Speaks(language))
@@ -131,7 +132,7 @@ internal sealed partial class NotesWriter(IWidgetContext context, AssistantRef a
 
     private async Task<string> ByModelAsync(StoryboardSlide slide, string headline, IReadOnlyList<string> bullets, List<string> facts, CancellationToken cancellationToken)
     {
-        var settings = await context.Services.GetRequiredService<IAssistantProvider>().GetAsync(assistant, cancellationToken);
+        var settings = await AgentModels.ModelAsync(context, agent, cancellationToken);
         var content = new StringBuilder("Headline: ").Append(headline).Append('\n');
         if (slide.KeyMessage is { Length: > 0 } key)
         {
@@ -149,7 +150,7 @@ internal sealed partial class NotesWriter(IWidgetContext context, AssistantRef a
         }
 
         var slideText = content.ToString();
-        var key2 = ArtifactKey.Create("notes", Version, new JsonObject { ["assistant"] = assistant.Name, ["model"] = settings.Model, ["tone"] = storyboard.Tone, ["audience"] = storyboard.Audience }, [ArtifactHash.OfText(slideText)]);
+        var key2 = ArtifactKey.Create("notes", Version, new JsonObject { ["assistant"] = settings.Assistant, ["model"] = settings.Model, ["tone"] = storyboard.Tone, ["audience"] = storyboard.Audience }, [ArtifactHash.OfText(slideText)]);
         if (await context.Artifacts.TryGetJsonAsync(key2, cancellationToken) is { Content: JsonObject frozen } && frozen["notes"]?.GetValue<string>() is { } kept)
         {
             return kept;

@@ -6,7 +6,6 @@ using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.DocumentStores;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 
 namespace NeuRail.Infrastructure.Search;
@@ -22,7 +21,7 @@ namespace NeuRail.Infrastructure.Search;
 /// <param name="parsers">Reads the files.</param>
 /// <param name="embeddings">Makes the embeddings.</param>
 /// <param name="index">Keeps the passages.</param>
-/// <param name="kinds">Says whether a credential is local.</param>
+/// <param name="connections">Says whether a credential is local.</param>
 /// <param name="timeProvider">The clock.</param>
 public sealed class SearchIndexBuilder(
     NeuRailDbContext db,
@@ -30,7 +29,7 @@ public sealed class SearchIndexBuilder(
     DocumentParserRegistry parsers,
     IEmbeddingProvider embeddings,
     IVectorIndex index,
-    CredentialKindRegistry kinds,
+    ModelConnections connections,
     TimeProvider timeProvider)
 {
     /// <summary>The most files one store's index holds.</summary>
@@ -52,13 +51,12 @@ public sealed class SearchIndexBuilder(
         DocumentStore store, string credential, CancellationToken cancellationToken, Sensitivity? sensitivity = null)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(row => row.Name == credential, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (await connections.IsLocalAsync(credential, cancellationToken).ConfigureAwait(false) is not { } local)
         {
-            return $"This workspace has no credential named \"{credential}\".";
+            return $"This workspace has no assistant named \"{credential}\".";
         }
 
-        return (sensitivity ?? store.Sensitivity) == Sensitivity.Confidential && !CredentialRows.IsLocal(row, kinds)
+        return (sensitivity ?? store.Sensitivity) == Sensitivity.Confidential && !local
             ? $"\"{store.Name}\" is Confidential, so its passages may only go to a local embedding model; \"{credential}\" is external."
             : null;
     }

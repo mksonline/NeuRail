@@ -85,7 +85,7 @@ public sealed class ApiKeyGrant
     /// <param name="name">The key's name.</param>
     /// <returns>The refusal.</returns>
     public static ApiKeyGrant Missing(string name) => new(
-        null, false, $"This workspace has no API key named \"{name}\".", "Add it on the API Keys page, or pick another key.");
+        null, false, $"This workspace has no API key named \"{name}\".", "Add it on the Credentials page, or pick another key.");
 
     /// <inheritdoc/>
     public override string ToString() => Value is null ? $"Refused: {Message}" : "Granted"; // never the value

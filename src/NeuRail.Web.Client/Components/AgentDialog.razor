@@ -1,0 +1,61 @@
+@using NeuRail.Core.Model
+@using NeuRail.Core.Roles
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudTextField @bind-Value="Name" Label="Name" Required="true" MaxLength="@AgentDefinition.MaxNameLength" Immediate="true" Disabled="@(Existing is not null)"
+                          HelperText="@(Existing is null ? "Widgets of every workflow of the project pick the agent by this name." : "Widgets name the agent, so its name stays.")" id="agent-name" />
+            <MudTextField @bind-Value="Purpose" Label="What it is for (optional)" MaxLength="@AgentDefinition.MaxPurposeLength" Placeholder="e.g. Finds an order by its number and says its status"
+                          HelperText="A lead that splits a task among agents chooses by this." id="agent-purpose" />
+            <div class="pair">
+                <MudSelect T="string" @bind-Value="Assistant" Label="Assistant" Dense="true" Required="true" HelperText="@AssistantHelp" id="agent-assistant">
+                    @foreach (var name in AssistantNames)
+                    {
+                        <MudSelectItem Value="@name">@name</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="Model" Label="Model (optional)" MaxLength="@AgentDefinition.MaxModelLength" HelperText="Empty: the assistant's first model." id="agent-model" />
+            </div>
+            <MudSelect T="string" Value="RoleId" ValueChanged="SetRole" Label="Role" Dense="true" HelperText="@RoleHelp" id="agent-role">
+                <MudSelectItem Value="@NoRole">No role</MudSelectItem>
+                @foreach (var role in RoleCatalog.Starter)
+                {
+                    <MudSelectItem Value="@role.Id">@role.Name</MudSelectItem>
+                }
+            </MudSelect>
+            <RoleDialSliders Role="RoleCatalog.Find(RoleId)" Levels="Dials" LevelsChanged="levels => Dials = levels" IdPrefix="agent-dials" />
+            <MudTextField @bind-Value="Instructions" Label="Instructions (optional)" Lines="3" Sizing="InputSizing.Auto" MaxLines="12" MaxLength="@AgentDefinition.MaxInstructionsLength"
+                          HelperText="Added after the role's instructions. Never a key or a password: the project's file holds its agents." id="agent-instructions" />
+            <MudSelect T="string" MultiSelection="true" SelectedValues="Tools" SelectedValuesChanged="SetTools" Label="Tools (optional)" Dense="true"
+                       HelperText="@ToolsHelp" Disabled="@(ToolNames.Count == 0)" id="agent-tools">
+                @foreach (var name in ToolNames)
+                {
+                    <MudSelectItem Value="@name">@name</MudSelectItem>
+                }
+            </MudSelect>
+            <div class="pair">
+                <MudNumericField T="double?" @bind-Value="Temperature" Label="Creativity (optional)" Min="0" Max="2" Step="0.1" Clearable="true"
+                                 HelperText="The model's temperature, 0 to 2. Empty: the provider's default." id="agent-temperature" />
+                <MudNumericField T="int?" @bind-Value="MaxOutputTokens" Label="Reply length (optional)" Min="1" Clearable="true" HideSpinButtons="true"
+                                 HelperText="The most tokens of one reply. Empty: the provider's default." id="agent-max-output" />
+            </div>
+            <div class="pair">
+                <MudNumericField T="int?" @bind-Value="MaxSteps" Label="Most steps" Min="1" Max="@AgentDefinition.MostSteps" Clearable="true" HideSpinButtons="true"
+                                 HelperText="@($"How many tool calls it may make. Empty: {AgentDefinition.DefaultSteps}.")" id="agent-steps" />
+                <MudNumericField T="int?" @bind-Value="MaxTokens" Label="Most tokens" Min="@AgentDefinition.FewestTokens" Max="@AgentDefinition.MostTokens" Clearable="true" HideSpinButtons="true"
+                                 HelperText="@($"What it may read and write in all. Empty: {AgentDefinition.DefaultTokens:N0}.")" id="agent-tokens" />
+            </div>
+            <MudSwitch T="bool" @bind-Value="AskBeforeEveryCall" Color="Color.Primary" Label="Ask before every tool call" id="agent-ask" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">It always asks before a tool that may change something.</MudText>
+            @if (Problem is { } problem)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" id="agent-problem">@problem</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" id="agent-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanSave)" OnClick="Save" id="agent-save">@(Existing is null ? "Create" : "Save")</MudButton>
+    </DialogActions>
+</MudDialog>

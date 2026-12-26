@@ -7,6 +7,7 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Outputs;
+using NeuRail.Widgets.Tests.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Outputs;
@@ -135,6 +136,34 @@ public sealed class SpreadsheetWriterWidgetTests
     }
 
     [Fact]
+    public async Task Execute_AHubAndARequest_SavesTheRowsItsAgentWorksOutAsOneMoreSheet()
+    {
+        var model = new ScriptedChatClient("""[{"department":"HR","people":3}]""");
+        var harness = Harness(
+            w =>
+            {
+                w.FileName = "staff.xlsx";
+                w.Request = "The people in each department.";
+            },
+            model).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Tables, Summary);
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["Summary", "Answer"], _writer.Tables.Select(table => table.Name));
+        Assert.Equal(["HR", 3m], _writer.Tables[1].Rows.Single());
+        Assert.Contains("The people in each department.", model.Requests.Single().Messages.Last().Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_NoTableAndNoHub_SaysWhatToLink()
+    {
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => Harness().RunAsync(Token));
+
+        Assert.Equal("Spreadsheet got no table.", exception.Message);
+        Assert.Contains("link a Hub", exception.Recommendation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Execute_NoFileName_NamesTheFileAfterTheFirstTable()
     {
         var harness = Harness().WithInput(w => w.Tables, Summary);
@@ -219,11 +248,18 @@ public sealed class SpreadsheetWriterWidgetTests
 
     private string Text(FileLink file) => _artifacts.Text(file).TrimStart('\uFEFF');
 
-    private WidgetTestHarness<SpreadsheetWriterWidget> Harness(Action<SpreadsheetWriterWidget>? configure = null)
+    private WidgetTestHarness<SpreadsheetWriterWidget> Harness(Action<SpreadsheetWriterWidget>? configure = null, ScriptedChatClient? model = null)
     {
-        var harness = new WidgetTestHarness<SpreadsheetWriterWidget>(configure, services => services.AddSingleton<ISpreadsheetWriter>(_writer));
+        var harness = new WidgetTestHarness<SpreadsheetWriterWidget>(configure, services =>
+        {
+            services.AddSingleton<ISpreadsheetWriter>(_writer);
+            if (model is not null)
+            {
+                services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model));
+            }
+        });
         harness.Context.Artifacts = _artifacts;
-        return harness;
+        return model is null ? harness : harness.WithAgent(TestAgents.On("Local", "llama3.2"));
     }
 
     private sealed class RecordingWriter : ISpreadsheetWriter

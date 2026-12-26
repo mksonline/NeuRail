@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
@@ -34,7 +33,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -185,15 +184,53 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
 
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[2].properties.credential"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[3].properties.agent"), (issue.Code, issue.Path));
+        Assert.Contains("assistant \"Local Ollama\"", issue.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Run_AssistantInsteadOfAModel_RepliesThroughIt()
+    public async Task Run_ModelConnectionNamedInTheCredentialsListAlone_Runs()
+    {
+        // A template or a file from before assistants were the connections limits them in this list.
+        await ConfigureAsync(new ProjectConfiguration { Credentials = ["Local Ollama"] });
+
+        var completed = await RunAsync(HelloWorldText);
+
+        Assert.Equal(RunStatus.Succeeded, completed.Status);
+    }
+
+    [Fact]
+    public async Task Run_ModelConnectionNotInTheAssistantsList_FailsWithFch5007WhateverTheCredentialsListSays()
+    {
+        await ConfigureAsync(new ProjectConfiguration { Credentials = ["Local Ollama"], Assistants = ["Other"] });
+
+        var completed = await RunAsync(HelloWorldText);
+
+        Assert.Equal(RunStatus.Failed, completed.Status);
+        var issue = Assert.Single(completed.Issues);
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[3].properties.agent"), (issue.Code, issue.Path));
+    }
+
+    [Fact]
+    public async Task Run_FileFromBeforeAgentsWhoseCredentialsListLeavesTheModelOut_StillFailsWithFch5007AfterTheUpgrade()
+    {
+        // The limit was set when the widget named its connection itself; the agent the upgrade makes doesn't get round it.
+        await ConfigureAsync(new ProjectConfiguration { Credentials = ["Other"] });
+
+        var completed = await RunAsync(Fixtures.Read(Fixtures.BeforeIteration10[0]));
+
+        Assert.Equal(RunStatus.Failed, completed.Status);
+        var issue = Assert.Single(completed.Issues);
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[3].properties.agent"), (issue.Code, issue.Path));
+    }
+
+    [Fact]
+    public async Task Run_AgentOnAnotherAssistant_RepliesThroughIt()
     {
         await _client.PostAsJsonAsync("api/v1/assistants", AssistantApiTests.Input("Helper"), Ct);
+        await ConfigureAsync(new ProjectConfiguration { Agents = [Helper] });
 
-        var completed = await RunAsync(WithAssistant("Helper"));
+        var completed = await RunAsync(HelloWorldText);
 
         Assert.Equal(RunStatus.Succeeded, completed.Status);
     }
@@ -203,7 +240,8 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     {
         var created = await _client.PostAsJsonAsync("api/v1/assistants", AssistantApiTests.Input("Helper"), Ct);
         var id = (await created.Content.ReadFromJsonAsync<AssistantDto>(Ct))!.Id;
-        var project = WithAssistant("Helper");
+        await ConfigureAsync(new ProjectConfiguration { Agents = [Helper] });
+        var project = HelloWorldText;
 
         await RunEventsAsync(project);
         var second = await RunEventsAsync(project);
@@ -217,9 +255,24 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_MissingAssistant_FailsWithFch5003()
     {
-        var completed = await RunAsync(WithAssistant("Nobody"));
+        await ConfigureAsync(new ProjectConfiguration { Agents = [Helper with { Assistant = "Nobody" }] });
 
-        Assert.Equal(IssueCodes.AssistantNotFound, Assert.Single(completed.Issues).Code);
+        var completed = await RunAsync(HelloWorldText);
+
+        var issue = Assert.Single(completed.Issues);
+        Assert.Equal((IssueCodes.AssistantNotFound, "widgets[3].properties.agent"), (issue.Code, issue.Path));
+    }
+
+    [Fact]
+    public async Task Run_AgentEdited_LlmStepIsNotReusedFromTheCache()
+    {
+        await RunEventsAsync(HelloWorldText);
+        var second = await RunEventsAsync(HelloWorldText);
+        await ConfigureAsync(new ProjectConfiguration { Agents = [NeuRailAppFactory.SampleAgents[0] with { Instructions = "Be thorough." }] });
+        var third = await RunEventsAsync(HelloWorldText);
+
+        Assert.True(LlmStep(second).FromCache);
+        Assert.False(LlmStep(third).FromCache);
     }
 
     [Fact]
@@ -275,8 +328,8 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
         Assert.Equal((IssueCodes.ApiKeyNotFound, "widgets[0].properties.authorization"), (issue.Code, issue.Path));
     }
 
-    private static string WithAssistant(string name) => Regex.Replace(
-        HelloWorldText, "\"credential\": \"Local Ollama\",\\s*\"model\": \"llama3.2\",", $"\"assistant\": \"{name}\",");
+    // The sample's agent on the assistant "Helper", with its first model.
+    private static AgentDefinition Helper => new() { Name = "LLM Chat", Assistant = "Helper" };
 
     private static string HttpRequest(string url, string authorization) => $$$"""
         {"format":"flowchemy.project","formatVersion":1,"name":"Call","workflows":[{"id":"main","name":"Main","widgets":[
@@ -294,6 +347,12 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
 
     private async Task<List<RunEvent>> RunEventsAsync(string projectText)
     {
+        // The sample's workflow names the sample's agent: a project a test gave no agents gets the sample's.
+        if ((await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{_projectId}", JsonSerializerOptions.Web, Ct))!.Configuration?.Agents is null)
+        {
+            await NeuRailAppFactory.SetAgentsAsync(_client, _projectId, NeuRailAppFactory.SampleAgents);
+        }
+
         var document = ProjectSerializer.Read(projectText).Project!.Workflows[0];
         var response = await _client.PostAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/runs", new RunRequestDto(document), Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

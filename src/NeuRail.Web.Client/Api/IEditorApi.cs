@@ -21,6 +21,13 @@ public interface IEditorApi
     /// <returns>The workflow with its version.</returns>
     Task<WorkflowDto> GetWorkflowAsync(Guid projectId, string workflowId, CancellationToken cancellationToken);
 
+    /// <summary>Adds an empty workflow to a project (R10.7).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="input">The workflow's name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The new workflow's id and name.</returns>
+    Task<ProjectWorkflowDto> CreateWorkflowAsync(Guid projectId, WorkflowCreateDto input, CancellationToken cancellationToken);
+
     /// <summary>Saves a workflow of a project, if nobody saved it since <see cref="WorkflowSaveDto.Version"/>.</summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="save">The version the editor has and the whole workflow.</param>

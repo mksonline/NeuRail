@@ -262,14 +262,19 @@ internal sealed class StepExecutor(
         // A frame's owner gets its results outside its inputs, so its key can't see them. A widget that sets run
         // variables (Set Variable, Start) must run to set them, and Start reads the run's inputs, which no key holds.
         // A helper's answer depends on what was left of the budget it shares (DEC-145), which no key holds either.
+        // What a Hub is linked to may search the Hub's knowledge and answers the Chat tab too (DEC-173); with no Hub
+        // linked, it is kept as any other step. A Hub itself is kept when no Knowledge is linked to it and its agent
+        // lists no tool: its Brief, its texts and its agent are in its key, and its table reads are recorded.
         var cacheable = !fill.UsesKeys
             && widget.OwnedFrame is null
             && widget.Frame is not { CallsHelpers: true }
             && widget.Descriptor.VariablesProperty is null
             && !widget.Widget.ActsOutsideRun
-            && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
+            && !widget.Descriptor.MayAsk(fill.Filled, state.Options.Agents)
+            && !widget.LinkedAgents().Any(name => Core.Model.AgentDefinition.Find(state.Options.Agents, name) is { HasTools: true })
+            && !widget.Incoming.Any(link => link.ToPort.DataType == BuiltInDataTypes.Knowledge.Id || link.FromPort.DataType == BuiltInDataTypes.Hub.Id);
         var inputs = RunWidgetContext.Inputs(widget, state.Outputs);
-        var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
+        var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken, inputs.Select(input => input.Value)).ConfigureAwait(false);
         if (loopKey is not null)
         {
             // Each item of a frame has its own steps (DEC-074).
@@ -329,7 +334,7 @@ internal sealed class StepExecutor(
         }
 
         // The server's limit depends on the widget (DEC-142, DEC-143); the project's own time per widget can only lower it.
-        var serverSeconds = options.TimeoutSecondsOf(widget.Descriptor, widget.Node.Properties);
+        var serverSeconds = options.TimeoutSecondsOf(widget.Descriptor, widget.Node.Properties, state.Options.Agents, widget.LinkedAgents());
         var timeoutSeconds = Math.Min(state.Options.WidgetTimeoutSeconds ?? serverSeconds, serverSeconds);
         using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), time);
         var context = CreateContext(widget, state, run, timeout, step);

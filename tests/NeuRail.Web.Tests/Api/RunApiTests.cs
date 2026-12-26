@@ -25,7 +25,7 @@ public sealed class RunApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
     }
 
     /// <inheritdoc />
@@ -34,13 +34,13 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_HelloWorldWithTheEchoModel_StreamsEveryStepAndTheResult()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var (response, events) = await RunAsync(new RunRequestDto(HelloWorld));
 
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.IsType<RunStarted>(events[0]);
-        Assert.Equal(["name", "greeting", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         var result = Assert.Single(events.OfType<ResultPublished>());
         Assert.Equal(("llm", "Greeting", "ECHO: Write a cheerful one-line hello to World."), (result.WidgetId, result.Title, ((JsonElement)result.Value!).GetString()));
         Assert.Equal(IssueCodes.OutputRepeatsInput, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
@@ -50,20 +50,20 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ThisStepAfterAFullRun_ReusesTheStepsBeforeIt()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "llm"));
 
-        // Variables runs again each time, because it sets the run's variables; the steps after it are reused.
-        Assert.Equal(["name:False", "greeting:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        // Variables runs again each time, because it sets the run's variables; the steps after it are reused, the Agent card too.
+        Assert.Equal(["name:False", "greeting:True", "llm-agent:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
     }
 
     [Fact]
     public async Task Run_ToHereAfterAFullRun_ReusesTheTargetTooAndSaysWhy()
     {
         // DEC-091: Run to here stops after its target and, unlike Run this step, may take the target from the cache.
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "greeting", RunToHere: true));
@@ -75,7 +75,7 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ModelStep_ReportsItsTokens()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld));
 
@@ -87,9 +87,9 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_UsePinsWithAPinnedModel_TakesThePinAndSkipsWhatFeedsIt()
     {
-        // DEC-091: LLM Chat's reply is pinned, so it and the widgets that only feed it don't run; without Use pins, they do.
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
-        await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/pins/llm/response", new PinInputDto("text", "Pinned hello"), Ct);
+        // DEC-091: the Hub's answer is pinned, so it and the widgets that only feed it don't run; without Use pins, they do.
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
+        await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/pins/llm/answer", new PinInputDto("text", "Pinned hello"), Ct);
 
         var (_, pinned) = await RunAsync(new RunRequestDto(HelloWorld, UsePins: true));
         var (_, plain) = await RunAsync(new RunRequestDto(HelloWorld));
@@ -97,13 +97,13 @@ public sealed class RunApiTests : IAsyncLifetime
         Assert.Equal(["llm"], pinned.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         Assert.Equal(StepWhyKind.Pinned, pinned.OfType<WidgetSucceeded>().First().Why!.Kind);
         Assert.Equal("Pinned hello", ((JsonElement)Assert.Single(pinned.OfType<ResultPublished>()).Value!).GetString());
-        Assert.Equal(["name", "greeting", "llm"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
     }
 
     [Fact]
     public async Task Run_WithoutTheCache_RunsEveryStep()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, UseCache: false));
@@ -112,8 +112,9 @@ public sealed class RunApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Run_CredentialThatIsNotThere_FailsBeforeAnyStepWithFch5001()
+    public async Task Run_AgentsAssistantThatIsNotThere_FailsBeforeAnyStepWithFch5003()
     {
+        // Until M36 the widget named a credential and the code was FCH5001; its agent now names an assistant (DEC-172).
         var (response, events) = await RunAsync(new RunRequestDto(HelloWorld));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -121,17 +122,17 @@ public sealed class RunApiTests : IAsyncLifetime
         var completed = Assert.IsType<RunCompleted>(events[1]);
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.CredentialNotFound, IssueSeverity.Error, "widgets[2].properties.credential"), (issue.Code, issue.Severity, issue.Path));
+        Assert.Equal((IssueCodes.AssistantNotFound, IssueSeverity.Error, "widgets[3].properties.agent"), (issue.Code, issue.Severity, issue.Path));
     }
 
     [Fact]
     public async Task Run_CachedStepsOfAnotherWorkspace_AreNotReused()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
-        await other.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
-        var otherProject = await NeuRailAppFactory.CreateProjectAsync(other, "Hello World");
+        await AssistantSeeds.EchoAsync(other, "Local Ollama", Ct);
+        var otherProject = await NeuRailAppFactory.CreateSampleProjectAsync(other, "Hello World");
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld), other, otherProject);
 

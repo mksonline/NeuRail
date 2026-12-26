@@ -41,7 +41,7 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Reports");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Reports");
         Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Reports"));
         var store = new DocumentStoreInputDto("Reports", null, DocumentStoreKind.Local, "Documents", "Reports", false, true, null);
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/document-stores", store, Ct)).StatusCode);
@@ -141,7 +141,7 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_ModelStepInARepeatFrame_EstimatesTheDraftApart()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var hello = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
         var workflow = hello with
         {

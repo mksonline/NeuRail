@@ -50,6 +50,27 @@ internal static class ProjectWidgets
             ? [.. workflow.Widgets.Select(widget => widget.Type)]
             : types;
 
+    /// <summary>The project's workflows by id and name, the main one first; one that can't be read shows its id.</summary>
+    /// <param name="workflows">The stored workflows.</param>
+    /// <returns>The list the editor picks from.</returns>
+    public static IReadOnlyList<ProjectWorkflowDto> Names(IEnumerable<ProjectWorkflow> workflows) =>
+        [.. workflows.OrderBy(row => row.WorkflowId == WorkflowDocument.MainId ? 0 : 1).ThenBy(row => row.WorkflowId, StringComparer.Ordinal)
+            .Select(row => new ProjectWorkflowDto(row.WorkflowId, NameIn(row.Document) ?? row.WorkflowId))];
+
+    private static string? NameIn(string document)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(document);
+            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+                && name.GetString() is { Length: > 0 } text ? text : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     // Read in full inside the try, skipping missing parts, so no malformed document can fail later.
     private static List<string> TypesIn(string document)
     {

@@ -350,6 +350,23 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
         var usage = await _client.GetFromJsonAsync<UsageDto>($"api/v1/api-keys/{key.Id}/usage", Ct);
 
         Assert.Equal(["Uses it"], usage!.Projects);
+        Assert.Empty(usage.Assistants!);
+    }
+
+    [Fact]
+    public async Task Usage_AssistantsThatNameTheCredential_AreNamed()
+    {
+        var key = (await (await AssistantSeeds.KeyAsync(_client, "OpenAiKey", Secret, "api.example.test", Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct))!;
+        await AssistantSeeds.KeyAsync(_client, "Other", Secret, "api.example.test", Ct);
+        foreach (var (name, credential) in new[] { ("Writer", "OpenAiKey"), ("Analyst", "OpenAiKey"), ("Elsewhere", "Other") })
+        {
+            var saved = await _client.PostAsJsonAsync("api/v1/assistants", AssistantSeeds.At(name, "openai-compatible", AssistantSeeds.OpenAiUrl, credential, "m1"), Ct);
+            Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        }
+
+        var usage = await _client.GetFromJsonAsync<UsageDto>($"api/v1/api-keys/{key.Id}/usage", Ct);
+
+        Assert.Equal(["Analyst", "Writer"], usage!.Assistants);
     }
 
     [Fact]

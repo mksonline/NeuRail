@@ -34,6 +34,12 @@ internal static class RunRequestGuard
             {
                 return ("chat.history", $"Send at most {ChatRequestDto.MaxTurns} earlier turns of at most {ChatRequestDto.MaxTurnLength:N0} characters each.");
             }
+
+            // Use this (R10.12): the chosen answer goes into the run as its person's own text, held to a size.
+            if (message.UseThis is { } chosen && !Fits(chosen))
+            {
+                return ("chat.useThis", $"Pass on an answer of at most {ChatRequestDto.MaxAnswerLength:N0} characters with at most {ChatRequestDto.MaxCitations} sources.");
+            }
         }
 
         if (input.TargetWidgetId is { } target && !workflow.Widgets.Any(widget => widget.Id == target))
@@ -93,4 +99,13 @@ internal static class RunRequestGuard
 
         return null;
     }
+
+    // An answer the Conversation may pass on: a text and its sources, each within its size, with nothing missing. A
+    // source's names are one line each: they are printed under the answer, and in a file's Sources.
+    private static bool Fits(NeuRail.Core.Data.Answer answer) =>
+        answer.Text is { Length: > 0 and <= ChatRequestDto.MaxAnswerLength } text && !string.IsNullOrWhiteSpace(text)
+        && answer.Citations is { Count: <= ChatRequestDto.MaxCitations } citations
+        && citations.All(citation => citation is { Number: >= 1 and <= 99, Store: { Length: <= ChatRequestDto.MaxCitationNameLength }, Path: { Length: <= ChatRequestDto.MaxCitationNameLength }, Passage: { Length: <= ChatRequestDto.MaxPassageLength } }
+            && citation.Location is not { Length: > ChatRequestDto.MaxCitationNameLength }
+            && !citation.Store.Any(char.IsControl) && !citation.Path.Any(char.IsControl) && citation.Location?.Any(char.IsControl) != true);
 }

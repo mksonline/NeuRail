@@ -21,7 +21,7 @@ namespace NeuRail.Infrastructure.Credentials;
 public sealed class CredentialService(
     NeuRailDbContext db, CredentialKindRegistry kinds, CredentialVault vault, AuditLog audit, TimeProvider timeProvider)
 {
-    /// <summary>The name of the credential every workspace starts with.</summary>
+    /// <summary>The name of the assistant every workspace starts with: the offline Echo model.</summary>
     public const string EchoCredentialName = "Echo";
 
     /// <summary>The most credentials a workspace may have.</summary>
@@ -61,6 +61,12 @@ public sealed class CredentialService(
         if (kinds.Find(input.Kind) is not { } kind)
         {
             return CredentialResult.Invalid([new CredentialProblem("kind", $"There is no credential kind \"{input.Kind}\".")]);
+        }
+
+        if (kind.IsAssistant)
+        {
+            // Since the vault (DEC-171) a model's connection is an assistant, and its key a credential of the vault.
+            return CredentialResult.Invalid([new CredentialProblem("kind", $"{kind.Name} is an assistant's provider: add it on the Assistants page, and its key here as a secret.")]);
         }
 
         var (values, problems) = await CheckAsync(input, kind, [], null, secretsDropped: false, cancellationToken).ConfigureAwait(false);
@@ -110,6 +116,12 @@ public sealed class CredentialService(
         if (!string.Equals(input.Kind, row.Kind, StringComparison.Ordinal) || kinds.Find(row.Kind) is not { } kind)
         {
             return CredentialResult.Invalid([new CredentialProblem("kind", "A credential's kind can't change; create a new credential instead.")]);
+        }
+
+        if (kind.IsAssistant)
+        {
+            // A row the move couldn't take (its secret can't be read here) can only be deleted.
+            return CredentialResult.Invalid([new CredentialProblem("kind", $"{kind.Name} is an assistant's provider: delete this one, then add it on the Assistants page.")]);
         }
 
         var keepSecrets = SettingsKeepSecrets(kind, CredentialRows.ReadSettings(row), input.Settings);

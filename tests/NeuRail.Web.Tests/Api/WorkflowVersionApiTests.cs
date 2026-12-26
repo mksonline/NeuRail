@@ -36,7 +36,7 @@ public sealed class WorkflowVersionApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Versions");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Versions");
     }
 
     /// <inheritdoc />

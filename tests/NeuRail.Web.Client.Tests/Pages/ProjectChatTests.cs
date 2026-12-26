@@ -176,6 +176,42 @@ public sealed class ProjectChatTests : ClientTestContext
         Assert.True(cut.Find("#chat-send").HasAttribute("disabled"));
     }
 
+    [Fact]
+    public void UseThis_NothingLinkedAfterTheConversation_IsNotOffered()
+    {
+        var cut = OpenChat();
+        Send(cut, "Which contracts end in 2027?");
+        WaitForAnswers(cut, 1);
+
+        Assert.Empty(cut.FindAll(".chat-use"));
+    }
+
+    // R10.12: asking twice writes nothing; Use this is one more run that asks nothing and carries the chosen answer on.
+    [Fact]
+    public void UseThis_OnAnAnswer_RunsOnceMoreWithThatAnswerAndAsksNothing()
+    {
+        Api.Workflows[_project.Id] = (1, ChatWorkflow(questionLinked: false, followed: true));
+        var cut = OpenChat();
+        Send(cut, "Which contracts end in 2027?");
+        WaitForAnswers(cut, 1);
+        Send(cut, "and their values?");
+        WaitForAnswers(cut, 2);
+        Assert.All(Api.RunRequests, request => Assert.Null(request.Chat!.UseThis));
+
+        cut.On("#chat-use-0", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal(3, Api.RunRequests.Count));
+        var chat = Api.RunRequests[2].Chat!;
+        Assert.Equal(("Which contracts end in 2027?", 0, null), (chat.Message, chat.History.Count, chat.ConversationId));
+        Assert.Equal(("Acme ends in 2027 [1].", "acme.pdf"), (chat.UseThis!.Text, Assert.Single(chat.UseThis.Citations).Path));
+        Assert.Null(Api.RunRequests[2].TargetWidgetId);
+
+        // It is no turn of the conversation: the two answers stay as they were.
+        cut.On(screen => screen.FindAll(".mud-tab").Single(tab => tab.TextContent.Trim() == "Chat").Click());
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".chat-answer").Count));
+        Assert.Equal(2, cut.FindAll(".chat-use").Count);
+    }
+
     private void Answer(string text, params Citation[] citations)
     {
         Api.RunEvents.Clear();
@@ -216,7 +252,7 @@ public sealed class ProjectChatTests : ClientTestContext
         return cut;
     }
 
-    private static WorkflowDocument ChatWorkflow(bool questionLinked) => new()
+    private static WorkflowDocument ChatWorkflow(bool questionLinked, bool followed = false) => new()
     {
         Id = "main",
         Name = "Main",
@@ -225,10 +261,14 @@ public sealed class ProjectChatTests : ClientTestContext
             Node("source", TestWidgets.DataSource, new JsonObject { ["store"] = "$store:Contracts" }),
             Node("chat", TestWidgets.Chat, new JsonObject { ["credential"] = "Echo", ["model"] = "echo" }),
             Node("question", TestWidgets.TextInput, new JsonObject { ["value"] = "Hi" }),
+            .. followed ? new[] { Node("after", TestWidgets.TextOutput, new JsonObject { ["title"] = "Report" }) } : [],
         ],
-        Links = questionLinked
-            ? [new Link("source.knowledge", "chat.knowledge"), new Link("question.text", "chat.question")]
-            : [new Link("source.knowledge", "chat.knowledge")],
+        Links =
+        [
+            new Link("source.knowledge", "chat.knowledge"),
+            .. questionLinked ? new[] { new Link("question.text", "chat.question") } : [],
+            .. followed ? new[] { new Link("chat.answer", "after.text") } : [],
+        ],
         Viewport = new Viewport(0, 0, 1),
     };
 

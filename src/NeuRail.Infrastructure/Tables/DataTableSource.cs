@@ -383,12 +383,20 @@ internal sealed partial class DataTableSource(
     // A database credential of the workspace, with its engine. An engine this server doesn't know reads nothing.
     private async Task<OpenDatabase> OpenAsync(string name, string advice, CancellationToken cancellationToken)
     {
-        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(credential => credential.Name == name, cancellationToken).ConfigureAwait(false)
-            ?? throw new WidgetException($"This workspace has no credential named \"{name}\".", advice);
+        const string NotADatabase = "Pick a credential of the kind Database, or create one under Credentials.";
+        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(credential => credential.Name == name, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            // A model's connection is an assistant (DEC-171): naming one here is a wrong pick, not a missing row.
+            throw await db.Assistants.AsNoTracking().AnyAsync(assistant => assistant.Name == name, cancellationToken).ConfigureAwait(false)
+                ? new WidgetException($"\"{name}\" isn't a database credential.", NotADatabase)
+                : new WidgetException($"This workspace has no credential named \"{name}\".", advice);
+        }
+
         var (kind, values) = CredentialRows.Open(row, kinds, vault);
         if (kind is not DatabaseCredentialKind databases)
         {
-            throw new WidgetException($"\"{name}\" isn't a database credential.", "Pick a credential of the kind Database, or create one under Credentials.");
+            throw new WidgetException($"\"{name}\" isn't a database credential.", NotADatabase);
         }
 
         return new OpenDatabase(row.Name, databases.EngineOf(values) ?? throw NoEngine(name, databases), values);

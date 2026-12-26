@@ -45,12 +45,13 @@ internal sealed class SetupService(
                 return result;
             }
 
-            db.Credentials.Add(new Credential
+            db.Assistants.Add(new Assistant
             {
                 Id = Guid.NewGuid(),
                 WorkspaceId = workspace.Id,
                 Name = CredentialService.EchoCredentialName,
-                Kind = "echo",
+                Provider = "echo",
+                Model = string.Empty,
                 CreatedAt = now,
                 UpdatedAt = now,
             });

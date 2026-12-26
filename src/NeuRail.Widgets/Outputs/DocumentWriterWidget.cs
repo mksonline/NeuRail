@@ -1,5 +1,5 @@
-using System.Text;
 using System.Text.Json.Nodes;
+using System.Text;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
@@ -8,6 +8,7 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,7 +24,7 @@ namespace NeuRail.Widgets.Outputs;
 /// </summary>
 [Widget(TypeId, "Document", WidgetCategories.Shape, PublishesResult = true, Icon = "Description", Keywords = "word, docx, pdf, markdown, report, export, document writer", Version = 2, DraftProfile = "Markdown only",
     Description = "Writes text, tables, charts and answers as a Word document, a PDF and Markdown, kept in the workspace. Link Save to Store to deliver them.")]
-public sealed class DocumentWriterWidget : WidgetBase
+public sealed class DocumentWriterWidget : OutputWidgetBase
 {
     /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.document-writer";
@@ -104,11 +105,19 @@ public sealed class DocumentWriterWidget : WidgetBase
         }
     }
 
+    /// <summary>With a Hub: what its agent writes for the document.</summary>
+    [Property("Request", Editor = Editors.MultilineText, MaxLength = 4000, Placeholder = "e.g. A one-page summary of who works where, for new hires.",
+        Description = "With a Hub: what to write. The Hub's agent writes it, in Markdown, and it comes first in the document. Empty: the Hub's Brief.")]
+    public string? Request { get; set; }
+
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var notes = new SortedSet<string>(StringComparer.Ordinal);
-        var (plan, sensitivity) = Plan(context, notes);
+
+        // A Hub's agent writes the text (R10.15); what is linked beside it is written as it is, with no model.
+        var written = await MakeAsync(context, Request, "Write it in Markdown, with headings where they help.", cancellationToken, notesInText: true);
+        var (plan, sensitivity) = Plan(context, notes, written);
         var formats = new QualityProfile<IReadOnlyList<DocumentFormatKind>>([DocumentFormatKind.Markdown], Formats()).For(context.Run.Mode);
         var family = FileOutputs.Name(FileName, string.IsNullOrWhiteSpace(Title) ? "document" : Title, ".docx", ".pdf", ".md");
         var files = new List<(DocumentFormatKind Format, byte[] Content, ArtifactRef? Kept)>(formats.Count);
@@ -161,7 +170,7 @@ public sealed class DocumentWriterWidget : WidgetBase
     ];
 
     // The linked values in link order, as one plan: text read as Markdown, tables and charts as blocks, answers with their sources.
-    private (DocumentPlan Plan, Sensitivity? Sensitivity) Plan(IWidgetContext context, ISet<string> notes)
+    private (DocumentPlan Plan, Sensitivity? Sensitivity) Plan(IWidgetContext context, ISet<string> notes, Answer? written)
     {
         var queues = new Dictionary<string, Queue<object>>(StringComparer.Ordinal)
         {
@@ -171,6 +180,11 @@ public sealed class DocumentWriterWidget : WidgetBase
             [Answers.Id] = new(context.GetAll(Answers).Where(value => value is not null).Cast<object>()),
         };
         var parts = new List<object>();
+        if (written is not null)
+        {
+            parts.Add(written);
+        }
+
         foreach (var port in context.LinkOrder([Text, Tables, Charts, Answers]).Concat(queues.SelectMany(queue => Enumerable.Repeat(queue.Key, queue.Value.Count))))
         {
             if (queues.TryGetValue(port, out var queue) && queue.TryDequeue(out var value))
@@ -181,7 +195,7 @@ public sealed class DocumentWriterWidget : WidgetBase
 
         if (parts.Count == 0)
         {
-            throw new WidgetException("Document got nothing to write.", "Link text, a table, a chart or an answer to it.");
+            throw new WidgetException("Document got nothing to write.", "Link text, a table, a chart or an answer to it, or link a Hub and write a Request.");
         }
 
         if (parts.Count > MaxParts)

@@ -44,6 +44,20 @@ internal static class ProjectConfigurations
         Assistants = Names(configuration.Assistants),
         Stores = Names(configuration.Stores),
         Variables = configuration.Variables is { Count: > 0 } variables ? [.. variables.Select(variable => variable with { Name = variable.Name.Trim() })] : null,
+        Agents = configuration.Agents is { Count: > 0 } agents ? [.. agents.Select(Clean)] : null,
+    };
+
+    // An agent as it is stored: nothing where nothing is set, so two that do the same work read the same.
+    private static AgentDefinition Clean(AgentDefinition agent) => agent with
+    {
+        Name = agent.Name.Trim(),
+        Purpose = ApiEndpoints.Optional(agent.Purpose),
+        Assistant = ApiEndpoints.Optional(agent.Assistant),
+        Model = ApiEndpoints.Optional(agent.Model),
+        Role = ApiEndpoints.Optional(agent.Role),
+        RoleDials = string.IsNullOrWhiteSpace(agent.Role) || agent.RoleDials is not { Count: > 0 } ? null : agent.RoleDials,
+        Instructions = string.IsNullOrWhiteSpace(agent.Instructions) ? null : agent.Instructions,
+        Tools = agent.Tools is { Count: > 0 } tools ? [.. tools.Select(tool => tool.Trim())] : null,
     };
 
     /// <summary>Checks a Configuration from the browser.</summary>
@@ -78,6 +92,14 @@ internal static class ProjectConfigurations
                 : ProblemOf([.. variables.Select(variable => variable with { Name = variable.Name?.Trim() ?? string.Empty })])) is { } problem)
         {
             errors["variables"] = [problem];
+        }
+
+        if (configuration.Agents is { } agents
+            && (agents.Any(agent => agent?.Name is null)
+                ? "Each agent needs a name."
+                : agents.Select(agent => Clean(agent).Problem()).FirstOrDefault(problem => problem is not null) ?? AgentDefinition.ProblemOf([.. agents.Select(Clean)])) is { } wrong)
+        {
+            errors["agents"] = [wrong];
         }
 
         return errors;

@@ -21,7 +21,7 @@ public sealed record ReferenceGroup(string Title, ReferenceSyntax Syntax, IReadO
         ArgumentNullException.ThrowIfNull(names);
         var variables = new ReferenceGroup("Variables", ReferenceSyntax.Variable, Sorted(names.AllVariables), "No variables yet. Add one in the project's Configuration or on the Variables page.");
         return sendsToServer
-            ? [variables, new ReferenceGroup("API keys", ReferenceSyntax.ApiKey, Sorted(names.ApiKeys), "No API keys yet. Add one on the API Keys page.")]
+            ? [variables, new ReferenceGroup("Credentials", ReferenceSyntax.ApiKey, Sorted(names.ApiKeys), "No credentials yet. Add one on the Credentials page.")]
             : [variables];
     }
 

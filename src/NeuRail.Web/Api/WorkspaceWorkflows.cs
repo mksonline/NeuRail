@@ -24,7 +24,11 @@ internal static class WorkspaceWorkflows
     /// <returns>The widgets.</returns>
     public static async Task<IReadOnlyList<SavedWidget>> WidgetsAsync(NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
-        var projects = await db.Projects.AsNoTracking().ToDictionaryAsync(project => project.Id, project => project.Name, cancellationToken);
+        var stored = await db.Projects.AsNoTracking().Select(project => new { project.Id, project.Name, project.Configuration }).ToListAsync(cancellationToken);
+        var projects = stored.ToDictionary(project => project.Id, project => project.Name);
+
+        // A widget's tools are also those of the agent it names (DEC-172), which the project's Configuration holds.
+        var agents = stored.ToDictionary(project => project.Id, project => ProjectConfigurations.Read(project.Configuration)?.Agents);
         var rows = await db.Workflows.AsNoTracking().Select(row => new { row.ProjectId, row.WorkflowId, row.Document }).ToListAsync(cancellationToken);
         var widgets = new List<SavedWidget>();
         foreach (var row in rows)
@@ -46,8 +50,9 @@ internal static class WorkspaceWorkflows
                         continue;
                     }
 
+                    var values = widget.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object ? JsonObject.Create(properties) : null;
                     IReadOnlyList<string> tools = catalog.TryGetDescriptor(type.GetString()!, out var descriptor)
-                        ? [.. descriptor.NamedTools(widget.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object ? JsonObject.Create(properties) : null).Select(tool => tool.Name)]
+                        ? [.. descriptor.NamedTools(values, agents.GetValueOrDefault(row.ProjectId)).Select(tool => tool.Name).Concat(LegacyTools(values, descriptor)).Distinct(StringComparer.OrdinalIgnoreCase)]
                         : [];
                     widgets.Add(new SavedWidget(projects.GetValueOrDefault(row.ProjectId, "?"), row.ProjectId, name, type.GetString()!, tools));
                 }
@@ -60,4 +65,10 @@ internal static class WorkspaceWorkflows
 
         return widgets;
     }
+
+    // A workflow stored before agents held the tools (DEC-172) lists them in the widget until it is opened and saved.
+    private static IEnumerable<string> LegacyTools(JsonObject? values, Core.Descriptors.WidgetDescriptor descriptor) =>
+        values?["tools"] is JsonArray names && descriptor.Properties.All(property => property.Id != "tools")
+            ? names.Where(name => name?.GetValueKind() == JsonValueKind.String).Select(name => name!.GetValue<string>()).Where(name => !string.IsNullOrWhiteSpace(name))
+            : [];
 }

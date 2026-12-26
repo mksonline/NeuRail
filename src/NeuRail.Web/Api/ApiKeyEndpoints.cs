@@ -10,9 +10,11 @@ using Microsoft.EntityFrameworkCore;
 namespace NeuRail.Web.Api;
 
 /// <summary>
-/// API keys of the current workspace: <c>/api/v1/api-keys</c> (R1.39, owner decision Q19, DEC-042). A value goes in
-/// once, encrypted by <see cref="ApiKeyVault"/>, and never comes back out: no response, problem, log line or audit
-/// entry carries it. The name can't change; the value can be replaced.
+/// The credentials of the current workspace's vault: <c>/api/v1/api-keys</c> (R1.39, R10.1, DEC-042, DEC-171). Each is
+/// a name, a secret, the hosts it may go to and its limits; an HTTP request names one as <c>$api:Name</c>, an assistant
+/// by its name. A value goes in once, encrypted by <see cref="ApiKeyVault"/>, and never comes back out: no response,
+/// problem, log line or audit entry carries it. The name can't change; the value can be replaced, and a host is added
+/// only together with the value (R10.3).
 /// </summary>
 internal static class ApiKeyEndpoints
 {
@@ -138,6 +140,15 @@ internal static class ApiKeyEndpoints
         }
 
         var hosts = CheckHostsAndLimits(input.Hosts, input.RequestsPerMinute, input.RequestsPerMonth, errors);
+
+        // The binding (R10.3): a stored secret is never sent to a host it wasn't entered for. Whoever adds a host must
+        // know the secret, so editing the list alone can't point someone else's key at another server.
+        var bound = ApiKeyHosts.Read(key.Hosts);
+        if (input.Value is null && !errors.ContainsKey("hosts") && hosts.FirstOrDefault(host => !ApiKeyHosts.Allows(bound, host)) is { } added)
+        {
+            errors["value"] = [$"Type the secret again to add {added}: a stored secret is never sent to a host it wasn't entered for."];
+        }
+
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
@@ -177,9 +188,14 @@ internal static class ApiKeyEndpoints
     private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken)
     {
         var key = await db.ApiKeys.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        return key is null
-            ? TypedResults.NotFound()
-            : TypedResults.Ok(new UsageDto(await ReferenceUsage.ProjectsAsync(db, ReferenceSyntax.ApiKey, key.Name, cancellationToken)));
+        if (key is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        // An assistant that names the credential stops working with it, like a workflow that writes $api:Name.
+        var assistants = await db.Assistants.AsNoTracking().Where(row => row.CredentialName == key.Name).OrderBy(row => row.Name).Select(row => row.Name).ToListAsync(cancellationToken);
+        return TypedResults.Ok(new UsageDto(await ReferenceUsage.ProjectsAsync(db, ReferenceSyntax.ApiKey, key.Name, cancellationToken), assistants));
     }
 
     // The audit log saves the change with its entry: the subject is the key's name, never its value.

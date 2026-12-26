@@ -5,7 +5,7 @@
 <PageTitle>Assistants · NeuRail</PageTitle>
 
 <ListPage Title="Assistants" Subtitle="@Subtitle"
-          SearchText="@SearchText" SearchTextChanged="SearchAsync" SearchPlaceholder="Search name, model, credential or role" SearchLabel="Search assistants"
+          SearchText="@SearchText" SearchTextChanged="SearchAsync" SearchPlaceholder="Search name, provider, model, credential or role" SearchLabel="Search assistants"
           View="View" ViewChanged="ChangeViewAsync" OnAdd="AddAsync" Busy="Busy" Error="@Error"
           Total="Result?.Total" Page="Result?.Page ?? 1" PageSize="Result?.PageSize ?? PageSize" ItemCount="Result?.Items.Count ?? 0" PageChanged="GoToPageAsync"
           EmptyText="No assistants yet. Press Add New to set one up." NoMatchText="No assistant matches the search.">
@@ -24,12 +24,12 @@
                 </div>
                 <div class="setup">
                     <MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Small" Class="glyph" />
-                    <span class="model">@assistant.Model</span>
-                    <span class="via mud-text-secondary">through @assistant.Credential</span>
+                    <span class="model">@ModelText(assistant)</span>
+                    <span class="via mud-text-secondary">@Via(assistant)</span>
+                    <MudChip T="string" Color="@(assistant.IsLocal ? Color.Success : Color.Warning)" Size="Size.Small" id="@($"{(assistant.IsLocal ? "local" : "external")}-{assistant.Id}")">@(assistant.IsLocal ? "local" : "external")</MudChip>
                 </div>
                 <MudText Typo="Typo.body2" Class="@($"description mud-text-secondary{(assistant.Description is null ? " none" : null)}")">@DescriptionText(assistant)</MudText>
                 <div class="tile-foot">
-                    <span class="@($"role{(assistant.Role is null ? " none" : null)}")">@RoleText(assistant)</span>
                     <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Updated @ListPage.Updated(assistant.UpdatedAt)</MudText>
                 </div>
             </article>
@@ -39,7 +39,6 @@
         <tr>
             <th>Name</th>
             <th>Model</th>
-            <th>Role</th>
             <th>Updated</th>
             <th><span class="visually-hidden">Actions</span></th>
         </tr>
@@ -53,8 +52,7 @@
                     <button type="button" class="name" @onclick="() => EditAsync(assistant)" disabled="@Busy">@assistant.Name</button>
                     <span class="description mud-text-secondary">@DescriptionText(assistant)</span>
                 </td>
-                <td><span class="model">@assistant.Model</span> <span class="via mud-text-secondary">through @assistant.Credential</span></td>
-                <td><span class="@($"role{(assistant.Role is null ? " none" : null)}")">@RoleText(assistant)</span></td>
+                <td><span class="model">@ModelText(assistant)</span> <span class="via mud-text-secondary">@Via(assistant) · @(assistant.IsLocal ? "local" : "external")</span></td>
                 <td class="updated">@ListPage.Updated(assistant.UpdatedAt)</td>
                 <td class="actions">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(assistant)" Disabled="Busy"

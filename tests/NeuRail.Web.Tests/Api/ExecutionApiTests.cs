@@ -30,7 +30,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
     }
 
     /// <inheritdoc />
@@ -39,7 +39,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_Succeeded_IsStoredWithItsEventsAndLabels()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var page = await _client.GetFromJsonAsync<RunPageDto>("api/v1/runs", Ct);
@@ -47,7 +47,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
         var run = Assert.Single(page!.Items);
         Assert.Equal((_projectId, "Hello World", "main", RunStatus.Succeeded, (string?)null), (run.ProjectId, run.ProjectName, run.WorkflowId, run.Status, run.TargetWidgetId));
         var detail = await _client.GetFromJsonAsync<RunDetailDto>($"api/v1/runs/{run.Id}", Ct);
-        Assert.Equal(["name", "greeting", "llm"], detail!.Events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], detail!.Events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         Assert.Equal(HelloWorld.Widgets.Count, detail.Labels.Count);
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(detail.Events[^1]).Status);
     }
@@ -79,9 +79,9 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     [Fact]
     public async Task List_Filters_ByProjectStatusAndPage()
     {
-        var other = await NeuRailAppFactory.CreateProjectAsync(_client, "Other");
+        var other = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Other");
         await RunAsync(new RunRequestDto(HelloWorld), other);
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var mine = await _client.GetFromJsonAsync<RunPageDto>($"api/v1/runs?projectId={_projectId}", Ct);

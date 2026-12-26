@@ -71,11 +71,14 @@ public sealed record EngineOptions
     /// </summary>
     /// <param name="descriptor">The step's widget.</param>
     /// <param name="properties">The step's property values.</param>
+    /// <param name="agents">The project's agents: one the step names may call tools too.</param>
+    /// <param name="linked">The names of the agents that reach the step by link (DEC-173): one of them may call tools as well.</param>
     /// <returns>The limit in seconds.</returns>
-    internal int TimeoutSecondsOf(WidgetDescriptor descriptor, JsonObject? properties) =>
+    internal int TimeoutSecondsOf(WidgetDescriptor descriptor, JsonObject? properties, IReadOnlyList<Core.Model.AgentDefinition>? agents = null, IReadOnlyList<string>? linked = null) =>
         WidgetTimeouts.TryGetValue(descriptor.TypeId, out var own) ? own
-        : descriptor.MayAsk(properties) || descriptor.Frame is { CallsHelpers: true } ? Math.Max(ToolLoopTimeoutSeconds, WidgetTimeoutSeconds)
-        : WidgetTimeoutSeconds;
+        : descriptor.MayAsk(properties, agents) || descriptor.Frame is { CallsHelpers: true } || (linked ?? []).Any(name => Core.Model.AgentDefinition.Find(agents, name) is { HasTools: true })
+            ? Math.Max(ToolLoopTimeoutSeconds, WidgetTimeoutSeconds)
+            : WidgetTimeoutSeconds;
 
     /// <summary>Refuses a time limit of a widget type that no step could keep.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A limit in <see cref="WidgetTimeouts"/> is below 1.</exception>

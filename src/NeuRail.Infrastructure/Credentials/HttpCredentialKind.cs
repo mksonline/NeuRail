@@ -19,6 +19,9 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
     /// <summary>The id of the base URL field.</summary>
     public const string BaseUrlField = "baseUrl";
 
+    /// <summary>The most bytes of an answer to Test or of a list of models that are taken into memory, whatever the server sends.</summary>
+    public const int MaxListBytes = 2_000_000;
+
     /// <summary>How long the Test button waits for the server.</summary>
     public static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(15);
 
@@ -42,6 +45,19 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
 
     /// <inheritdoc />
     public virtual bool TakesTemperature => true;
+
+    /// <inheritdoc />
+    /// <remarks>The host of the base URL: the only place a kind of this base sends anything.</remarks>
+    public string? HostOf(CredentialValues values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return Uri.TryCreate(values.Get(BaseUrlField), UriKind.Absolute, out var url) && url.IdnHost.Length > 0 ? url.IdnHost.ToLowerInvariant() : null;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Knows none unless the kind overrides it.</remarks>
+    public virtual Task<IReadOnlyList<string>> ListModelsAsync(CredentialValues values, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
 
     /// <inheritdoc />
     /// <remarks>
@@ -101,13 +117,22 @@ internal abstract class HttpCredentialKind(IHttpClientFactory httpClients, Outbo
 
     /// <summary>Creates a guarded HTTP client whose base address is the credential's base URL.</summary>
     /// <param name="values">The credential's values.</param>
+    /// <param name="bounded">
+    /// Whether an answer is taken into memory only up to <see cref="MaxListBytes"/>: for Test and for a list of models,
+    /// which ask a server that somebody typed in just now.
+    /// </param>
     /// <returns>The client.</returns>
-    protected HttpClient CreateHttpClient(CredentialValues values)
+    protected HttpClient CreateHttpClient(CredentialValues values, bool bounded = false)
     {
         // Relative paths need a base address that ends in "/"; add it to the text, since a URL without a path already gets one.
         var baseUrl = values.Get(BaseUrlField)!;
         var client = httpClients.CreateClient(OutboundRequestGuard.HttpClientName);
         client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+        if (bounded)
+        {
+            client.MaxResponseContentBufferSize = MaxListBytes;
+        }
+
         return client;
     }
 

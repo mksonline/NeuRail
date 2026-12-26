@@ -47,7 +47,7 @@ public sealed class TemplateApiTests : IAsyncLifetime
     [Fact]
     public async Task Use_Starter_CreatesAProjectThatRuns()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Echo", Ct);
 
         var result = await UseAsync("hello-world");
 

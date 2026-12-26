@@ -31,6 +31,24 @@ public static class Fixtures
     /// <summary>The three sample projects as they were before Iteration 9, with the widgets that merged or went since.</summary>
     public static IReadOnlyList<string> BeforeIteration9 { get; } = ["Migrations.hello-world-v1", "Migrations.document-summary-v1", "Migrations.flow-shapes-v1"];
 
+    /// <summary>
+    /// The two samples as they were before Iteration 10, when LLM Chat held its own connection and model: reading them
+    /// with the widget migrations gives them an agent of the project (DEC-172).
+    /// </summary>
+    public static IReadOnlyList<string> BeforeIteration10 { get; } = ["Migrations.hello-world-v2", "Migrations.document-summary-v2"];
+
+    /// <summary>
+    /// The two samples as they were before the Hub (M37), when LLM Chat named an agent of the project: reading them with
+    /// the widget migrations gives a Hub with an Agent card linked to it (DEC-173).
+    /// </summary>
+    public static IReadOnlyList<string> BeforeTheHub { get; } = ["Migrations.hello-world-v3", "Migrations.document-summary-v3"];
+
+    /// <summary>
+    /// One of each widget that held its own model settings or named an assistant before Iteration 10 (M36): LLM Chat
+    /// three ways, Chat, Extract, an Agent in a Lead Agent's frame, Repeat Until's judge, Presentation and Audio.
+    /// </summary>
+    public const string AgentsV1 = "Migrations.agents-v1";
+
     private const string Extension = ".flowchemy.json";
 
     /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>

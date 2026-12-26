@@ -48,7 +48,7 @@ public sealed class ApiKeyUsageTests : IDisposable
         Assert.True(result.Exists);
         Assert.Null(result.Value);
         Assert.Contains("isn't bound to any host", result.Message, StringComparison.Ordinal);
-        Assert.Contains("API Keys page", result.Recommendation, StringComparison.Ordinal);
+        Assert.Contains("Credentials page", result.Recommendation, StringComparison.Ordinal);
         var audit = await SingleAuditAsync();
         Assert.Equal(AuditEventTypes.ApiKeyRefused, audit.Type);
         Assert.Contains("no-hosts", audit.Subject, StringComparison.Ordinal);

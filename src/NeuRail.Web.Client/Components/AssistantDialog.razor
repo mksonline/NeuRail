@@ -1,5 +1,4 @@
 @inherits NeuRail.Web.Client.Pages.ApiPageBase
-@using NeuRail.Core.Roles
 
 <MudDialog>
     <DialogContent>
@@ -9,41 +8,45 @@
                 <MudAlert Severity="Severity.Error" Dense="true" id="assistant-error">@Error</MudAlert>
             }
             <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@MaxNameLength" Required="true" AutoFocus="true"
-                          HelperText="LLM Chat widgets pick the assistant by this name." Error="@(ProblemText("name") is not null)" ErrorText="@ProblemText("name")"
+                          HelperText="Agents pick the assistant by this name." Error="@(ProblemText("name") is not null)" ErrorText="@ProblemText("name")"
                           autocomplete="off" id="assistant-name" />
             <MudTextField @bind-Value="Description" Immediate="true" Label="Description (optional)" MaxLength="@MaxDescriptionLength"
                           Error="@(ProblemText("description") is not null)" ErrorText="@ProblemText("description")" autocomplete="off" id="assistant-description" />
-            <div class="pair">
-                <MudSelect T="string" @bind-Value="Credential" Label="Credential" Required="true" Dense="true" id="assistant-credential"
-                           HelperText="@CredentialHelp" Error="@(ProblemText("credential") is not null)" ErrorText="@ProblemText("credential")">
+            <MudSelect T="string" Value="ProviderId" ValueChanged="SetProvider" Label="Provider" Required="true" Dense="true" id="assistant-provider"
+                       HelperText="Which AI it is, and so where your data goes." Error="@(ProblemText("provider") is not null)" ErrorText="@ProblemText("provider")">
+                @foreach (var kind in Providers)
+                {
+                    <MudSelectItem Value="@kind.Id">@kind.Name</MudSelectItem>
+                }
+            </MudSelect>
+            @foreach (var field in SettingFields)
+            {
+                <MudTextField T="string" @key="field.Id" Value="@Settings.GetValueOrDefault(field.Id)" ValueChanged="value => Settings[field.Id] = value"
+                              Immediate="true" Label="@(field.Required ? field.Label : $"{field.Label} (optional)")" Placeholder="@field.Placeholder"
+                              HelperText="@field.Description" Error="@(ProblemText(field.Id) is not null)" ErrorText="@ProblemText(field.Id)"
+                              autocomplete="off" spellcheck="false" id="@($"assistant-field-{field.Id}")" />
+            }
+            @if (SecretField is { } secret)
+            {
+                <MudSelect T="string" @bind-Value="Credential" Label="@(secret.Required ? "Credential" : "Credential (optional)")" Dense="true" id="assistant-credential"
+                           HelperText="@CredentialHelp(secret)" Error="@(ProblemText("credential") is not null)" ErrorText="@ProblemText("credential")">
+                    <MudSelectItem Value="@NoCredential">None</MudSelectItem>
                     @foreach (var name in CredentialNames)
                     {
                         <MudSelectItem Value="@name">@name</MudSelectItem>
                     }
                 </MudSelect>
-                <MudTextField @bind-Value="Model" Immediate="true" Label="Model" Required="true" MaxLength="@MaxModelLength"
-                              HelperText="Such as llama3.2 or gpt-4o-mini." Error="@(ProblemText("model") is not null)" ErrorText="@ProblemText("model")"
-                              autocomplete="off" spellcheck="false" id="assistant-model" />
-            </div>
-            <MudSelect T="string" Value="RoleId" ValueChanged="SetRole" Label="Role" Dense="true" id="assistant-role"
-                       HelperText="@RoleHelp" Error="@(ProblemText("role") is not null)" ErrorText="@ProblemText("role")">
-                <MudSelectItem Value="@NoRole">No role</MudSelectItem>
-                @foreach (var role in RoleCatalog.Starter)
+            }
+            <MudTextField @bind-Value="Models" Immediate="true" Label="Models" Lines="2" Sizing="InputSizing.Auto" MaxLines="8"
+                          HelperText="One per line, such as llama3.2 or claude-sonnet-4-5. The first is used when a widget names none."
+                          Error="@(ProblemText("models") is not null)" ErrorText="@ProblemText("models")" autocomplete="off" spellcheck="false" id="assistant-models" />
+            <div>
+                <MudButton OnClick="ListModelsAsync" Disabled="@(Busy || ProviderId.Length == 0)" StartIcon="@Icons.Material.Filled.FormatListBulleted" Size="Size.Small"
+                           id="assistant-list-models">List the provider's models</MudButton>
+                @if (ModelsNote is { } note)
                 {
-                    <MudSelectItem Value="@role.Id">@role.Name</MudSelectItem>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" role="status" id="assistant-models-note">@note</MudText>
                 }
-            </MudSelect>
-            <RoleDialSliders Role="RoleCatalog.Find(RoleId)" Levels="Dials" LevelsChanged="levels => Dials = levels" IdPrefix="assistant-dials" />
-            <MudTextField @bind-Value="SystemPrompt" Label="System prompt (optional)" Lines="3" Sizing="InputSizing.Auto" MaxLines="10" MaxLength="@MaxSystemPromptLength"
-                          HelperText="Added after the role's instructions." Error="@(ProblemText("systemPrompt") is not null)" ErrorText="@ProblemText("systemPrompt")"
-                          id="assistant-system-prompt" />
-            <div class="pair">
-                <MudNumericField T="double?" @bind-Value="Temperature" Label="Temperature (optional)" Min="0" Max="2" Step="0.1" Clearable="true"
-                                 HelperText="0 to 2. Empty: the provider's default." Error="@(ProblemText("temperature") is not null)" ErrorText="@ProblemText("temperature")"
-                                 id="assistant-temperature" />
-                <MudNumericField T="int?" @bind-Value="MaxOutputTokens" Label="Max output tokens (optional)" Min="1" Clearable="true" HideSpinButtons="true"
-                                 HelperText="Empty: the provider's default." Error="@(ProblemText("maxOutputTokens") is not null)" ErrorText="@ProblemText("maxOutputTokens")"
-                                 id="assistant-max-tokens" />
             </div>
             @if (TestResult is { } test)
             {

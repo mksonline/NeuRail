@@ -10,7 +10,7 @@ namespace NeuRail.Web.Client.Tests.Editor;
 /// <summary>A lead and its helpers on the screen (R7.10, DEC-145): the frame's words, the drawn links, and who did what.</summary>
 public sealed class LeadAgentEditorTests : ClientTestContext
 {
-    private readonly EditorModel _model = new([.. TestWidgets.All, TestWidgets.ForEach, TestWidgets.Agent, TestWidgets.Lead]);
+    private readonly EditorModel _model = new([.. TestWidgets.All, TestWidgets.ForEach, TestWidgets.Agent, TestWidgets.Hub, TestWidgets.Lead]);
     private readonly EditorSession _session;
     private readonly EditorNode _lead;
     private readonly EditorNode _clerk;
@@ -37,6 +37,18 @@ public sealed class LeadAgentEditorTests : ClientTestContext
         Assert.Equal([_clerk.Id, _writer.Id], _model.Frames[0].Members);
         Assert.Equal([.. LinksOf(_clerk), .. LinksOf(_writer)], Links);
         Assert.True(_model.Loops().Routes.Count == 0);
+    }
+
+    [Fact]
+    public void AddNode_AHubIntoTheFrame_GetsTheTaskAsItsBriefAndGivesItsAnswer()
+    {
+        // DEC-173: a Hub requires no input, so the task goes to its first text input; its result is its Answer, not what it links.
+        var hub = _model.AddNode("flowchemy.hub", 360, 240);
+
+        Assert.Contains(hub.Id, _model.Frames[0].Members);
+        Assert.Equal(
+            [$"{_lead.Id}.toHelpers>{hub.Id}.brief", $"{hub.Id}.answer>{_lead.Id}.fromHelpers"],
+            Links.Where(link => link.Contains(hub.Id, StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -96,7 +108,7 @@ public sealed class LeadAgentEditorTests : ClientTestContext
 
         var headers = cut.FindAll(".frame-header");
         Assert.Equal(["Boss: it asks these helpers when it needs them", "For Each: these widgets run once per item"], headers.Select(header => header.TextContent));
-        Assert.Contains("Drop a helper, such as an Agent, in the frame.", headers[0].GetAttribute("title"), StringComparison.Ordinal);
+        Assert.Contains("Drop a helper, such as a Hub, in the frame.", headers[0].GetAttribute("title"), StringComparison.Ordinal);
     }
 
     // The clerk gets tasks 1 and 3, the writer task 2, which it asks about.

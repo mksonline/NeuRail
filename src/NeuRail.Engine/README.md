@@ -6,7 +6,7 @@
 - `EngineServiceCollectionExtensions.AddNeuRailEngine` and `AddWidgetService<T>()`.
 - `WorkflowValidator` (the checks shared by import, Check and runs) and `WorkflowRunner.RunAsync` (returns `IAsyncEnumerable<RunEvent>`).
 - Inside the runner (DEC-151): `StepExecutor` (prepare, reuse or run one step), `FrameRunner` (items, rounds, helpers), `StepLabels`, `ArtifactUses`; a step gives a `StepResult`.
-- `StepServices` (what a widget may resolve), `StepCache` and `StepKey`, `RunControl` (pause, step, edit and continue), `PinPlan`, `RunReferences`.
+- `StepServices` (what a widget may resolve), `StepCache` and `StepKey`, `RunControl` (pause, step, edit and continue), `PinPlan`, `RunReferences`, `RunTableReads` (a read marked `ShareInRun` is made once per run, DEC-175).
 
 **Invariants.**
 - A widget resolves only the services the host listed (DEC-106); anything else gets nothing, logged once per type and run.

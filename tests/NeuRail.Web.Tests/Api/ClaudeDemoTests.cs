@@ -48,9 +48,7 @@ public sealed class ClaudeDemoTests : IAsyncLifetime
             ? "Order 1042 for Mara Lindqvist: 3 oak shelves. LATE: new date 2026-12-29."
             : $"The note is added to order {request.Inputs["number"]}.");
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        var credential = new CredentialInputDto(
-            ClaudeDemo.CredentialName, "claude", new Dictionary<string, string?> { ["baseUrl"] = _claude.BaseUrl }, new Dictionary<string, string?> { ["apiKey"] = MadeUpKey });
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", credential, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, ClaudeDemo.AssistantName, Ct, _claude.BaseUrl, MadeUpKey)).StatusCode);
         var tools = new List<ToolDto>();
         foreach (var tool in ClaudeDemo.Tools(Folder))
         {
@@ -99,10 +97,13 @@ public sealed class ClaudeDemoTests : IAsyncLifetime
         var files = ClaudeDemo.Files(Folder);
 
         Assert.Equal(["README.md", ClaudeDemo.ProjectFile, ClaudeDemo.NotesFile, "tools/add_note.ps1", "tools/find_order.ps1"], files.Keys.Order(StringComparer.Ordinal));
-        Assert.All(files.Values, text => Assert.DoesNotContain("sk-", text, StringComparison.OrdinalIgnoreCase));
+        // A key starts with sk-: as a word's start, so the type id flowchemy.ask-agent isn't taken for one.
+        Assert.All(files.Values, text => Assert.DoesNotMatch(@"(?i)(?<![a-z0-9])sk-", text));
         Assert.All(files.Values, text => Assert.DoesNotContain("apiKey", text, StringComparison.OrdinalIgnoreCase));
         Assert.Contains(ClaudeDemo.KeyPlaceholder, files["README.md"], StringComparison.Ordinal);
-        Assert.Contains($"\"credential\": \"{ClaudeDemo.CredentialName}\"", files[ClaudeDemo.ProjectFile], StringComparison.Ordinal);
+        // Its agents name the assistant, which holds the key's credential; no widget names a connection of its own.
+        Assert.Contains($"\"assistant\": \"{ClaudeDemo.AssistantName}\"", files[ClaudeDemo.ProjectFile], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"credential\"", files[ClaudeDemo.ProjectFile], StringComparison.Ordinal);
     }
 
     [Theory]
@@ -134,7 +135,8 @@ public sealed class ClaudeDemoTests : IAsyncLifetime
         var imported = await ImportAsync(elsewhere);
 
         Assert.Null(imported.Project);
-        Assert.Equal([IssueCodes.CredentialNotFound, IssueCodes.ToolNotFound], imported.Issues.Select(issue => issue.Code).Distinct());
+        // The file's agents name the assistant: until M36 its widgets named it as a credential (FCH5001).
+        Assert.Equal([IssueCodes.AssistantNotFound, IssueCodes.ToolNotFound], imported.Issues.Select(issue => issue.Code).Distinct().Order());
         Assert.All(imported.Issues, issue => Assert.Equal(IssueSeverity.Warning, issue.Severity));
     }
 

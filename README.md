@@ -33,7 +33,7 @@ Data is kept in `src/NeuRail.Web/App_Data`; delete that folder to start over.
 ### First steps
 The first visit asks you to create the administrator account. Then:
 - add projects (tiles or a list, each with an optional category) and upload files to them;
-- add credentials (Echo works offline; Ollama for local models; Claude with your own API key; any OpenAI-compatible server);
+- add assistants (Echo works offline; Ollama for local models; Claude with your own API key; any OpenAI-compatible server) and keep their keys in Credentials, the vault;
 - open a workflow, drag widgets from the panel onto the canvas, link them and run the chain; or start from a template in the Marketplace;
 - see past runs under Executions, and use the gear for **Security**, **Profile** and the light and dark themes.
 
@@ -54,7 +54,7 @@ Codes go only to a confirmed email: confirm yours once under the gear → **Prof
 | [Architecture](docs/ARCHITECTURE.md) | the map: layers, contracts, extension points; detail in [docs/architecture](docs/architecture) and a note per project (`src/NeuRail.*/README.md`) |
 | [Widget guide](docs/WIDGET_GUIDE.md) | how to build your own widget |
 | [Agents](docs/help/agents.md) | how to let a model use your tools, and what it asks you first |
-| [The Claude demo](docs/help/claude-demo.md) | three ready-made workflows on Claude: an LLM Chat, an agent with tools, a lead with helpers; you add your key |
+| [The Claude demo](docs/help/claude-demo.md) | three ready-made workflows on Claude: Claude in a Hub, an agent with tools, a lead with helpers; you add your key |
 | [Runs and history](docs/help/runs-and-history.md) | what happens to a run when you close the page, what Executions says, and how to compare and restore versions |
 | [The ontology map](docs/help/ontology-map.md) | how to draw what your data means, for the people who use NeuRail |
 | [Workflow file format](docs/WORKFLOW_FORMAT.md) | import/export JSON and issue codes |

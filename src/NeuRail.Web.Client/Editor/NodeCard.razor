@@ -171,7 +171,7 @@
                 @foreach (var port in Node.Outputs)
                 {
                     <div class="@(port.Branch ? "port-row out branch" : "port-row out")" @key="port.Id">
-                        <span class="port-label" title="@(port.Branch ? "A branch: only one of these outputs carries the run on." : null)">@port.Label</span>
+                        <span class="port-label" title="@(!port.Branch ? null : Node.Outputs.Count(each => each.Branch) > 1 ? "A branch: only one of these outputs carries the run on." : "Carries the run on only once it has a value.")">@port.Label</span>
                         <span class="port out" data-port-out="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: gives {port.DataType}. Drag to an input.")"
                               tabindex="0" role="button" aria-label="@($"Link the {port.Label} output of {Node.DisplayName}: press Enter, then the arrow keys")"
                               style="@PortColor(port.DataType)"></span>

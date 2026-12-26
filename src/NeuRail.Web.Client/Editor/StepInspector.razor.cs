@@ -87,6 +87,10 @@ public sealed partial class StepInspector : IDisposable
     [Parameter]
     public EventCallback<string> OnChat { get; set; }
 
+    /// <summary>Raised with the answer chosen by "Use this": the page runs what is linked after the Conversation with it (R10.12).</summary>
+    [Parameter]
+    public EventCallback<ChatEntry> OnUseThis { get; set; }
+
     /// <summary>Gets or sets the open tab: 0 Console, 1 Step, 2 Issues, 3 Chat, 4 Compare.</summary>
     [Parameter]
     public int Tab { get; set; }
@@ -306,9 +310,15 @@ public sealed partial class StepInspector : IDisposable
         StateHasChanged();
     }
 
-    // Whether the canvas has a Chat widget that takes its question from this tab.
-    private bool HasChat => Session.Model.Nodes.Any(node => node.Type == "flowchemy.chat"
-        && !Session.Model.Links.Any(link => link.To.WidgetId == node.Id && link.To.PortId == "question"));
+    // Whether the canvas has a Conversation that takes its question from this tab.
+    private bool HasChat => Session.Model.Nodes.Any(IsAsked);
+
+    // Whether something is linked after such a Conversation: Use this has something to run (R10.12).
+    private bool HasFollowers => Session.Model.Nodes.Any(node => IsAsked(node)
+        && Session.Model.Links.Any(link => link.From.WidgetId == node.Id && link.From.PortId == "answer"));
+
+    private bool IsAsked(EditorNode node) => node.Type == "flowchemy.chat"
+        && !Session.Model.Links.Any(link => link.To.WidgetId == node.Id && link.To.PortId == "question");
 
     private async Task SendChatAsync()
     {

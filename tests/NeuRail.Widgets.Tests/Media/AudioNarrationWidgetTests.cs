@@ -1,3 +1,4 @@
+using NeuRail.Core.Model;
 using System.Text;
 using Microsoft.Extensions.AI;
 using NeuRail.Core.Artifacts;
@@ -235,6 +236,46 @@ public sealed class AudioNarrationWidgetTests
     }
 
     [Fact]
+    public async Task Execute_AHubAndARequest_NarratesWhatItsAgentWritesWithNoStore()
+    {
+        var model = new ScriptedChatClient("# Who works where\n\nElena and Tom work in Zurich. Priya works in Management.");
+        var harness = Harness(
+            w =>
+            {
+                w.Mode = NarrationMode.AsWritten;
+                w.Request = "A short briefing on who works where.";
+            },
+            model).WithInput(w => w.Hub, new HubValue { Agent = "Writer" });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("answer.narration.mp3", harness.Output(w => w.Audio)!.Name);
+        Assert.Contains("Elena and Tom work in Zurich.", string.Join(" ", Local.Requests.Select(request => request.Text)), StringComparison.Ordinal);
+        var asked = model.Requests.Single().Messages.Last().Text!;
+        Assert.Contains("A short briefing on who works where.", asked, StringComparison.Ordinal);
+        Assert.Contains("to be read aloud", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_ADocumentAndAHub_NarratesTheDocumentAndAsksNoModel()
+    {
+        _stores.Files["Reports/report.md"] = Report;
+        var model = new ScriptedChatClient();
+        var harness = DocumentHarness(
+            w =>
+            {
+                w.Mode = NarrationMode.AsWritten;
+                w.Request = "Unused: the document is ready.";
+            },
+            model).WithInput(w => w.Hub, new HubValue { Agent = "Writer" });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("report.narration.mp3", harness.Output(w => w.Audio)!.Name);
+        Assert.Empty(model.Requests);
+    }
+
+    [Fact]
     public async Task Execute_NoInput_FailsWithFCH8401()
     {
         var harness = Harness();
@@ -402,11 +443,11 @@ public sealed class AudioNarrationWidgetTests
     {
         _stores.Files["Reports/report.md"] = Report;
         var chat = new ScriptedChatClient(_ => "The team visited 40 sites this quarter.\n\nEvery site passed.");
-        var harness = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), chat);
+        var harness = DocumentHarness(w => w.Agent = new AgentRef("Writer"), chat);
 
         await harness.RunAsync(Token);
         var asked = chat.Requests.Count;
-        var again = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), chat);
+        var again = DocumentHarness(w => w.Agent = new AgentRef("Writer"), chat);
         await again.RunAsync(Token);
 
         Assert.True(asked > 0);
@@ -429,7 +470,7 @@ public sealed class AudioNarrationWidgetTests
         });
         var harness = DocumentHarness(w =>
         {
-            w.Assistant = new AssistantRef("Writer");
+            w.Agent = new AgentRef("Writer");
             w.Mode = NarrationMode.Summary;
             w.NarrationNotes = "Reports/notes.txt";
         }, chat);
@@ -446,7 +487,7 @@ public sealed class AudioNarrationWidgetTests
     public async Task Execute_AssistantAddsANumber_UsesTheRulesWithFCH8408()
     {
         _stores.Files["Reports/report.md"] = Report;
-        var harness = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), new ScriptedChatClient(_ => "The team visited 55 sites."));
+        var harness = DocumentHarness(w => w.Agent = new AgentRef("Writer"), new ScriptedChatClient(_ => "The team visited 55 sites."));
 
         await harness.RunAsync(Token);
 
@@ -461,7 +502,7 @@ public sealed class AudioNarrationWidgetTests
         var chat = new ScriptedChatClient(_ => "Anything.");
         var harness = DocumentHarness(w =>
         {
-            w.Assistant = new AssistantRef("Writer");
+            w.Agent = new AgentRef("Writer");
             w.Floor = Sensitivity.Confidential;
         }, chat);
 
@@ -477,7 +518,7 @@ public sealed class AudioNarrationWidgetTests
         _stores.Files["Reports/report.md"] = Report;
         _stores.Label = Sensitivity.Confidential;
         var chat = new ScriptedChatClient(_ => "Anything.");
-        var harness = DocumentHarness(w => w.Assistant = new AssistantRef("Writer"), chat);
+        var harness = DocumentHarness(w => w.Agent = new AgentRef("Writer"), chat);
 
         await harness.RunAsync(Token);
 
@@ -614,8 +655,8 @@ public sealed class AudioNarrationWidgetTests
         Assert.Equal((AudioNarrationWidget.TypeId, "Shape"), (descriptor.TypeId, descriptor.Category));
         Assert.Equal([("ffmpeg", false), ("local-voice", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
         Assert.NotNull(descriptor.DraftProfile);
-        Assert.Equal(["deck"], descriptor.Inputs.Select(port => port.Id));
-        Assert.False(descriptor.Inputs[0].Required);
+        Assert.Equal(["hub", "deck"], descriptor.Inputs.Select(port => port.Id));
+        Assert.All(descriptor.Inputs, port => Assert.False(port.Required));
         Assert.Equal(["audio", "transcriptText", "transcriptFile"], descriptor.Outputs.Select(port => port.Id));
     }
 
@@ -633,7 +674,7 @@ public sealed class AudioNarrationWidgetTests
             w.TargetMinutes = 6;
             w.Transcript = true;
             w.Music = "Music/calm.mp3";
-            w.Assistant = new AssistantRef("Writer");
+            w.Agent = new AgentRef("Writer");
             w.FileName = "report.audio";
             w.Floor = Sensitivity.Internal;
         });
@@ -690,6 +731,7 @@ public sealed class AudioNarrationWidgetTests
                 }
             });
         harness.Context.Artifacts = _artifacts;
+        harness.WithAgent(new AgentDefinition { Name = "Writer", Assistant = "Writer" });
         return harness;
     }
 

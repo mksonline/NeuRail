@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using NeuRail.Core.Model;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -123,7 +122,7 @@ public sealed partial class ArtifactsView : IDisposable
         Session.ArtifactsSelect = null;
         try
         {
-            _listing = await Editor.GetArtifactsAsync(Session.ProjectId, WorkflowDocument.MainId, _loadedWidget, _loadedRun, CancellationToken.None);
+            _listing = await Editor.GetArtifactsAsync(Session.ProjectId, Session.WorkflowId, _loadedWidget, _loadedRun, CancellationToken.None);
             _error = null;
             var chosen = select is null ? null : Items.FirstOrDefault(item => item.Name == select) ?? Items.FirstOrDefault(item => Unhashed(item.Name) == Unhashed(select));
             if (chosen is not null)

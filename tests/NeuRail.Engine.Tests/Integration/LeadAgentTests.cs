@@ -4,6 +4,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
+using NeuRail.Core.Serialization;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
@@ -24,7 +25,8 @@ namespace NeuRail.Engine.Tests.Integration;
 /// </summary>
 public sealed class LeadAgentTests
 {
-    private static readonly WidgetCatalog Widgets = new([typeof(LeadAgentWidget), typeof(AgentWidget), typeof(SourceWidget), typeof(FileReaderWidget)]);
+    private static readonly WidgetCatalog Widgets = new([typeof(LeadAgentWidget), typeof(HubWidget), typeof(AgentWidget), typeof(SourceWidget), typeof(FileReaderWidget)]);
+    private static readonly IReadOnlyList<IWidgetMigration> Migrations = [new LeadAgentAgentMigration(), new AgentRunMigration(), new AskAgentHubMigration()];
 
     private readonly FakeTimeProvider _time = new();
     private readonly FakeToolbox _tools = new FakeToolbox().Add("find_order", onlyReads: true, "number").Add("add_note", onlyReads: false, "text").Add("delete_orders", onlyReads: false);
@@ -32,6 +34,7 @@ public sealed class LeadAgentTests
     private readonly ScriptedChatClient _clerk = new();
     private readonly ScriptedChatClient _writer = new();
     private readonly MemoryStores _stores;
+    private IReadOnlyList<AgentDefinition> _agents = [];
 
     public LeadAgentTests()
     {
@@ -47,7 +50,9 @@ public sealed class LeadAgentTests
     private static string Order(string helper, string task) => $"CALL {helper} {JsonSerializer.Serialize(new { task })}";
 
     // question → lead; clerk and writer in its frame. A document can be linked to the lead's or a helper's Context.
-    private static WorkflowDocument Team(string? document = null, string into = "lead", JsonObject? lead = null, JsonObject? clerk = null, JsonObject? writer = null, bool fromStore = false)
+    // The team is described as it was before agents and upgraded (DEC-172), which gives the project its three agents:
+    // "Boss", "Order clerk" and "Note writer", each with the model, tools and budget written here.
+    private WorkflowDocument Team(string? document = null, string into = "lead", JsonObject? lead = null, JsonObject? clerk = null, JsonObject? writer = null, bool fromStore = false)
     {
         JsonObject Model(JsonObject? own, string credential, params string[] tools)
         {
@@ -74,6 +79,9 @@ public sealed class LeadAgentTests
         {
             Frames = [new Frame { Id = "f", Owner = "lead", Position = new Position(0, 0), Size = new CanvasSize(700, 400), Widgets = ["clerk", "writer"] }],
         };
+        var context = new MigrationContext();
+        workflow = WidgetMigrations.Apply(workflow, Migrations, [], context);
+        _agents = context.Made;
         return document is null && !fromStore ? workflow : workflow with
         {
             Widgets = [.. workflow.Widgets, fromStore ? Node("doc", "test.file-reader") : Node("doc", "test.source", new JsonObject { ["value"] = document })],
@@ -88,13 +96,14 @@ public sealed class LeadAgentTests
         var harness = new EngineHarness(catalog: Widgets, time: _time, services: new ServiceCollection()
             .AddSingleton<TimeProvider>(_time)
             .AddSingleton<IChatClientProvider>(models).AddWidgetService<IChatClientProvider>()
+            .AddSingleton<IAssistantProvider>(new AssistantsByName()).AddWidgetService<IAssistantProvider>()
             .AddSingleton<IToolCatalog>(_tools).AddWidgetService<IToolCatalog>()
             .AddSingleton<IToolRunner>(_tools).AddWidgetService<IToolRunner>()
             .AddSingleton<IDocumentStores>(_stores).AddWidgetService<IDocumentStores>()
             .BuildServiceProvider());
         using var control = answer is null ? null : new RunControl(_time, TimeSpan.FromMinutes(15)) { StopsAtBreakpoints = false };
         var events = new List<RunEvent>();
-        await foreach (var runEvent in harness.Runner.RunAsync(workflow, EngineHarness.WorkspaceId, RunOptions.Default with { Control = control }, Token))
+        await foreach (var runEvent in harness.Runner.RunAsync(workflow, EngineHarness.WorkspaceId, RunOptions.Default with { Control = control, Agents = _agents }, Token))
         {
             events.Add(runEvent);
             if (runEvent is ApprovalRequested asked)

@@ -200,7 +200,7 @@ internal sealed record RunRequest(
         input.Sample,
         input.Inputs ?? new Dictionary<string, string>())
     {
-        Chat = input.Chat is { } chat ? new RunChat(chat.Message.Trim(), chat.History ?? [], chat.ConversationId) : null,
+        Chat = input.Chat is { } chat ? new RunChat(chat.Message.Trim(), chat.History ?? [], chat.UseThis is null ? chat.ConversationId : null) { UseThis = chat.UseThis } : null,
         FromChat = input.Chat is not null,
     };
 }
@@ -209,7 +209,11 @@ internal sealed record RunRequest(
 /// <param name="Message">The message.</param>
 /// <param name="History">The conversation so far.</param>
 /// <param name="ConversationId">The browser's conversation, when the turn may be remembered.</param>
-internal sealed record RunChat(string Message, IReadOnlyList<ChatTurn> History, Guid? ConversationId);
+internal sealed record RunChat(string Message, IReadOnlyList<ChatTurn> History, Guid? ConversationId)
+{
+    /// <summary>The answer the person chose to pass on (R10.12); such a run asks nothing and remembers no turn.</summary>
+    public NeuRail.Core.Data.Answer? UseThis { get; init; }
+}
 
 /// <summary>What a run runs: its workflow as checked before the run or as edited at a pause, with its project (security review, Iteration 3 close).</summary>
 /// <param name="Workflow">The workflow.</param>

@@ -37,14 +37,14 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     [Fact]
     public async Task Import_HelloWorldWithItsCredential_CreatesTheProjectAndAuditsIt()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var result = await ImportAsync(Fixtures.Read(Fixtures.HelloWorld));
 
         Assert.Empty(result.Issues);
         var project = Assert.IsType<ProjectDto>(result.Project);
         Assert.Equal(("Hello World", "My first Flowchemy workflow"), (project.Name, project.Description));
-        Assert.Equal(3, (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{project.Id}/workflows/main", Ct))!.Document.Widgets.Count);
+        Assert.Equal(4, (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{project.Id}/workflows/main", Ct))!.Document.Widgets.Count);
         Assert.Equal(["Hello World"], await AuditSubjectsAsync(AuditEventTypes.ProjectImported));
     }
 
@@ -57,10 +57,11 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         var second = await ImportAsync(text, importAnyway: true);
 
         Assert.Null(first.Project);
-        Assert.Equal([IssueCodes.CredentialNotFound, IssueCodes.FileNotFound], first.Issues.Select(issue => issue.Code));
+        // The model is named by the file's agent since M36: a missing one is FCH5003 where it was FCH5001.
+        Assert.Equal([IssueCodes.FileNotFound, IssueCodes.AssistantNotFound], first.Issues.Select(issue => issue.Code));
         Assert.All(first.Issues, issue => Assert.Equal(IssueSeverity.Warning, issue.Severity));
-        var file = first.Issues[1];
-        Assert.Equal(("workflows[0].widgets[0].properties.file", 22, 13), (file.Path, file.Line, file.Column));
+        var file = first.Issues[0];
+        Assert.Equal(("workflows[0].widgets[0].properties.file", 32, 13), (file.Path, file.Line, file.Column));
         Assert.NotNull(second.Project);
         Assert.Equal(first.Issues, second.Issues);
         Assert.Equal(1, await ProjectCountAsync());
@@ -75,7 +76,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
 
         Assert.Null(result.Project);
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.UnknownWidgetType);
-        Assert.Equal((IssueSeverity.Error, "workflows[0].widgets[1].type", 34, 11), (issue.Severity, issue.Path, issue.Line, issue.Column));
+        Assert.Equal((IssueSeverity.Error, "workflows[0].widgets[1].type", 44, 11), (issue.Severity, issue.Path, issue.Line, issue.Column));
         Assert.Contains("flowchemy.brief", issue.Recommendation, StringComparison.Ordinal);
         Assert.Equal(0, await ProjectCountAsync());
     }
@@ -310,14 +311,15 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     public async Task Export_WorkflowUsingACredentialWithASecret_HasOnlyTheCredentialName()
     {
         const string Secret = "sk-export-test-0123456789abcdef";
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Local Ollama", Secret), Ct);
+        await AssistantSeeds.OpenAiAsync(_client, "Local Ollama", Secret, Ct);
         var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld))).Project!.Id;
 
         var text = await _client.GetStringAsync($"api/v1/projects/{id}/export", Ct);
 
         Assert.DoesNotContain(Secret, text, StringComparison.Ordinal);
         Assert.DoesNotContain("api.example.test", text, StringComparison.Ordinal);
-        Assert.Contains("\"credential\": \"Local Ollama\"", text, StringComparison.Ordinal);
+        // The file's agent names the assistant; until M36 the widget named it as its credential.
+        Assert.Contains("\"assistant\": \"Local Ollama\"", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -423,13 +425,13 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     [Fact]
     public async Task Import_IntoAnotherWorkspace_DoesNotSeeTheOtherWorkspacesCredentials()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
 
         var response = await other.PostAsJsonAsync("api/v1/projects/import", new ImportDto(Fixtures.Read(Fixtures.HelloWorld)), Ct);
 
         var result = (await response.Content.ReadFromJsonAsync<ImportResultDto>(Ct))!;
-        Assert.Equal(IssueCodes.CredentialNotFound, Assert.Single(result.Issues).Code);
+        Assert.Equal(IssueCodes.AssistantNotFound, Assert.Single(result.Issues).Code);
     }
 
     [Fact]
@@ -440,7 +442,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Equal(8, result.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated));
         var workflow = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{result.Project!.Id}/workflows/main", Ct))!.Document;
         var deck = workflow.Widgets.Single(node => node.Id == "deck");
-        Assert.Equal((2, "steering-q3.pptx"), (deck.Version, deck.Properties!["fileName"]!.GetValue<string>()));
+        Assert.Equal((3, "steering-q3.pptx"), (deck.Version, deck.Properties!["fileName"]!.GetValue<string>()));
         Assert.False(deck.Properties.ContainsKey("saveAs"));
         Assert.Equal("Decks/steering-q3.pptx", workflow.Widgets.Single(node => node.Id == "deck-save").Properties!["path"]!.GetValue<string>());
         Assert.Contains(new Link("deck.deckFile", "deck-save.files"), workflow.Links);
@@ -457,7 +459,8 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
 
         var workflow = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", Ct))!.Document;
 
-        Assert.All(workflow.Widgets.Where(node => node.Type != "flowchemy.save-to-store"), node => Assert.Equal(2, node.Version));
+        // Presentation and Audio Narration went on to version 3 in M36 (their assistant is an agent).
+        Assert.All(workflow.Widgets.Where(node => node.Type != "flowchemy.save-to-store"), node => Assert.Equal(node.Id is "deck" or "narration" ? 3 : 2, node.Version));
         Assert.Equal(5, workflow.Widgets.Count(node => node.Id.EndsWith("-save", StringComparison.Ordinal)));
     }
 
@@ -481,8 +484,10 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         {
             Assert.Equal(IssueCodes.WidgetMigrated, note.Code);
             Assert.Equal(IssueSeverity.Info, note.Severity);
-            Assert.Contains(note.Target?.WidgetId == "storyboard" ? "(flowchemy.text-input) is now flowchemy.start, version 2." : "was version 1 and is now version 2.", note.Message, StringComparison.Ordinal);
-            Assert.Equal(2, opened.Document.Widgets.Single(node => node.Id == note.Target?.WidgetId).Version);
+            // Presentation and Audio Narration went on to version 3 in M36: their assistant is an agent (DEC-172).
+            var version = note.Target?.WidgetId is "deck" or "narration" ? 3 : 2;
+            Assert.Contains(note.Target?.WidgetId == "storyboard" ? "(flowchemy.text-input) is now flowchemy.start, version 2." : $"was version 1 and is now version {version}.", note.Message, StringComparison.Ordinal);
+            Assert.Equal(version, opened.Document.Widgets.Single(node => node.Id == note.Target?.WidgetId).Version);
         });
         Assert.Contains(opened.Upgrades, note => note.Target?.WidgetId == "deck" && note.Message.Contains("Save to Store", StringComparison.Ordinal));
         Assert.Equal(WorkflowSerializer.Write(old), storedAfterOpen);

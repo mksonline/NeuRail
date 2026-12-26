@@ -7,6 +7,7 @@ using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Corrections = NeuRail.Core.Artifacts.Overrides;
+using NeuRail.Widgets.Models;
 
 namespace NeuRail.Widgets.Flow;
 
@@ -59,7 +60,7 @@ internal sealed class RepeatJudge
 
     /// <summary>Judges one round, through its frozen verdict when there is one, with the user's corrections applied.</summary>
     /// <param name="context">The owner's context.</param>
-    /// <param name="judge">The assistant that judges.</param>
+    /// <param name="judge">The agent that judges, for its assistant and model.</param>
     /// <param name="words">The condition in words.</param>
     /// <param name="round">The round's number.</param>
     /// <param name="result">The round's result.</param>
@@ -67,13 +68,13 @@ internal sealed class RepeatJudge
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Whether the condition is met, why, whether the user rejected the verdict, and the tokens the call used.</returns>
     public async Task<Verdict> JudgeAsync(
-        IWidgetContext context, AssistantRef judge, string words, int round, string result, IReadOnlyList<Override> corrections, CancellationToken cancellationToken)
+        IWidgetContext context, AgentRef judge, string words, int round, string result, IReadOnlyList<Override> corrections, CancellationToken cancellationToken)
     {
         var subject = $"round-{round}";
         var anchor = ArtifactHash.OfText(words + "\n" + result);
         var hint = Corrections.Find(corrections, subject, Kind) is { Action: OverrideAction.Regenerate, Hint: { Length: > 0 } text } regenerate && regenerate.BasedOn == anchor ? text : null;
-        var settings = await context.Services.GetRequiredService<IAssistantProvider>().GetAsync(judge, cancellationToken);
-        var key = ArtifactKey.Create("judge", Version, new JsonObject { ["words"] = words, ["assistant"] = judge.Name, ["model"] = settings.Model, ["hint"] = hint }, [ArtifactHash.OfText(result)]);
+        var settings = await AgentModels.ModelAsync(context, judge, cancellationToken);
+        var key = ArtifactKey.Create("judge", Version, new JsonObject { ["words"] = words, ["assistant"] = settings.Assistant, ["model"] = settings.Model, ["hint"] = hint }, [ArtifactHash.OfText(result)]);
         string reply;
         long tokens = 0;
         if (await context.Artifacts.TryGetJsonAsync(key, cancellationToken) is { Content: JsonObject frozen } && frozen["reply"]?.GetValue<string>() is { } kept)

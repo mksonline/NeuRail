@@ -1,9 +1,12 @@
 using System.Xml.Linq;
 using NeuRail.Core.Data;
+using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Outputs;
 using NeuRail.Widgets.Shared;
+using NeuRail.Widgets.Tests.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Outputs;
 
@@ -192,6 +195,34 @@ public sealed class ChartWidgetTests
     [Fact]
     public async Task Execute_NoTable_Fails() =>
         await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<ChartWidget>().RunAsync(Token));
+
+    [Fact]
+    public async Task Execute_AHubAndARequest_DrawsTheRowsItsAgentWorksOut()
+    {
+        var model = new ScriptedChatClient("""[{"department":"HR","people":3},{"department":"IT","people":12}]""");
+        var harness = new WidgetTestHarness<ChartWidget>(w => w.Request = "The people in each department.", services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)))
+            .WithAgent(TestAgents.On("Local", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" });
+
+        await harness.RunAsync(Token);
+
+        var spec = harness.Output(w => w.Chart)!.Spec;
+        Assert.Equal((ChartKind.Bar, "department"), (spec.Kind, spec.XLabel));
+        Assert.Equal([3m, 12m], spec.Series.Single().Values);
+        Assert.Contains("The people in each department.", model.Requests.Single().Messages.Last().Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_ATableAndAHub_DrawsTheTableAndAsksNoModel()
+    {
+        var model = new ScriptedChatClient();
+        var harness = new WidgetTestHarness<ChartWidget>(w => w.Request = "Anything.", services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)))
+            .WithAgent(TestAgents.On("Local", "llama3.2")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Table, Summary);
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(3, harness.Output(w => w.Chart)!.Spec.Labels.Count);
+        Assert.Empty(model.Requests);
+    }
 
     [Fact]
     public void Validate_TooManyValueColumnsOrALongTitle_AreErrors()

@@ -49,7 +49,10 @@ public sealed record RunRequestDto(
     public SampleOptions? Sample { get; init; }
 }
 
-/// <summary>A message from the run panel's Chat tab (R2.6): the run answers it, and Chat reads it through <c>IChatSession</c>.</summary>
+/// <summary>
+/// A message from the run panel's Chat tab (R2.6): the run answers it, and the Conversation reads it through
+/// <c>IChatSession</c>. With <see cref="UseThis"/> the run asks nothing: the Conversation passes that answer on (R10.12).
+/// </summary>
 /// <param name="Message">The message.</param>
 /// <param name="History">The earlier turns, oldest first; the browser keeps them while the page is open.</param>
 /// <param name="ConversationId">
@@ -66,4 +69,23 @@ public sealed record ChatRequestDto(string Message, IReadOnlyList<ChatTurn> Hist
 
     /// <summary>The longest question or answer of an earlier turn.</summary>
     public const int MaxTurnLength = 8000;
+
+    /// <summary>The longest answer passed on with <see cref="UseThis"/>.</summary>
+    public const int MaxAnswerLength = 200_000;
+
+    /// <summary>The most passages an answer passed on with <see cref="UseThis"/> cites: as many as a Conversation reads at most.</summary>
+    public const int MaxCitations = 20;
+
+    /// <summary>The longest passage of a citation passed on with <see cref="UseThis"/>.</summary>
+    public const int MaxPassageLength = 20_000;
+
+    /// <summary>The longest store name, path or location of a citation passed on with <see cref="UseThis"/>.</summary>
+    public const int MaxCitationNameLength = 1000;
+
+    /// <summary>
+    /// The answer the person chose with "Use this" (R10.12, DEC-173): the Conversation gives it to what is linked after
+    /// it, and no model is asked. <see cref="Message"/> is then the question it answered. <see langword="null"/> for a
+    /// message to answer.
+    /// </summary>
+    public NeuRail.Core.Data.Answer? UseThis { get; init; }
 }

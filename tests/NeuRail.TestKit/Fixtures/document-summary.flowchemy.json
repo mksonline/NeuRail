@@ -4,6 +4,16 @@
   "formatVersion": 1,
   "name": "Document Summary",
   "description": "Summarizes an uploaded document in three bullets",
+  "configuration": {
+    "agents": [
+      {
+        "name": "LLM Chat",
+        "assistant": "Echo",
+        "model": "echo",
+        "temperature": 0.7
+      }
+    ]
+  },
   "workflows": [
     {
       "id": "main",
@@ -39,20 +49,29 @@
         },
         {
           "id": "llm",
-          "type": "flowchemy.llm-chat",
+          "type": "flowchemy.hub",
           "version": 1,
           "position": {
             "x": 680,
             "y": 120
           },
-          "properties": {
-            "credential": "Echo",
-            "model": "echo"
-          },
+          "properties": {},
           "result": {
             "outputs": {
-              "response": "Summary"
+              "answer": "Summary"
             }
+          }
+        },
+        {
+          "id": "llm-agent",
+          "type": "flowchemy.agent",
+          "version": 2,
+          "position": {
+            "x": 360,
+            "y": 0
+          },
+          "properties": {
+            "agent": "LLM Chat"
           }
         }
       ],
@@ -63,7 +82,11 @@
         },
         {
           "from": "summary.prompt",
-          "to": "llm.prompt"
+          "to": "llm.brief"
+        },
+        {
+          "from": "llm-agent.out",
+          "to": "llm.agent"
         }
       ],
       "viewport": {

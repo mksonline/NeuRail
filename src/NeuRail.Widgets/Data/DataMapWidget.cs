@@ -1,4 +1,3 @@
-using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Ontology;
@@ -77,36 +76,14 @@ public sealed class DataMapWidget : WidgetBase
         }
     }
 
-    // Reads each thing of the plan once, under this map's ontology, and joins what came back: the join itself never
-    // reaches a source, so a joined column shows no more than its read.
+    // What is linked is what is read (R9.1): a Data Table opens its own table, a Data Source the files of its store or
+    // folder. With nothing linked, the map reads every source it names. The join itself is shared with the Hub.
     private async Task<Table> JoinAsync(IWidgetContext context, OntologyDocument map, CancellationToken cancellationToken)
     {
         var tables = context.GetAll(Tables);
         var documents = context.GetAll(Documents);
-
-        // What is linked is what is read (R9.1): a Data Table opens its own table, a Data Source the files of its store
-        // or folder. With nothing linked, the map reads every source it names.
         TableSource[] sources = [.. tables, .. documents.SelectMany(knowledge => Opened(map, knowledge))];
-        var plan = JoinPlan.Of(map, tables.Count + documents.Count == 0 ? null : sources, RowsOf);
-        var others = await OthersAsync(context, map, tables, cancellationToken);
-        Trace(context, TraceKind.Decision, $"One row per {plan.Root}, with {(plan.Links.Count == 0 ? "no links" : string.Join(", ", plan.Links.Select(link => $"{link.From.Name}.{link.Name} → {link.To.Name}")))}.");
-
-        var source = context.Services.GetRequiredService<IDataTableSource>();
-        var reads = new Dictionary<string, Table>(StringComparer.Ordinal);
-        foreach (var thing in plan.Things.Values)
-        {
-            Trace(context, TraceKind.Query, $"Reading {thing.Name} from {thing.Source}.", new Dictionary<string, string> { ["query"] = thing.Statement });
-            var table = await source.ReadAsync(thing.Query with { Report = context.ReportIssue }, cancellationToken);
-            reads[thing.Name] = Raised(thing, table, map, others);
-        }
-
-        var joined = JoinedRows.Join(plan, reads);
-        foreach (var match in joined.Matches)
-        {
-            Trace(context, TraceKind.Output, string.Create(CultureInfo.InvariantCulture, $"{match.Link.Prefix} → {match.Link.To.Name}: {match.Matched} of {match.Checked}."));
-        }
-
-        Report(context, plan, joined);
+        var joined = await JoinedTables.ReadAsync(context, map, tables, tables.Count + documents.Count == 0 ? null : sources, RowsOf, forHub: false, cancellationToken);
         return joined.Table;
     }
 
@@ -119,61 +96,6 @@ public sealed class DataMapWidget : WidgetBase
                 && knowledge.Covers(SheetPath.Split(at.Table).Path.Replace('\\', '/').Trim('/')))
             .Select(home => new TableSource(store, home!.Value.Table))
             .Distinct();
-    }
-
-    // The ontologies the linked Data Tables name themselves, by source: what they call Confidential is so here too.
-    private static async Task<IReadOnlyList<(string Source, OntologyColumnLabels Labels)>> OthersAsync(
-        IWidgetContext context, OntologyDocument map, IReadOnlyList<TableSource> tables, CancellationToken cancellationToken)
-    {
-        var ontologies = context.Services.GetRequiredService<IOntologies>();
-        var others = new List<(string Source, OntologyColumnLabels Labels)>();
-        foreach (var named in tables.Where(table => table.Ontology is not null && !string.Equals(table.Ontology, map.Name, StringComparison.OrdinalIgnoreCase)).GroupBy(table => table.Ontology!, StringComparer.OrdinalIgnoreCase))
-        {
-            var labels = new OntologyColumnLabels(await FindAsync(ontologies, named.Key, cancellationToken));
-            others.AddRange(named.Select(table => OntologyTableKey.SourceOf(table.Source)).Distinct(StringComparer.Ordinal).Select(source => (source, labels)));
-        }
-
-        return others;
-    }
-
-    private static Table Raised(JoinThing thing, Table table, OntologyDocument map, IReadOnlyList<(string Source, OntologyColumnLabels Labels)> others)
-    {
-        if (OntologyTableKey.Of(map, thing.Name) is not { } home || others.Count == 0)
-        {
-            return table;
-        }
-
-        var columns = table.Columns.ToArray();
-        foreach (var (_, labels) in others.Where(other => other.Source == home.Source))
-        {
-            foreach (var (column, at) in thing.Columns.Select(column => (column, thing.IndexOf(table, column))).Where(each => each.Item2 >= 0))
-            {
-                columns[at] = columns[at] with { Sensitivity = JoinedRows.Stricter(columns[at].Sensitivity, labels.On(home, column)) ?? columns[at].Sensitivity };
-            }
-        }
-
-        return table.With(columns, table.Rows, table.Sources);
-    }
-
-    // Rows that may be missing are a warning; a link the map has and a row can't follow is worth knowing, no more.
-    private static void Report(IWidgetContext context, JoinPlan plan, JoinedRows joined)
-    {
-        var said = joined.Notes.ToList();
-        if (plan.LeftOut.Count > 0)
-        {
-            said.Add($"Not joined: {string.Join("; ", plan.LeftOut)}.");
-        }
-
-        if (said.Count == 0)
-        {
-            return;
-        }
-
-        const string Recommendation = "Check data on the map shows what each link finds. Link every table the joined table needs, or none to use them all.";
-        var message = string.Join(' ', said);
-        context.ReportIssue(joined.Notes.Count > 0
-            ? ValidationIssue.Warning(IssueCodes.JoinedDataIncomplete, message, Recommendation)
-            : ValidationIssue.Info(IssueCodes.JoinedDataIncomplete, message, Recommendation));
     }
 
     private static async Task<OntologyDocument> FindAsync(IOntologies ontologies, string name, CancellationToken cancellationToken) =>

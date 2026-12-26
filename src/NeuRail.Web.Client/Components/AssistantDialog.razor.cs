@@ -1,4 +1,3 @@
-using NeuRail.Core.Roles;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Pages;
 using Microsoft.AspNetCore.Components;
@@ -7,15 +6,16 @@ using MudBlazor;
 namespace NeuRail.Web.Client.Components;
 
 /// <summary>
-/// Creates an assistant or edits one (R1.36, DEC-030): a name, a credential and a model, an optional role with its
-/// dials (R1.37), a system prompt, and the temperature and output limit. An existing assistant can be tested: the server
-/// sends a short prompt through its saved setup and the reply shows here. The dialog saves through the API itself, so a
+/// Creates an assistant or edits one (R1.36, R10.2, DEC-171): a name, a provider and where it is, the credential whose
+/// secret it sends, and the models it offers, which the provider can list. A saved setup may follow: an optional role
+/// with its dials (R1.37), a system prompt, and the temperature and output limit. An existing assistant can be tested:
+/// the server sends a short prompt through it and the reply shows here. The dialog saves through the API itself, so a
 /// problem shows on its field and the dialog stays open. Open it with <see cref="ShowAsync"/>.
 /// </summary>
 public sealed partial class AssistantDialog : ApiPageBase
 {
     /// <summary>The longest name, as the server allows.</summary>
-    public const int MaxNameLength = 64;
+    public const int MaxNameLength = 100;
 
     /// <summary>The longest description, as the server allows.</summary>
     public const int MaxDescriptionLength = 200;
@@ -28,6 +28,13 @@ public sealed partial class AssistantDialog : ApiPageBase
 
     // The select's value for no role: a select item can't have a null value.
     private const string NoRole = "";
+
+    // The vault's credentials are read a page at a time; a workspace has at most 200.
+    private const int CredentialPageSize = 100;
+    private const int MaxCredentialPages = 2;
+
+    // The select's value for no credential.
+    private const string NoCredential = "";
 
     /// <summary>The assistant to edit, or <see langword="null"/> to create one.</summary>
     [Parameter]
@@ -44,10 +51,21 @@ public sealed partial class AssistantDialog : ApiPageBase
 
     private string Description { get; set; } = string.Empty;
 
-    private string Credential { get; set; } = string.Empty;
+    private string ProviderId { get; set; } = string.Empty;
 
-    private string Model { get; set; } = string.Empty;
+    private Dictionary<string, string?> Settings { get; } = [];
 
+    private string Credential { get; set; } = NoCredential;
+
+    // One model per line, the default first.
+    private string Models { get; set; } = string.Empty;
+
+    private string? ModelsNote { get; set; }
+
+    private IReadOnlyList<CredentialKindDto> Providers { get; set; } = [];
+
+    // What the assistant held as a saved setup before agents took that over (DEC-172): no longer edited here, and kept
+    // as it is, so a workflow saved before agents still opens with its role and prompt.
     private string RoleId { get; set; } = NoRole;
 
     private IReadOnlyDictionary<string, string> Dials { get; set; } = new Dictionary<string, string>();
@@ -65,11 +83,20 @@ public sealed partial class AssistantDialog : ApiPageBase
     // A credential name the list doesn't have (deleted since) stays listed, so the field shows it.
     private IEnumerable<string> CredentialNames => Credential.Length > 0 && !Credentials.Contains(Credential) ? [.. Credentials, Credential] : Credentials;
 
-    private string? CredentialHelp => Credentials.Count == 0 ? "No credentials yet: add one on the Credentials page." : "The model server it talks to.";
+    private CredentialKindDto? Provider => Providers.FirstOrDefault(kind => kind.Id == ProviderId);
 
-    private string RoleHelp => RoleCatalog.Find(RoleId) is { } role ? $"Good at {role.GoodAt}" : "A role gives the model instructions you tune with dials.";
+    private IEnumerable<CredentialFieldDto> SettingFields => Provider?.Fields.Where(each => !each.Secret) ?? [];
 
-    private bool CanSave => !Busy && Name.Trim().Length > 0 && Credential.Length > 0 && Model.Trim().Length > 0;
+    // The provider's secret is a credential of the vault, picked by name; a provider without one takes none.
+    private CredentialFieldDto? SecretField => Provider?.Fields.FirstOrDefault(each => each.Secret);
+
+    private List<string> ModelNames => [.. Models.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal)];
+
+    private string CredentialHelp(CredentialFieldDto secret) => Credentials.Count == 0
+        ? $"No credentials yet: add the {secret.Label} on the Credentials page, bound to this provider's host."
+        : $"Its {secret.Label}, from the Credentials page. It is sent only to a host that credential is bound to.";
+
+    private bool CanSave => !Busy && Name.Trim().Length > 0 && ProviderId.Length > 0;
 
     /// <summary>Opens the dialog and waits for the user.</summary>
     /// <param name="dialogs">The dialog service.</param>
@@ -98,8 +125,14 @@ public sealed partial class AssistantDialog : ApiPageBase
         {
             Name = existing.Name;
             Description = existing.Description ?? string.Empty;
-            Credential = existing.Credential;
-            Model = existing.Model;
+            ProviderId = existing.Provider;
+            foreach (var (field, value) in existing.Settings)
+            {
+                Settings[field] = value;
+            }
+
+            Credential = existing.Credential ?? NoCredential;
+            Models = string.Join('\n', existing.Models);
             RoleId = existing.Role ?? NoRole;
             Dials = existing.RoleDials;
             SystemPrompt = existing.SystemPrompt ?? string.Empty;
@@ -111,18 +144,62 @@ public sealed partial class AssistantDialog : ApiPageBase
     /// <inheritdoc />
     protected override async Task LoadAsync()
     {
-        Credentials = [.. (await Api.GetCredentialsAsync(PageToken)).Where(credential => !credential.IsDatabase).Select(credential => credential.Name)];
-        if (Credential.Length == 0 && Credentials.Count == 1)
+        Providers = [.. (await Api.GetCredentialKindsAsync(PageToken)).Where(kind => kind.IsAssistant)];
+        var names = new List<string>();
+        for (var page = 1; page <= MaxCredentialPages; page++)
         {
-            Credential = Credentials[0];
+            var keys = await Api.GetApiKeysAsync(null, page, CredentialPageSize, PageToken);
+            names.AddRange(keys.Items.Select(key => key.Name));
+            if (names.Count >= keys.Total || keys.Items.Count == 0)
+            {
+                break;
+            }
+        }
+
+        Credentials = names;
+    }
+
+    // A new provider starts with its own defaults; what was typed for another one doesn't carry over.
+    private void SetProvider(string? id)
+    {
+        ProviderId = id ?? string.Empty;
+        Settings.Clear();
+        ModelsNote = null;
+        foreach (var field in SettingFields.Where(field => field.DefaultValue is not null))
+        {
+            Settings[field.Id] = field.DefaultValue;
+        }
+
+        if (SecretField is null)
+        {
+            Credential = NoCredential;
         }
     }
 
-    private void SetRole(string? id)
-    {
-        RoleId = id ?? NoRole;
-        Dials = new Dictionary<string, string>();
-    }
+    private Dictionary<string, string> SettingValues() => SettingFields
+        .Where(field => !string.IsNullOrWhiteSpace(Settings.GetValueOrDefault(field.Id)))
+        .ToDictionary(field => field.Id, field => Settings[field.Id]!.Trim());
+
+    private string? CredentialName => SecretField is null || Credential.Length == 0 ? null : Credential;
+
+    // Asks the provider through the server, which sends the credential's secret only to a host it is bound to.
+    private Task ListModelsAsync() => RunFormAsync(
+        async () =>
+        {
+            ModelsNote = null;
+            var listed = await Api.ListAssistantModelsAsync(new AssistantModelsInputDto(Name.Trim(), ProviderId, SettingValues(), CredentialName), PageToken);
+            if (listed.Models.Count > 0)
+            {
+                // What was typed stays first: the first model is the default.
+                Models = string.Join('\n', ModelNames.Concat(listed.Models).Distinct(StringComparer.Ordinal));
+                ModelsNote = $"{listed.Models.Count} listed. Remove the ones this assistant shouldn't offer.";
+            }
+            else
+            {
+                ModelsNote = $"{listed.Message} {listed.Recommendation}".Trim();
+            }
+        },
+        ["provider", "credential", .. SettingFields.Select(field => field.Id)]);
 
     private void Cancel() => Dialog.Cancel();
 
@@ -138,8 +215,10 @@ public sealed partial class AssistantDialog : ApiPageBase
             var input = new AssistantInputDto(
                 Name.Trim(),
                 string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
-                Credential,
-                Model.Trim(),
+                ProviderId,
+                SettingValues(),
+                CredentialName,
+                ModelNames,
                 RoleId.Length == 0 ? null : RoleId,
                 RoleId.Length == 0 ? null : Dials,
                 string.IsNullOrWhiteSpace(SystemPrompt) ? null : SystemPrompt.Trim(),
@@ -150,13 +229,5 @@ public sealed partial class AssistantDialog : ApiPageBase
                 : await Api.UpdateAssistantAsync(Existing.Id, input, PageToken);
             Dialog.Close(DialogResult.Ok(saved));
         },
-        "name",
-        "description",
-        "credential",
-        "model",
-        "role",
-        "roleDials",
-        "systemPrompt",
-        "temperature",
-        "maxOutputTokens");
+        ["name", "description", "provider", "credential", "models", "role", "roleDials", "systemPrompt", "temperature", "maxOutputTokens", .. SettingFields.Select(field => field.Id)]);
 }

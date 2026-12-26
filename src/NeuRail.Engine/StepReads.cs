@@ -199,17 +199,23 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocument
         ArgumentNullException.ThrowIfNull(query);
         if (query.Connection.IsEmpty && query.Store is { Length: > 0 } store && query.Path is { Length: > 0 } path)
         {
-            reads.Add(await FingerprintAsync(store, path, cancellationToken).ConfigureAwait(false));
+            var fingerprint = await FingerprintAsync(store, path, cancellationToken).ConfigureAwait(false);
+            reads.Add(fingerprint);
             reads.Raise(await stores.SensitivityAsync(store, cancellationToken).ConfigureAwait(false));
 
             // The stamp is taken before the read: a tag added while it runs makes the next run read again, never the other
             // way round. A tag this read added itself is read again here, or the next run would run for nothing.
             var tags = await checker.TagsAsync(store, path, cancellationToken).ConfigureAwait(false);
-            var table = await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
+            var shared = inner as SharedDataTableSource;
+
+            // Rows the run holds for this read (R10.18) are the same rows only under the same tags: they were labelled
+            // by them, so rows kept before a tag was added are read again. So are rows of a file that changed since: the
+            // step records the file as it is now, and the step cache must not keep older rows under that.
+            var table = await (shared is null ? inner.ReadAsync(query, cancellationToken) : shared.ReadAsync(query, Stamp(tags, fingerprint), cancellationToken)).ConfigureAwait(false);
             if (await checker.TagsAsync(store, path, cancellationToken).ConfigureAwait(false) is var now && now != tags)
             {
                 tags = now;
-                table = await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
+                table = await (shared is null ? inner.ReadAsync(query, cancellationToken) : shared.RefreshAsync(query, Stamp(tags, fingerprint), cancellationToken)).ConfigureAwait(false);
             }
 
             reads.Add(new SourceRead(SourceReadKind.Tags, store, path, tags));
@@ -219,6 +225,8 @@ internal sealed class RecordingDataTableSource(IDataTableSource inner, IDocument
         reads.Unverifiable();
         return await inner.ReadAsync(query, cancellationToken).ConfigureAwait(false);
     }
+
+    private static string Stamp(string tags, SourceRead fingerprint) => $"{tags}\n{fingerprint.Hash}";
 
     // A folder read as a table is its listing.
     private async Task<SourceRead> FingerprintAsync(string store, string path, CancellationToken cancellationToken)

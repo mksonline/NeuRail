@@ -25,7 +25,7 @@ public sealed class ConversationApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Echo", Ct);
         Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Contracts"));
         await File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Contracts", "acme.md"), "# Acme\n\nThe Acme contract ends in 2027.", Ct);
         var created = await _client.PostAsJsonAsync(

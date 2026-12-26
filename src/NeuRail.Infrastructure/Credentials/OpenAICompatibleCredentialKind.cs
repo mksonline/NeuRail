@@ -56,16 +56,69 @@ internal sealed class OpenAICompatibleCredentialKind(IHttpClientFactory httpClie
     }
 
     /// <inheritdoc />
-    protected override async Task<CredentialTestResult> ProbeAsync(CredentialValues values, CancellationToken cancellationToken)
+    /// <remarks>What <c>GET models</c> lists, at most <see cref="MaxListedModels"/>; a server that doesn't list them gives none.</remarks>
+    public override async Task<IReadOnlyList<string>> ListModelsAsync(CredentialValues values, CancellationToken cancellationToken)
     {
-        using var client = CreateHttpClient(values);
+        // The server is someone else's: no more than MaxListBytes is taken into memory, whatever it sends.
+        using var client = CreateHttpClient(values, bounded: true);
+        using var response = await SendModelsAsync(client, values, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return [];
+        }
+
+        // Read as a tree, with a size limit: the server is someone else's.
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (body.Length > MaxModelListLength)
+        {
+            return [];
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? [.. data.EnumerateArray()
+                    .Select(model => model.ValueKind == System.Text.Json.JsonValueKind.Object && model.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String ? id.GetString() : null)
+                    .OfType<string>()
+                    .Where(name => name.Length is > 0 and <= 200)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .Take(MaxListedModels)]
+                : [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The most models a list keeps.</summary>
+    public const int MaxListedModels = 100;
+
+    /// <summary>The longest answer to <c>GET models</c> that is read, in characters.</summary>
+    public const int MaxModelListLength = 1_000_000;
+
+    /// <summary>The most bytes of an answer to <c>GET models</c> that are taken into memory.</summary>
+    public const int MaxModelListBytes = 2_000_000;
+
+    private static async Task<HttpResponseMessage> SendModelsAsync(HttpClient client, CredentialValues values, CancellationToken cancellationToken)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("models", UriKind.Relative));
         if (NonEmpty(values.Get(ApiKeyField)) is { } key)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         }
 
-        using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    protected override async Task<CredentialTestResult> ProbeAsync(CredentialValues values, CancellationToken cancellationToken)
+    {
+        using var client = CreateHttpClient(values);
+        using var response = await SendModelsAsync(client, values, cancellationToken).ConfigureAwait(false);
         return response.StatusCode switch
         {
             HttpStatusCode.OK => CredentialTestResult.Passed("Connected: the server lists its models."),

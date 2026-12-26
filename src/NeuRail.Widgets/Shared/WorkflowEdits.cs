@@ -45,6 +45,22 @@ internal static class WorkflowEdits
     }
 
     /// <summary>Whether a frame holds the widget as a step.</summary>
+    /// <summary>An id no widget of the workflow has: the wanted one, cut to 60 characters, else with a number after it.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="wanted">The id wanted for a widget a migration adds.</param>
+    /// <returns>The free id.</returns>
+    public static string FreeId(WorkflowDocument workflow, string wanted)
+    {
+        var stem = wanted.Length > 60 ? wanted[..60] : wanted;
+        var candidate = stem;
+        for (var number = 2; workflow.Widgets.Any(node => node.Id == candidate); number++)
+        {
+            candidate = $"{stem}-{number}";
+        }
+
+        return candidate;
+    }
+
     public static bool HoldsInFrame(this WorkflowDocument workflow, string id) => workflow.Frames?.Any(frame => frame.Widgets.Contains(id)) == true;
 
     /// <summary>A text property, trimmed; empty when it isn't set or isn't text.</summary>

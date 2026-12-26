@@ -1,94 +1,41 @@
-using NeuRail.Core.Roles;
-using NeuRail.Core.Services;
-using NeuRail.Core.Validation;
+using NeuRail.Core.Model;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Models;
 
 /// <summary>
-/// The base of widgets that call a chat model: through an <see cref="Assistant"/> (R1.36) or through a credential and a
-/// model of their own, with a <see cref="Role"/> (R1.52) that overrides the assistant's. It holds those properties, checks
-/// them, and resolves them into a chat client, its options and the system prompt (<see cref="ResolveAsync"/>).
+/// The base of widgets that call a chat model through an agent of the project (R10.8, DEC-172): the agent says which
+/// assistant and model, who does the work and how. It holds the <see cref="Agent"/> property and resolves it into a chat
+/// client, its options and the system prompt (<see cref="ResolveAsync"/>).
 /// </summary>
-[OneOf(nameof(Assistant), nameof(Credential), nameof(Model),
-    Message = "Choose an assistant, or a connection and a model, not both.", Recommendation = "Clear the assistant, or clear the connection and the model.")]
 public abstract class ModelWidgetBase : WidgetBase
 {
-    private const string SetEither = "Pick an assistant, or set the connection and the model.";
+    /// <summary>The agent of the project that does the work.</summary>
+    [Property("Agent", Required = true, Description = "Who does the work: an agent of the project, with its assistant, its role and its instructions.")]
+    public AgentRef Agent { get; set; }
 
-    /// <summary>A saved assistant of the workspace, as the alternative to <see cref="Credential"/> and <see cref="Model"/>.</summary>
-    [Property("Assistant", Description = "A saved model setup. Choose an assistant, or a connection and a model.")]
-    public AssistantRef Assistant { get; set; }
+    /// <summary>The agent the widget names, from the project's.</summary>
+    /// <param name="context">The run context.</param>
+    /// <returns>The agent.</returns>
+    /// <exception cref="WidgetException">The project has no agent of that name.</exception>
+    protected AgentDefinition FindAgent(IWidgetContext context) => AgentModels.Find(context, Agent);
 
-    /// <summary>The credential to talk through when no assistant is chosen.</summary>
-    [Property("Connection")]
-    [RequiredUnless(nameof(Assistant), Message = "Choose an assistant, or a connection.", Recommendation = SetEither)]
-    public CredentialRef Credential { get; set; }
-
-    /// <summary>The model when no assistant is chosen.</summary>
-    [Property("Model", Placeholder = "e.g. llama3.2")]
-    [RequiredUnless(nameof(Assistant), Message = "\"Model\" is required without an assistant.", Recommendation = SetEither)]
-    public string Model { get; set; } = string.Empty;
-
-    /// <summary>A role that overrides the assistant's, such as <c>critic</c>.</summary>
-    [Property("Role", Editor = Editors.Role, Description = "Who does the work. With an assistant, this overrides its role.")]
-    public string? Role { get; set; }
-
-    /// <summary>The role's dial levels, from 1 to 5, by dial id.</summary>
-    [Property("Role dials", Editor = Editors.RoleDials, Group = PropertyGroup.Advanced)]
-    public Dictionary<string, string> RoleDials { get; set; } = [];
-
-    /// <summary>A system prompt of its own, added after the role's and the assistant's.</summary>
-    [Property("System prompt", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
-    public string? SystemPrompt { get; set; }
-
-    /// <summary>The temperature when no assistant is chosen.</summary>
-    [Property("Temperature", Min = 0, Max = 2, Group = PropertyGroup.Advanced)]
-    public double Temperature { get; set; } = 0.7;
-
-    /// <summary>The most tokens a reply may have when no assistant is chosen.</summary>
-    [Property("Max output tokens", Min = 1, Group = PropertyGroup.Advanced)]
-    public int? MaxOutputTokens { get; set; }
-
-    /// <inheritdoc />
-    /// <remarks>Overriders: return these issues too, then add their own.</remarks>
-    public override IEnumerable<ValidationIssue> Validate()
-    {
-        if (!string.IsNullOrWhiteSpace(Role) && RoleCatalog.Find(Role) is null)
-        {
-            yield return ValidationIssue.Error(
-                    IssueCodes.InvalidPropertyValue,
-                    $"\"{Role}\" isn't a role.",
-                    "Pick one of: " + string.Join(", ", RoleCatalog.Starter.Select(role => role.Id)) + ".")
-                .AtPath("role");
-        }
-    }
-
-    /// <summary>Resolves the assistant, or the widget's own settings, into what a call to the model needs.</summary>
+    /// <summary>Resolves the agent into what a call to the model needs.</summary>
     /// <param name="context">The run context.</param>
     /// <param name="cancellationToken">Cancels the lookups.</param>
     /// <returns>The chat client (owned by the provider: don't dispose it), the options and the system prompt.</returns>
-    protected async Task<ModelSetup> ResolveAsync(IWidgetContext context, CancellationToken cancellationToken)
+    protected Task<ModelSetup> ResolveAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var settings = Assistant.IsEmpty
-            ? new AssistantSettings { Credential = Credential, Model = Model, Temperature = Temperature, MaxOutputTokens = MaxOutputTokens }
-            : await context.Services.GetRequiredService<IAssistantProvider>().GetAsync(Assistant, cancellationToken);
-        var (roleId, dials) = string.IsNullOrWhiteSpace(Role) ? (settings.Role, settings.RoleDials) : (Role, RoleDials);
-        var ownPrompt = string.Join("\n\n", new[] { settings.SystemPrompt, SystemPrompt }.Where(text => !string.IsNullOrWhiteSpace(text)));
-        var systemPrompt = RoleCatalog.SystemPrompt(RoleCatalog.Find(roleId), dials, ownPrompt);
-        var chat = await context.Services.GetRequiredService<IChatClientProvider>().GetAsync(settings.Credential, cancellationToken);
-        var options = new ChatOptions { ModelId = settings.Model, Temperature = (float?)settings.Temperature, MaxOutputTokens = settings.MaxOutputTokens };
-        return new ModelSetup(chat, options, systemPrompt);
+        return AgentModels.ResolveAsync(context, FindAgent(context), cancellationToken);
     }
 }
 
 /// <summary>What a call to the model needs, from <see cref="ModelWidgetBase.ResolveAsync"/>.</summary>
 /// <param name="Chat">The chat client; the provider owns it.</param>
 /// <param name="Options">The model, temperature and output limit.</param>
-/// <param name="SystemPrompt">The role's, the assistant's and the widget's system prompts together, if any.</param>
+/// <param name="SystemPrompt">The role's prompt and the agent's instructions together, if any.</param>
 public sealed record ModelSetup(IChatClient Chat, ChatOptions Options, string? SystemPrompt)
 {
     /// <summary>The messages for a call: the system prompt, if any, then the given ones.</summary>

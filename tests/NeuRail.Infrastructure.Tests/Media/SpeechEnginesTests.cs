@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
-using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Media;
 using NeuRail.Infrastructure.Readiness;
 using Microsoft.AspNetCore.Builder;
@@ -180,20 +179,29 @@ public sealed class SpeechEnginesTests : IAsyncLifetime
         Assert.All(await engine.ListVoicesAsync(Token), voice => Assert.Equal("*", voice.Language));
     }
 
+    // R10.3: the speech request carries the key too, so it goes through the same binding as a chat.
     [Fact]
-    public async Task GetAsync_UnknownOrOtherKindOfCredential_IsRefused()
+    public async Task GetAsync_CredentialBoundToAnotherHost_IsRefusedAndNothingIsSent()
     {
-        await using (var scope = _host.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-            db.Credentials.Add(new Credential { Id = Guid.NewGuid(), Name = "Echo", Kind = "echo", Settings = "{}" });
-            await db.SaveChangesAsync(Token);
-        }
+        await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/audio/speech", () => Results.Bytes(Clip, "audio/wav")));
+        await _host.AddAssistantAsync("Speech", OpenAICompatibleCredentialKind.KindId, $$"""{"baseUrl":"{{server.BaseUrl}}v1"}""", "sk-test", hosts: "api.openai.com");
+
+        var error = await Assert.ThrowsAsync<WidgetException>(() => EngineAsync("Speech"));
+
+        Assert.StartsWith("The credential \"Speech\" is bound to api.openai.com,", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("sk-test", error.Message + error.Recommendation, StringComparison.Ordinal);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task GetAsync_UnknownAssistantOrAnotherProvider_IsRefused()
+    {
+        await _host.AddAssistantAsync("Echo", "echo");
 
         var unknown = await Assert.ThrowsAsync<WidgetException>(() => EngineAsync("Nope"));
         var other = await Assert.ThrowsAsync<WidgetException>(() => EngineAsync("Echo"));
 
-        Assert.Equal("This workspace has no credential named \"Nope\".", unknown.Message);
+        Assert.Equal("This workspace has no assistant named \"Nope\".", unknown.Message);
         Assert.Contains("isn't an OpenAI-compatible one", other.Message, StringComparison.Ordinal);
     }
 
@@ -209,12 +217,6 @@ public sealed class SpeechEnginesTests : IAsyncLifetime
             new ComponentStatus(EnvironmentDetector.Components.First(component => component.Id == EnvironmentDetector.Flite), flite is not null, flite is null ? null : "2.2", "flite", flite),
         ]);
 
-    private async Task AddAsync(string name, string baseUrl, string? key)
-    {
-        await using var scope = _host.CreateScope();
-        var secrets = key is null ? null : scope.ServiceProvider.GetRequiredService<CredentialVault>().Protect($$"""{"apiKey":"{{key}}"}""");
-        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-        db.Credentials.Add(new Credential { Id = Guid.NewGuid(), Name = name, Kind = OpenAICompatibleCredentialKind.KindId, Settings = $$"""{"baseUrl":"{{baseUrl}}"}""", ProtectedSecrets = secrets });
-        await db.SaveChangesAsync(Token);
-    }
+    private Task AddAsync(string name, string baseUrl, string? key) =>
+        _host.AddAssistantAsync(name, OpenAICompatibleCredentialKind.KindId, $$"""{"baseUrl":"{{baseUrl}}"}""", key);
 }

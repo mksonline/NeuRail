@@ -9,6 +9,7 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Narration;
 using NeuRail.Widgets.Media.Shared;
+using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,11 +22,11 @@ namespace NeuRail.Widgets.Media;
 /// changed (R3.25); ID3 title, author and chapter markers; an optional transcript. Rules by default; an optional
 /// assistant rewrites or condenses documents, and its answers are frozen.
 /// </summary>
-[Widget(TypeId, "Audio", WidgetCategories.Shape, PublishesResult = true, Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, narrate, chapters, audio narration", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
+[Widget(TypeId, "Audio", WidgetCategories.Shape, PublishesResult = true, Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, narrate, chapters, audio narration", Version = 3, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
-public sealed class AudioNarrationWidget : WidgetBase
+public sealed class AudioNarrationWidget : OutputWidgetBase
 {
     /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.audio-narration";
@@ -100,8 +101,8 @@ public sealed class AudioNarrationWidget : WidgetBase
     public string? Music { get; set; }
 
     /// <summary>An assistant that rewrites (Narrated) or condenses (Summary) documents; empty for rules only.</summary>
-    [Property("Assistant", Description = "Optional: a saved assistant that rewrites a document for listening (Narrated) or condenses it (Summary). Empty: rules only, offline. Decks don't use it.")]
-    public AssistantRef Assistant { get; set; }
+    [Property("Agent", Description = "Optional: an agent of the project whose model rewrites a document for listening (Narrated) or condenses it (Summary). Empty: rules only, offline. Decks don't use it.")]
+    public AgentRef Agent { get; set; }
 
     /// <summary>The MP3's file name, without a folder; empty for the input's name with <c>.narration</c>.</summary>
     [Property("File name", Placeholder = "e.g. steering-q3.narration",
@@ -132,6 +133,14 @@ public sealed class AudioNarrationWidget : WidgetBase
         }
     }
 
+    /// <summary>The name the text a Hub's agent wrote goes by: Markdown, read as a document.</summary>
+    private const string WrittenName = "answer.md";
+
+    /// <summary>With a Hub: what its agent writes to be narrated.</summary>
+    [Property("Request", Editor = Editors.MultilineText, MaxLength = 4000, Placeholder = "e.g. A three-minute briefing on who works where.",
+        Description = "With a Hub, and no deck or Document: what to narrate. The Hub's agent writes the text. Empty: the Hub's Brief.")]
+    public string? Request { get; set; }
+
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
@@ -139,19 +148,26 @@ public sealed class AudioNarrationWidget : WidgetBase
         var deck = context.Get(Deck); // null when unlinked: IsLinked is for outputs only
         var hasDocument = !string.IsNullOrWhiteSpace(Document);
         var findings = new DeckFindings([]);
-        if ((deck is null) == !hasDocument)
+
+        // A deck or a document that is ready is narrated as it is; only without one does the Hub's agent write the text (R10.15).
+        var written = deck is null && !hasDocument
+            ? (await MakeAsync(context, Request, "Write it to be read aloud, in Markdown: a # heading for each chapter, then full sentences. No tables, no lists and no links.", cancellationToken))?.Text
+            : null;
+        if (written is null && (deck is null) == !hasDocument)
         {
             var (message, recommendation) = deck is null
-                ? ("Audio has nothing to narrate: no deck is linked and no Document is set.", "Link Presentation's Deck output, or set a Document.")
+                ? ("Audio has nothing to narrate: no deck is linked and no Document is set.", "Link Presentation's Deck output, set a Document, or link a Hub and write a Request.")
                 : ("Audio got both a deck and a Document.", "Unlink the deck, or clear the Document.");
             context.ReportIssue(ValidationIssue.Error(IssueCodes.NarrationInputMissing, message, recommendation));
             throw new WidgetException(message, recommendation) { Code = IssueCodes.NarrationInputMissing };
         }
 
-        var store = StoreField.NameOf(Store) ?? deck?.Store
-            ?? throw new WidgetException("Audio doesn't know which store holds the document.", "Set the Store.");
+        // What a Hub's agent wrote is in no store: a store is needed then only for narration notes or music.
+        var usesStore = !string.IsNullOrWhiteSpace(NarrationNotes) || !string.IsNullOrWhiteSpace(Music);
+        var store = StoreField.NameOf(Store) ?? deck?.Store ?? (written is not null && !usesStore ? string.Empty : null)
+            ?? throw new WidgetException(written is null ? "Audio doesn't know which store holds the document." : "Audio doesn't know which store holds the notes and the music.", "Set the Store.");
         var stores = context.Services.GetRequiredService<IDocumentStores>();
-        var readsStore = deck is null || !string.IsNullOrWhiteSpace(NarrationNotes) || (context.Run.Mode == RunMode.Final && !string.IsNullOrWhiteSpace(Music));
+        var readsStore = (deck is null && written is null) || !string.IsNullOrWhiteSpace(NarrationNotes) || (context.Run.Mode == RunMode.Final && !string.IsNullOrWhiteSpace(Music));
         var sensitivity = Labels.Highest(await MediaFiles.LabelAsync(context, stores, readsStore ? store : null, cancellationToken), LabelOf(context, deck));
         var notes = await ReadNotesAsync(context, stores, store, findings, cancellationToken);
         var language = notes.Language ?? deck?.Manifest.Deck.Language ?? "en";
@@ -160,7 +176,7 @@ public sealed class AudioNarrationWidget : WidgetBase
         // Plan: the script, the same for script previews, drafts and finals (DEC-089).
         var script = deck is not null
             ? DeckScript(deck, range, language, notes, findings)
-            : await DocumentScriptAsync(context, stores, store, range, language, notes, findings, sensitivity, cancellationToken);
+            : await DocumentScriptAsync(context, stores, store, written, range, language, notes, findings, sensitivity, cancellationToken);
         script = Finish(script, notes, findings);
         if (script.Chapters.Sum(chapter => chapter.Lines.Sum(line => line.Spoken.Length)) > MaxSpokenCharacters)
         {
@@ -261,7 +277,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     /// <returns>The family's name, a valid artifact subject.</returns>
     internal string Family(DeckPackage? deck) => FileOutputs.Name(
         FileName,
-        (deck is null ? System.IO.Path.GetFileNameWithoutExtension(StoreField.Normalize(Document))
+        (deck is null ? string.IsNullOrWhiteSpace(Document) ? "answer" : System.IO.Path.GetFileNameWithoutExtension(StoreField.Normalize(Document))
             : deck.File is { } file ? FileLink.Stem(file.Name)
             : deck.DeckPath.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(deck.DeckPath)
             : deck.Subject) + ".narration",
@@ -322,11 +338,11 @@ public sealed class AudioNarrationWidget : WidgetBase
     }
 
     // A document's script: read, cleaned, cut into chapters, then said by the mode's rules or the assistant.
-    private async Task<NarrationScript> DocumentScriptAsync(IWidgetContext context, IDocumentStores stores, string store, NarrationRange? range, string language, NarrationNotes notes, DeckFindings findings, Sensitivity? sensitivity, CancellationToken cancellationToken)
+    private async Task<NarrationScript> DocumentScriptAsync(IWidgetContext context, IDocumentStores stores, string store, string? written, NarrationRange? range, string language, NarrationNotes notes, DeckFindings findings, Sensitivity? sensitivity, CancellationToken cancellationToken)
     {
-        var path = StoreField.Normalize(Document);
-        var parsed = await ReadDocumentAsync(context, stores, store, path, cancellationToken);
-        var cleaned = DocumentCleaner.Clean(parsed.Content, path[(path.LastIndexOf('/') + 1)..]);
+        var path = written is null ? StoreField.Normalize(Document) : WrittenName;
+        var content = written ?? (await ReadDocumentAsync(context, stores, store, path, cancellationToken)).Content;
+        var cleaned = DocumentCleaner.Clean(content, path[(path.LastIndexOf('/') + 1)..]);
         if (cleaned.Counts.Describe() is { } dropped)
         {
             findings.Info(0, IssueCodes.NarrationCleanedUp, $"Left out for listening: {dropped}.", "Nothing to do.");
@@ -394,7 +410,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     private async Task<ScriptRewriter?> RewriterAsync(IWidgetContext context, DeckFindings findings, Sensitivity? sensitivity, CancellationToken cancellationToken)
     {
         await Task.CompletedTask;
-        if (Assistant.IsEmpty || Mode == NarrationMode.AsWritten)
+        if (Agent.IsEmpty || Mode == NarrationMode.AsWritten)
         {
             return null;
         }
@@ -405,7 +421,7 @@ public sealed class AudioNarrationWidget : WidgetBase
             return null;
         }
 
-        return new ScriptRewriter(context, Assistant, findings, sensitivity);
+        return new ScriptRewriter(context, Agent, findings, sensitivity);
     }
 
     // The chapters inside Part to narrate: pages (blocks on those pages), slides, or chapters by number.

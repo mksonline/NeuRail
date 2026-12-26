@@ -1,8 +1,6 @@
 using System.Text.Json.Nodes;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Audit;
-using NeuRail.Infrastructure.Credentials;
 using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared.ModelCalls;
 using Microsoft.AspNetCore.Builder;
@@ -147,6 +145,9 @@ public sealed class ToolCallingTests : IAsyncLifetime
         var exception = await Assert.ThrowsAsync<WidgetException>(() => conversation.AskAsync(mayCall: true, Token));
 
         Assert.Equal("The model \"some-model\" of \"Model\" can't call tools.", exception.Message);
+
+        // The mark a widget reads to ask again without a tool of its own (the Hub's totals, DEC-175).
+        Assert.True(CallLoop.SaysNoTools(exception));
         Assert.Contains("qwen3:4b", exception.Recommendation, StringComparison.Ordinal);
     }
 
@@ -214,15 +215,7 @@ public sealed class ToolCallingTests : IAsyncLifetime
     private async Task<ModelSetup> SetupAsync(string kind, FakeModelServer server)
     {
         var address = kind == "openai-compatible" ? $"{server.BaseUrl}v1" : server.BaseUrl.ToString();
-        await using (var scope = _host.CreateScope())
-        {
-            var saved = await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(
-                new CredentialInput(
-                    "Model", kind, new Dictionary<string, string?> { ["baseUrl"] = address },
-                    kind == "ollama" ? new Dictionary<string, string?>() : new Dictionary<string, string?> { ["apiKey"] = "made-up-key" }),
-                new AuditActor("user-1"), Token);
-            Assert.Empty(saved.Problems);
-        }
+        await _host.AddAssistantAsync("Model", kind, $$"""{"baseUrl":"{{address}}"}""", kind == "ollama" ? null : "made-up-key");
 
         var run = _host.CreateScope();
         var chat = await run.ServiceProvider.GetRequiredService<IChatClientProvider>().GetAsync(new CredentialRef("Model"), Token);

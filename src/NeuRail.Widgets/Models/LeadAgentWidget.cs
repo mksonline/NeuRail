@@ -10,8 +10,8 @@ namespace NeuRail.Widgets.Models;
 /// can't give a helper any: each keeps its own list, limits and approvals, and a helper's answer is information, never
 /// an order.
 /// </summary>
-[Widget(TypeId, "Lead Agent", WidgetCategories.Think, Icon = "Groups", Keywords = "ai, llm, agent, team, helpers, delegate, supervisor, multi-agent",
-    Description = "Splits a task among the Agents in its frame, reads their answers and answers itself, within one budget for all.")]
+[Widget(TypeId, "Lead Agent", WidgetCategories.Think, Version = 2, Icon = "Groups", Keywords = "ai, llm, agent, team, helpers, delegate, supervisor, multi-agent",
+    Description = "Splits a task among the Hubs in its frame, each with its own agent, reads their answers and answers itself, within one budget for all.")]
 public sealed class LeadAgentWidget : ModelWidgetBase, ICallingFrameWidget
 {
     /// <summary>The widget's type id.</summary>
@@ -36,7 +36,7 @@ public sealed class LeadAgentWidget : ModelWidgetBase, ICallingFrameWidget
     public Input<string> Context { get; } = new();
 
     /// <summary>Each helper's answer comes back here.</summary>
-    [Input("From helpers", Required = false, Multiple = true, Description = "Link the answer of each Agent in the frame here.")]
+    [Input("From helpers", Required = false, Multiple = true, Description = "Link the Answer of each Hub in the frame here.")]
     public Input<string> FromHelpers { get; } = new();
 
     /// <summary>The lead's answer.</summary>
@@ -44,7 +44,7 @@ public sealed class LeadAgentWidget : ModelWidgetBase, ICallingFrameWidget
     public Output<string> Answer { get; } = new();
 
     /// <summary>The task the lead gives, for the helper it chose.</summary>
-    [Output("To helpers", Description = "The task for a helper. Link it to the question of each Agent in the frame.")]
+    [Output("To helpers", Description = "The task for a helper. Link it to the Brief of each Hub in the frame.")]
     public Output<string> ToHelpers { get; } = new();
 
     /// <summary>The most calls the lead and its helpers may make together.</summary>
@@ -67,7 +67,7 @@ public sealed class LeadAgentWidget : ModelWidgetBase, ICallingFrameWidget
     {
         if (context.Helpers is not { All.Count: > 0 } helpers)
         {
-            throw new WidgetException("The lead has no helper.", "Drop an Agent into its frame.");
+            throw new WidgetException("The lead has no helper.", "Drop a Hub into its frame, and link an Agent card to it.");
         }
 
         var budget = new CallBudget(MaxSteps, MaxTokens);

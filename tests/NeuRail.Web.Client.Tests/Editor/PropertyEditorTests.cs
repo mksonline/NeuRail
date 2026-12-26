@@ -25,7 +25,9 @@ public sealed class PropertyEditorTests : ClientTestContext
         _model.AddNode("flowchemy.llm-chat", 0, 0);
         _model.AddNode("flowchemy.prompt-template", 0, 0);
         _model.AddNode("flowchemy.document-loader", 0, 0);
-        _session.SetResources(["Echo", "Local Ollama"], [_file], WorkspaceNames.Of(["Audience", "Tone"], ["OpenAIKey"], ["Docs"]));
+        _session.SetResources(["Ledger"], [_file], WorkspaceNames.Of(["Audience", "Tone"], ["OpenAIKey"], ["Docs"]));
+        _session.SetDatabaseCredentials(["Ledger"]);
+        _session.SetAssistants(["Echo", "Local Ollama"]);
     }
 
     [Fact]
@@ -191,12 +193,12 @@ public sealed class PropertyEditorTests : ClientTestContext
     }
 
     [Fact]
-    public void Credential_ListsTheWorkspacesCredentialsAndLinksToThem()
+    public void Credential_OfAModelWidget_ListsTheAssistantsAndLinksToThem()
     {
         RenderHosts();
         var cut = RenderField("llm-chat", "credential");
 
-        Assert.Equal("credentials", cut.Find("a[aria-label='Open the credentials for Connection']").GetAttribute("href"));
+        Assert.Equal("assistants", cut.Find("a[aria-label='Open the assistants for Connection']").GetAttribute("href"));
         cut.On(".mud-select-input", each => each.MouseDown());
         Assert.Equal(["Echo", "Local Ollama"], Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
         Popovers.On(screen => screen.FindAll(".mud-list-item")[1].Click());
@@ -212,9 +214,9 @@ public sealed class PropertyEditorTests : ClientTestContext
         cut.On(".mud-select-input", each => each.MouseDown());
         Assert.Contains("Imported", Popovers.FindAll(".mud-list-item").Select(item => item.TextContent.Trim()));
 
-        _session.SetResources([], [], WorkspaceNames.Of([], [], []));
+        _session.SetAssistants([]);
         cut = RenderField("llm-chat", "credential");
-        Assert.Contains("No credentials yet", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("No assistants yet: add one on the Assistants page.", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -3,7 +3,6 @@ using Anthropic;
 using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Network;
 using NeuRail.TestKit;
@@ -99,7 +98,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
 
         var exception = Assert.Throws<WidgetException>(() => Claude.CreateChatClient(Values(Address(server), key)));
 
-        Assert.Equal("This Claude credential has no API key.", exception.Message);
+        Assert.Equal("This Claude assistant has no API key.", exception.Message);
         Assert.Empty(server.Requests);
     }
 
@@ -182,21 +181,24 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task LlmChat_OnClaude_AnswersWithoutAChangeToTheWidget()
+    public async Task Hub_OnClaude_AnswersItsBriefWithoutAChangeToTheWidget()
     {
         await using var server = await AnswerAsync(ClaudeWire.Message(ClaudeWire.Text("Hello")));
         using var client = Claude.CreateChatClient(Values(Address(server)));
-        var harness = new WidgetTestHarness<LlmChatWidget>(
-            w => (w.Credential, w.Model, w.SystemPrompt) = (new CredentialRef("Claude"), "claude-opus-5-6", "Be brief."),
-            services => services.AddSingleton<IChatClientProvider>(new OneClient(client))).WithInput(w => w.Prompt, "Hi");
+        var agent = TestAgents.On("Claude", "claude-opus-5-6") with { Instructions = "Be brief." };
+        var harness = new WidgetTestHarness<HubWidget>(null, services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
+            .WithAgent(agent).WithInput(w => w.Agent, agent).WithInput(w => w.Brief, "Hi");
+
+        // Its Answer is what is taken; its Table output (R10.19) is for a Hub with tables.
+        harness.Context.LinkedOutputs = new HashSet<string> { "hub", "answer" };
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Hello", harness.Output(w => w.Response));
+        Assert.Equal("Hello", harness.Output(w => w.Answer)!.Text);
         Assert.Contains("Be brief.", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
 
-    // Extract asks for JSON without a schema, and sends the model's own answer back when it asks again (R7.2).
+    // Data (Extract until its version 2) asks for JSON without a schema, and sends the model's own answer back when it asks again (R7.2).
     [Fact]
     public async Task Extract_OnClaude_AsksAgainAndGivesTheRow()
     {
@@ -204,8 +206,9 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
         using var client = Claude.CreateChatClient(Values(Address(server)));
         var harness = new WidgetTestHarness<ExtractWidget>(
-            w => (w.Credential, w.Model, w.Fields) = (new CredentialRef("Claude"), "claude-opus-5-6", new Dictionary<string, string> { ["client"] = "text: the client" }),
-            services => services.AddSingleton<IChatClientProvider>(new OneClient(client))).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
+            w => w.Fields = new Dictionary<string, string> { ["client"] = "text: the client" },
+            services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
+            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
 
         await harness.RunAsync(Token);
 
@@ -215,21 +218,24 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         Assert.Equal(["user", "assistant", "user"], Roles(server.Requests.Last()));
     }
 
-    // Chat rewrites a follow-up first, then answers with the turns before it (R7.2).
+    // A Hub's agent rewrites a follow-up first, then answers with the turns before it (R7.2).
     [Fact]
-    public async Task Chat_OnClaude_AnswersAFollowUpWithItsSource()
+    public async Task Conversation_OnClaude_AnswersAFollowUpWithItsSource()
     {
         var replies = new Queue<string>(["What is Acme worth?", "Acme is worth 10,000 [1]."]);
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
         using var client = Claude.CreateChatClient(Values(Address(server)));
-        var harness = new WidgetTestHarness<ChatWidget>(
-            w => (w.Credential, w.Model) = (new CredentialRef("Claude"), "claude-opus-5-6"),
+        var harness = new WidgetTestHarness<ConversationWidget>(
+            null,
             services => services.AddSingleton<IChatClientProvider>(new OneClient(client)).AddSingleton<IKnowledgeSearch>(new OnePassage()).AddSingleton<IChatSession>(new FollowUp()))
-            .WithInput(w => w.Knowledge, new Knowledge("Contracts", string.Empty, []));
+            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6"))
+            .WithInput(w => w.Hub, new HubValue { Agent = "Agent", Knowledge = [new Knowledge("Contracts", string.Empty, [])] });
 
         await harness.RunAsync(Token);
 
-        var answer = harness.Output(w => w.Answer)!;
+        // A message from the Chat tab is answered there; it goes on only with Use this (R10.12).
+        Assert.Null(harness.Output(w => w.Answer));
+        var answer = Assert.IsType<Answer>(Assert.Single(harness.Published).Value);
         Assert.Equal(("Acme is worth 10,000 [1].", 1), (answer.Text, answer.Citations.Count));
         Assert.All(server.Requests, AssertSpeaksClaude);
         Assert.Equal(["user", "assistant", "user"], Roles(server.Requests.Last()));
@@ -244,7 +250,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(401, "authentication_error", "refused the credential \"Claude\"", "API key")]
+    [InlineData(401, "authentication_error", "refused the key of \"Claude\"", "under Credentials")]
     [InlineData(404, "not_found_error", "The model \"claude-x\" isn't available", "claude-opus-5-6")]
     [InlineData(402, "billing_error", "no credit left", "Add credit")]
     [InlineData(400, "invalid_request_error", "didn't accept the request: a b", "Check the model name")]
@@ -252,9 +258,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     {
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(status, ClaudeWire.Error(type, "a\n b"))));
         await using var scope = _host.CreateScope();
-        var input = new CredentialInput(
-            "Claude", "claude", new Dictionary<string, string?> { ["baseUrl"] = Address(server) }, new Dictionary<string, string?> { ["apiKey"] = OwnKey });
-        await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(input, new AuditActor("user-1"), Token);
+        await _host.AddAssistantAsync("Claude", "claude", $$"""{"baseUrl":"{{Address(server)}}"}""", OwnKey);
 
         var client = await scope.ServiceProvider.GetRequiredService<IChatClientProvider>().GetAsync(new CredentialRef("Claude"), Token);
         var exception = await Assert.ThrowsAsync<WidgetException>(() => client.GetResponseAsync("Hi", new ChatOptions { ModelId = "claude-x" }, Token));

@@ -8,11 +8,23 @@ using AssistantsPage = NeuRail.Web.Client.Pages.Assistants;
 
 namespace NeuRail.Web.Client.Tests.Pages;
 
-/// <summary>The Assistants page (R1.36): tiles of named model setups, the assistant dialog with roles and dials, Test and delete.</summary>
+/// <summary>
+/// The Assistants page (R1.36, R10.2): tiles of the workspace's AIs, the assistant dialog with its provider, address,
+/// credential and models, roles and dials, Test and delete.
+/// </summary>
 public sealed class AssistantsTests : ClientTestContext
 {
-    public AssistantsTests() =>
-        Api.Credentials.Add(new CredentialDto(Api.NextId(), "Local", "ollama", new Dictionary<string, string>(), HasSecret: false, IsLocal: true, FakeNeuRailApi.Now));
+    public AssistantsTests()
+    {
+        Api.Kinds.Add(new CredentialKindDto("ollama", "Ollama", [
+            new CredentialFieldDto("baseUrl", "Base URL", false, true, "http://localhost:11434", "http://localhost:11434", "Where Ollama listens."),
+        ], IsAssistant: true));
+        Api.Kinds.Add(new CredentialKindDto("openai-compatible", "OpenAI-compatible", [
+            new CredentialFieldDto("baseUrl", "Base URL", false, true, "https://api.openai.com/v1", null, null),
+            new CredentialFieldDto("apiKey", "API key", true, false, null, null, null),
+        ], IsAssistant: true));
+        Api.Kinds.Add(new CredentialKindDto("database", "Database", [new CredentialFieldDto("engine", "Engine", false, true, null, null, null)]));
+    }
 
     [Fact]
     public void Render_NoAssistants_InvitesToAddOne()
@@ -25,41 +37,60 @@ public sealed class AssistantsTests : ClientTestContext
     }
 
     [Fact]
-    public void Render_Assistant_ShowsModelCredentialAndRole()
+    public void Render_Assistant_ShowsModelAddressAndCredential_AndNoRole()
     {
-        Api.AddAssistant("Reviewer", role: "critic");
+        // The role an assistant held as a saved setup is an agent's since DEC-172: the tile no longer says one.
+        var assistant = Api.AddAssistant("Reviewer", "OpenAiKey", role: "critic");
         RenderHosts();
 
         var tile = Assert.Single(Render<AssistantsPage>().FindAll("#tiles .tile"));
 
         Assert.Equal("llama3.2", tile.QuerySelector(".model")?.TextContent);
-        Assert.Equal("through Local", tile.QuerySelector(".via")?.TextContent);
-        Assert.Equal(RoleCatalog.Find("critic")!.Name, tile.QuerySelector(".role")?.TextContent);
+        Assert.Equal("at http://localhost:11434 with OpenAiKey", tile.QuerySelector(".via")?.TextContent);
+        Assert.NotNull(tile.QuerySelector($"#local-{assistant.Id}"));
+        Assert.Null(tile.QuerySelector(".role"));
+        Assert.DoesNotContain(RoleCatalog.Find("critic")!.Name, tile.TextContent, StringComparison.Ordinal);
         Assert.Equal("No description", tile.QuerySelector(".description")?.TextContent.Trim());
     }
 
     [Fact]
-    public void RoleText_NoRole_SaysSo() =>
-        Assert.Equal("No role", AssistantsPage.RoleText(new AssistantDto(Guid.NewGuid(), "A", null, "Local", "m", null, new Dictionary<string, string>(), null, null, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now)));
-
-    [Fact]
-    public void Add_NameAndModel_CreatesItWithTheOnlyCredential()
+    public void Add_ProviderAndModel_CreatesItWithTheProvidersDefaults()
     {
         var dialogs = RenderHosts();
         var cut = Render<AssistantsPage>();
         cut.On("#add", each => each.Click());
 
-        dialogs.WaitForAssertion(() => Assert.Contains("GetCredentials", Api.Calls));
+        dialogs.WaitForAssertion(() => Assert.Contains("GetCredentialKinds", Api.Calls));
         dialogs.On("#assistant-name", each => each.Input("Reviewer"));
-        dialogs.On("#assistant-model", each => each.Input("llama3.2"));
+        PickProvider(dialogs, "ollama");
+        dialogs.On("#assistant-models", each => each.Input("llama3.2\nqwen3:4b"));
         dialogs.On("#assistant-save", each => each.Click());
 
-        cut.WaitForAssertion(() => Assert.Contains("CreateAssistant Reviewer|Local|llama3.2|", Api.Calls));
+        cut.WaitForAssertion(() => Assert.Contains("CreateAssistant Reviewer|ollama||llama3.2,qwen3:4b|", Api.Calls));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".assistant")));
+        Assert.Equal("http://localhost:11434", Assert.Single(Api.Assistants).Settings["baseUrl"]);
     }
 
     [Fact]
-    public void Add_WithoutAModel_CantSave()
+    public void Add_OnlyDatabasesAreNotProviders_AndASecretIsPickedNotTyped()
+    {
+        Api.AddApiKey("OpenAiKey");
+        var dialogs = RenderHosts();
+        Render<AssistantsPage>().On("#add", each => each.Click());
+        dialogs.WaitForAssertion(() => Assert.Contains("GetCredentialKinds", Api.Calls));
+
+        Assert.Empty(dialogs.FindAll("#assistant-credential"));
+        PickProvider(dialogs, "openai-compatible");
+
+        // The key is a credential of the vault, picked by name: the form has no field to type it in.
+        Assert.NotNull(dialogs.Find("#assistant-credential"));
+        Assert.Empty(dialogs.FindAll("#assistant-field-apiKey"));
+        Assert.Empty(dialogs.FindAll("input[type=password]"));
+        Assert.NotNull(dialogs.Find("#assistant-field-baseUrl"));
+    }
+
+    [Fact]
+    public void Add_WithoutAProvider_CantSave()
     {
         var dialogs = RenderHosts();
         Render<AssistantsPage>().On("#add", each => each.Click());
@@ -71,34 +102,71 @@ public sealed class AssistantsTests : ClientTestContext
     }
 
     [Fact]
+    public void Add_ListModels_AsksTheServerAndKeepsWhatWasTypedFirst()
+    {
+        var dialogs = RenderHosts();
+        Render<AssistantsPage>().On("#add", each => each.Click());
+        dialogs.WaitForAssertion(() => Assert.Contains("GetCredentialKinds", Api.Calls));
+        PickProvider(dialogs, "ollama");
+        dialogs.On("#assistant-models", each => each.Input("mine"));
+
+        dialogs.On("#assistant-list-models", each => each.Click());
+
+        dialogs.WaitForAssertion(() => Assert.Contains("ListAssistantModels ollama||http://localhost:11434", Api.Calls));
+        dialogs.WaitForAssertion(() => Assert.Contains("2 listed", dialogs.Find("#assistant-models-note").TextContent, StringComparison.Ordinal));
+        Assert.Equal("mine\nllama3.2\nqwen3:4b", dialogs.Find("#assistant-models").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Add_ListModelsRefused_SaysWhy()
+    {
+        Api.AssistantModels = new AssistantModelsDto(false, [], "The credential \"Key\" is bound to api.openai.com.", "Add the host to the credential.");
+        var dialogs = RenderHosts();
+        Render<AssistantsPage>().On("#add", each => each.Click());
+        dialogs.WaitForAssertion(() => Assert.Contains("GetCredentialKinds", Api.Calls));
+        PickProvider(dialogs, "ollama");
+
+        dialogs.On("#assistant-list-models", each => each.Click());
+
+        dialogs.WaitForAssertion(() => Assert.Contains("bound to api.openai.com. Add the host", dialogs.Find("#assistant-models-note").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Add_NameInUse_ShowsTheServersProblem()
     {
         Api.AddAssistant("Reviewer");
         var dialogs = RenderHosts();
         Render<AssistantsPage>().On("#add", each => each.Click());
+        dialogs.WaitForAssertion(() => Assert.Contains("GetCredentialKinds", Api.Calls));
 
         dialogs.On("#assistant-name", each => each.Input("reviewer"));
-        dialogs.On("#assistant-model", each => each.Input("m"));
+        PickProvider(dialogs, "ollama");
         dialogs.On("#assistant-save", each => each.Click());
 
         dialogs.WaitForAssertion(() => Assert.Contains("An assistant named \"reviewer\" already exists.", dialogs.Markup, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Edit_RoleWithDials_ShowsASliderPerDialAndTest()
+    public void Edit_AssistantWithASavedRole_ShowsNoRoleFieldsKeepsTheRoleAndTests()
     {
+        // The role and its dials are an agent's since DEC-172 (AgentDialogTests has the sliders); what the assistant
+        // held stays in its row untouched, so a workflow saved before agents still upgrades with it.
         var assistant = Api.AddAssistant("Reviewer", role: "critic");
         var dialogs = RenderHosts();
         var cut = Render<AssistantsPage>();
 
         cut.On($"#edit-{assistant.Id}", each => each.Click());
 
-        var role = RoleCatalog.Find("critic")!;
-        dialogs.WaitForAssertion(() => Assert.Equal(role.Dials.Count, dialogs.FindAll("#assistant-dials .dial").Count));
-        Assert.Contains($"{role.Dials[0].Label}: {RoleDial.DefaultLevel} of {RoleDial.MaxLevel}", dialogs.Markup, StringComparison.Ordinal);
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#assistant-test")));
+        Assert.Empty(dialogs.FindAll("#assistant-dials .dial"));
+        Assert.Empty(dialogs.FindAll("#assistant-role, #assistant-system-prompt, #assistant-temperature, #assistant-max-tokens"));
         dialogs.On("#assistant-test", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("“Hello!”", dialogs.Find("#assistant-test-result").TextContent, StringComparison.Ordinal));
         Assert.Contains($"TestAssistant {assistant.Id}", Api.Calls);
+        dialogs.On("#assistant-save", each => each.Click());
+        cut.WaitForAssertion(() => Assert.Contains(
+            Api.Calls,
+            call => call.StartsWith($"UpdateAssistant {assistant.Id}|Reviewer|", StringComparison.Ordinal) && call.EndsWith("|critic", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -132,6 +200,10 @@ public sealed class AssistantsTests : ClientTestContext
         Assert.Equal("1", changed![role.Dials[0].Id]);
         Assert.Equal("5", changed[role.Dials[1].Id]);
     }
+
+    // The provider is the dialog's first select.
+    private static void PickProvider(IRenderedComponent<MudDialogProvider> dialogs, string id) =>
+        dialogs.On(_ => dialogs.FindComponents<MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync(id));
 
     [Fact]
     public void RoleDialSliders_NoRole_RendersNothing()

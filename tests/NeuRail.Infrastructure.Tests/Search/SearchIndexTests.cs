@@ -27,8 +27,8 @@ public sealed class SearchIndexTests : IAsyncLifetime
             .AddSingleton<DocumentParserRegistry>());
         await using var scope = _host.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
-        db.Credentials.Add(new Credential { Id = Guid.NewGuid(), Name = "Echo", Kind = "echo", Settings = "{}" });
-        db.Credentials.Add(new Credential { Id = Guid.NewGuid(), Name = "Hosted", Kind = "openai-compatible", Settings = "{\"baseUrl\":\"https://api.example.com/v1\"}" });
+        db.Assistants.Add(new Assistant { Id = Guid.NewGuid(), Name = "Echo", Provider = "echo", Model = "hash" });
+        db.Assistants.Add(new Assistant { Id = Guid.NewGuid(), Name = "Hosted", Provider = "openai-compatible", Settings = "{\"baseUrl\":\"https://api.example.com/v1\"}", Model = "m" });
         db.DocumentStores.Add(new DocumentStore
         {
             Id = Guid.NewGuid(),

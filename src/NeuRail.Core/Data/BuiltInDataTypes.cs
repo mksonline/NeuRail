@@ -27,6 +27,18 @@ public static class BuiltInDataTypes
     /// <summary><c>table-source</c>: a <see cref="Data.TableSource"/>, what a Data Table reads, without the rows (C3).</summary>
     public static DataType TableSource { get; } = new("table-source", typeof(TableSource), "Table source");
 
+    /// <summary>
+    /// <c>agent</c>: an <see cref="Model.AgentDefinition"/>, a worker of the project as the Agent card gives it (R10.7,
+    /// DEC-172). It names an assistant and holds no secret.
+    /// </summary>
+    public static DataType Agent { get; } = new("agent", typeof(Model.AgentDefinition), "Agent");
+
+    /// <summary>
+    /// <c>hub</c>: a <see cref="HubValue"/>, what is linked to a Hub (R10.9, DEC-173). It names the agent, the tables and
+    /// the knowledge, and holds no secret and no row of a source.
+    /// </summary>
+    public static DataType Hub { get; } = new("hub", typeof(HubValue), "Hub");
+
     /// <summary><c>deck</c>: a <see cref="DeckPackage"/>, a saved .pptx with its package folder and manifest (DEC-086, DEC-096).</summary>
     public static DataType Deck { get; } = new("deck", typeof(DeckPackage), "Deck");
 

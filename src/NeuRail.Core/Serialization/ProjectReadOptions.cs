@@ -1,3 +1,4 @@
+using NeuRail.Core.Model;
 using NeuRail.Core.Validation;
 
 namespace NeuRail.Core.Serialization;
@@ -55,6 +56,19 @@ public sealed record ProjectReadOptions
     /// FCH3005 Info. Empty by default; the server passes its registered migrations.
     /// </summary>
     public IReadOnlyList<IWidgetMigration> Migrations { get; init; } = [];
+
+    /// <summary>
+    /// For the read of one workflow: the agents of the project it belongs to (DEC-172), so an upgrade names an agent the
+    /// project has instead of making it again. A project file brings its own. Empty by default.
+    /// </summary>
+    public IReadOnlyList<AgentDefinition> Agents { get; init; } = [];
+
+    /// <summary>
+    /// What the workspace's assistants held as saved setups (role, prompt, temperature, reply length) before agents took
+    /// that over, each as an agent with the assistant's name: an upgrade copies it into the agent it makes of a widget
+    /// that named the assistant (R10.8). Empty by default, as where no assistant is known.
+    /// </summary>
+    public IReadOnlyList<AgentDefinition> SavedSetups { get; init; } = [];
 
     /// <summary>
     /// Keeps the first <see cref="MaxIssues"/> issues and sums up the rest in one last issue (FCH1004), an error when any

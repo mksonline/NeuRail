@@ -126,9 +126,10 @@ public sealed class DataMapWidgetTests
 
         await harness.RunAsync(Token);
 
-        // The key, and what is found by it: a manager's ID is one too, and a photo is named after it.
+        // The key, and what is found by it: a manager's ID is one too, with what the manager's row holds (DEC-175: a
+        // link with a Confidential side hides everything found along it), and a photo is named after it.
         var joined = harness.Output(w => w.Joined)!;
-        Assert.Equal(["EmpID", "manager_EmpID", "photo"], joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name));
+        Assert.Equal(["EmpID", "manager_EmpID", "manager_name", "photo"], joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name));
         Assert.Null(joined.Columns[joined.IndexOf("name")].Sensitivity);
     }
 

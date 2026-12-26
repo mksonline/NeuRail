@@ -15,8 +15,9 @@ public static class ReferenceDelete
     /// <param name="name">The resource's name.</param>
     /// <param name="projects">The projects whose saved workflows refer to it.</param>
     /// <param name="also">What else goes with it, as a sentence; <see langword="null"/> for nothing.</param>
+    /// <param name="resource">What the page calls it, when that isn't the reference's own word: a <c>$api:</c> name is a credential on its page.</param>
     /// <returns><see langword="true"/> when the user chose Delete.</returns>
-    public static async Task<bool> ConfirmAsync(IDialogService dialogs, ReferenceSyntax syntax, string name, IReadOnlyList<string> projects, string? also = null)
+    public static async Task<bool> ConfirmAsync(IDialogService dialogs, ReferenceSyntax syntax, string name, IReadOnlyList<string> projects, string? also = null, string? resource = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(syntax);
@@ -26,7 +27,7 @@ public static class ReferenceDelete
             : $"These projects still use {syntax.Reference(name)}, which will stop working: {string.Join(", ", projects)}.";
         var answer = await dialogs.ShowMessageBoxAsync(new MessageBoxOptions
         {
-            Title = $"Delete {syntax.Resource}",
+            Title = $"Delete {resource ?? syntax.Resource}",
             Message = $"Delete \"{name}\"? {use}{(also is null ? string.Empty : $" {also}")} This can't be undone.",
             YesText = "Delete",
             CancelText = "Keep",

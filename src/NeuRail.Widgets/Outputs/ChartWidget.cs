@@ -3,6 +3,7 @@ using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared;
 
 namespace NeuRail.Widgets.Outputs;
@@ -14,13 +15,13 @@ namespace NeuRail.Widgets.Outputs;
 /// </summary>
 [Widget(TypeId, "Chart", WidgetCategories.Shape, PublishesResult = true, Icon = "BarChart", Keywords = "graph, plot, line, bar, pie, scatter, visualize",
     Description = "Draws a table as a line, bar, stacked bar, scatter or pie chart, shown in the output panel.")]
-public sealed class ChartWidget : WidgetBase
+public sealed class ChartWidget : OutputWidgetBase
 {
     /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.chart";
 
     /// <summary>The table to draw.</summary>
-    [Input("Table", Description = "The rows to draw, such as Calculate's result.")]
+    [Input("Table", Required = false, Description = "The rows to draw, such as Calculate's result: drawn as they are, with no model. Or link a Hub and write a Request.")]
     public Input<Table> Table { get; } = new();
 
     /// <summary>The question the chart answers; its title when Title is empty.</summary>
@@ -30,6 +31,11 @@ public sealed class ChartWidget : WidgetBase
     /// <summary>The chart: its spec and its SVG.</summary>
     [Output("Chart", Description = "The chart's spec and its SVG drawing.")]
     public Output<Chart> Chart { get; } = new();
+
+    /// <summary>With a Hub: which rows its agent works out for the chart.</summary>
+    [Property("Request", Editor = Editors.MultilineText, MaxLength = 4000, Placeholder = "e.g. The number of people in each department.",
+        Description = "With a Hub and no table linked: which rows to draw. The Hub's agent works them out. Empty: the Hub's Brief.")]
+    public string? Request { get; set; }
 
     /// <summary>The kind of chart.</summary>
     [Property("Kind", Description = "Auto picks a line over dates, bars over text, and a scatter of two number columns.")]
@@ -64,7 +70,9 @@ public sealed class ChartWidget : WidgetBase
     /// <remarks>The SVG is kept as a <c>renders/&lt;title&gt;--preview</c> artifact under the spec's hash (DEC-092) and reused.</remarks>
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var table = context.Get(Table) ?? throw new WidgetException("Chart got no table.", "Link a table, such as Calculate's result.");
+        // Ready rows are drawn as they are; only without them is the Hub's agent asked for rows (R10.15).
+        var table = context.Get(Table) ?? await MakeTableAsync(context, Request, [], "Chart", cancellationToken)
+            ?? throw new WidgetException("Chart got no table.", "Link a table, such as Calculate's result, or link a Hub and write a Request.");
         var title = (!string.IsNullOrWhiteSpace(Title) ? Title : context.Get(Question))?.Trim() ?? string.Empty;
         var spec = ChartData.Build(table, Kind, X, Columns(Values), title.Length > 200 ? title[..200] : title);
         var key = ArtifactKey.Create("chart-svg", DrawingVersion, inputs: [CanonicalJson.Hash(ArtifactJson.Chart(spec))]);

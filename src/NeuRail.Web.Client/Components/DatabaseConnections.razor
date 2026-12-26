@@ -1,13 +1,9 @@
-@page "/credentials"
-@attribute [Authorize]
-@inherits ApiPageBase
+@inherits NeuRail.Web.Client.Pages.ApiPageBase
 
-<PageTitle>Credentials · NeuRail</PageTitle>
-
-<MudStack Spacing="3">
-    <MudText Typo="Typo.h4">Credentials</MudText>
+<MudStack Spacing="3" Class="database-connections">
+    <MudText Typo="Typo.h5" id="database-connections">Database connections</MudText>
     <MudText Typo="Typo.body2">
-        Connections to model servers. Widgets refer to them by name. Secrets are encrypted on the server and never shown again.
+        Databases that Data Table and the ontologies read, by name. Passwords are encrypted on the server and never shown again.
     </MudText>
 
     @if (Error is not null)
@@ -28,8 +24,8 @@
     else
     {
         <MudPaper Outlined="true" Class="pa-4" id="form">
-            <MudText Typo="Typo.h6" GutterBottom="true">@(Form.Id is null ? "New" : "Edit") @Form.Kind.Name credential</MudText>
-            <MudTextField @bind-Value="Form.Name" Immediate="true" Label="Name" MaxLength="100" HelperText="Widgets use this name, for example Local Ollama."
+            <MudText Typo="Typo.h6" GutterBottom="true">@(Form.Id is null ? "New" : "Edit") @Form.Kind.Name connection</MudText>
+            <MudTextField @bind-Value="Form.Name" Immediate="true" Label="Name" MaxLength="100" HelperText="Widgets use this name, for example HR database."
                           Error="@HasProblem("name")" ErrorText="@ProblemText("name")" id="name" />
             @foreach (var field in Form.Kind.Fields)
             {
@@ -57,7 +53,7 @@
     }
     else if (Items.Count == 0)
     {
-        <MudText id="empty">No credentials yet.</MudText>
+        <MudText id="empty">No database connections yet.</MudText>
     }
     else
     {

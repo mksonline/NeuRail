@@ -143,6 +143,12 @@ public interface INeuRailApi
     /// <returns>Whether it answered, and the reply.</returns>
     Task<AssistantTestDto> TestAssistantAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Asks a provider which models it offers, for an assistant as its form holds it.</summary>
+    /// <param name="input">The provider, where it is and the name of its credential.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The models, or why they couldn't be listed.</returns>
+    Task<AssistantModelsDto> ListAssistantModelsAsync(AssistantModelsInputDto input, CancellationToken cancellationToken);
+
     /// <summary>The categories the workspace's projects use, for suggestions.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The categories, sorted.</returns>
