@@ -178,10 +178,10 @@ public abstract class ModelSettingsMigration : IWidgetMigration
 }
 
 /// <summary>LLM Chat, version 1 to 2: its model settings become an agent of the project.</summary>
-public sealed class LlmChatAgentMigration() : ModelSettingsMigration("flowchemy.llm-chat", 1, "LLM Chat");
+public sealed class LlmChatAgentMigration() : ModelSettingsMigration(LlmChatHubMigration.TypeId, 1, "LLM Chat");
 
 /// <summary>Chat, version 1 to 2: its model settings become an agent of the project.</summary>
-public sealed class ChatAgentMigration() : ModelSettingsMigration("flowchemy.chat", 1, "Chat");
+public sealed class ChatAgentMigration() : ModelSettingsMigration(ConversationWidget.TypeId, 1, "Chat");
 
 /// <summary>Extract, version 1 to 2: its model settings become an agent of the project.</summary>
 public sealed class ExtractAgentMigration() : ModelSettingsMigration(ExtractWidget.TypeId, 1, "Extract");
@@ -190,7 +190,7 @@ public sealed class ExtractAgentMigration() : ModelSettingsMigration(ExtractWidg
 public sealed class LeadAgentAgentMigration() : ModelSettingsMigration(LeadAgentWidget.TypeId, 1, "Lead Agent");
 
 /// <summary>
-/// Agent, version 1: the widget that ran is now Ask Agent, and its model settings, tools, budget and purpose are an agent
+/// Agent, version 1: the widget that ran is Ask Agent, which the next upgrade makes a Hub (DEC-173), and its model settings, tools, budget and purpose are an agent
 /// of the project. Agent, version 2, is the card that gives an agent and runs nothing.
 /// </summary>
 public sealed class AgentRunMigration() : ModelSettingsMigration(AgentWidget.TypeId, 1, "Agent", loop: true)
@@ -199,7 +199,7 @@ public sealed class AgentRunMigration() : ModelSettingsMigration(AgentWidget.Typ
     protected override WidgetNode Retyped(WorkflowDocument workflow, WidgetNode node)
     {
         ArgumentNullException.ThrowIfNull(workflow);
-        return workflow.Retyped(node, AskAgentWidget.TypeId, 1, "Agent");
+        return workflow.Retyped(node, AskAgentHubMigration.TypeId, 1, "Agent");
     }
 }
 

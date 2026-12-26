@@ -8,7 +8,7 @@
                 <MudAlert Severity="Severity.Error" Dense="true" id="assistant-error">@Error</MudAlert>
             }
             <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@MaxNameLength" Required="true" AutoFocus="true"
-                          HelperText="LLM Chat widgets pick the assistant by this name." Error="@(ProblemText("name") is not null)" ErrorText="@ProblemText("name")"
+                          HelperText="Agents pick the assistant by this name." Error="@(ProblemText("name") is not null)" ErrorText="@ProblemText("name")"
                           autocomplete="off" id="assistant-name" />
             <MudTextField @bind-Value="Description" Immediate="true" Label="Description (optional)" MaxLength="@MaxDescriptionLength"
                           Error="@(ProblemText("description") is not null)" ErrorText="@ProblemText("description")" autocomplete="off" id="assistant-description" />

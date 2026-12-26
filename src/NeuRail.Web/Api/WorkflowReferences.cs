@@ -375,6 +375,7 @@ internal static class WorkflowReferences
     // for what the agent is for (DEC-172), so an agent that says nothing leaves the lead with the name alone.
     private static IEnumerable<ValidationIssue> HelpersWithoutPurpose(WorkflowDocument workflow, IWidgetCatalog catalog, IReadOnlyList<AgentDefinition>? agents, string pathPrefix)
     {
+        var linked = NeuRail.Engine.AgentLinks.Of(workflow, catalog);
         foreach (var frame in workflow.Frames ?? [])
         {
             if (workflow.Widgets.FirstOrDefault(node => node.Id == frame.Owner) is not { } owner
@@ -391,15 +392,18 @@ internal static class WorkflowReferences
                     continue;
                 }
 
-                foreach (var named in descriptor.NamedAgents(member.Properties))
+                // The agent the helper names, or the one linked to it, as a Hub's is (DEC-173): shown where it is named.
+                var named = descriptor.NamedAgents(member.Properties).Select(each => (each.Name, Path: $"widgets[{i}].properties.{each.PropertyId}"))
+                    .Concat((linked.GetValueOrDefault(member.Id) ?? []).Select(each => (each.Name, Path: $"widgets[{workflow.Widgets.ToList().FindIndex(node => node.Id == each.WidgetId)}].properties.{each.PropertyId}")));
+                foreach (var (name, path) in named)
                 {
-                    if (AgentDefinition.Find(agents, named.Name) is { } agent && string.IsNullOrWhiteSpace(agent.Purpose))
+                    if (AgentDefinition.Find(agents, name) is { } agent && string.IsNullOrWhiteSpace(agent.Purpose))
                     {
                         yield return ValidationIssue.Warning(
                                 IssueCodes.InvalidFrame,
                                 $"{owner.Label ?? lead.Name} doesn't know what {member.Label ?? descriptor.Name} is for: it sees only the name.",
                                 $"Open the agent \"{agent.Name}\" and say what it is for, and what to ask it.")
-                            .AtPath($"{pathPrefix}widgets[{i}].properties.{named.PropertyId}");
+                            .AtPath($"{pathPrefix}{path}");
                     }
                 }
             }

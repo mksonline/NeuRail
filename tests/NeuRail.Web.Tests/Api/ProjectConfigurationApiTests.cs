@@ -184,7 +184,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
 
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[2].properties.agent"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[3].properties.agent"), (issue.Code, issue.Path));
         Assert.Contains("assistant \"Local Ollama\"", issue.Message, StringComparison.Ordinal);
     }
 
@@ -208,7 +208,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
 
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[2].properties.agent"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[3].properties.agent"), (issue.Code, issue.Path));
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
 
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[2].properties.agent"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[3].properties.agent"), (issue.Code, issue.Path));
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
         var completed = await RunAsync(HelloWorldText);
 
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.AssistantNotFound, "widgets[2].properties.agent"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.AssistantNotFound, "widgets[3].properties.agent"), (issue.Code, issue.Path));
     }
 
     [Fact]

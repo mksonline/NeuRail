@@ -134,7 +134,7 @@ What the owner has approved and no code has yet. The milestone that builds a lin
 | What | Decision | To be built in |
 |---|---|---|
 | A data connection says where a database is, with a credential, a typed login or none | DEC-162 | M46 |
-| The Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class. Agents themselves are built (M36, DEC-172: `docs/architecture/widget-sdk.md`, `server.md`, `client.md`) | DEC-163 | M37–M39, M41 |
+| The Hub does the joins and totals, and Chart, Document, Spreadsheet, Presentation and Audio take a Hub. Built so far: agents (M36, DEC-172) and the Hub with the Conversation (M37, DEC-173: the `hub` data type names what is linked, `OutputWidgetBase` asks the Hub's agent, `AgentLinks` follows an agent along links; `docs/architecture/widget-sdk.md`, `execution.md`, `server.md`, `client.md`) | DEC-163 | M38–M39, M41 |
 | The model is chosen by rules from a quality level | DEC-164 | M40 |
 | An ontology holds no source; the match lives with the table's description | DEC-165 | M42, M43 |
 | Image and video models behind an assistant | design §7 | M44, M45 |

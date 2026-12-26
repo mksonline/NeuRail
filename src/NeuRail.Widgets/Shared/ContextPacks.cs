@@ -5,7 +5,7 @@ using NeuRail.Core.Widgets;
 namespace NeuRail.Widgets.Shared;
 
 /// <summary>
-/// The context pack a model widget sends (spec §5.6), traced the same way by Chat and LLM Chat: every lowered
+/// The context pack a model widget sends (spec §5.6), traced the same way wherever a Hub's agent answers: every lowered
 /// sensitivity label first (FCH7601, which can't be suppressed), then the pack itself for the Step Inspector.
 /// </summary>
 internal static class ContextPacks

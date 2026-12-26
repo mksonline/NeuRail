@@ -47,19 +47,22 @@ public sealed class ProjectSerializerTests
         Assert.Equal("Flowchemy 0.1.0", project.ExportedBy);
 
         var workflow = Assert.Single(project.Workflows);
-        string[] widgetIds = ["name", "greeting", "llm"];
+        string[] widgetIds = ["name", "greeting", "llm", "llm-agent"];
         Assert.Equal(WorkflowDocument.MainId, workflow.Id);
         Assert.Equal(widgetIds, workflow.Widgets.Select(widget => widget.Id));
         Assert.Equal("Name", workflow.Widgets[0].Label);
-        Assert.Equal(new Link("greeting.prompt", "llm.prompt"), workflow.Links[1]);
+        Assert.Equal([new Link("greeting.prompt", "llm.brief"), new Link("llm-agent.out", "llm.agent")], workflow.Links.Skip(1));
         Assert.Equal(new Viewport(0, 0, 1), workflow.Viewport);
 
+        // The Hub (DEC-173) holds no setting of its own: an Agent card names its agent, and its Answer is the result.
         var llm = workflow.Widgets[2];
-        Assert.Equal("flowchemy.llm-chat", llm.Type);
-        Assert.Equal(2, llm.Version);
+        Assert.Equal("flowchemy.hub", llm.Type);
+        Assert.Equal(1, llm.Version);
         Assert.Null(llm.Label);
         Assert.Equal(new Position(680, 120), llm.Position);
-        Assert.Equal("LLM Chat", llm.Properties!["agent"]!.GetValue<string>());
+        Assert.Empty(llm.Properties!);
+        Assert.Equal("Greeting", llm.Result!.Outputs!["answer"]);
+        Assert.Equal(("flowchemy.agent", "LLM Chat"), (workflow.Widgets[3].Type, workflow.Widgets[3].Properties!["agent"]!.GetValue<string>()));
 
         // The agent the widget names is the project's (DEC-172): its assistant, model and creativity.
         Assert.Equal(new AgentDefinition { Name = "LLM Chat", Assistant = "Local Ollama", Model = "llama3.2", Temperature = 0.7 }, Assert.Single(project.Configuration!.Agents!));

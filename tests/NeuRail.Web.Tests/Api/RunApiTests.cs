@@ -40,7 +40,7 @@ public sealed class RunApiTests : IAsyncLifetime
 
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.IsType<RunStarted>(events[0]);
-        Assert.Equal(["name", "greeting", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         var result = Assert.Single(events.OfType<ResultPublished>());
         Assert.Equal(("llm", "Greeting", "ECHO: Write a cheerful one-line hello to World."), (result.WidgetId, result.Title, ((JsonElement)result.Value!).GetString()));
         Assert.Equal(IssueCodes.OutputRepeatsInput, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
@@ -55,8 +55,8 @@ public sealed class RunApiTests : IAsyncLifetime
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "llm"));
 
-        // Variables runs again each time, because it sets the run's variables; the steps after it are reused.
-        Assert.Equal(["name:False", "greeting:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        // Variables runs again each time, because it sets the run's variables; the steps after it are reused, the Agent card too.
+        Assert.Equal(["name:False", "greeting:True", "llm-agent:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
     }
 
     [Fact]
@@ -87,9 +87,9 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_UsePinsWithAPinnedModel_TakesThePinAndSkipsWhatFeedsIt()
     {
-        // DEC-091: LLM Chat's reply is pinned, so it and the widgets that only feed it don't run; without Use pins, they do.
+        // DEC-091: the Hub's answer is pinned, so it and the widgets that only feed it don't run; without Use pins, they do.
         await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
-        await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/pins/llm/response", new PinInputDto("text", "Pinned hello"), Ct);
+        await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/pins/llm/answer", new PinInputDto("text", "Pinned hello"), Ct);
 
         var (_, pinned) = await RunAsync(new RunRequestDto(HelloWorld, UsePins: true));
         var (_, plain) = await RunAsync(new RunRequestDto(HelloWorld));
@@ -97,7 +97,7 @@ public sealed class RunApiTests : IAsyncLifetime
         Assert.Equal(["llm"], pinned.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         Assert.Equal(StepWhyKind.Pinned, pinned.OfType<WidgetSucceeded>().First().Why!.Kind);
         Assert.Equal("Pinned hello", ((JsonElement)Assert.Single(pinned.OfType<ResultPublished>()).Value!).GetString());
-        Assert.Equal(["name", "greeting", "llm"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class RunApiTests : IAsyncLifetime
         var completed = Assert.IsType<RunCompleted>(events[1]);
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.AssistantNotFound, IssueSeverity.Error, "widgets[2].properties.agent"), (issue.Code, issue.Severity, issue.Path));
+        Assert.Equal((IssueCodes.AssistantNotFound, IssueSeverity.Error, "widgets[3].properties.agent"), (issue.Code, issue.Severity, issue.Path));
     }
 
     [Fact]

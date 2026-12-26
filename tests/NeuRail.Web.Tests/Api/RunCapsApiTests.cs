@@ -40,7 +40,7 @@ public sealed class RunCapsApiTests : IAsyncLifetime
     private static WorkflowDocument WithAStepAfterTheModel(WorkflowDocument workflow) => workflow with
     {
         Widgets = [.. workflow.Widgets, Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2 }],
-        Links = [.. workflow.Links, new Link("llm.response", "result.input")],
+        Links = [.. workflow.Links, new Link("llm.answer", "result.input")],
     };
 
     // World → result.

@@ -33,13 +33,16 @@ internal sealed class FrameCalls(
     /// <inheritdoc />
     public IReadOnlyList<FrameHelper> All { get; } = [.. frame.Members.Select(member => new FrameHelper(member.Id, member.Label, PurposeOf(member, state.Options.Agents))
     {
-        HasTools = member.Descriptor.MayAsk(member.Node.Properties, state.Options.Agents),
+        HasTools = member.Descriptor.MayAsk(member.Node.Properties, state.Options.Agents)
+            || member.LinkedAgents().Any(name => Core.Model.AgentDefinition.Find(state.Options.Agents, name) is { HasTools: true }),
     })];
 
-    // What the widget says it is for, else what the agent it names is for (DEC-172).
+    // What the widget says it is for, else what the agent it names is for (DEC-172), else what the agent linked to it,
+    // such as a Hub's, is for (DEC-173).
     private static string? PurposeOf(AnalyzedWidget member, IReadOnlyList<Core.Model.AgentDefinition> agents) =>
         (member.Widget as IFrameHelperWidget)?.Purpose is { Length: > 0 } own ? own
-        : member.Descriptor.NamedAgents(member.Node.Properties).Select(named => Core.Model.AgentDefinition.Find(agents, named.Name)?.Purpose).FirstOrDefault(purpose => !string.IsNullOrWhiteSpace(purpose));
+        : member.Descriptor.NamedAgents(member.Node.Properties).Select(named => named.Name).Concat(member.LinkedAgents())
+            .Select(name => Core.Model.AgentDefinition.Find(agents, name)?.Purpose).FirstOrDefault(purpose => !string.IsNullOrWhiteSpace(purpose));
 
     /// <summary>Ends the owner's step: nothing can be called any more.</summary>
     public void End() => _ended = true;

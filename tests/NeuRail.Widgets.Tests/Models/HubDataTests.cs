@@ -10,8 +10,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Models;
 
-/// <summary>Chat over tables (spec §5.6): the context pack, reads per source on confirmed things only, masked values and the trace.</summary>
-public sealed class ChatDataTests
+/// <summary>
+/// A Hub's agent over tables (spec §5.6, R10.10): the context pack, reads per source on confirmed things only, masked
+/// values and the trace. These were Chat's tests; the Hub's Answer reads as Chat did.
+/// </summary>
+public sealed class HubDataTests
 {
     private const string Email = "ana@example.com";
 
@@ -31,14 +34,14 @@ public sealed class ChatDataTests
         var harness = Harness(model, source)
             .WithInput(w => w.Tables, Customers)
             .WithInput(w => w.Tables, InvoiceTable)
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "Total invoiced per customer?");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "Total invoiced per customer?");
 
         await harness.RunAsync(Token);
 
         Assert.Equal(["customers", "invoices"], source.Queries.Select(query => query.Table));
         Assert.All(source.Queries, query => Assert.Equal("Sales", query.Ontology));
-        Assert.All(source.Queries, query => Assert.Equal(ChatWidget.MaxDataRows, query.MaxRows));
+        Assert.All(source.Queries, query => Assert.Equal(HubAnswers.MaxDataRows, query.MaxRows));
         var system = model.Messages.First().Text;
         Assert.Contains("Each Invoice customer → one Customer", system, StringComparison.Ordinal);
         Assert.Contains("Values shown as •••• are confidential", system, StringComparison.Ordinal);
@@ -47,9 +50,9 @@ public sealed class ChatDataTests
         Assert.Contains("<data thing=\"Invoice\">", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain(Email, prompt, StringComparison.Ordinal);
         Assert.Contains(SensitivityHints.Mask, prompt, StringComparison.Ordinal);
-        Assert.Equal(["before", ChatWidget.BeforeQuery, ChatWidget.BeforeQuery], harness.Context.Checkpoints);
+        Assert.Equal(["before", HubAnswers.BeforeQuery, HubAnswers.BeforeQuery], harness.Context.Checkpoints);
         Assert.Equal(
-            [TraceKind.Info, TraceKind.Query, TraceKind.Output, TraceKind.Query, TraceKind.Output, TraceKind.Decision, TraceKind.Decision],
+            [TraceKind.Info, TraceKind.Query, TraceKind.Output, TraceKind.Query, TraceKind.Output, TraceKind.Decision, TraceKind.Decision, TraceKind.Step],
             harness.Traces.Select(trace => trace.Kind));
         Assert.Contains("- Customer: One customer we bill.", harness.Traces[0].Details!["pack"], StringComparison.Ordinal);
         Assert.Equal("SELECT id, name, email FROM customers (at most 200 rows, confirmed details only)", harness.Traces[1].Details!["query"]);
@@ -64,7 +67,7 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(model, source, ontologies: new Ontologies(Invoices with { Name = "Sales" }))
             .WithInput(w => w.Tables, Customers)
-            .WithInput(w => w.Question, "list customers");
+            .WithInput(w => w.Brief, "list customers");
 
         await harness.RunAsync(Token);
 
@@ -78,8 +81,8 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(new RecordingChatClient(), source)
             .WithInput(w => w.Tables, new TableSource("crm", "customers", "Sales"))
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "customers");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "customers");
 
         await harness.RunAsync(Token);
 
@@ -96,8 +99,8 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(model, source)
             .WithInput(w => w.Tables, Customers)
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "Total invoiced per customer?");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "Total invoiced per customer?");
 
         await harness.RunAsync(Token);
 
@@ -123,15 +126,15 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(model, source)
             .WithInput(w => w.Tables, Customers)
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "sum of the invoices");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "sum of the invoices");
 
         await harness.RunAsync(Token);
 
         Assert.Empty(source.Queries);
         Assert.Empty(model.Messages);
-        Assert.Equal($"{ChatWidget.NoSourceAnswer}\n\nNot everything was read:\n- Invoice: its table invoices in invoices isn't linked.", harness.Output(w => w.Answer)!.Text);
-        Assert.Contains(harness.Traces, trace => trace.Message.StartsWith("The question touches nothing Chat can read", StringComparison.Ordinal));
+        Assert.Equal($"{HubAnswers.NoSourceAnswer}\n\nNot everything was read:\n- Invoice: its table invoices in invoices isn't linked.", harness.Output(w => w.Answer)!.Text);
+        Assert.Contains(harness.Traces, trace => trace.Message.StartsWith("The question touches nothing the Hub links", StringComparison.Ordinal));
     }
 
     // A question that names no thing looks at every linked one; what isn't linked is only in the trace.
@@ -141,8 +144,8 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(new RecordingChatClient(), source)
             .WithInput(w => w.Tables, Customers)
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "what is the weather");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "what is the weather");
 
         await harness.RunAsync(Token);
 
@@ -161,19 +164,19 @@ public sealed class ChatDataTests
         var harness = Harness(model, source)
             .WithInput(w => w.Tables, select)
             .WithInput(w => w.Tables, select with { Query = new QueryText("SELECT 2") })
-            .WithInput(w => w.Question, "who is customer 1?");
+            .WithInput(w => w.Brief, "who is customer 1?");
 
         await harness.RunAsync(Token);
 
         Assert.Equal(["SELECT name FROM customers WHERE id = @p1", "SELECT 2"], source.Queries.Select(query => query.Sql));
         var read = source.Queries[0];
         Assert.Equal(("invoices", null, null, null), (read.Connection.Name, read.Table, read.Thing, read.Ontology));
-        Assert.Equal((1m, Sensitivity.Internal, ChatWidget.MaxDataRows), (read.Parameters["p1"], read.Floor, read.MaxRows));
+        Assert.Equal((1m, Sensitivity.Internal, HubAnswers.MaxDataRows), (read.Parameters["p1"], read.Floor, read.MaxRows));
         var prompt = model.Messages.Last().Text;
         Assert.Contains("<data thing=\"Query\">", prompt, StringComparison.Ordinal);
         Assert.Contains("<data thing=\"Query 2\">", prompt, StringComparison.Ordinal);
         Assert.Contains("Tables come in <data> tags", model.Messages.First().Text, StringComparison.Ordinal);
-        Assert.Equal(["before", ChatWidget.BeforeQuery, ChatWidget.BeforeQuery], harness.Context.Checkpoints);
+        Assert.Equal(["before", HubAnswers.BeforeQuery, HubAnswers.BeforeQuery], harness.Context.Checkpoints);
         Assert.Equal("OK", harness.Output(w => w.Answer)!.Text);
     }
 
@@ -184,8 +187,8 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(new RecordingChatClient(), source)
             .WithInput(w => w.Tables, new TableSource("invoices", null, "Sales") { Query = new QueryText("SELECT name FROM customers") })
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "list the customers");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "list the customers");
 
         await harness.RunAsync(Token);
 
@@ -201,8 +204,8 @@ public sealed class ChatDataTests
         var source = new FakeTables();
         var harness = Harness(new RecordingChatClient(), source)
             .WithInput(w => w.Tables, new TableSource("invoices") { Query = new QueryText("SELECT name FROM customers") })
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "list the customers");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "list the customers");
 
         await harness.RunAsync(Token);
 
@@ -217,8 +220,8 @@ public sealed class ChatDataTests
         var model = new RecordingChatClient();
         var harness = Harness(model, new FakeTables { TotalRows = 5_000 })
             .WithInput(w => w.Tables, Customers)
-            .WithInput(w => w.Ontology, Invoices)
-            .WithInput(w => w.Question, "list customers");
+            .WithInput(w => w.Blueprint, Invoices)
+            .WithInput(w => w.Brief, "list customers");
 
         await harness.RunAsync(Token);
 
@@ -228,14 +231,14 @@ public sealed class ChatDataTests
     }
 
     [Fact]
-    public void WithNotes_NoNotes_IsTheAnswer() => Assert.Equal("A", ChatWidget.WithNotes("A", []));
+    public void WithNotes_NoNotes_IsTheAnswer() => Assert.Equal("A", HubAnswers.WithNotes("A", []));
 
     [Fact]
     public async Task Execute_TablesWithoutAnOntology_FailsWithAHint()
     {
         var harness = Harness(new RecordingChatClient(), new FakeTables())
             .WithInput(w => w.Tables, new TableSource("invoices", "customers"))
-            .WithInput(w => w.Question, "customers");
+            .WithInput(w => w.Brief, "customers");
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
@@ -247,7 +250,7 @@ public sealed class ChatDataTests
     {
         var harness = Harness(new RecordingChatClient(), new FakeTables(), ontologies: new Ontologies())
             .WithInput(w => w.Tables, Customers)
-            .WithInput(w => w.Question, "customers");
+            .WithInput(w => w.Brief, "customers");
 
         var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
@@ -255,28 +258,33 @@ public sealed class ChatDataTests
     }
 
     [Fact]
-    public async Task Execute_NothingToAnswerFrom_Fails()
+    public async Task Execute_NothingToAnswerFrom_IsAnOrdinaryConversation()
     {
-        var harness = Harness(new RecordingChatClient(), new FakeTables()).WithInput(w => w.Question, "anything");
-
-        var failure = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
-
-        Assert.Equal("Chat has nothing to answer from.", failure.Message);
-    }
-
-    [Fact]
-    public async Task Execute_OntologyWithoutTables_PackOnly()
-    {
+        // R10.10: without data the Hub is a conversation. Chat refused here; LLM Chat answered.
         var model = new RecordingChatClient();
-        var source = new FakeTables();
-        var harness = Harness(model, source).WithInput(w => w.Ontology, Invoices).WithInput(w => w.Question, "What is an invoice?");
+        var harness = Harness(model, new FakeTables()).WithInput(w => w.Brief, "anything");
 
         await harness.RunAsync(Token);
 
-        // With nothing read and no passage, Chat says so rather than answer from the pack alone.
+        Assert.Equal("OK", harness.Output(w => w.Answer)!.Text);
+        Assert.Equal((ChatRole.User, "anything"), (Assert.Single(model.Messages).Role, model.Messages[0].Text));
+        Assert.Equal(TraceKind.Step, Assert.Single(harness.Traces).Kind);
+    }
+
+    [Fact]
+    public async Task Execute_BlueprintWithoutTables_AnswersWithThePackAndReadsNothing()
+    {
+        var model = new RecordingChatClient();
+        var source = new FakeTables();
+        var harness = Harness(model, source).WithInput(w => w.Blueprint, Invoices).WithInput(w => w.Brief, "What is an invoice?");
+
+        await harness.RunAsync(Token);
+
+        // A Blueprint with no table or knowledge tells the model what the words mean, as LLM Chat's ontology did
+        // (DEC-173); Chat, which was made to answer from sources, refused here.
         Assert.Empty(source.Queries);
-        Assert.Empty(model.Messages);
-        Assert.Equal(ChatWidget.NoSourceAnswer, harness.Output(w => w.Answer)!.Text);
+        Assert.Contains("- Invoice: One bill", model.Messages[0].Text, StringComparison.Ordinal);
+        Assert.Equal("OK", harness.Output(w => w.Answer)!.Text);
         Assert.Contains("- Invoice: One bill sent to one customer.", harness.Traces.Single(trace => trace.Kind == TraceKind.Info).Details!["pack"], StringComparison.Ordinal);
     }
 
@@ -292,7 +300,7 @@ public sealed class ChatDataTests
                     (OntologyAnnotations.SensitivityOverride, OntologyValue.Map(OntologyMap.Of(("from", OntologyValue.Of("confidential")), ("reason", OntologyValue.Of("Test data")))))),
             }),
         };
-        var harness = Harness(new RecordingChatClient(), new FakeTables()).WithInput(w => w.Ontology, lowered).WithInput(w => w.Question, "customers");
+        var harness = Harness(new RecordingChatClient(), new FakeTables()).WithInput(w => w.Blueprint, lowered).WithInput(w => w.Brief, "customers");
 
         await harness.RunAsync(Token);
 
@@ -301,27 +309,27 @@ public sealed class ChatDataTests
     }
 
     [Fact]
-    public async Task LlmChat_Ontology_SendsThePackAsASystemMessage()
+    public async Task Execute_BriefAndBlueprint_SendsThePackAsASystemMessage()
     {
         var model = new RecordingChatClient();
-        var harness = new WidgetTestHarness<LlmChatWidget>(
-                w => w.Agent = new AgentRef("Agent"),
+        var harness = new WidgetTestHarness<HubWidget>(
+                null,
                 services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)))
-            .WithAgent(TestAgents.On("Local", "llama3.2"))
-            .WithInput(w => w.Prompt, "Summarise the invoices")
-            .WithInput(w => w.Ontology, Invoices);
+            .Linked(TestAgents.On("Local", "llama3.2"))
+            .WithInput(w => w.Brief, "Summarise the invoices")
+            .WithInput(w => w.Blueprint, Invoices);
 
         await harness.RunAsync(Token);
 
         Assert.Equal(ChatRole.System, model.Messages[0].Role);
         Assert.Contains("- Invoice: One bill", model.Messages[0].Text, StringComparison.Ordinal);
         Assert.Equal("Summarise the invoices", model.Messages[^1].Text);
-        Assert.Equal(TraceKind.Info, Assert.Single(harness.Traces).Kind);
+        Assert.Contains("- Invoice: One bill", Assert.Single(harness.Traces, trace => trace.Details?.ContainsKey("pack") == true).Details!["pack"], StringComparison.Ordinal);
     }
 
-    private static WidgetTestHarness<ChatWidget> Harness(RecordingChatClient model, FakeTables source, IOntologies? ontologies = null) =>
-        new WidgetTestHarness<ChatWidget>(
-            w => w.Agent = new AgentRef("Agent"),
+    private static WidgetTestHarness<HubWidget> Harness(RecordingChatClient model, FakeTables source, IOntologies? ontologies = null) =>
+        new WidgetTestHarness<HubWidget>(
+            null,
             services =>
             {
                 services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)).AddSingleton<IDataTableSource>(source);
@@ -329,7 +337,7 @@ public sealed class ChatDataTests
                 {
                     services.AddSingleton(ontologies);
                 }
-            }).WithAgent(TestAgents.On("Local", "llama3.2"));
+            }).Linked(TestAgents.On("Local", "llama3.2"));
 
     // Reads as the real source does under an ontology: the confirmed columns, Confidential ones labelled.
     private sealed class FakeTables : IDataTableSource

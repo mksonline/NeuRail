@@ -25,8 +25,8 @@ namespace NeuRail.Engine.Tests.Integration;
 /// </summary>
 public sealed class LeadAgentTests
 {
-    private static readonly WidgetCatalog Widgets = new([typeof(LeadAgentWidget), typeof(AskAgentWidget), typeof(SourceWidget), typeof(FileReaderWidget)]);
-    private static readonly IReadOnlyList<IWidgetMigration> Migrations = [new LeadAgentAgentMigration(), new AgentRunMigration()];
+    private static readonly WidgetCatalog Widgets = new([typeof(LeadAgentWidget), typeof(HubWidget), typeof(AgentWidget), typeof(SourceWidget), typeof(FileReaderWidget)]);
+    private static readonly IReadOnlyList<IWidgetMigration> Migrations = [new LeadAgentAgentMigration(), new AgentRunMigration(), new AskAgentHubMigration()];
 
     private readonly FakeTimeProvider _time = new();
     private readonly FakeToolbox _tools = new FakeToolbox().Add("find_order", onlyReads: true, "number").Add("add_note", onlyReads: false, "text").Add("delete_orders", onlyReads: false);

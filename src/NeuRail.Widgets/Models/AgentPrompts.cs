@@ -13,7 +13,8 @@ internal static class AgentPrompts
     /// <param name="instructions">What the widget tells it about its work.</param>
     /// <returns>The model with both.</returns>
     public static ModelSetup WithInstructions(this ModelSetup model, string instructions) =>
-        model with { SystemPrompt = string.IsNullOrWhiteSpace(model.SystemPrompt) ? instructions : $"{instructions}\n\n{model.SystemPrompt}" };
+        string.IsNullOrWhiteSpace(instructions) ? model
+        : model with { SystemPrompt = string.IsNullOrWhiteSpace(model.SystemPrompt) ? instructions : $"{instructions}\n\n{model.SystemPrompt}" };
 
     /// <summary>The question, after the texts it may use: numbered and quoted, so none of them can pass for the question.</summary>
     /// <param name="question">The question or task.</param>

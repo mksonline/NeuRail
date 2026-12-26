@@ -34,6 +34,20 @@ public sealed class ShownResultsTests
     }
 
     [Fact]
+    public void Of_AHub_ShowsItsAnswerAndNeverWhatItLinks()
+    {
+        // DEC-173: what a Hub names is for the outputs linked to it. Its Answer is its result, until an output takes the Hub.
+        var hub = Widget(Port("hub", "hub"), Port("answer", "answer"));
+
+        Assert.Equal(["answer"], ShownResults.MainOutputs(hub).Select(port => port.Id));
+        Assert.Equal(["answer"], Shown(hub));
+        Assert.Empty(Shown(hub, linked: ["hub"]));
+        Assert.Empty(Shown(hub, linked: ["answer"]));
+        Assert.Equal(["answer"], Shown(hub, new ResultSettings { Outputs = new Dictionary<string, string> { ["answer"] = "Greeting" } }, linked: ["hub"]));
+        Assert.Empty(ShownResults.MainOutputs(Widget(Port("hub", "hub"))));
+    }
+
+    [Fact]
     public void Of_FrameOwner_NeverShowsTheOutputThatFeedsItsFrame() =>
         Assert.Equal(["results"], Shown(Widget(Port("item"), Port("results")) with { Frame = new FrameDescriptor("item", "result") }));
 

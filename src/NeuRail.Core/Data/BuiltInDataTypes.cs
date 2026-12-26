@@ -33,6 +33,12 @@ public static class BuiltInDataTypes
     /// </summary>
     public static DataType Agent { get; } = new("agent", typeof(Model.AgentDefinition), "Agent");
 
+    /// <summary>
+    /// <c>hub</c>: a <see cref="HubValue"/>, what is linked to a Hub (R10.9, DEC-173). It names the agent, the tables and
+    /// the knowledge, and holds no secret and no row of a source.
+    /// </summary>
+    public static DataType Hub { get; } = new("hub", typeof(HubValue), "Hub");
+
     /// <summary><c>deck</c>: a <see cref="DeckPackage"/>, a saved .pptx with its package folder and manifest (DEC-086, DEC-096).</summary>
     public static DataType Deck { get; } = new("deck", typeof(DeckPackage), "Deck");
 

@@ -21,7 +21,8 @@ namespace NeuRail.Web.Runs;
 /// <param name="db">The workspace-scoped database.</param>
 /// <param name="catalog">The widget catalog.</param>
 /// <param name="connections">The workspace's assistants, which know whether they are local.</param>
-internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog, ModelConnections connections)
+/// <param name="kinds">The credential kinds, which know whether a credential is an assistant's or, say, a database's.</param>
+internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog, ModelConnections connections, CredentialKindRegistry kinds)
 {
     /// <summary>Characters per token, a common rule of thumb for English text.</summary>
     public const int CharactersPerToken = 4;
@@ -34,7 +35,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     /// <summary>Estimates a run of the workflow.</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="workflow">The workflow as it is on the canvas.</param>
-    /// <param name="configuration">The project's Configuration, for its default assistant.</param>
+    /// <param name="configuration">The project's Configuration, for its agents.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>The estimate.</returns>
     public async Task<CostEstimateDto> EstimateAsync(Guid projectId, WorkflowDocument workflow, ProjectConfiguration? configuration, CancellationToken cancellationToken)
@@ -44,19 +45,37 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
         var leads = Leads(workflow, catalog);
         var rounds = Rounds(workflow, catalog);
         var assistants = await connections.ListAsync(cancellationToken);
+        var linked = AgentLinks.Of(workflow, catalog);
+
+        // A credential that is no assistant, such as a database connection, reads its source and asks no model.
+        var plain = (await db.Credentials.AsNoTracking().Select(row => new { row.Name, row.Kind }).ToListAsync(cancellationToken))
+            .Where(row => kinds.Find(row.Kind) is not { IsAssistant: true })
+            .Select(row => row.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var node in workflow.Widgets)
         {
-            if (!catalog.TryGetDescriptor(node.Type, out var descriptor)
-                || !descriptor.Properties.Any(property => property.Editor is Editors.Credential or Editors.Assistant or Editors.Agent))
+            if (!catalog.TryGetDescriptor(node.Type, out var descriptor))
+            {
+                continue;
+            }
+
+            // An agent that reaches a widget through a Hub works there (DEC-173): at an output that takes the Hub, and at
+            // the Hub when its answer is linked.
+            var reaching = AgentLinks.WorksAt(workflow, node, descriptor)
+                ? (linked.GetValueOrDefault(node.Id) ?? []).Select(each => AgentDefinition.Find(configuration?.Agents, each.Name)).FirstOrDefault(found => found is not null)
+                : null;
+            if (reaching is null && !descriptor.Properties.Any(property => property.Editor is Editors.Credential or Editors.Assistant or Editors.Agent))
             {
                 continue;
             }
 
             // A widget that names an agent talks through the agent's assistant, within the agent's limits (DEC-172).
-            // With no agent chosen it calls no model, or Check stops the run before it does.
-            if (descriptor.Properties.Any(property => property.Editor == Editors.Agent))
+            // With no agent chosen it calls no model, or Check stops the run before it does. An Agent card names an
+            // agent only to give it on: it calls no model.
+            if (reaching is not null || descriptor.Properties.Any(property => property.Editor == Editors.Agent))
             {
-                if (descriptor.NamedAgents(node.Properties).Select(named => AgentDefinition.Find(configuration?.Agents, named.Name)).FirstOrDefault(found => found is not null) is not { } agent)
+                var givesItOn = descriptor.Outputs.Any(port => port.DataType == Core.Data.BuiltInDataTypes.Agent.Id);
+                if ((reaching ?? (givesItOn ? null : descriptor.NamedAgents(node.Properties).Select(named => AgentDefinition.Find(configuration?.Agents, named.Name)).FirstOrDefault(found => found is not null))) is not { } agent)
                 {
                     continue;
                 }
@@ -71,15 +90,14 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
 
             var credential = descriptor.Properties.Where(property => property.Editor == Editors.Credential).Select(property => Text(node.Properties?[property.Id])).FirstOrDefault(text => text is { Length: > 0 });
             var chosen = descriptor.Properties.Where(property => property.Editor == Editors.Assistant).Select(property => Text(node.Properties?[property.Id])).FirstOrDefault(text => text is { Length: > 0 });
-            if (chosen is null && descriptor.Properties.All(property => property.Editor != Editors.Credential))
+            if (chosen is null && (credential is null || plain.Contains(credential)))
             {
-                // A widget with only an assistant field and none chosen calls no model, such as Repeat Until stopping on
-                // an expression; the default assistant stands in only for widgets that talk to a model either way.
+                // A widget with none chosen calls no model: Repeat Until stopping on an expression, Audio with the
+                // local voice, Data Table reading a file. Neither does one whose credential is a database connection.
                 continue;
             }
 
-            var assistantName = chosen ?? (credential is null ? configuration?.DefaultAssistant : null);
-            var assistant = assistantName is null ? null : assistants.GetValueOrDefault(assistantName);
+            var assistant = assistants.GetValueOrDefault(chosen ?? credential!);
             var calls = Calls(node, descriptor);
             var perCall = assistant is not null ? assistant.MaxOutputTokens : Number(node.Properties?[MaxOutputTokensProperty]);
 

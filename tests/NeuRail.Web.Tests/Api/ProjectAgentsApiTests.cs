@@ -142,7 +142,7 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
         var events = await RunAsync(Asking("Analyst"));
 
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
-        Assert.StartsWith("ECHO:", Assert.Single(events.OfType<WidgetSucceeded>(), step => step.WidgetId == "llm").Outputs.Single().Text, StringComparison.Ordinal);
+        Assert.StartsWith("ECHO:", Assert.Single(events.OfType<WidgetSucceeded>(), step => step.WidgetId == "llm").Outputs.Single(output => output.PortId == "answer").Text, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -155,7 +155,7 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
         var check = Assert.Single((await CheckAsync(Asking(agent))).Issues, issue => issue.Code == IssueCodes.AgentNotFound);
         var events = await RunAsync(Asking(agent));
 
-        Assert.Equal((message, IssueSeverity.Error, "widgets[1].properties.agent", "llm", "agent"), (check.Message, check.Severity, check.Path, check.Target?.WidgetId, check.Target?.Property));
+        Assert.Equal((message, IssueSeverity.Error, "widgets[1].properties.agent", "card", "agent"), (check.Message, check.Severity, check.Path, check.Target?.WidgetId, check.Target?.Property));
         Assert.DoesNotContain(events, each => each is WidgetStarted);
         Assert.Equal(check, Assert.Single(Assert.IsType<RunCompleted>(events[^1]).Issues, issue => issue.Code == IssueCodes.AgentNotFound));
     }
@@ -205,8 +205,13 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
 
         var made = Assert.Single(opened.Agents);
         Assert.Equal(new AgentDefinition { Name = "LLM Chat", Assistant = "Local Ollama", Model = "llama3.2", Temperature = 0.7 }, made);
+        // The LLM Chat is a Hub since M37 (DEC-173), and the Agent card beside it names the agent the upgrade made.
         var llm = opened.Document.Widgets.Single(node => node.Id == "llm");
-        Assert.Equal((2, "LLM Chat", 1), (llm.Version, llm.Properties!["agent"]!.GetValue<string>(), llm.Properties.Count));
+        var card = opened.Document.Widgets.Single(node => node.Id == "llm-agent");
+        Assert.Equal(("flowchemy.hub", 1, 0), (llm.Type, llm.Version, llm.Properties?.Count ?? 0));
+        Assert.Equal(("flowchemy.agent", 2, "LLM Chat", 1), (card.Type, card.Version, card.Properties!["agent"]!.GetValue<string>(), card.Properties.Count));
+        Assert.Contains(new Link("llm-agent.out", "llm.agent"), opened.Document.Links);
+        Assert.Contains(new Link("greeting.prompt", "llm.brief"), opened.Document.Links);
         Assert.Contains(opened.Upgrades, note => note.Target?.WidgetId == "llm" && note.Code == IssueCodes.WidgetMigrated);
         Assert.Null((await ProjectAsync()).Configuration);
         Assert.Contains("\"credential\"", await StoredAsync(), StringComparison.Ordinal);
@@ -232,7 +237,7 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
         var events = await RunAsync(OldHello);
 
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
-        Assert.Equal(["name", "greeting", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm-agent", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
     }
 
     [Fact]
@@ -260,7 +265,7 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
         var opened = await WorkflowAsync();
         var repointed = opened.Document with
         {
-            Widgets = [.. opened.Document.Widgets.Select(node => node.Id == "llm" ? node with { Properties = new JsonObject { ["agent"] = "Analyst" } } : node)],
+            Widgets = [.. opened.Document.Widgets.Select(node => node.Id == "llm-agent" ? node with { Properties = new JsonObject { ["agent"] = "Analyst" } } : node)],
         };
 
         var saved = await _client.PutAsJsonAsync(Path(string.Empty).TrimEnd('/'), new WorkflowSaveDto(opened.Version, repointed), Ct);
@@ -322,9 +327,10 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
             [
                 Start("Look up order 7"),
                 Node("lead", "flowchemy.lead-agent", new JsonObject { ["agent"] = "Analyst" }, version: 2) with { Label = "Lead" },
-                Node("clerk", "flowchemy.ask-agent", new JsonObject { ["agent"] = "Clerk" }) with { Label = "Order clerk" },
+                Node("clerk", "flowchemy.hub") with { Label = "Order clerk" },
+                Node("card", "flowchemy.agent", new JsonObject { ["agent"] = "Clerk" }, version: 2),
             ],
-            Links = [new Link("in.text", "lead.task"), new Link("lead.toHelpers", "clerk.question"), new Link("clerk.answer", "lead.fromHelpers")],
+            Links = [new Link("in.text", "lead.task"), new Link("lead.toHelpers", "clerk.brief"), new Link("clerk.answer", "lead.fromHelpers"), new Link("card.out", "clerk.agent")],
             Frames = [new Frame { Id = "team", Owner = "lead", Position = new Position(0, 0), Size = new CanvasSize(720, 384), Widgets = ["clerk"] }],
         };
 
@@ -332,7 +338,7 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
 
         Assert.Equal(warnings, said.Count);
         Assert.All(said, issue => Assert.Equal(
-            (IssueSeverity.Warning, "widgets[2].properties.agent", "Open the agent \"Clerk\" and say what it is for, and what to ask it."),
+            (IssueSeverity.Warning, "widgets[3].properties.agent", "Open the agent \"Clerk\" and say what it is for, and what to ask it."),
             (issue.Severity, issue.Path, issue.Recommendation)));
     }
 
@@ -451,13 +457,13 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
     private static WidgetNode Start(string text) =>
         Node("in", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = text }) }, version: 2);
 
-    // Variables into an LLM Chat that names an agent.
+    // Variables into a Hub whose Agent card names an agent (DEC-173; an LLM Chat that named it until M37).
     private static WorkflowDocument Asking(string agent) => new()
     {
         Id = "main",
         Name = "Main",
-        Widgets = [Start("Hi"), Node("llm", "flowchemy.llm-chat", new JsonObject { ["agent"] = agent }, version: 2)],
-        Links = [new Link("in.text", "llm.prompt")],
+        Widgets = [Start("Hi"), Node("card", "flowchemy.agent", new JsonObject { ["agent"] = agent }, version: 2), Node("llm", "flowchemy.hub")],
+        Links = [new Link("in.text", "llm.brief"), new Link("card.out", "llm.agent")],
     };
 
     private string Path(string what) => $"api/v1/projects/{_projectId}/workflows/main/{what}";

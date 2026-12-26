@@ -59,7 +59,7 @@ public sealed class VariablesMigrationTests
         Assert.Equal(("a", "flowchemy.start", 2, new Position(80, 120)), (workflow.Widgets[0].Id, workflow.Widgets[0].Type, workflow.Widgets[0].Version, workflow.Widgets[0].Position));
         Assert.Null(workflow.Widgets[0].Label);
         Assert.Equal([new("Name") { Value = "World" }, new("NameText") { Value = "Again" }], Rows(workflow.Widgets[0]));
-        Assert.Equal([new("a.name", "llm.prompt"), new("a.nameText", "llm.system")], workflow.Links);
+        Assert.Equal([new("a.name", "llm.brief"), new("a.nameText", "llm.system")], workflow.Links);
     }
 
     // $var:Audience was the workspace's until now, and Total is what a step sets: neither may change its meaning.

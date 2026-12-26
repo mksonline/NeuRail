@@ -163,7 +163,9 @@ internal static class AssistantEndpoints
             return TypedResults.NotFound();
         }
 
-        // A workflow stored before agents (DEC-172) names the assistant in the widget, under these ids, until it is saved again.
+        // A workflow stored before agents (DEC-172) names the assistant in the widget, under these ids, until it is saved
+        // again. Its widget may be one that is gone since (LLM Chat, Ask Agent: DEC-173), so a type the catalog doesn't
+        // know is read under the same ids.
         string[] legacy = ["assistant", "credential", "judge"];
         var properties = catalog.Descriptors.ToDictionary(
             descriptor => descriptor.TypeId,
@@ -171,7 +173,7 @@ internal static class AssistantEndpoints
                 .Concat(legacy.Where(id => descriptor.Properties.All(property => property.Id != id || property.Editor == Editors.Agent))).Distinct(StringComparer.Ordinal).ToList(),
             StringComparer.Ordinal);
         var workflows = await db.Workflows.AsNoTracking().Select(workflow => new { workflow.ProjectId, workflow.Document }).ToListAsync(cancellationToken);
-        var projectIds = workflows.Where(workflow => Picks(workflow.Document, properties, row.Name)).Select(workflow => workflow.ProjectId).ToHashSet();
+        var projectIds = workflows.Where(workflow => Picks(workflow.Document, properties, legacy, row.Name)).Select(workflow => workflow.ProjectId).ToHashSet();
         var projects = await db.Projects.AsNoTracking().Select(project => new { project.Id, project.Name, project.Configuration }).ToListAsync(cancellationToken);
         var names = projects
             .Select(project => new { project.Id, project.Name, Configuration = ProjectConfigurations.Read(project.Configuration) })
@@ -183,7 +185,7 @@ internal static class AssistantEndpoints
         return TypedResults.Ok(new UsageDto([.. names]));
     }
 
-    private static bool Picks(string document, Dictionary<string, List<string>> properties, string name)
+    private static bool Picks(string document, Dictionary<string, List<string>> properties, string[] legacy, string name)
     {
         if (!document.Contains(name, StringComparison.OrdinalIgnoreCase))
         {
@@ -195,9 +197,8 @@ internal static class AssistantEndpoints
             var widgets = JsonNode.Parse(document)?["widgets"] as JsonArray ?? [];
             return widgets.OfType<JsonObject>().Any(widget =>
                 widget["type"]?.GetValue<string>() is { } type
-                && properties.TryGetValue(type, out var ids)
                 && widget["properties"] is JsonObject values
-                && ids.Any(id => values[id] is JsonValue value
+                && (properties.TryGetValue(type, out var ids) ? ids : [.. legacy]).Any(id => values[id] is JsonValue value
                     && value.GetValueKind() == JsonValueKind.String
                     && string.Equals(value.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)));
         }

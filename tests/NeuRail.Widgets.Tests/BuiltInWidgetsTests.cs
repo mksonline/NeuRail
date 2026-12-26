@@ -16,12 +16,11 @@ public sealed class BuiltInWidgetsTests
         Assert.Equal(
             [
                 ("flowchemy.agent", "Agent", "Think"),
-                ("flowchemy.ask-agent", "Ask Agent", "Think"),
                 ("flowchemy.audio-narration", "Audio", "Shape"),
                 ("flowchemy.brief", "Brief", "Think"),
                 ("flowchemy.calculate", "Calculate", "Gather"),
                 ("flowchemy.chart", "Chart", "Shape"),
-                ("flowchemy.chat", "Chat", "Think"),
+                ("flowchemy.chat", "Conversation", "Shape"),
                 ("flowchemy.data-map", "Data Map", "Gather"),
                 ("flowchemy.data-source", "Data Source", "Gather"),
                 ("flowchemy.data-table", "Data Table", "Gather"),
@@ -30,9 +29,9 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.extract", "Extract", "Shape"),
                 ("flowchemy.for-each", "For Each", "Steer"),
                 ("flowchemy.http-request", "HTTP Request", "Steer"),
+                ("flowchemy.hub", "Hub", "Think"),
                 ("flowchemy.if-else", "If / Else", "Steer"),
                 ("flowchemy.lead-agent", "Lead Agent", "Think"),
-                ("flowchemy.llm-chat", "LLM Chat", "Think"),
                 ("flowchemy.presentation", "Presentation", "Shape"),
                 ("flowchemy.repeat-until", "Repeat Until", "Steer"),
                 ("flowchemy.run-tool", "Run Tool", "Steer"),
@@ -54,14 +53,15 @@ public sealed class BuiltInWidgetsTests
         });
         Assert.Equal(
             [
-                "flowchemy.agent", "flowchemy.brief", "flowchemy.chat", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.extract", "flowchemy.lead-agent",
-                "flowchemy.llm-chat", "flowchemy.repeat-until", "flowchemy.spreadsheet-writer", "flowchemy.start",
+                "flowchemy.agent", "flowchemy.brief", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.extract", "flowchemy.lead-agent",
+                "flowchemy.repeat-until", "flowchemy.spreadsheet-writer", "flowchemy.start",
             ],
             catalog.Descriptors.Where(descriptor => descriptor.Version == 2).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
 
-        // The two that named an assistant for their notes and scripts name an agent since version 3 (DEC-172).
+        // The two that named an assistant for their notes and scripts name an agent since version 3 (DEC-172), and Chat
+        // is the Conversation since its version 3 (DEC-173).
         Assert.Equal(
-            ["flowchemy.audio-narration", "flowchemy.presentation"],
+            ["flowchemy.audio-narration", "flowchemy.chat", "flowchemy.presentation"],
             catalog.Descriptors.Where(descriptor => descriptor.Version == 3).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
     }
 
@@ -75,12 +75,11 @@ public sealed class BuiltInWidgetsTests
         Assert.Equal(
             [
                 ("flowchemy.agent", 1, "everyone", "ai, llm, model, assistant, role, persona, worker, tools"),
-                ("flowchemy.ask-agent", 1, "everyone", "ai, llm, model, tools, agent, automate, function calling, research"),
                 ("flowchemy.audio-narration", 2, "everyone", "mp3, voice, speech, tts, narrate, chapters, audio narration"),
                 ("flowchemy.brief", 1, "everyone", "prompt, prompt template, instructions, template, placeholders, versions, audience, tone"),
                 ("flowchemy.calculate", 0, "everyone", "formula, join, group, sum, aggregate, lookup"),
                 ("flowchemy.chart", 2, "everyone", "graph, plot, line, bar, pie, scatter, visualize"),
-                ("flowchemy.chat", 1, "everyone", "ai, llm, rag, question, answer, citations, knowledge"),
+                ("flowchemy.chat", 2, "everyone", "ai, llm, chat, rag, question, answer, citations, ask"),
                 ("flowchemy.data-map", 0, "everyone", "ontology, schema, relationships, entities, meaning"),
                 ("flowchemy.data-source", 0, "everyone", "files, document loader, pdf, upload, knowledge, store, rag, search"),
                 ("flowchemy.data-table", 0, "everyone", "database, query, csv, excel, xlsx, sqlite, sql server, rows"),
@@ -89,9 +88,9 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.extract", 2, "everyone", "ai, llm, fields, parse, entities, structured"),
                 ("flowchemy.for-each", 3, "everyone", "loop, iterate, repeat, list, items, frame"),
                 ("flowchemy.http-request", 3, "everyone", "api, rest, web, url, fetch, call"),
+                ("flowchemy.hub", 1, "everyone", "ai, llm, agent, prompt, knowledge, tables, answer, rag"),
                 ("flowchemy.if-else", 3, "everyone", "condition, branch, decision, switch"),
                 ("flowchemy.lead-agent", 1, "everyone", "ai, llm, agent, team, helpers, delegate, supervisor, multi-agent"),
-                ("flowchemy.llm-chat", 1, "everyone", "ai, llm, model, prompt, assistant, completion"),
                 ("flowchemy.presentation", 2, "everyone", "powerpoint, pptx, slides, deck, storyboard"),
                 ("flowchemy.repeat-until", 3, "everyone", "loop, retry, iterate, while, frame, judge"),
                 ("flowchemy.run-tool", 3, "everyone", "script, powershell, python, command, code, execute"),

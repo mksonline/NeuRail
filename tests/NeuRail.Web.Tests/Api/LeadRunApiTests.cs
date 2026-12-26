@@ -147,8 +147,9 @@ public sealed class LeadRunApiTests : IAsyncLifetime
         var completed = await run.NextAsync<RunCompleted>();
 
         Assert.Equal(RunStatus.Failed, completed.Status);
-        var index = Team().Widgets.ToList().FindIndex(node => node.Id == outside);
-        Assert.Contains(completed.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Path!.StartsWith($"widgets[{index}]", StringComparison.Ordinal));
+        // Said where the agent is named: on the lead itself, and for a helper on the Agent card its Hub got (DEC-173).
+        var named = outside == "lead" ? "lead" : $"{outside}-agent";
+        Assert.Contains(completed.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == named && issue.Path!.EndsWith(".properties.agent", StringComparison.Ordinal));
         Assert.Empty(_model.Requests);
     }
 

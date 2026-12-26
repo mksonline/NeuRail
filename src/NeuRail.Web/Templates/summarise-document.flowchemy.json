@@ -3,7 +3,7 @@
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Summarise a document",
-  "description": "Summarises a document in three bullets: Data Source, Brief and LLM Chat, which shows the summary as the result. Upload a file in Data Source, or read one from a document store.",
+  "description": "Summarises a document in three bullets: a Data Source, a Brief, and a Hub with its Agent card. The Hub's answer shows as the result. Upload a file in Data Source, or read one from a document store.",
   "category": "Starters",
   "configuration": {
     "agents": [
@@ -44,18 +44,30 @@
           }
         },
         {
-          "id": "llm",
-          "type": "flowchemy.llm-chat",
+          "id": "agent",
+          "type": "flowchemy.agent",
           "version": 2,
+          "position": {
+            "x": 380,
+            "y": 340
+          },
+          "properties": {
+            "agent": "Echo"
+          }
+        },
+        {
+          "id": "hub",
+          "type": "flowchemy.hub",
+          "version": 1,
           "position": {
             "x": 680,
             "y": 120
           },
-          "properties": {
-            "agent": "Echo"
-          },
+          "properties": {},
           "result": {
-            "name": "Summary"
+            "outputs": {
+              "answer": "Summary"
+            }
           }
         }
       ],
@@ -66,7 +78,11 @@
         },
         {
           "from": "summary.prompt",
-          "to": "llm.prompt"
+          "to": "hub.brief"
+        },
+        {
+          "from": "agent.out",
+          "to": "hub.agent"
         }
       ],
       "viewport": {

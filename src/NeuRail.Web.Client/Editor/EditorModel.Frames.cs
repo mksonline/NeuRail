@@ -178,15 +178,17 @@ public sealed partial class EditorModel
         }
     }
 
-    // A helper's two links (DEC-145): the owner's task into its first required input, and its first output back. None in
-    // a frame that runs once per item, or for a widget that can't be a helper.
+    // A helper's two links (DEC-145): the owner's task into its first required input, or into its first text input when
+    // it requires none, as a Hub's Brief (DEC-173), and its result back. None in a frame that runs once per item, or
+    // for a widget that can't be a helper.
     private IEnumerable<EditorLink> HelperLinks(EditorFrame frame, EditorNode node)
     {
         if (Find(frame.Owner)?.Descriptor?.Frame is { CallsHelpers: true } calls && node.Descriptor is { IsHelper: true } helper
-            && helper.Inputs.FirstOrDefault(port => port.Required) is { } task && helper.Outputs.Count > 0)
+            && (helper.Inputs.FirstOrDefault(port => port.Required) ?? helper.Inputs.FirstOrDefault(port => port.DataType == Core.Data.BuiltInDataTypes.Text.Id)) is { } task
+            && (Core.Descriptors.ShownResults.MainOutputs(helper).FirstOrDefault() ?? helper.Outputs.FirstOrDefault()) is { } answer)
         {
             yield return new EditorLink(new PortAddress(frame.Owner, calls.ItemOutput), new PortAddress(node.Id, task.Id), null);
-            yield return new EditorLink(new PortAddress(node.Id, helper.Outputs[0].Id), new PortAddress(frame.Owner, calls.ResultInput), null);
+            yield return new EditorLink(new PortAddress(node.Id, answer.Id), new PortAddress(frame.Owner, calls.ResultInput), null);
         }
     }
 

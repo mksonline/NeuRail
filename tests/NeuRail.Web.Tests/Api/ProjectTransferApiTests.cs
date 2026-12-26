@@ -44,7 +44,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.Empty(result.Issues);
         var project = Assert.IsType<ProjectDto>(result.Project);
         Assert.Equal(("Hello World", "My first Flowchemy workflow"), (project.Name, project.Description));
-        Assert.Equal(3, (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{project.Id}/workflows/main", Ct))!.Document.Widgets.Count);
+        Assert.Equal(4, (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{project.Id}/workflows/main", Ct))!.Document.Widgets.Count);
         Assert.Equal(["Hello World"], await AuditSubjectsAsync(AuditEventTypes.ProjectImported));
     }
 

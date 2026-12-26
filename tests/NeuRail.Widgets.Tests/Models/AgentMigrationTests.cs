@@ -31,6 +31,10 @@ public sealed class AgentMigrationTests
         MaxOutputTokens = 200,
     };
 
+    // The upgrades to agents alone (DEC-172), without the ones to the Hub that follow them since DEC-173: the tests of
+    // one step read what that step leaves.
+    private static readonly IReadOnlyList<IWidgetMigration> AgentSteps = [.. Migrations.Where(migration => migration is not (AnswerToHubMigration or ChatConversationMigration))];
+
     private static ProjectReadOptions Options => new() { Migrations = Migrations, SavedSetups = [Reviewer] };
 
     public static TheoryData<string> Before => [.. Fixtures.BeforeIteration10, Fixtures.AgentsV1];
@@ -81,29 +85,33 @@ public sealed class AgentMigrationTests
 
         // An assistant alone: what the assistant held, under the assistant's name; the lead, the judge and the deck name it too.
         Assert.True(agents[1].SameWorkAs(Reviewer));
-        Assert.Equal(["Reviewer", "Reviewer", "Reviewer", "Reviewer"], new[] { "again", "lead", "loop", "deck" }.Select(id => Text(workflow, id, id == "loop" ? "judge" : "agent")));
+        // LLM Chat is a Hub since DEC-173: an Agent card linked to it names its agent.
+        Assert.Equal("Reviewer", AgentOf(workflow, "again"));
+        Assert.Equal(["Reviewer", "Reviewer", "Reviewer"], new[] { "lead", "loop", "deck" }.Select(id => Text(workflow, id, id == "loop" ? "judge" : "agent")));
 
         // An assistant and a prompt of its own: the assistant's setup with the prompt after it, under the widget's name.
         Assert.Equal(("Reviewer", "qwen3:4b", "critic", "Cite the page.\n\nAnswer in French.", 0.1, 200), (agents[2].Assistant, agents[2].Model, agents[2].Role, agents[2].Instructions, agents[2].Temperature, agents[2].MaxOutputTokens));
         Assert.Equal("5", agents[2].RoleDials!["harshness"]);
-        Assert.Equal("LLM Chat", Text(workflow, "third", "agent"));
+        Assert.Equal("LLM Chat", AgentOf(workflow, "third"));
 
         // Chat and Extract held the same connection and model with no tuning: one agent for both, and their own settings stay.
         Assert.Equal(new AgentDefinition { Name = "Chat", Assistant = "Local Ollama", Model = "llama3.2", Temperature = 0.7 }, agents[3]);
-        Assert.Equal(("Chat", "Chat"), (Text(workflow, "talk", "agent"), Text(workflow, "read", "agent")));
+        Assert.Equal(("Chat", "Chat"), (AgentOf(workflow, "talk-hub"), Text(workflow, "read", "agent")));
+        Assert.Contains(workflow.Links, link => link is { From: "talk-hub.hub", To: "talk.hub" });
         Assert.Equal(4, Node(workflow, "talk").Properties!["topK"]!.GetValue<int>());
         Assert.Equal(["agent", "name", "fields"], Node(workflow, "read").Properties!.Select(property => property.Key));
 
-        // The Agent that ran is Ask Agent; its tools, budget, when to ask and what it is for are the agent's.
+        // The Agent that ran is a Hub with its Agent card; its tools, budget, when to ask and what it is for are the agent's.
         var helper = Node(workflow, "helper");
-        Assert.Equal((AskAgentWidget.TypeId, 1, "Order finder"), (helper.Type, helper.Version, helper.Label));
-        Assert.Equal(["agent"], helper.Properties!.Select(property => property.Key));
+        Assert.Equal((HubWidget.TypeId, 1, "Order finder"), (helper.Type, helper.Version, helper.Label));
+        Assert.Empty(helper.Properties!);
+        Assert.Equal("Order finder", AgentOf(workflow, "helper"));
         Assert.Equal(
             new AgentDefinition { Name = "Order finder", Assistant = "Local Ollama", Model = "qwen3:4b", Temperature = 0.7, Purpose = "Finds an order by its number", MaxSteps = 5, MaxTokens = 20_000, AskBeforeEveryCall = true },
             agents[4] with { Tools = null });
         Assert.Equal(["find_order", "add_note"], agents[4].Tools);
         Assert.Equal(["helper"], Assert.Single(workflow.Frames!).Widgets);
-        Assert.Contains(workflow.Links, link => link is { From: "lead.toHelpers", To: "helper.question" });
+        Assert.Contains(workflow.Links, link => link is { From: "lead.toHelpers", To: "helper.brief" });
 
         // The lead keeps its own budget for the frame.
         Assert.Equal(["agent", "maxSteps", "maxTokens"], Node(workflow, "lead").Properties!.Select(property => property.Key));
@@ -228,7 +236,7 @@ public sealed class AgentMigrationTests
         Assert.Equal("Agent", agent.Name);
 
         // No formula reads the node by its old name, so it takes its new widget's name.
-        Assert.Equal((AskAgentWidget.TypeId, null), (workflow.Widgets[0].Type, workflow.Widgets[0].Label));
+        Assert.Equal((AskAgentHubMigration.TypeId, null), (workflow.Widgets[0].Type, workflow.Widgets[0].Label));
     }
 
     [Theory]
@@ -261,6 +269,10 @@ public sealed class AgentMigrationTests
 
     private static WidgetNode Node(WorkflowDocument workflow, string id) => workflow.Widgets.Single(node => node.Id == id);
 
+    // The agent the Agent card linked to a Hub names.
+    private static string? AgentOf(WorkflowDocument workflow, string hub) =>
+        Text(workflow, workflow.Links.Single(link => link.To == $"{hub}.agent").From.Split('.')[0], "agent");
+
     private static string? Text(WorkflowDocument workflow, string id, string property) => Node(workflow, id).Properties![property]?.GetValue<string>();
 
     private static (WorkflowDocument Workflow, IReadOnlyList<AgentDefinition> Made, List<ValidationIssue> Issues) Upgrade(
@@ -269,6 +281,6 @@ public sealed class AgentMigrationTests
         var issues = new List<ValidationIssue>();
         var context = new MigrationContext(agents, setups);
         var workflow = new WorkflowDocument { Id = "main", Name = "Main", Widgets = widgets };
-        return (WidgetMigrations.Apply(workflow, Migrations, issues, context), context.Made, issues);
+        return (WidgetMigrations.Apply(workflow, AgentSteps, issues, context), context.Made, issues);
     }
 }

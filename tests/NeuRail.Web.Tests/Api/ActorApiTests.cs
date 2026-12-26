@@ -132,7 +132,7 @@ public sealed partial class ActorApiTests : IAsyncLifetime
             Details(started).GetProperty("trigger").GetString(),
             Details(started).GetProperty("administrator").GetBoolean(),
             Details(started).GetProperty("target").GetBoolean()));
-        Assert.Equal((run.Id.ToString(), hash, "Succeeded", 3, 0), (
+        Assert.Equal((run.Id.ToString(), hash, "Succeeded", 4, 0), (
             Details(finished).GetProperty("run").GetString(),
             Details(finished).GetProperty("hash").GetString(),
             Details(finished).GetProperty("status").GetString(),

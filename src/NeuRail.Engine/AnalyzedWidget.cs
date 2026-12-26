@@ -59,6 +59,35 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
     /// <summary>The resolved links into this widget, in link order.</summary>
     public List<ResolvedLink> Incoming { get; } = [];
 
+    /// <summary>
+    /// The names of the agents that reach this widget by link (DEC-173, as <see cref="AgentLinks"/> finds them in a
+    /// document): an Agent card gives its agent to a Hub, and the Hub to its outputs. Read from the nodes as they are
+    /// now, so an edit at a pause counts.
+    /// </summary>
+    /// <returns>The names, each once.</returns>
+    public IReadOnlyList<string> LinkedAgents() => [.. Linked([this]).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    private IEnumerable<string> Linked(HashSet<AnalyzedWidget> seen)
+    {
+        foreach (var link in Incoming)
+        {
+            if ((link.FromPort.DataType != Core.Data.BuiltInDataTypes.Agent.Id && link.FromPort.DataType != Core.Data.BuiltInDataTypes.Hub.Id) || !seen.Add(link.From))
+            {
+                continue;
+            }
+
+            foreach (var named in link.From.Descriptor.NamedAgents(link.From.Node.Properties))
+            {
+                yield return named.Name.Trim();
+            }
+
+            foreach (var name in link.From.Linked(seen))
+            {
+                yield return name;
+            }
+        }
+    }
+
     /// <summary>The resolved links out of this widget, in link order.</summary>
     public List<ResolvedLink> Outgoing { get; } = [];
 

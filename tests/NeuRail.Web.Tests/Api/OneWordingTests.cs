@@ -29,7 +29,7 @@ public sealed class OneWordingTests : IAsyncLifetime
     {
         { "required", "FCH3004", "widgets[1].properties.url", "http url" },
         { "range", "FCH3003", "widgets[1].properties.maxRounds", "rep maxRounds" },
-        { "unlinked", "FCH4006", "widgets[1]", "llm :prompt" },
+        { "unlinked", "FCH4006", "widgets[1]", "calc :tables" },
         { "key-in-text", "FCH3008", "widgets[1].properties.body", "http body" },
         { "key-in-table", "FCH3008", "widgets[1].properties.headers", "http headers" },
         { "no-name", "FCH3003", "widgets[1].properties.body", "http body" },
@@ -139,7 +139,8 @@ public sealed class OneWordingTests : IAsyncLifetime
             "required" => ([http([])], [], []),
             // Until M36 the range was the LLM Chat's temperature, which is its agent's now (DEC-172).
             "range" => ([Node("rep", "flowchemy.repeat-until", new JsonObject { ["condition"] = "round >= 2", ["maxRounds"] = 99 }, version: 2)], [], []),
-            "unlinked" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["agent"] = "Echo" }, version: 2)], [], []),
+            // Until M37 the input was LLM Chat's prompt; the Hub that took its place requires no input (DEC-173).
+            "unlinked" => ([Node("calc", "flowchemy.calculate")], [], []),
             "key-in-text" => ([http(new JsonObject { ["url"] = "https://example.com", ["body"] = "$api:Key" })], [], []),
             "key-in-table" => ([http(new JsonObject { ["url"] = "https://example.com", ["headers"] = new JsonObject { ["X"] = "$api:Key" } })], [], []),
             "no-name" => ([http(new JsonObject { ["url"] = "https://example.com", ["body"] = "Hello $var:" })], [], []),

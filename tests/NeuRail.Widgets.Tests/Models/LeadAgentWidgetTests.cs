@@ -115,7 +115,7 @@ public sealed class LeadAgentWidgetTests
     {
         var failure = await Assert.ThrowsAsync<WidgetException>(() => Lead(noFrame ? null : new Helpers()).RunAsync(Token));
 
-        Assert.Equal(("The lead has no helper.", "Drop an Ask Agent into its frame."), (failure.Message, failure.Recommendation));
+        Assert.Equal(("The lead has no helper.", "Drop a Hub into its frame, and link an Agent card to it."), (failure.Message, failure.Recommendation));
         Assert.Empty(_model.Requests);
     }
 
@@ -137,7 +137,7 @@ public sealed class LeadAgentWidgetTests
         Assert.Equal(("20", 50d, "100000"), (Property("maxSteps").Default!.ToJsonString(), Property("maxSteps").Max, Property("maxTokens").Default!.ToJsonString()));
         Assert.DoesNotContain(descriptor.Properties, property => property.Editor is Editors.Tool or Editors.Tools);
         Assert.False(descriptor.IsHelper);
-        Assert.True(WidgetDescriptor.Create(typeof(AskAgentWidget)).IsHelper);
+        Assert.True(WidgetDescriptor.Create(typeof(HubWidget)).IsHelper);
         Assert.False(WidgetDescriptor.Create(typeof(AgentWidget)).IsHelper);
     }
 

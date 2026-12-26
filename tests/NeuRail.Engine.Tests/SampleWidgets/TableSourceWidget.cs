@@ -10,9 +10,12 @@ public sealed class TableSourceWidget : WidgetBase
     [Output("Source")]
     public Output<TableSource> Source { get; } = new();
 
+    [Property("Ontology")]
+    public string? Ontology { get; set; }
+
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        context.Set(Source, new TableSource("Shop", "Customers"));
+        context.Set(Source, new TableSource("Shop", "Customers", Ontology));
         return Task.CompletedTask;
     }
 }

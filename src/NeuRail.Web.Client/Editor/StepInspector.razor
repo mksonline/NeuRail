@@ -242,15 +242,15 @@
                 @if (!HasChat)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-hint">
-                        Add a Chat widget, link a Data Source's Knowledge to it and leave its Question unlinked, then ask here.
+                        Add a Conversation, link a Hub with an Agent card to it and leave its Question unlinked, then ask here.
                     </MudText>
                 }
                 @if (Session.Chat.Entries.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary hint" id="chat-empty">
                         @(Preferences.Current.RememberChats
-                            ? "Each message runs the workflow. Memory is on: the conversation is remembered until you delete it in Settings."
-                            : "Each message runs the workflow. The conversation is forgotten when this page closes; turn on Settings → Remember chats to keep it.")
+                            ? "The Hub's agent answers each message. What is linked after the Conversation runs when you press Use this. Memory is on: the conversation is remembered until you delete it in Settings."
+                            : "The Hub's agent answers each message. What is linked after the Conversation runs when you press Use this. The conversation is forgotten when this page closes; turn on Settings → Remember chats to keep it.")
                     </MudText>
                 }
                 <ol class="chat-turns" aria-label="Conversation" id="chat-turns">
@@ -282,6 +282,12 @@
                                             }
                                         </ul>
                                     }
+                                    @if (HasFollowers)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Run.IsRunning" Class="chat-use"
+                                                   OnClick="@(() => OnUseThis.InvokeAsync(entry))" id="@($"chat-use-{index}")"
+                                                   title="Runs what is linked after the Conversation, with this answer">Use this</MudButton>
+                                    }
                                 </div>
                             }
                             else
@@ -297,7 +303,7 @@
                 }
                 <div class="chat-compose">
                     <MudTextField T="string" @bind-Value="_chatMessage" Immediate="true" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                  Placeholder="Ask about the knowledge linked to Chat" OnKeyDown="ChatKeyAsync" Disabled="@(!HasChat)"
+                                  Placeholder="Ask the Hub's agent" OnKeyDown="ChatKeyAsync" Disabled="@(!HasChat)"
                                   MaxLength="@ChatRequestDto.MaxMessageLength" aria-label="Message" id="chat-message" />
                     <div class="chat-actions">
                         <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="NewChat" Disabled="@(Run.IsRunning || Session.Chat.Entries.Count == 0)" id="chat-new">New chat</MudButton>

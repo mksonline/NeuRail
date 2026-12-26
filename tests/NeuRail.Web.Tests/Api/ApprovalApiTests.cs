@@ -242,16 +242,11 @@ public sealed class ApprovalApiTests : IAsyncLifetime
     public async Task Run_FromTheChatTab_AsksToo()
     {
         AsksForANote();
-        await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Contracts", null, DocumentStoreKind.Uploaded, null, null, false, false, null, Sensitivity.Internal), Ct);
+        // The Conversation asks the Hub's agent (DEC-173), so its tools and their questions are the Conversation's too.
         var workflow = Workflow() with
         {
-            Widgets =
-            [
-                .. Workflow().Widgets,
-                Node("source", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Contracts" }),
-                Node("chat", "flowchemy.chat", new JsonObject { ["credential"] = "Local", ["model"] = "scripted" }),
-            ],
-            Links = [.. Workflow().Links, new Link("source.knowledge", "chat.knowledge")],
+            Widgets = [.. Workflow().Widgets, Node("chat", "flowchemy.chat") with { Version = 3 }],
+            Links = [.. Workflow().Links, new Link("agent.hub", "chat.hub")],
         };
         await using var run = await LiveRun.StartAsync(_client, RunPath(), new RunRequestDto(workflow, Chat: new ChatRequestDto("Add a note", [])), Ct);
 
@@ -285,9 +280,10 @@ public sealed class ApprovalApiTests : IAsyncLifetime
         var completed = await run.NextAsync<RunCompleted>();
 
         Assert.Equal(RunStatus.Failed, completed.Status);
-        // The tools are the agent's since M36 (DEC-172): what is wrong with one is said at the widget's agent, by the tool's name.
-        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotConfirmed, Path: "widgets[1].properties.agent" } && issue.Message.Contains("new_tool", StringComparison.Ordinal));
-        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotFound, Path: "widgets[1].properties.agent" } && issue.Message.Contains("nope", StringComparison.Ordinal));
+        // The tools are the agent's since M36 (DEC-172): what is wrong with one is said where the agent is named, by the
+        // tool's name. Since M37 that is the Agent card the upgrade links to the Hub (DEC-173), the workflow's third widget.
+        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotConfirmed, Path: "widgets[2].properties.agent" } && issue.Message.Contains("new_tool", StringComparison.Ordinal));
+        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotFound, Path: "widgets[2].properties.agent" } && issue.Message.Contains("nope", StringComparison.Ordinal));
         Assert.Empty(_model.Requests);
     }
 
@@ -306,7 +302,8 @@ public sealed class ApprovalApiTests : IAsyncLifetime
 
         var issue = Assert.Single((await run.NextAsync<RunCompleted>()).Issues, each => each.Code == IssueCodes.ConfidentialToExternal);
 
-        Assert.Equal("widgets[1].properties.agent", issue.Path);
+        // Said at the Agent card the upgrade made, after the loader (DEC-173), for the Hub that would have asked.
+        Assert.Equal(("widgets[3].properties.agent", "agent-agent"), (issue.Path, issue.Target?.WidgetId));
         Assert.Contains("send_mail", issue.Message, StringComparison.Ordinal);
         Assert.Empty(_model.Requests);
     }

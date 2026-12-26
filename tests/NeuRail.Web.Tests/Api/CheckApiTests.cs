@@ -42,7 +42,8 @@ public sealed class CheckApiTests : IAsyncLifetime
         var result = await CheckAsync(HelloWorld);
 
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.AssistantNotFound);
-        Assert.Equal(("llm", "agent", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Target?.Property, issue.Severity));
+        // Said at the Agent card, which names the agent since M37 (DEC-173).
+        Assert.Equal(("llm-agent", "agent", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Target?.Property, issue.Severity));
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         Assert.Equal(notices, found.Count);
         Assert.All(found, issue =>
         {
-            Assert.Equal(("llm", IssueSeverity.Info), (issue.Target?.WidgetId, issue.Severity));
+            Assert.Equal(("llm-agent", IssueSeverity.Info), (issue.Target?.WidgetId, issue.Severity));
             Assert.Contains("the creativity the agent \"LLM Chat\" sets isn't sent", issue.Message, StringComparison.Ordinal);
             Assert.EndsWith(".properties.agent", issue.Path, StringComparison.Ordinal);
         });
@@ -127,9 +128,10 @@ public sealed class CheckApiTests : IAsyncLifetime
     {
         // The widget named an assistant that kept a temperature: the upgrade makes the agent "Writer" with it (DEC-172).
         Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, "Writer", Ct, shape: input => input with { Models = ["claude-opus-5-6"], Temperature = 0.3 })).StatusCode);
-        var old = HelloWorld with
+        var before = ProjectSerializer.Read(Fixtures.Read(Fixtures.BeforeIteration10[0])).Project!.Workflows[0];
+        var old = before with
         {
-            Widgets = [.. HelloWorld.Widgets.Select(widget => widget.Id == "llm" ? widget with { Version = 1, Properties = new JsonObject { ["assistant"] = "Writer" } } : widget)],
+            Widgets = [.. before.Widgets.Select(widget => widget.Id == "llm" ? widget with { Version = 1, Properties = new JsonObject { ["assistant"] = "Writer" } } : widget)],
         };
 
         var result = await CheckAsync(old);
@@ -148,13 +150,14 @@ public sealed class CheckApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, "Local Ollama", Ct, baseUrl)).StatusCode);
         var workflow = HelloWorld with
         {
-            Widgets = [Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }), .. HelloWorld.Widgets.Where(widget => widget.Id == "llm")],
-            Links = [new Link("loader.documents", "llm.prompt")],
+            Widgets = [Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }), .. HelloWorld.Widgets.Where(widget => widget.Id is "llm" or "llm-agent")],
+            Links = [new Link("loader.documents", "llm.brief"), new Link("llm-agent.out", "llm.agent")],
         };
 
         var result = await CheckAsync(workflow);
 
-        Assert.Equal(refused, result.Issues.Any(issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "llm"));
+        // The Hub would send it; the issue opens the Agent card, where the agent is named (DEC-173).
+        Assert.Equal(refused, result.Issues.Any(issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "llm-agent" && issue.Message.StartsWith("Hub would send", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -193,6 +196,34 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_ADatabaseConnectionAndAFileRead_AreNoModelCalls()
+    {
+        // A Data Table names a credential that is a database, not a provider; one that reads a file names none. Neither
+        // asks a model, and neither is "a provider that isn't local".
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
+        await CreateStoreAsync("Ledgers", Sensitivity.Internal);
+        var database = new CredentialInputDto(
+            "Invoices",
+            "database",
+            new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Ledgers", ["path"] = "invoices.db" },
+            new Dictionary<string, string?>());
+        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
+        var workflow = HelloWorld with
+        {
+            Widgets =
+            [
+                .. HelloWorld.Widgets,
+                Node("invoices", "flowchemy.data-table", new JsonObject { ["connection"] = "Invoices", ["tableName"] = "Invoices" }),
+                Node("sales", "flowchemy.data-table", new JsonObject { ["store"] = "$store:Ledgers", ["path"] = "sales.csv" }),
+            ],
+        };
+
+        var result = await CheckAsync(workflow);
+
+        Assert.Equal((1, 0), (result.Estimate.ModelCalls, result.Estimate.ExternalCalls));
+    }
+
+    [Fact]
     public async Task Check_SqliteDatabaseOnAConfidentialStoreSentToAHostedModel_ShowsFch5009()
     {
         await CreateStoreAsync("Ledgers", Sensitivity.Confidential);
@@ -216,7 +247,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         var result = await CheckAsync(workflow);
 
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal);
-        Assert.Equal(("chat", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Severity));
+        Assert.Equal(("chat-agent", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Severity));
     }
 
     [Fact]
@@ -263,7 +294,8 @@ public sealed class CheckApiTests : IAsyncLifetime
             Links = isJoined ? [new Link("map.joined", "chat.prompt")] : [],
         });
 
-        Assert.Equal(isRefused ? ["chat"] : [], result.Issues.Where(issue => issue.Code == IssueCodes.ConfidentialToExternal).Select(issue => issue.Target?.WidgetId));
+        // The LLM Chat is upgraded to a Hub with the Agent card "chat-agent", where the issue is said (DEC-173).
+        Assert.Equal(isRefused ? ["chat-agent"] : [], result.Issues.Where(issue => issue.Code == IssueCodes.ConfidentialToExternal).Select(issue => issue.Target?.WidgetId));
     }
 
     [Fact]
@@ -410,7 +442,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "chat");
+        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "chat-agent" && issue.Message.StartsWith("Hub would send", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -433,7 +465,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var result = await CheckAsync(workflow);
 
-        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "chat");
+        Assert.Contains(result.Issues, issue => issue.Code == IssueCodes.ConfidentialToExternal && issue.Target?.WidgetId == "chat-agent" && issue.Message.StartsWith("Hub would send", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -496,7 +528,7 @@ public sealed class CheckApiTests : IAsyncLifetime
             Widgets =
             [
                 Node("in", "flowchemy.brief", new JsonObject { ["brief"] = string.Empty }) with { Version = 2 },
-                Node("llm", "flowchemy.llm-chat", new JsonObject { ["temperature"] = 9 }),
+                Node("calc", "flowchemy.calculate"),
                 Node("start", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Year", ["type"] = "number", ["value"] = "soon" }) }) with { Version = 2 },
             ],
         };

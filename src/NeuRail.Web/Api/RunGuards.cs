@@ -284,12 +284,39 @@ internal static class RunGuards
             };
 
         var issues = new List<ValidationIssue>();
+        var linkedAgents = NeuRail.Engine.AgentLinks.Of(workflow, catalog);
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
             var node = workflow.Widgets[i];
             if (!tainted.Contains(node.Id) || !catalog.TryGetDescriptor(node.Type, out var descriptor))
             {
                 continue;
+            }
+
+            // An agent that reaches the widget through a Hub gets what the widget gets (DEC-173): its assistant and its
+            // tools are ways out, shown where the agent is named.
+            foreach (var reaching in NeuRail.Engine.AgentLinks.WorksAt(workflow, node, descriptor) ? linkedAgents.GetValueOrDefault(node.Id) ?? [] : [])
+            {
+                if (AgentDefinition.Find(configuration?.Agents, reaching.Name) is not { } agent)
+                {
+                    continue;
+                }
+
+                var named = $"widgets[{workflow.Widgets.ToList().FindIndex(each => each.Id == reaching.WidgetId)}].properties.{reaching.PropertyId}";
+                if (!LocalAssistant(agent.Assistant?.Trim()))
+                {
+                    issues.Add(Outside(node, descriptor, named, $"the agent \"{agent.Name}\", whose assistant \"{agent.Assistant?.Trim()}\" isn't local"));
+                }
+
+                foreach (var name in (agent.Tools ?? []).Select(tool => tool.Trim()))
+                {
+                    if (tools.FirstOrDefault(tool => string.Equals(tool.Name, name, StringComparison.OrdinalIgnoreCase)) is { } tool && (tool.AllowNetwork || !isolated))
+                    {
+                        issues.Add(Outside(node, descriptor, named, tool.AllowNetwork
+                            ? $"the tool \"{name}\" of the agent \"{agent.Name}\", which may use the network"
+                            : $"the tool \"{name}\" of the agent \"{agent.Name}\", which this server can't keep off the network"));
+                    }
+                }
             }
 
             foreach (var named in descriptor.NamedTools(node.Properties, configuration?.Agents))

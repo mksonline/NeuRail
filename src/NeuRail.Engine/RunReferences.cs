@@ -136,6 +136,17 @@ internal sealed class RunReferences(
 
     private const string MissingAdvice = "Add it to Variables, to the project's Configuration or to the Variables page, or set it with a Set Variable that runs earlier.";
 
+    // An agent's stamp: what it says, and its assistant's settings (DEC-172). What it says is stamped also where no host
+    // knows the workspace's settings.
+    private async Task<string> StampAsync(AgentDefinition agent, CancellationToken cancellationToken)
+    {
+        var said = ValueHash.Of(JsonSerializer.Serialize(agent, NeuRailJsonContext.Default.AgentDefinition));
+        var assistant = workspace is null || string.IsNullOrWhiteSpace(agent.Assistant)
+            ? string.Empty
+            : await workspace.GetSettingsStampAsync(Editors.Assistant, agent.Assistant, cancellationToken).ConfigureAwait(false);
+        return $"{said}/{assistant}";
+    }
+
     /// <summary>
     /// Stamps the assistants, credentials and ontologies the widget's properties name (see
     /// <see cref="IWorkspaceReferences.GetSettingsStampAsync"/>), for the step cache key.
@@ -143,15 +154,41 @@ internal sealed class RunReferences(
     /// <param name="widget">The widget about to run.</param>
     /// <param name="properties">Its properties with variables filled in.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <param name="inputs">What its links bring: a table that comes as a pointer names its ontology, which is stamped too.</param>
     /// <returns>One <c>property=stamp</c> entry per named assistant, credential or ontology, in descriptor order.</returns>
-    public async Task<IReadOnlyList<string>> StampSettingsAsync(AnalyzedWidget widget, JsonObject? properties, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> StampSettingsAsync(AnalyzedWidget widget, JsonObject? properties, CancellationToken cancellationToken, IEnumerable<object>? inputs = null)
     {
-        if (properties is null)
+        // An agent that reaches the widget by a link (DEC-173) counts as one it names: the link's value says what the
+        // agent is, and this adds its assistant's settings, which the value doesn't hold.
+        var stamps = new List<string>();
+        foreach (var name in widget.LinkedAgents())
         {
-            return [];
+            if (AgentDefinition.Find(agents, name) is { } linked)
+            {
+                stamps.Add($"agent:{linked.Name}={await StampAsync(linked, cancellationToken).ConfigureAwait(false)}");
+            }
         }
 
-        var stamps = new List<string>();
+        // A table that comes as a pointer (a Data Table's Source) is read by this step, under the ontology the pointer
+        // names: what that ontology masks may change while its name stays, so it counts as one the widget names.
+        var ontologies = (workspace is null ? null : inputs ?? [])?
+            .SelectMany(value => value is IEnumerable<Core.Data.TableSource> several ? several : value is Core.Data.TableSource one ? [one] : [])
+            .Select(source => source.Ontology)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
+        foreach (var name in ontologies)
+        {
+            var reference = new OntologyReference(name!).ToString();
+            stamps.Add($"{reference}={await workspace!.GetSettingsStampAsync(Editors.Ontology, reference, cancellationToken).ConfigureAwait(false)}");
+        }
+
+        if (properties is null)
+        {
+            return stamps;
+        }
+
         foreach (var property in widget.Descriptor.Properties)
         {
             // An agent is stamped by what it says and by its assistant (DEC-172): a step kept before either changed is made again.
@@ -160,12 +197,7 @@ internal sealed class RunReferences(
                 && named.GetValueKind() == JsonValueKind.String
                 && AgentDefinition.Find(agents, named.GetValue<string>()) is { } agent)
             {
-                var said = ValueHash.Of(JsonSerializer.Serialize(agent, NeuRailJsonContext.Default.AgentDefinition));
-                // What the agent says is stamped also where no host knows the workspace's settings.
-                var assistant = workspace is null || string.IsNullOrWhiteSpace(agent.Assistant)
-                    ? string.Empty
-                    : await workspace.GetSettingsStampAsync(Editors.Assistant, agent.Assistant, cancellationToken).ConfigureAwait(false);
-                stamps.Add($"{property.Id}={said}/{assistant}");
+                stamps.Add($"{property.Id}={await StampAsync(agent, cancellationToken).ConfigureAwait(false)}");
                 continue;
             }
 
@@ -249,6 +281,13 @@ internal sealed class RunReferences(
         var parameters = new List<BoundParameter>();
         foreach (var property in widget.Descriptor.Properties)
         {
+            // An agent is named, never referred to (DEC-173): the checks before a run read the name as it is written, so
+            // a reference filled in here would let another agent work than the one they checked.
+            if (property.Editor == Editors.Agent)
+            {
+                continue;
+            }
+
             var failure = filled[property.Id] switch
             {
                 JsonValue value when value.GetValueKind() == JsonValueKind.String && property.ValueType == QueryText.ValueType =>

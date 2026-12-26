@@ -105,6 +105,13 @@ public static class TestWidgets
         properties: [Property("tools", "Tools", Editors.Tools, "tools")]) with
     { IsHelper = true };
 
+    /// <summary>The Hub (DEC-173): no input is required, it names what is linked and answers its Brief. A lead's helper. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Hub { get; } = Widget("flowchemy.hub", "Hub", "Think", "Hub",
+        inputs: [Port("agent", "Agent", "agent", required: false), Port("brief", "Brief", "text", required: false), Port("context", "Context", "text", required: false, multiple: true)],
+        outputs: [Port("hub", "Hub", "hub"), Port("answer", "Answer", "answer")],
+        properties: []) with
+    { IsHelper = true };
+
     /// <summary>Lead Agent (R7.10), which calls the Agents in its frame. Not in <see cref="All"/>.</summary>
     public static WidgetDescriptor Lead { get; } = Widget("flowchemy.lead-agent", "Lead Agent", "Think", "Groups",
         inputs: [Port("task", "Task", "text"), Port("fromHelpers", "From helpers", "text", required: false, multiple: true)],

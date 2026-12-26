@@ -49,19 +49,29 @@
         },
         {
           "id": "llm",
-          "type": "flowchemy.llm-chat",
-          "version": 2,
+          "type": "flowchemy.hub",
+          "version": 1,
           "position": {
             "x": 680,
             "y": 120
           },
-          "properties": {
-            "agent": "LLM Chat"
-          },
+          "properties": {},
           "result": {
             "outputs": {
-              "response": "Summary"
+              "answer": "Summary"
             }
+          }
+        },
+        {
+          "id": "llm-agent",
+          "type": "flowchemy.agent",
+          "version": 2,
+          "position": {
+            "x": 360,
+            "y": 0
+          },
+          "properties": {
+            "agent": "LLM Chat"
           }
         }
       ],
@@ -72,7 +82,11 @@
         },
         {
           "from": "summary.prompt",
-          "to": "llm.prompt"
+          "to": "llm.brief"
+        },
+        {
+          "from": "llm-agent.out",
+          "to": "llm.agent"
         }
       ],
       "viewport": {

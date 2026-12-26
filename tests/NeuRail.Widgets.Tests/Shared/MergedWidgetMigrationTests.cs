@@ -4,6 +4,7 @@ using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
 using NeuRail.TestKit;
+using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Prompts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,15 +44,15 @@ public sealed class MergedWidgetMigrationTests
             [new("llm.response", "result.text")]);
 
         var llm = Assert.Single(workflow.Widgets);
-        Assert.Equal("Greeting", llm.Result!.Outputs!["response"]);
+        Assert.Equal("Greeting", llm.Result!.Outputs!["answer"]);
         Assert.Empty(workflow.Links);
         var issue = Assert.Single(issues, each => each.Message.Contains("removed", StringComparison.Ordinal));
         Assert.Equal("widgets[0]", issue.Path);
         Assert.Equal("Widget \"result\" isn't needed any more and was removed. \"llm\" shows its own result as \"Greeting\".", issue.Message);
 
-        // The other is LLM Chat's own upgrade: it names an agent of the project now (DEC-172).
+        // The other is LLM Chat's own upgrade, in one note: it named an agent of the project (DEC-172), and is a Hub now (DEC-173).
         Assert.Equal(2, issues.Count);
-        Assert.Equal(2, llm.Version);
+        Assert.Equal((HubWidget.TypeId, 1), (llm.Type, llm.Version));
     }
 
     // Security review of M32 to M34: every old node asked every other one, and the rows, again. Minutes then; about a second now.
@@ -99,7 +100,7 @@ public sealed class MergedWidgetMigrationTests
             [new("llm.response", "a.text"), new("llm.response", "b.result"), new("llm.response", "if.input"), new("if.yes", "yes.result"), new("if.no", "no.result")]);
 
         Assert.Equal(["llm", "if"], workflow.Widgets.Select(node => node.Id));
-        Assert.Equal(new Dictionary<string, string> { ["response"] = "First, Second" }, workflow.Widgets[0].Result!.Outputs);
+        Assert.Equal(new Dictionary<string, string> { ["answer"] = "First, Second" }, workflow.Widgets[0].Result!.Outputs);
         Assert.Equal(new Dictionary<string, string> { ["yes"] = "Approved", ["no"] = "Result" }, workflow.Widgets[1].Result!.Outputs);
     }
 
@@ -141,7 +142,7 @@ public sealed class MergedWidgetMigrationTests
         Assert.Equal((BriefWidget.TypeId, 2, "{input}"), (item.Type, item.Version, item.Properties!["brief"]!.GetValue<string>()));
         Assert.Equal((true, "Item {{index}}"), (item.Result!.Show, item.Result.Name));
         Assert.Contains(new Link("each.item", "item.input"), workflow.Links);
-        Assert.Equal("Line", workflow.Widgets.Single(node => node.Id == "llm").Result!.Outputs!["response"]);
+        Assert.Equal("Line", workflow.Widgets.Single(node => node.Id == "llm").Result!.Outputs!["answer"]);
     }
 
     [Fact]

@@ -326,7 +326,7 @@ internal sealed class WorkflowAnalysis
             _issues.Add(ValidationIssue.Error(
                     IssueCodes.InvalidFrame,
                     frame.Members.Count == 0 ? $"{owner.Label} has no helper in its frame." : $"{owner.Label} has {frame.Members.Count} helpers, but a frame holds at most {ICallingFrameWidget.MaxHelpers}.",
-                    frame.Members.Count == 0 ? "Drop a helper, such as an Agent, into its frame." : "Take some of them out of the frame.")
+                    frame.Members.Count == 0 ? "Drop a helper, such as a Hub with an Agent card linked to it, into its frame." : "Take some of them out of the frame.")
                 .AtPath($"widgets[{owner.Index}]"));
         }
 
@@ -338,12 +338,14 @@ internal sealed class WorkflowAnalysis
                 _issues.Add(ValidationIssue.Error(
                         IssueCodes.InvalidFrame,
                         $"{member.Label} can't be a helper of {owner.Label}.",
-                        "Move it out of the frame. From there it can still link into a helper. Only a widget made for it, such as an Agent, can be a helper.")
+                        "Move it out of the frame. From there it can still link into a helper. Only a widget made for it, such as a Hub, can be a helper.")
                     .AtPath(path));
                 continue;
             }
 
-            var takes = member.Incoming.Any(link => link.From == owner && link.FromPort.Id == task && link.ToPort.Required);
+            // The task goes to the helper's required input; a helper with none, such as a Hub, takes it where it is linked.
+            var anyInput = !member.Descriptor.Inputs.Any(port => port.Required);
+            var takes = member.Incoming.Any(link => link.From == owner && link.FromPort.Id == task && (link.ToPort.Required || anyInput));
             var gives = member.Outgoing.Any(link => link.To == owner && link.ToPort.Id == answer);
             if (!takes || !gives)
             {
@@ -354,9 +356,9 @@ internal sealed class WorkflowAnalysis
                     .AtPath(path));
             }
 
-            // A helper that names an agent of the project is for what its agent is for, which the host checks with the
-            // project's agents at hand (DEC-172).
-            if (string.IsNullOrWhiteSpace(helper.Purpose) && !member.Descriptor.NamedAgents(member.Node.Properties).Any())
+            // A helper that names an agent of the project, or has one linked as a Hub has (DEC-173), is for what its
+            // agent is for, which the host checks with the project's agents at hand (DEC-172).
+            if (string.IsNullOrWhiteSpace(helper.Purpose) && !member.Descriptor.NamedAgents(member.Node.Properties).Any() && member.LinkedAgents().Count == 0)
             {
                 var property = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(IFrameHelperWidget.Purpose));
                 _issues.Add(ValidationIssue.Warning(

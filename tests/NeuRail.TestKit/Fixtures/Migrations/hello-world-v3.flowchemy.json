@@ -1,0 +1,89 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Hello World",
+  "description": "My first Flowchemy workflow",
+  "configuration": {
+    "agents": [
+      {
+        "name": "LLM Chat",
+        "assistant": "Local Ollama",
+        "model": "llama3.2",
+        "temperature": 0.7
+      }
+    ]
+  },
+  "exportedAt": "2026-11-15T22:00:00Z",
+  "exportedBy": "Flowchemy 0.1.0",
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "name",
+          "type": "flowchemy.start",
+          "version": 2,
+          "label": "Name",
+          "position": {
+            "x": 80,
+            "y": 120
+          },
+          "properties": {
+            "rows": [
+              {
+                "name": "Name",
+                "value": "World"
+              }
+            ]
+          }
+        },
+        {
+          "id": "greeting",
+          "type": "flowchemy.brief",
+          "version": 2,
+          "position": {
+            "x": 380,
+            "y": 120
+          },
+          "properties": {
+            "brief": "Write a cheerful one-line hello to {input}."
+          }
+        },
+        {
+          "id": "llm",
+          "type": "flowchemy.llm-chat",
+          "version": 2,
+          "position": {
+            "x": 680,
+            "y": 120
+          },
+          "properties": {
+            "agent": "LLM Chat"
+          },
+          "result": {
+            "outputs": {
+              "response": "Greeting"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": "name.name",
+          "to": "greeting.input"
+        },
+        {
+          "from": "greeting.prompt",
+          "to": "llm.prompt"
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  ]
+}

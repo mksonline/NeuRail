@@ -181,18 +181,17 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task LlmChat_OnClaude_AnswersWithoutAChangeToTheWidget()
+    public async Task Hub_OnClaude_AnswersItsBriefWithoutAChangeToTheWidget()
     {
         await using var server = await AnswerAsync(ClaudeWire.Message(ClaudeWire.Text("Hello")));
         using var client = Claude.CreateChatClient(Values(Address(server)));
-        var harness = new WidgetTestHarness<LlmChatWidget>(
-            w => w.Agent = new AgentRef("Agent"),
-            services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
-            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6") with { Instructions = "Be brief." }).WithInput(w => w.Prompt, "Hi");
+        var agent = TestAgents.On("Claude", "claude-opus-5-6") with { Instructions = "Be brief." };
+        var harness = new WidgetTestHarness<HubWidget>(null, services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
+            .WithAgent(agent).WithInput(w => w.Agent, agent).WithInput(w => w.Brief, "Hi");
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Hello", harness.Output(w => w.Response));
+        Assert.Equal("Hello", harness.Output(w => w.Answer)!.Text);
         Assert.Contains("Be brief.", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
 
@@ -216,22 +215,24 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         Assert.Equal(["user", "assistant", "user"], Roles(server.Requests.Last()));
     }
 
-    // Chat rewrites a follow-up first, then answers with the turns before it (R7.2).
+    // A Hub's agent rewrites a follow-up first, then answers with the turns before it (R7.2).
     [Fact]
-    public async Task Chat_OnClaude_AnswersAFollowUpWithItsSource()
+    public async Task Conversation_OnClaude_AnswersAFollowUpWithItsSource()
     {
         var replies = new Queue<string>(["What is Acme worth?", "Acme is worth 10,000 [1]."]);
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
         using var client = Claude.CreateChatClient(Values(Address(server)));
-        var harness = new WidgetTestHarness<ChatWidget>(
-            w => w.Agent = new AgentRef("Agent"),
+        var harness = new WidgetTestHarness<ConversationWidget>(
+            null,
             services => services.AddSingleton<IChatClientProvider>(new OneClient(client)).AddSingleton<IKnowledgeSearch>(new OnePassage()).AddSingleton<IChatSession>(new FollowUp()))
             .WithAgent(TestAgents.On("Claude", "claude-opus-5-6"))
-            .WithInput(w => w.Knowledge, new Knowledge("Contracts", string.Empty, []));
+            .WithInput(w => w.Hub, new HubValue { Agent = "Agent", Knowledge = [new Knowledge("Contracts", string.Empty, [])] });
 
         await harness.RunAsync(Token);
 
-        var answer = harness.Output(w => w.Answer)!;
+        // A message from the Chat tab is answered there; it goes on only with Use this (R10.12).
+        Assert.Null(harness.Output(w => w.Answer));
+        var answer = Assert.IsType<Answer>(Assert.Single(harness.Published).Value);
         Assert.Equal(("Acme is worth 10,000 [1].", 1), (answer.Text, answer.Citations.Count));
         Assert.All(server.Requests, AssertSpeaksClaude);
         Assert.Equal(["user", "assistant", "user"], Roles(server.Requests.Last()));
