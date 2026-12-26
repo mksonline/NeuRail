@@ -73,7 +73,7 @@ Suggested iterations: 5 database engines and the ontology graph editor · 6 the 
 | 11 Quality, skills and Blueprint | M40 to M43 | Use case 2, chosen by the owner |
 | 12 Media and connections | M44 to M46 | Use case 3, with pictures or video |
 
-Iteration 9 has its document, `docs/iteration/iteration_9_2026-12-25.md`, and is done (2026-12-25); what it left is under Platform, "From Iteration 9". `/iteration-new` writes the others when their turn comes, from the design (its § is in the last column but one), these rows and what the use cases showed. A use case may move a row of Iterations 11 and 12 forward.
+Iteration 9 has its document, `docs/iteration/iteration_9_2026-12-25.md`, and is done (2026-12-25); what it left is under Platform, "From Iteration 9". Iteration 10 has its document, `docs/iteration/iteration_10_2026-12-25.md`. `/iteration-new` writes the others when their turn comes, from the design (its § is in the last column but one), these rows and what the use cases showed. A use case may move a row of Iterations 11 and 12 forward.
 | M | It. | Milestone | Adds | Demo | Design | Needs |
 |---|---|---|---|---|---|---|
 | M67 | 9 | Chat reads what is linked ✔ 2026-12-25 | Reads matched by table, not by connection; what a question needs and isn't linked is said; a cut by a limit is said with both numbers | Employees linked, Salaries not: Chat says so and reads nothing of it | §5 | — |
@@ -322,7 +322,7 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
   - **Not shown in a browser:** the Pause button on a run that runs (the sample runs end before a click lands; the API and bUnit tests prove it), the workspace and server caps and the 429, a long render behind the queue (M29), a click on a failure of If / Else, Repeat Until or Calculate (DEC-157), and the Claude demo's walkthrough.
   - **Tests the reviews named, not written:** the workspace and server caps for runs that may wait, through the API; continue with edits that add an asking widget to a run paused by command; `GET /runs/{id}` of a live run gives a colleague no events; restore counted under the save limit.
 - From Iteration 9 (follow-ups, 2026-12-25):
-  - **From use case 1, for Iteration 10:** Chat takes no table, so sums reach it as text through Brief, and it then says that the summed table isn't linked; Calculate can't keep some rows, such as one year; the editor opens only a project's `main`, so an import without one shows an empty canvas and a second workflow can't be opened.
+  - **From use case 1, for Iteration 10 (→ Iteration 10: R10.10, R10.20, R10.7):** Chat takes no table, so sums reach it as text through Brief, and it then says that the summed table isn't linked; Calculate can't keep some rows, such as one year; the editor opens only a project's `main`, so an import without one shows an empty canvas and a second workflow can't be opened.
   - **From the audit:** the project list upgrades each old workflow it shows, on every read, to name its widgets; pins of a widget that merged or went stay stored and count towards the 20 of a workflow; a result named by the default carries more text into the run's record than before (within its 2 MB); a card's outputs are read from its rows at every render.
   - **On the canvas:** upgraded Brief cards are taller and can cover the card below; a link from Variables says "← Variables", not which variable.
   - **The full check is slow:** `NeuRail.Web.Tests` runs in one process and takes most of its time; run in parts beside each other it ends sooner.
