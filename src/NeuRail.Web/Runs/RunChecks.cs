@@ -48,17 +48,17 @@ internal sealed class RunChecks(
     public Dictionary<string, string> Previews(WorkflowDocument workflow)
     {
         var previews = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var node in workflow.Widgets.Where(node => catalog.TryGetDescriptor(node.Type, out _)))
+        var texts = workflow.Widgets.Where(node => catalog.TryGetDescriptor(node.Type, out _))
+            .Select(node => (Node: node, Widget: catalog.Create(node.Type)))
+            .Where(each => each.Widget is IPlaceholderWidget);
+        foreach (var (node, widget) in texts)
         {
-            if (catalog.Create(node.Type) is var widget && widget is IPlaceholderWidget text)
-            {
-                WidgetPropertyBinder.Bind(widget, node.Properties);
-                var preview = text.Preview();
-                const int Most = Client.Api.CheckResultDto.MaxPreviewLength;
-                // A pair of surrogates isn't cut in two.
-                var end = Most - (preview.Length > Most && char.IsHighSurrogate(preview[Most - 2]) ? 2 : 1);
-                previews[node.Id] = preview.Length <= Most ? preview : string.Concat(preview.AsSpan(0, end), "…");
-            }
+            WidgetPropertyBinder.Bind(widget, node.Properties);
+            var preview = ((IPlaceholderWidget)widget).Preview();
+            const int Most = Client.Api.CheckResultDto.MaxPreviewLength;
+            // A pair of surrogates isn't cut in two.
+            var end = Most - (preview.Length > Most && char.IsHighSurrogate(preview[Most - 2]) ? 2 : 1);
+            previews[node.Id] = preview.Length <= Most ? preview : string.Concat(preview.AsSpan(0, end), "…");
         }
 
         return previews;
