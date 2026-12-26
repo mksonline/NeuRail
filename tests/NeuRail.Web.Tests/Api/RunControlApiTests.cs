@@ -36,7 +36,7 @@ public sealed class RunControlApiTests : IAsyncLifetime
         Name = "Main",
         Widgets =
         [
-            Node("hello", "flowchemy.text-input", new JsonObject { ["value"] = "World" }),
+            Node("hello", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = "World" }) }) with { Version = 2 },
             Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2, Breakpoints = ["before"] },
         ],
         Links = [new Link("hello.text", "result.input")],

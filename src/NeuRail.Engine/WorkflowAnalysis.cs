@@ -189,14 +189,14 @@ internal sealed class WorkflowAnalysis
             return null;
         }
 
-        var ports = output ? widget.Descriptor.Outputs : widget.Descriptor.Inputs;
+        var ports = output ? widget.Outputs : widget.Descriptor.Inputs;
         var port = ports.FirstOrDefault(candidate => candidate.Id == address.PortId);
         if (port is not null)
         {
             return (widget, port);
         }
 
-        var otherPorts = output ? widget.Descriptor.Inputs : widget.Descriptor.Outputs;
+        var otherPorts = output ? widget.Descriptor.Inputs : widget.Outputs;
         if (otherPorts.Any(candidate => candidate.Id == address.PortId))
         {
             var problem = output ? $"\"{end}\" is an input, so a link can't start there." : $"\"{end}\" is an output, so a link can't end there.";
@@ -401,7 +401,7 @@ internal sealed class WorkflowAnalysis
         return null;
     }
 
-    // Widgets that start a flow (no inputs, set run variables: Start) mustn't ask for the same run input twice (FCH2010).
+    // Widgets that start a flow (no inputs, set run variables: Variables) mustn't set the same one twice (FCH2010).
     private void CheckRunInputs()
     {
         var seen = new Dictionary<string, AnalyzedWidget>(Core.References.ReferenceNames.Comparer);
@@ -413,8 +413,8 @@ internal sealed class WorkflowAnalysis
                 {
                     _issues.Add(ValidationIssue.Error(
                             IssueCodes.DuplicateRunInput,
-                            $"\"{seen[name].Id}\" and \"{widget.Id}\" both ask for the run input \"{name}\".",
-                            "Rename one of them, or keep the input in one Start.")
+                            $"\"{seen[name].Id}\" and \"{widget.Id}\" both set the variable \"{name}\" when the run starts.",
+                            "Rename one of them, or keep the variable in one Variables widget.")
                         .AtPath($"widgets[{widget.Index}].properties.{widget.Descriptor.VariablesProperty}"));
                 }
             }

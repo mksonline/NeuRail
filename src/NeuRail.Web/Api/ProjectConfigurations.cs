@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Variables;
 
 namespace NeuRail.Web.Api;
 
@@ -42,6 +43,7 @@ internal static class ProjectConfigurations
         Credentials = Names(configuration.Credentials),
         Assistants = Names(configuration.Assistants),
         Stores = Names(configuration.Stores),
+        Variables = configuration.Variables is { Count: > 0 } variables ? [.. variables.Select(variable => variable with { Name = variable.Name.Trim() })] : null,
     };
 
     /// <summary>Checks a Configuration from the browser.</summary>
@@ -68,6 +70,14 @@ internal static class ProjectConfigurations
             {
                 errors[field] = [$"List at most {ProjectConfiguration.MaxNames} names of up to {ProjectConfiguration.MaxNameLength} characters."];
             }
+        }
+
+        if (configuration.Variables is { } variables
+            && (variables.Any(variable => variable is null)
+                ? "Each variable needs a name and a value."
+                : ProjectVariable.ProblemOf(variables) ?? variables.Select(variable => (variable with { Name = variable.Name?.Trim() ?? string.Empty }).Problem()).FirstOrDefault(problem => problem is not null)) is { } problem)
+        {
+            errors["variables"] = [problem];
         }
 
         return errors;

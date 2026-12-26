@@ -399,6 +399,14 @@ public sealed class EditorSession
         Raise();
     }
 
+    /// <summary>Sets the names widgets can refer to, as after the project's variables changed.</summary>
+    /// <param name="names">The names.</param>
+    public void SetNames(WorkspaceNames names)
+    {
+        Model.Names = names;
+        Raise();
+    }
+
     /// <summary>Sets which credentials open a database, once they are loaded.</summary>
     /// <param name="names">The database credentials' names.</param>
     public void SetDatabaseCredentials(IEnumerable<string> names)

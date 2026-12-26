@@ -20,6 +20,7 @@
             <MudNumericField T="int?" @bind-Value="WidgetTimeoutSeconds" Label="Time per widget, in seconds (optional)" Min="1" Clearable="true" HideSpinButtons="true"
                              HelperText="A widget that takes longer stops the run. Empty: the server's limit." id="configuration-timeout"
                              Error="@(ProblemText("widgetTimeoutSeconds") is not null)" ErrorText="@ProblemText("widgetTimeoutSeconds")" />
+            <ProjectVariableList @bind-Variables="Variables" Error="@ProblemText("variables")" />
             <ConfigurationAllowList Title="Credentials" Names="AllCredentials" @bind-Allowed="Credentials" IdPrefix="configuration-credentials" Error="@ProblemText("credentials")" />
             <ConfigurationAllowList Title="Assistants" Names="AllAssistants" @bind-Allowed="Assistants" IdPrefix="configuration-assistants" Error="@ProblemText("assistants")" />
             <ConfigurationAllowList Title="Document stores" Names="AllStores" @bind-Allowed="Stores" IdPrefix="configuration-stores" Error="@ProblemText("stores")" />

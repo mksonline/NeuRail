@@ -55,7 +55,8 @@ public sealed class RunApiTests : IAsyncLifetime
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "llm"));
 
-        Assert.Equal(["name:True", "greeting:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        // Variables runs again each time, because it sets the run's variables; the steps after it are reused.
+        Assert.Equal(["name:False", "greeting:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
     }
 
     [Fact]
@@ -67,8 +68,8 @@ public sealed class RunApiTests : IAsyncLifetime
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "greeting", RunToHere: true));
 
-        Assert.Equal(["name:True", "greeting:True"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
-        Assert.All(events.OfType<WidgetSucceeded>(), step => Assert.Equal(StepWhyKind.CacheHit, step.Why!.Kind));
+        Assert.Equal(["name:False", "greeting:True"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        Assert.Equal(StepWhyKind.CacheHit, events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "greeting").Why!.Kind);
     }
 
     [Fact]

@@ -8,10 +8,10 @@
       "id": "main",
       "name": "Main",
       "widgets": [
-        { "id": "name", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } }
+        { "id": "name", "type": "flowchemy.start", "version": 2, "position": { "x": 0, "y": 0 } }
       ],
       "links": [
-        { "from": "name.text", "to": "ghost.prompt" }
+        { "from": "name.values", "to": "ghost.prompt" }
       ]
     }
   ]

@@ -44,10 +44,16 @@ public sealed record RunOptions
     public int? WidgetTimeoutSeconds { get; init; }
 
     /// <summary>
-    /// The run inputs the run panel collected for Start widgets (R2.15, DEC-074), by name; widgets read them through
+    /// The run inputs the run panel collected for Variables widgets (R2.15, DEC-074), by name; widgets read them through
     /// <see cref="Core.Services.IRunInputs"/>. The caller checks them first (names, lengths, no references). Empty by default.
     /// </summary>
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The project's variables by name (R9.8, DEC-161), which every workflow of the project reads as <c>$var:Name</c>. They
+    /// come before the workspace's and after what the run or the workflow sets. Empty by default.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ProjectVariables { get; init; } = new Dictionary<string, string>();
 
     /// <summary>
     /// Lets one person steer the run: it pauses at its widgets' breakpoints when <see cref="RunControl.StopsAtBreakpoints"/>

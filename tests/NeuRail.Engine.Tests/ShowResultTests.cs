@@ -7,6 +7,7 @@ using NeuRail.Core.Validation;
 using NeuRail.Engine.Tests.SampleWidgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Flow;
+using NeuRail.Widgets.Inputs;
 using NeuRail.Widgets.Loaders;
 using NeuRail.Widgets.Prompts;
 using Microsoft.Extensions.DependencyInjection;
@@ -96,8 +97,8 @@ public sealed class ShowResultTests
     [Fact]
     public async Task Run_WidgetThatSetsVariables_NeverShowsByItself()
     {
-        var catalog = new WidgetCatalog([typeof(StartWidget)]);
-        var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["who"] = "text = team" } });
+        var catalog = new WidgetCatalog([typeof(VariablesWidget)]);
+        var start = Node("start", VariablesWidget.TypeId, new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "who", ["value"] = "team" }) });
 
         Assert.Empty(await ResultsAsync(Workflow([start]), catalog));
         Assert.Equal(["start published text \"\": who: team"], await ResultsAsync(Workflow([start with { Result = new ResultSettings { Show = true } }]), catalog));

@@ -56,7 +56,7 @@ public sealed class CheckApiTests : IAsyncLifetime
 
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.SecretInProperty);
         Assert.Equal(("in", IssueSeverity.Warning), (issue.Target?.WidgetId, issue.Severity));
-        Assert.Equal("widgets[0].properties.value", issue.Path);
+        Assert.Equal("widgets[0].properties.rows", issue.Path);
         Assert.DoesNotContain(key, body, StringComparison.Ordinal);
     }
 
@@ -448,15 +448,33 @@ public sealed class CheckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Check_RowsWhoseSharedVariableIsMissing_AreErrorsAtTheirRow()
+    {
+        var rows = new JsonArray(
+            new JsonObject { ["name"] = "Region", ["from"] = "project" }, new JsonObject { ["name"] = "Currency", ["from"] = "workspace" },
+            new JsonObject { ["name"] = "Year", ["from"] = "run", ["value"] = "$var:Unknown" });
+
+        var result = await CheckAsync(HelloWorld with { Widgets = [Node("start", "flowchemy.start", new JsonObject { ["rows"] = rows }) with { Version = 2 }], Links = [] });
+
+        Assert.Equal(
+            [
+                ("The project has no variable named Region.", "widgets[0].properties.rows.0"),
+                ("The workspace has no variable named Currency with a value.", "widgets[0].properties.rows.1"),
+                ("This workspace has no variable named \"Unknown\".", "widgets[0].properties.rows.2"),
+            ],
+            result.Issues.Where(issue => issue.Code == IssueCodes.VariableNotFound).Select(issue => (issue.Message, issue.Path)));
+    }
+
+    [Fact]
     public async Task Check_IssueOnAProperty_NamesTheWidgetAndTheProperty()
     {
         // R4.13: the browser shows a server issue under the field it is about.
-        var workflow = new WorkflowDocument { Id = "main", Name = "Main", Widgets = [Node("in", "flowchemy.text-input", new JsonObject { ["value"] = string.Empty })] };
+        var workflow = new WorkflowDocument { Id = "main", Name = "Main", Widgets = [Node("in", "flowchemy.brief", new JsonObject { ["brief"] = string.Empty }) with { Version = 2 }] };
 
         var result = await CheckAsync(workflow);
 
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.RequiredPropertyMissing);
-        Assert.Equal(("in", "value"), (issue.Target?.WidgetId, issue.Target?.Property));
+        Assert.Equal(("in", "brief"), (issue.Target?.WidgetId, issue.Target?.Property));
     }
 
     [Fact]
@@ -470,8 +488,9 @@ public sealed class CheckApiTests : IAsyncLifetime
             Name = "Main",
             Widgets =
             [
-                Node("in", "flowchemy.text-input", new JsonObject { ["value"] = string.Empty }),
+                Node("in", "flowchemy.brief", new JsonObject { ["brief"] = string.Empty }) with { Version = 2 },
                 Node("llm", "flowchemy.llm-chat", new JsonObject { ["temperature"] = 9 }),
+                Node("start", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Year", ["type"] = "number", ["value"] = "soon" }) }) with { Version = 2 },
             ],
         };
         var catalog = await _client.GetFromJsonAsync<IReadOnlyList<NeuRail.Core.Descriptors.WidgetDescriptor>>("api/v1/widgets", JsonSerializerOptions.Web, Ct);

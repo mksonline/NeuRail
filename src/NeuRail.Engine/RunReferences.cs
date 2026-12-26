@@ -7,7 +7,9 @@ using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
+using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine;
@@ -16,19 +18,21 @@ namespace NeuRail.Engine;
 /// One run's references (DEC-031): it fills <c>$var:</c> in text and key/value properties, evaluates Expression
 /// properties (R1.49) and, for properties that send their value to a server, fills <c>$api:</c> in last, after asking
 /// <see cref="IWorkspaceReferences"/> for each key with its target host (R1.51). Runtime variables that Set Variable
-/// writes (<see cref="IWidgetContext.SetVariable"/>) hide static ones until the run ends. Key values it fills in are
+/// and Variables write hide static ones until the run ends; of those, the project's come before the workspace's (DEC-161). Key values it fills in are
 /// kept so the run can redact them from what it shows.
 /// </summary>
-internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyList<AnalyzedWidget> widgets, Dictionary<(string WidgetId, string PortId), object> outputs)
+internal sealed class RunReferences(
+    IWorkspaceReferences? workspace,
+    IReadOnlyList<AnalyzedWidget> widgets,
+    Dictionary<(string WidgetId, string PortId), object> outputs,
+    IReadOnlyDictionary<string, string> projectVariables) : IVariableScopes
 {
-    /// <summary>The longest value a runtime variable may hold, as for static variables.</summary>
-    public const int MaxVariableLength = 4000;
-
     private readonly IReadOnlyList<AnalyzedWidget> _widgets = widgets;
     private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = outputs;
     private readonly Dictionary<string, string> _runtime = new(ReferenceNames.Comparer);
     private readonly HashSet<string> _secrets = new(StringComparer.Ordinal);
-    private IReadOnlyDictionary<string, string>? _static;
+    private readonly Dictionary<string, string> _project = new(projectVariables, ReferenceNames.Comparer);
+    private Dictionary<string, string>? _workspace;
     private (string Item, int Index, ReferenceSyntax? Reference)? _loop;
 
     /// <summary>
@@ -49,7 +53,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     /// <summary>Sets a runtime variable.</summary>
     /// <exception cref="ArgumentException">The name isn't valid.</exception>
     /// <exception cref="WidgetException">The value is too long or holds a reference.</exception>
-    public void SetVariable(string name, string value)
+    public void SetVariable(string name, string value, VariableType type = VariableType.Text)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(value);
@@ -58,10 +62,11 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             throw new ArgumentException($"\"{name}\" isn't a valid variable name.", nameof(name));
         }
 
-        if (value.Length > MaxVariableLength)
+        var most = VariableTypes.MaxLengthOf(type);
+        if (value.Length > most)
         {
             throw new WidgetException(
-                $"The value for {name} has {value.Length:N0} characters; a variable holds at most {MaxVariableLength:N0}.",
+                $"The value for {name} has {value.Length:N0} characters; a variable holds at most {most:N0}.",
                 "Shorten the value, or keep the text in a step's output instead.");
         }
 
@@ -74,6 +79,49 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
         _runtime[name] = value;
     }
+
+    /// <inheritdoc />
+    public async ValueTask<string?> FindAsync(VariableSource source, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        switch (source)
+        {
+            case VariableSource.Project:
+                return _project.GetValueOrDefault(name);
+            case VariableSource.Workspace:
+                await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+                return _workspace!.GetValueOrDefault(name);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(source), source, "Only the project and the workspace keep variables.");
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<string> FillAsync(string text, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!ReferenceSyntax.Variable.HasReferences(text))
+        {
+            return text;
+        }
+
+        await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+        var filled = new StringBuilder();
+        foreach (var token in ReferenceSyntax.Variable.Tokenize(text))
+        {
+            filled.Append(token.Kind switch
+            {
+                ReferenceTokenKind.Text => text.Substring(token.Start, token.Length),
+                ReferenceTokenKind.Reference when TryGetVariable(token.Name!, out var value) => value,
+                ReferenceTokenKind.Reference => throw new WidgetException($"The variable {token.Name} has no value: it doesn't exist and nothing set it before.", MissingAdvice),
+                _ => throw new WidgetException("$var: needs a variable name right after it.", "Write $var:Name."),
+            });
+        }
+
+        return filled.ToString();
+    }
+
+    private const string MissingAdvice = "Add it to Variables, to the project's Configuration or to the Variables page, or set it with a Set Variable that runs earlier.";
 
     /// <summary>
     /// Stamps the assistants, credentials and ontologies the widget's properties name (see
@@ -455,7 +503,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                             property,
                             IssueCodes.VariableNotFound,
                             $"\"{property.Label}\" uses the variable {token.Name}, which has no value: it doesn't exist and no earlier step set it.",
-                            "Add it on the Variables page, or set it with a Set Variable widget that runs earlier."));
+                            MissingAdvice));
                     }
 
                     result.Append(value);
@@ -473,9 +521,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             return true;
         }
 
-        if (_static is not null && _static.FirstOrDefault(pair => ReferenceNames.Comparer.Equals(pair.Key, name)) is { Key: not null } found)
+        if (_project.TryGetValue(name, out value!) || _workspace?.TryGetValue(name, out value!) == true)
         {
-            value = found.Value;
             return true;
         }
 
@@ -484,9 +531,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     }
 
     private async Task LoadStaticAsync(CancellationToken cancellationToken) =>
-        _static ??= workspace is null
-            ? new Dictionary<string, string>()
-            : await workspace.GetVariablesAsync(cancellationToken).ConfigureAwait(false);
+        _workspace ??= new Dictionary<string, string>(
+            workspace is null ? [] : await workspace.GetVariablesAsync(cancellationToken).ConfigureAwait(false), ReferenceNames.Comparer);
 
     private static string? TargetHost(JsonObject properties, PropertyDescriptor property) =>
         property.TargetHostProperty is { } target
@@ -542,7 +588,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     private static Failure Fail(AnalyzedWidget widget, PropertyDescriptor property, string code, string message, string? recommendation) =>
         new(property.Id, code, $"{widget.Label}: {message}", recommendation);
 
-    /// <summary>The result of <see cref="FillAsync"/>.</summary>
+    /// <summary>The result of filling a widget's properties in.</summary>
     /// <param name="Filled">The properties with variables and expressions filled in; never key values.</param>
     /// <param name="Bound">The properties to bind: <paramref name="Filled"/> with keys filled in.</param>
     /// <param name="UsesKeys">Whether a key was asked for, so the step mustn't be cached.</param>
@@ -598,7 +644,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             value = null;
             var widget = references._widgets.FirstOrDefault(each => string.Equals(each.Id, step, StringComparison.OrdinalIgnoreCase))
                 ?? references._widgets.FirstOrDefault(each => string.Equals(each.Label, step, StringComparison.OrdinalIgnoreCase));
-            var port = widget?.Descriptor.Outputs.FirstOrDefault(each => string.Equals(each.Id, field, StringComparison.OrdinalIgnoreCase));
+            var port = widget?.Outputs.FirstOrDefault(each => string.Equals(each.Id, field, StringComparison.OrdinalIgnoreCase));
             if (widget is null || port is null || !references._outputs.TryGetValue((widget.Id, port.Id), out var output))
             {
                 return false;

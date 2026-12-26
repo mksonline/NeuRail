@@ -1,12 +1,11 @@
-using System.Globalization;
 using NeuRail.Core.References;
 using NeuRail.Core.Variables;
 
 namespace NeuRail.Core.Services;
 
 /// <summary>
-/// One run input a Start widget asks for (R2.15, DEC-074), read from a line of its Inputs: the name, then the type
-/// (<c>text</c>, <c>number</c> or <c>yes/no</c>), optionally <c>, required</c>, and optionally <c>= default</c>, as in
+/// One run input that is asked before a run (R2.15, DEC-074): a row of Variables, or a line of a widget's own list of
+/// inputs: the name, then the type (<c>text</c>, <c>long text</c>, <c>number</c> or <c>yes/no</c>), optionally <c>, required</c>, and optionally <c>= default</c>, as in
 /// <c>number, required = 0.10</c>. The run panel and the server read the same line with <see cref="TryParse"/>.
 /// </summary>
 /// <param name="Name">The input's name, which widgets read as <c>$var:Name</c>.</param>
@@ -18,8 +17,8 @@ public sealed record RunInput(string Name, VariableType Type, bool Required, str
     /// <summary>The most run inputs one run may carry.</summary>
     public const int MaxInputs = 50;
 
-    /// <summary>The longest value of a run input, as for variables.</summary>
-    public const int MaxValueLength = 4000;
+    /// <summary>The longest value of a run input, unless its type is long text (<see cref="VariableTypes.MaxLengthOf"/>).</summary>
+    public const int MaxValueLength = VariableTypes.MaxLength;
 
     /// <summary>The type words, as users write them.</summary>
     public static IReadOnlyDictionary<string, VariableType> TypeWords { get; } = new Dictionary<string, VariableType>(StringComparer.OrdinalIgnoreCase)
@@ -27,6 +26,7 @@ public sealed record RunInput(string Name, VariableType Type, bool Required, str
         ["text"] = VariableType.Text,
         ["number"] = VariableType.Number,
         ["yes/no"] = VariableType.YesNo,
+        ["long text"] = VariableType.LongText,
     };
 
     /// <summary>Reads a run input from its name and its line.</summary>
@@ -93,25 +93,5 @@ public sealed record RunInput(string Name, VariableType Type, bool Required, str
     /// <returns>What is wrong, as the end of a sentence about the value, or <see langword="null"/> when it fits.</returns>
     public string? Check(string value) => Check(Type, value);
 
-    private static string? Check(VariableType type, string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        if (value.Length > MaxValueLength)
-        {
-            return $"is longer than {MaxValueLength:N0} characters.";
-        }
-
-        if (ReferenceSyntax.FindAny(value) is { } reference)
-        {
-            return $"contains {reference.Prefix}, which a run input can't hold.";
-        }
-
-        return type switch
-        {
-            VariableType.Number when !double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number)
-                => "must be a number, written with a dot, such as 0.10.",
-            VariableType.YesNo when !bool.TryParse(value.Trim(), out _) => "must be true or false.",
-            _ => null,
-        };
-    }
+    private static string? Check(VariableType type, string value) => VariableTypes.Problem(type, value);
 }

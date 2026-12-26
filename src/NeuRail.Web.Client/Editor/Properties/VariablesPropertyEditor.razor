@@ -1,0 +1,79 @@
+@inherits PropertyEditorBase
+
+<div class="rows" role="group" aria-label="@Property.Label">
+    @for (var i = 0; i < Rows.Count; i++)
+    {
+        var index = i;
+        var row = Rows[index].Row;
+        var what = row.Name.Length > 0 ? row.Name : $"variable {index + 1}";
+        <div class="row" @key="Rows[index].Key" data-variable="@row.Name">
+            <div class="line">
+                @if (row.From is VariableSource.Project or VariableSource.Workspace)
+                {
+                    <MudSelect T="string" Value="@row.Name" ValueChanged="@(name => Rename(index, name))" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                               aria-label="@($"Name of variable {index + 1}")">
+                        @foreach (var name in SharedNames(row))
+                        {
+                            <MudSelectItem Value="@name">@name</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudTextField T="string" Value="@row.Name" ValueChanged="@(name => Rename(index, name))" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  MaxLength="ReferenceNames.MaxLength" aria-label="@($"Name of variable {index + 1}")" />
+                }
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => Remove(index))" aria-label="@($"Remove {what}")" />
+            </div>
+            <div class="line">
+                <MudSelect T="VariableSource" Value="@row.From" ValueChanged="@(from => SetSource(index, from))" Label="Value" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                           aria-label="@($"Where the value of {what} comes from")">
+                    @foreach (var source in Sources)
+                    {
+                        <MudSelectItem Value="@source.Key">@source.Value</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (IsOwn(row))
+                {
+                    <MudSelect T="VariableType" Value="@row.Type" ValueChanged="@(type => Set(index, row with { Type = type }))" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                               aria-label="@($"Type of {what}")">
+                        @foreach (var type in Types)
+                        {
+                            <MudSelectItem Value="@type">@VariableTypes.Label(type)</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+            </div>
+            @if (IsOwn(row))
+            {
+                <div class="line value">
+                    <MudTextField T="string" Value="@row.Value" ValueChanged="@(value => Set(index, row with { Value = string.IsNullOrEmpty(value) ? null : value }))"
+                                  Label="@(row.From == VariableSource.Run ? "Default (optional)" : "Text")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="nodrag"
+                                  Placeholder="@(row.Type == VariableType.YesNo ? "true or false" : null)" Lines="@(IsLong(row) ? 4 : 1)"
+                                  InputMode="@(row.Type == VariableType.Number ? InputMode.@decimal : InputMode.text)" aria-label="@($"Value of {what}")" />
+                    <div class="tools">
+                        <ReferencePicker Field="@what" Groups="@Groups" OnPick="@(reference => Set(index, row with { Value = ReferenceGroup.Append(row.Value, reference) }))" />
+                        @if (IsLong(row))
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.OpenInFull" Size="Size.Small" OnClick="@(() => ExpandAsync(index))" aria-label="@($"Open a larger editor for {what}")" />
+                        }
+                    </div>
+                </div>
+            }
+            @if (row.From == VariableSource.Run)
+            {
+                <MudSwitch T="bool" Value="@row.Required" ValueChanged="@(on => Set(index, row with { Required = on }))" Color="Color.Primary" Size="Size.Small"
+                           Label="A run needs it" aria-label="@($"A run needs {what}")" />
+            }
+            @if (row.Name.Length > 0 && Session.Model.ReplacedBy(row) is { } replaced)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary replaces">@replaced</MudText>
+            }
+        </div>
+    }
+    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="Add" Disabled="@(Rows.Count >= VariableRow.MaxRows)">Add variable</MudButton>
+    @if (ErrorText is { } error)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error">@error</MudText>
+    }
+</div>

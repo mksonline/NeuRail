@@ -26,7 +26,17 @@
         "widgetTimeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
         "credentials": { "$ref": "#/$defs/names" },
         "assistants": { "$ref": "#/$defs/names" },
-        "stores": { "$ref": "#/$defs/names" }
+        "stores": { "$ref": "#/$defs/names" },
+        "variables": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/projectVariable" }, "description": "The variables the project's workflows share (DEC-161), read as $var:Name. Never a secret: this file holds them in clear." }
+      }
+    },
+    "projectVariable": {
+      "type": "object",
+      "required": ["name", "value"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+        "type": { "enum": ["text", "longText", "number", "yesNo"], "description": "Without it, text." },
+        "value": { "type": "string", "maxLength": 100000 }
       }
     },
     "names": {

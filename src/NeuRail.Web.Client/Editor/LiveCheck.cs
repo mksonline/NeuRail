@@ -73,6 +73,16 @@ public sealed class LiveCheck : IDisposable
         Current = RunAsync(_pending.Token);
     }
 
+    /// <summary>
+    /// Checks the workflow again although it didn't change: after the project's Configuration was saved, whose variables
+    /// and allowed resources a check reads too.
+    /// </summary>
+    public void Again()
+    {
+        _checked = null;
+        Schedule();
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

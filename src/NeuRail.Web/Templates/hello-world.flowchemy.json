@@ -3,7 +3,7 @@
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",
-  "description": "Greets a name with a model: Text Input, Brief and LLM Chat, which shows its answer as the result. Runs at once on the built-in Echo model; pick your own credential or assistant for a real answer.",
+  "description": "Greets a name with a model: Variables, Brief and LLM Chat, which shows its answer as the result. Runs at once on the built-in Echo model; pick your own credential or assistant for a real answer.",
   "category": "Starters",
   "workflows": [
     {
@@ -11,16 +11,20 @@
       "name": "Main",
       "widgets": [
         {
-          "id": "name",
-          "type": "flowchemy.text-input",
-          "version": 1,
-          "label": "Name",
+          "id": "variables",
+          "type": "flowchemy.start",
+          "version": 2,
           "position": {
             "x": 80,
             "y": 120
           },
           "properties": {
-            "value": "World"
+            "rows": [
+              {
+                "name": "Name",
+                "value": "World"
+              }
+            ]
           }
         },
         {
@@ -54,7 +58,7 @@
       ],
       "links": [
         {
-          "from": "name.text",
+          "from": "variables.name",
           "to": "greeting.input"
         },
         {

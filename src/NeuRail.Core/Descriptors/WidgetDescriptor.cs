@@ -3,6 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using NeuRail.Core.Data;
+using NeuRail.Core.References;
+using NeuRail.Core.Services;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Descriptors;
@@ -13,7 +16,7 @@ namespace NeuRail.Core.Descriptors;
 /// </summary>
 public sealed record WidgetDescriptor
 {
-    /// <summary>The stable type id, for example <c>flowchemy.text-input</c>.</summary>
+    /// <summary>The stable type id, for example <c>flowchemy.llm-chat</c>.</summary>
     public required string TypeId { get; init; }
 
     /// <summary>The display name.</summary>
@@ -71,6 +74,13 @@ public sealed record WidgetDescriptor
     public string? VariablesProperty { get; init; }
 
     /// <summary>
+    /// Whether each of those variables is also an output of the node (<see cref="WidgetAttribute.VariableOutputs"/>, R9.10).
+    /// <see cref="OutputsOf"/> gives a node's outputs; <see cref="Outputs"/> has only the ones every node of the type has.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool VariableOutputs { get; init; }
+
+    /// <summary>
     /// Whether the widget is a starter (DEC-074): it has no inputs and sets run variables, such as Start. Starters run
     /// first and declare the run's inputs.
     /// </summary>
@@ -112,10 +122,74 @@ public sealed record WidgetDescriptor
         {
             JsonValue text when text.GetValueKind() == JsonValueKind.String => [text.GetValue<string>()],
             JsonObject pairs => pairs.Select(pair => pair.Key),
+            JsonArray rows => VariableRow.ReadAll(rows).Select(row => row.Name),
             _ => [],
         };
         return names.Select(name => name.Trim()).Where(name => name.Length > 0);
     }
+
+    /// <summary>
+    /// The outputs of one node: those of its type, then one per variable it sets when the type says so (R9.10). The editor,
+    /// Check, import and the engine all ask here, so they see the same ports.
+    /// </summary>
+    /// <param name="properties">The node's property values.</param>
+    /// <returns>The outputs. A variable whose id another one has already gets none; <c>$var:</c> still reads it.</returns>
+    public IReadOnlyList<PortDescriptor> OutputsOf(JsonObject? properties)
+    {
+        if (!VariableOutputs)
+        {
+            return Outputs;
+        }
+
+        var ports = new List<PortDescriptor>(Outputs);
+        foreach (var name in VariableNames(properties))
+        {
+            if (OutputIdOf(name) is { } id && !ports.Exists(port => port.Id == id))
+            {
+                ports.Add(new PortDescriptor(id, name, BuiltInDataTypes.Text.Id, false, false, $"The value of $var:{name}."));
+            }
+        }
+
+        return ports;
+    }
+
+    /// <summary>
+    /// The id of the output that carries a variable: the name in camelCase without its <c>_</c> (<c>Hire_year</c> is
+    /// <c>hireYear</c>), and with <c>Variable</c> after it where the type has an output of that id.
+    /// </summary>
+    /// <param name="name">The variable's name.</param>
+    /// <returns>The id, or <see langword="null"/> when the widget has no output per variable or the name isn't valid.</returns>
+    public string? OutputIdOf(string name)
+    {
+        if (!VariableOutputs || !ReferenceNames.IsValid(name))
+        {
+            return null;
+        }
+
+        var joined = string.Concat(name.Split('_', StringSplitOptions.RemoveEmptyEntries).Select((part, i) => i == 0 ? part : char.ToUpperInvariant(part[0]) + part[1..]));
+        var id = JsonNamingPolicy.CamelCase.ConvertName(joined.Length > 0 && char.IsAsciiLetter(joined[0]) ? joined : "v" + joined);
+        return Outputs.Any(port => port.Id == id) ? id + "Variable" : id;
+    }
+
+    /// <summary>The rows of a node's variables property, when it keeps rows (<see cref="Editors.Variables"/>, R9.9).</summary>
+    /// <param name="properties">The node's property values.</param>
+    /// <returns>The rows with their places in the list; what can't be read is left out.</returns>
+    public IReadOnlyList<(int Index, VariableRow Row)> VariableRows(JsonObject? properties) =>
+        VariablesProperty is null || properties?[VariablesProperty] is not JsonArray rows
+            ? []
+            : [.. rows.Select((each, i) => (Index: i, Row: VariableRow.TryFromJson(each, out var row) ? row : null)).Where(each => each.Row is not null).Select(each => (each.Index, each.Row!))];
+
+    /// <summary>The run inputs a node asks for before a run (R2.18, R9.9); none for a widget that isn't a starter.</summary>
+    /// <param name="properties">The node's property values.</param>
+    /// <returns>The inputs, in order; what can't be read is left out.</returns>
+    public IReadOnlyList<RunInput> RunInputs(JsonObject? properties) => !IsStarter ? [] : properties?[VariablesProperty!] switch
+    {
+        JsonArray => [.. VariableRows(properties).Select(each => each.Row.AsRunInput()).OfType<RunInput>()],
+        JsonObject lines => [.. lines.Select(line =>
+            RunInput.TryParse(line.Key, line.Value is JsonValue text && text.GetValueKind() == JsonValueKind.String ? text.GetValue<string>() : null, out var input, out _) ? input : null)
+            .OfType<RunInput>()],
+        _ => [],
+    };
 
     /// <summary>
     /// Every workspace tool a node of this widget names, whichever property names it (§7 of Iteration 7). The checks before
@@ -171,6 +245,7 @@ public sealed record WidgetDescriptor
             OneOf = metadata.Choices,
             Requirements = DescribeRequirements(widgetType),
             VariablesProperty = metadata.Widget.VariablesProperty is { } variables ? WidgetMetadata.ToId(variables) : null,
+            VariableOutputs = metadata.Widget.VariableOutputs,
             Frame = DescribeFrame(metadata, prototype),
             IsHelper = prototype is IFrameHelperWidget,
             DraftProfile = metadata.Widget.DraftProfile,

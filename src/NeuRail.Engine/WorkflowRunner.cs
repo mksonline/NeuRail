@@ -148,13 +148,15 @@ public sealed class WorkflowRunner
         var order = PinPlan.WithoutPinnedUpstream(prepared, pinned.Keys);
 
         var outputs = new Dictionary<(string WidgetId, string PortId), object>();
+        var references = new RunReferences(
+            _services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs, options.ProjectVariables);
         var state = new RunState(
             runId,
             workspaceId,
             options,
             outputs,
-            new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, AllWidgets(order), outputs),
-            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger))
+            references,
+            new RunServices(_services, _widgetServices, options.Inputs, runId, _logger) { Variables = references })
         {
             Pinned = pinned,
             ArtifactBudget = new RunArtifactBudget(_options.MaxArtifactBytesPerRun),

@@ -106,4 +106,10 @@ public static class Editors
     /// operation keys: the engine keeps it out of the node's definition hash, so a correction keeps the frozen answers.
     /// </summary>
     public const string Overrides = "overrides";
+
+    /// <summary>
+    /// Rows of variables (R9.9, <see cref="Core.Variables.VariableRow"/>), inferred for an
+    /// <c>IReadOnlyList&lt;VariableRow&gt;</c> property: a name, a type, where the value comes from, and the value.
+    /// </summary>
+    public const string Variables = "variables";
 }

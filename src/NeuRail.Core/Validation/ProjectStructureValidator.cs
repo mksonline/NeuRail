@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Variables;
 
 namespace NeuRail.Core.Validation;
 
@@ -21,7 +22,9 @@ internal static class ProjectStructureValidator
     private static readonly string[] ProjectFields =
         ["$schema", "format", "formatVersion", "name", "description", "category", "configuration", "exportedAt", "exportedBy", "workflows"];
 
-    private static readonly string[] ConfigurationFields = ["defaultAssistant", "widgetTimeoutSeconds", "credentials", "assistants", "stores"];
+    private static readonly string[] ConfigurationFields = ["defaultAssistant", "widgetTimeoutSeconds", "credentials", "assistants", "stores", "variables"];
+
+    private static readonly string[] VariableFields = ["name", "type", "value"];
 
     private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "frames", "viewport"];
     private static readonly string[] FrameFields = ["id", "owner", "position", "size", "widgets"];
@@ -138,6 +141,7 @@ internal static class ProjectStructureValidator
             }
         }
 
+        ValidateVariables(configuration, path, issues);
         foreach (var list in new[] { "credentials", "assistants", "stores" })
         {
             if (configuration[list] is not { } node)
@@ -157,6 +161,72 @@ internal static class ProjectStructureValidator
                     "List the names the project may use, or leave the field out to allow all of them."));
             }
         }
+    }
+
+    // The project's variables (R9.8): exported in clear, so a value that looks like a secret stops the import.
+    private static void ValidateVariables(JsonObject configuration, string path, List<ValidationIssue> issues)
+    {
+        if (configuration["variables"] is not { } node)
+        {
+            return;
+        }
+
+        var listPath = Join(path, "variables");
+        if (node is not JsonArray rows)
+        {
+            issues.Add(WrongType(listPath, "a list"));
+            return;
+        }
+
+        if (rows.Count > ProjectVariable.MaxPerProject)
+        {
+            issues.Add(TooMany(listPath, rows.Count, ProjectVariable.MaxPerProject, "variables", "Remove some of them."));
+            return;
+        }
+
+        var read = new List<ProjectVariable>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var rowPath = $"{listPath}[{i}]";
+            if (rows[i] is not JsonObject row)
+            {
+                issues.Add(WrongType(rowPath, "an object"));
+                continue;
+            }
+
+            ReportUnknownFields(row, VariableFields, rowPath, issues);
+            var type = row["type"] is { } typeNode ? VariableTypes.FromJsonName(typeNode is JsonValue text && text.GetValueKind() == JsonValueKind.String ? text.GetValue<string>() : null) : VariableType.Text;
+            if (type is null)
+            {
+                issues.Add(WrongType(Join(rowPath, "type"), "text, longText, number or yesNo"));
+                continue;
+            }
+
+            if (!IsText(row["name"], out var name) || !IsText(row["value"], out var value))
+            {
+                issues.Add(WrongType(Join(rowPath, IsText(row["name"], out _) ? "value" : "name"), "a string"));
+                continue;
+            }
+
+            var variable = new ProjectVariable(name, value) { Type = type.Value };
+            if (variable.Problem() is { } problem)
+            {
+                issues.Add(Error(variable.HoldsSecret() ? IssueCodes.SecretInProperty : IssueCodes.InvalidFieldValue, rowPath, problem, "Correct the variable in the file, then import it again."));
+            }
+
+            read.Add(variable);
+        }
+
+        if (ProjectVariable.ProblemOf(read) is { } together)
+        {
+            issues.Add(Error(IssueCodes.InvalidFieldValue, listPath, together, "Give each variable its own name, and shorten or remove some."));
+        }
+    }
+
+    private static bool IsText(JsonNode? node, out string text)
+    {
+        text = node is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : string.Empty;
+        return node is JsonValue && node.GetValueKind() == JsonValueKind.String;
     }
 
     private static bool IsNeuRailProject(JsonObject project) =>

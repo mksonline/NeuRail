@@ -36,14 +36,14 @@ public sealed partial class ImportDialog : ApiPageBase
 
     /// <summary>Shows the dialog.</summary>
     /// <param name="dialogs">The dialog service.</param>
-    /// <returns>The new project, or <see langword="null"/> when nothing was imported.</returns>
-    public static async Task<ProjectDto?> ShowAsync(IDialogService dialogs)
+    /// <returns>The new project with what the import noted, or <see langword="null"/> when nothing was imported.</returns>
+    public static async Task<ImportResultDto?> ShowAsync(IDialogService dialogs)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true };
         var reference = await dialogs.ShowAsync<ImportDialog>("Import a project", options);
         var result = await reference.Result;
-        return result is { Canceled: false, Data: ProjectDto project } ? project : null;
+        return result is { Canceled: false, Data: ImportResultDto imported } ? imported : null;
     }
 
     /// <summary>One issue as the report's first line: code, severity, position and path.</summary>
@@ -98,9 +98,9 @@ public sealed partial class ImportDialog : ApiPageBase
         }
 
         var result = await Editor.ImportProjectAsync(new ImportDto(_text, anyway), PageToken);
-        if (result.Project is { } project)
+        if (result.Project is not null)
         {
-            Dialog.Close(DialogResult.Ok(project));
+            Dialog.Close(DialogResult.Ok(result));
             return;
         }
 

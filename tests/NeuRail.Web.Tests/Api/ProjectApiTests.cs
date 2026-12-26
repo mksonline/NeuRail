@@ -219,7 +219,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
 
         Assert.Equal(
             [
-                new ProjectWidgetDto("flowchemy.text-input", "Text Input", "TextFields"),
+                new ProjectWidgetDto("flowchemy.start", "Variables", "DataObject"), // stored as Text Input, which became Variables
                 new ProjectWidgetDto("flowchemy.llm-chat", "LLM Chat", "SmartToy"),
                 new ProjectWidgetDto("acme.mystery", "acme.mystery", null),
                 new ProjectWidgetDto("flowchemy.brief", "Brief", "Assignment"),
@@ -275,7 +275,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
         var response = await _client.PutAsJsonAsync($"api/v1/projects/{id}", new ProjectInputDto("Final", "  "), ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Text Input", Assert.Single((await response.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Widgets).Name);
+        Assert.Equal("Variables", Assert.Single((await response.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Widgets).Name);
         var project = (await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{id}", ct))!;
         Assert.Equal("Final", project.Name);
         Assert.Null(project.Description);

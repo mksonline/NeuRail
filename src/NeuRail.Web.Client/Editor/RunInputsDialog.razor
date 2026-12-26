@@ -1,13 +1,14 @@
+@using NeuRail.Core.References
 @using NeuRail.Core.Services
 @using NeuRail.Core.Variables
 
 <MudDialog>
     <DialogContent>
-        <MudText Typo="Typo.body2" Class="mb-3">The workflow's Start asks for these values. They are used for this run only.</MudText>
+        <MudText Typo="Typo.body2" Class="mb-3">The workflow asks for these values before it runs. They are used for this run only.</MudText>
         @foreach (var input in Inputs)
         {
             <div @key="input.Name">
-                @if (input.Type == VariableType.YesNo)
+                @if (input.Type == VariableType.YesNo && !DefaultIsRead(input))
                 {
                     <MudSwitch T="bool" Value="@(_values[input.Name] == "true")" ValueChanged="@(value => _values[input.Name] = value ? "true" : "false")"
                                Color="Color.Primary" Label="@input.Name" id="@($"run-input-{input.Name}")" />
@@ -15,8 +16,9 @@
                 else
                 {
                     <MudTextField T="string" Value="@_values[input.Name]" ValueChanged="@(value => _values[input.Name] = value ?? string.Empty)"
-                                  Label="@(input.Required ? input.Name + " *" : input.Name)" Variant="Variant.Outlined" Immediate="true" MaxLength="RunInput.MaxValueLength"
+                                  Label="@(input.Required ? input.Name + " *" : input.Name)" Variant="Variant.Outlined" Immediate="true" MaxLength="@VariableTypes.MaxLengthOf(input.Type)" Lines="@(input.Type == VariableType.LongText ? 6 : 1)"
                                   InputMode="@(input.Type == VariableType.Number ? InputMode.@decimal : InputMode.text)"
+                                  HelperText="@(DefaultIsRead(input) ? $"Empty: {input.Default}, read when the run starts." : null)"
                                   Error="@(Problem(input) is not null)" ErrorText="@Problem(input)" id="@($"run-input-{input.Name}")" />
                 }
             </div>
@@ -34,7 +36,7 @@
     [CascadingParameter]
     private IMudDialogInstance Dialog { get; set; } = default!;
 
-    /// <summary>The run inputs the workflow's Start widgets declare.</summary>
+    /// <summary>The run inputs the workflow asks for.</summary>
     [Parameter]
     public IReadOnlyList<RunInput> Inputs { get; set; } = [];
 
@@ -60,9 +62,12 @@
     {
         foreach (var input in Inputs)
         {
-            _values[input.Name] = Previous.GetValueOrDefault(input.Name) ?? input.Default ?? (input.Type == VariableType.YesNo ? "false" : string.Empty);
+            _values[input.Name] = Previous.GetValueOrDefault(input.Name) ?? (DefaultIsRead(input) ? string.Empty : input.Default) ?? (input.Type == VariableType.YesNo ? "false" : string.Empty);
         }
     }
+
+    // A default may name a shared variable (R9.9). The server reads it, so the field stays empty and says so.
+    private static bool DefaultIsRead(RunInput input) => input.Default is { } value && ReferenceSyntax.Variable.HasReferences(value);
 
     private bool IsValid => Inputs.All(input => Problem(input) is null);
 

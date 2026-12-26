@@ -1,4 +1,5 @@
 using NeuRail.Core.Model;
+using NeuRail.Core.Variables;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Pages;
 using Microsoft.AspNetCore.Components;
@@ -8,7 +9,7 @@ namespace NeuRail.Web.Client.Components;
 
 /// <summary>
 /// A project's Configuration (R1.24): the default assistant new LLM Chat widgets start with, the time each widget may
-/// take, and the credentials, assistants and document stores the project may use (all, by default). The server checks
+/// take, the variables its workflows share (R9.8), and the credentials, assistants and document stores the project may use (all, by default). The server checks
 /// them before every run (FCH5007). Open it with <see cref="ShowAsync"/>.
 /// </summary>
 public sealed partial class ProjectConfigurationDialog : ApiPageBase
@@ -42,6 +43,8 @@ public sealed partial class ProjectConfigurationDialog : ApiPageBase
 
     private IReadOnlyList<string>? Stores { get; set; }
 
+    private IReadOnlyList<ProjectVariable> Variables { get; set; } = [];
+
     /// <summary>Opens the dialog and waits for the user.</summary>
     /// <param name="dialogs">The dialog service.</param>
     /// <param name="project">The project.</param>
@@ -61,7 +64,7 @@ public sealed partial class ProjectConfigurationDialog : ApiPageBase
             { dialog => dialog.AllAssistants, Sorted(assistants) },
             { dialog => dialog.AllStores, Sorted(stores) },
         };
-        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
         var reference = await dialogs.ShowAsync<ProjectConfigurationDialog>($"Configuration of {project.Name}", parameters, options);
         var result = await reference.Result;
         return result is { Canceled: false, Data: ProjectDto saved } ? saved : null;
@@ -83,6 +86,7 @@ public sealed partial class ProjectConfigurationDialog : ApiPageBase
         Credentials = configuration.Credentials;
         Assistants = configuration.Assistants;
         Stores = configuration.Stores;
+        Variables = configuration.Variables ?? [];
     }
 
     /// <inheritdoc />
@@ -102,6 +106,7 @@ public sealed partial class ProjectConfigurationDialog : ApiPageBase
                 Credentials = Credentials,
                 Assistants = Assistants,
                 Stores = Stores,
+                Variables = Variables.Count == 0 ? null : Variables,
             };
             Dialog.Close(DialogResult.Ok(await Api.ConfigureProjectAsync(Project.Id, configuration, PageToken)));
         },
@@ -109,5 +114,6 @@ public sealed partial class ProjectConfigurationDialog : ApiPageBase
         "widgetTimeoutSeconds",
         "credentials",
         "assistants",
-        "stores");
+        "stores",
+        "variables");
 }

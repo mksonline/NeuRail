@@ -49,12 +49,12 @@ public sealed class ShownResultsTests
         var widget = Widget(Port("a"), Port("b"));
         var settings = new ResultSettings { Name = " All ", Outputs = new Dictionary<string, string> { ["a"] = " Mine ", ["b"] = " " } };
 
-        Assert.Equal([("Mine", true), ("All", true)], ShownResults.Of(widget, settings, _ => false, false).Select(shown => (shown.Name, shown.Asked)));
-        Assert.Equal([("All", false)], ShownResults.Of(widget, new ResultSettings { Name = " All " }, _ => false, false).Select(shown => (shown.Name, shown.Asked)));
+        Assert.Equal([("Mine", true), ("All", true)], ShownResults.Of(widget, null, settings, _ => false, false).Select(shown => (shown.Name, shown.Asked)));
+        Assert.Equal([("All", false)], ShownResults.Of(widget, null, new ResultSettings { Name = " All " }, _ => false, false).Select(shown => (shown.Name, shown.Asked)));
     }
 
     private static IEnumerable<string> Shown(WidgetDescriptor widget, ResultSettings? settings = null, string[]? linked = null, bool insideFrame = false) =>
-        ShownResults.Of(widget, settings, port => linked?.Contains(port) == true, insideFrame).Select(shown => shown.Port.Id);
+        ShownResults.Of(widget, null, settings, port => linked?.Contains(port) == true, insideFrame).Select(shown => shown.Port.Id);
 
     private static PortDescriptor Port(string id, string dataType = "text") => new(id, id, dataType, false, false, null);
 

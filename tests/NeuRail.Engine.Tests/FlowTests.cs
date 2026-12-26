@@ -5,6 +5,7 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Engine.Tests.SampleWidgets;
 using NeuRail.Widgets.Flow;
+using NeuRail.Widgets.Inputs;
 using static NeuRail.Engine.Tests.Workflows;
 
 namespace NeuRail.Engine.Tests;
@@ -15,7 +16,7 @@ public sealed class FlowTests
     private static readonly WidgetCatalog FlowCatalog = new(
     [
         typeof(SourceWidget), typeof(UpperWidget), typeof(SinkWidget), typeof(JoinWidget), typeof(RejectWidget), typeof(TableWidget),
-        typeof(IfElseWidget), typeof(ForEachWidget), typeof(StartWidget), typeof(QueryWidget),
+        typeof(IfElseWidget), typeof(ForEachWidget), typeof(VariablesWidget), typeof(QueryWidget),
     ]);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -98,11 +99,16 @@ public sealed class FlowTests
         Assert.Equal("condition", Assert.Single(events.OfType<WidgetFailed>()).Property);
     }
 
-    [Fact]
-    public async Task Start_RunInputs_BecomeVariablesBeforeOtherWidgets()
+    private static WidgetNode Asks(params (string Name, string Type, bool Required, string? Value)[] rows) => Node("start", VariablesWidget.TypeId, new JsonObject
     {
-        // Start is listed last, yet it runs first, so the condition can read its input.
-        var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required", ["who"] = "text = team" } });
+        ["rows"] = new JsonArray([.. rows.Select(row => (JsonNode)new JsonObject { ["name"] = row.Name, ["type"] = row.Type, ["from"] = "run", ["required"] = row.Required, ["value"] = row.Value })]),
+    });
+
+    [Fact]
+    public async Task Variables_RunInputs_BecomeVariablesBeforeOtherWidgets()
+    {
+        // Variables is listed last, yet it runs first, so the condition can read its input.
+        var start = Asks(("margin", "number", true, null), ("who", "text", false, "team"));
         var workflow = Workflow(
             [If("if", "$var:margin < 0.10"), Shows("review", "Review"), start],
             ("if.yes", "review.text"));
@@ -116,11 +122,11 @@ public sealed class FlowTests
     }
 
     [Theory]
-    [InlineData(null, "The run input margin has no value.")]
-    [InlineData("abc", "The run input margin must be a number, written with a dot, such as 0.10.")]
-    public async Task Start_MissingOrWrongInput_Fails(string? value, string message)
+    [InlineData(null, "margin has no value.")]
+    [InlineData("abc", "The value of margin must be a number, written with a dot, such as 0.10.")]
+    public async Task Variables_MissingOrWrongInput_Fails(string? value, string message)
     {
-        var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required" } });
+        var start = Asks(("margin", "number", true, null));
         var inputs = value is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["margin"] = value };
 
         var events = await Harness().RunAsync(Workflow([start]), new RunOptions { Inputs = inputs }, Token);
@@ -129,10 +135,10 @@ public sealed class FlowTests
     }
 
     [Fact]
-    public async Task Start_WithTheStepCache_RunsAgainForNewInputs()
+    public async Task Variables_WithTheStepCache_RunsAgainForNewInputs()
     {
-        // Security review (M11.1): a cached Start wouldn't set its variables, and its key holds no run input.
-        var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["margin"] = "number, required" } });
+        // Security review (M11.1): a cached Variables wouldn't set its variables, and its key holds no run input.
+        var start = Asks(("margin", "number", true, null));
         var workflow = Workflow(
             [start, If("if", "$var:margin < 0.10"), Shows("review", "Review")],
             ("if.yes", "review.text"));
@@ -245,7 +251,7 @@ public sealed class FlowTests
     [Fact]
     public async Task Query_VariableFill_IsBoundAndKeysTheStepCache()
     {
-        var start = Node("start", StartWidget.TypeId, new JsonObject { ["inputs"] = new JsonObject { ["client"] = "text, required" } });
+        var start = Asks(("client", "text", true, null));
         var workflow = Workflow(
             [start, Node("q", "test.query", new JsonObject { ["query"] = "SELECT a FROM t WHERE client LIKE '%$var:client%'" }), Node("s", "test.sink")],
             ("q.text", "s.text"));
@@ -509,20 +515,19 @@ public sealed class FlowTests
     }
 
     [Fact]
-    public void Start_TwoAskForOneInput_IsFch2010()
+    public void Variables_TwoSetOneName_IsFch2010()
     {
         var workflow = Core.Serialization.ProjectSerializer.Read(TestKit.Fixtures.ReadBroken(IssueCodes.DuplicateRunInput)).Project!.Workflows[0];
 
         var issues = new WorkflowValidator(FlowCatalog).Validate(workflow);
 
-        Assert.Contains(issues, issue => issue.Code == IssueCodes.DuplicateRunInput && issue.Path == "widgets[1].properties.inputs");
+        Assert.Contains(issues, issue => issue.Code == IssueCodes.DuplicateRunInput && issue.Path == "widgets[1].properties.rows");
     }
 
     [Fact]
     public async Task FlowShapesFixture_RunsDemoStep11()
     {
-        var catalog = new WidgetCatalog([typeof(StartWidget), typeof(IfElseWidget), typeof(ForEachWidget),
-            typeof(Widgets.Inputs.TextInputWidget), typeof(Widgets.Prompts.BriefWidget)]);
+        var catalog = new WidgetCatalog([typeof(VariablesWidget), typeof(IfElseWidget), typeof(ForEachWidget), typeof(Widgets.Prompts.BriefWidget)]);
         var workflow = Core.Serialization.ProjectSerializer.Read(TestKit.Fixtures.Read(TestKit.Fixtures.FlowShapes)).Project!.Workflows[0];
 
         var events = await new EngineHarness(catalog: catalog).RunAsync(workflow, Token);

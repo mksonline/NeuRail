@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using NeuRail.Core.Data;
 using NeuRail.Core.Model;
 
@@ -24,6 +25,7 @@ public static class ShownResults
 
     /// <summary>Finds the outputs a node shows.</summary>
     /// <param name="descriptor">The widget type.</param>
+    /// <param name="properties">The node's property values, which an output per variable follows.</param>
     /// <param name="settings">The node's settings, or <see langword="null"/> for the default.</param>
     /// <param name="isLinked">Whether an output has a link, by port id.</param>
     /// <param name="insideFrame">Whether the node is a step inside a frame, which never shows by itself.</param>
@@ -31,7 +33,8 @@ public static class ShownResults
     /// The outputs to show. By itself a widget shows its main output while nothing is linked to it; not one that sets run
     /// variables, whose values are read by name, nor an ontology, which describes data and isn't a result.
     /// </returns>
-    public static IReadOnlyList<ShownResult> Of(WidgetDescriptor descriptor, ResultSettings? settings, Func<string, bool> isLinked, bool insideFrame)
+    public static IReadOnlyList<ShownResult> Of(
+        WidgetDescriptor descriptor, JsonObject? properties, ResultSettings? settings, Func<string, bool> isLinked, bool insideFrame)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(isLinked);
@@ -43,7 +46,7 @@ public static class ShownResults
         var name = string.IsNullOrWhiteSpace(settings?.Name) ? null : settings.Name.Trim();
         if (settings?.Outputs is { Count: > 0 } named)
         {
-            return [.. descriptor.Outputs.Where(port => named.ContainsKey(port.Id))
+            return [.. descriptor.OutputsOf(properties).Where(port => named.ContainsKey(port.Id))
                 .Select(port => new ShownResult(port, string.IsNullOrWhiteSpace(named[port.Id]) ? name : named[port.Id].Trim(), true))];
         }
 

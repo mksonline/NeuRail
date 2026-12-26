@@ -187,14 +187,17 @@ public static class BonusDemo
         Widgets =
         [
             Node("employees", "flowchemy.data-table", "Employees", 60, 40, OnTheDatabase("Employees")),
-            Node("question", "flowchemy.text-input", "Question", 480, 40, new JsonObject { ["value"] = Question }),
+            Variables("question", 480, 40, "Question", Question),
             Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }) with { Result = new ResultSettings { Name = "Chat's answer" } },
         ],
-        Links = [new Link("employees.source", "chat.tables"), new Link("question.text", "chat.question")],
+        Links = [new Link("employees.source", "chat.tables"), new Link("question.question", "chat.question")],
     };
 
     private static JsonObject OnTheDatabase(string table) =>
         new() { ["connection"] = DatabaseCredential, ["tableName"] = table, ["ontology"] = $"$onto:{OntologyName}" };
+
+    private static WidgetNode Variables(string id, double x, double y, string name, string value) =>
+        Node(id, "flowchemy.start", null, x, y, new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = name, ["value"] = value }) }) with { Version = 2 };
 
     private static WidgetNode Node(string id, string type, string? label, double x, double y, JsonObject properties) =>
         new() { Id = id, Type = type, Version = 1, Label = label, Position = new Position(x, y), Properties = properties };

@@ -48,7 +48,7 @@ public static class IssueCodes
     /// </summary>
     public const string FrameOverlap = "FCH2009";
 
-    /// <summary>FCH2010: two Start widgets of a workflow ask for a run input with the same name (DEC-074).</summary>
+    /// <summary>FCH2010: two Variables widgets of a workflow set the same variable when the run starts (DEC-074, DEC-169).</summary>
     public const string DuplicateRunInput = "FCH2010";
 
     /// <summary>FCH3001: a widget type this installation doesn't have.</summary>

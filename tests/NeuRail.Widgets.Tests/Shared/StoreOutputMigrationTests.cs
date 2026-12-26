@@ -18,7 +18,7 @@ namespace NeuRail.Widgets.Tests.Shared;
 public sealed class StoreOutputMigrationTests
 {
     private static readonly IReadOnlyList<IWidgetMigration> Migrations =
-        [.. new ServiceCollection().AddNeuRailWidgets(typeof(TextInputWidget).Assembly).BuildServiceProvider().GetServices<IWidgetMigration>()];
+        [.. new ServiceCollection().AddNeuRailWidgets(typeof(VariablesWidget).Assembly).BuildServiceProvider().GetServices<IWidgetMigration>()];
 
     private static ProjectReadOptions Options => new() { Migrations = Migrations };
 
@@ -28,7 +28,7 @@ public sealed class StoreOutputMigrationTests
         var read = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1), Options);
 
         var workflow = Assert.Single(read.Project!.Workflows);
-        Assert.Equal(7, read.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated && issue.Severity == IssueSeverity.Info)); // And its two Text Outputs went (R9.5).
+        Assert.Equal(8, read.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated && issue.Severity == IssueSeverity.Info)); // And its two Text Outputs went (R9.5), its Text Input is Variables (R9.12).
         Assert.DoesNotContain(read.Issues, issue => issue.Severity == IssueSeverity.Error);
         Assert.Equal(1, Node(workflow, "save").Version); // Save to Store only gained an input
 

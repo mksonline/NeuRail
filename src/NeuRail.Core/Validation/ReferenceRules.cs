@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
 using NeuRail.Core.References;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Validation;
@@ -72,6 +73,18 @@ public static class ReferenceRules
         JsonObject pairs => pairs.Select(pair => pair.Value).OfType<JsonValue>().Where(text => text.GetValueKind() == JsonValueKind.String).Select(text => text.GetValue<string>()),
         _ => [],
     };
+
+    /// <summary>The issue for a row of Variables whose value the project or the workspace doesn't have (R9.9).</summary>
+    /// <param name="row">The row, from the project or the workspace.</param>
+    /// <param name="severity">An error where it stops a run; a warning on import.</param>
+    /// <returns>The issue, without a path.</returns>
+    public static ValidationIssue MissingShared(VariableRow row, IssueSeverity severity = IssueSeverity.Error)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.From == VariableSource.Project
+            ? new ValidationIssue(IssueCodes.VariableNotFound, severity, $"The project has no variable named {row.Name}.", "Add it in the project's Configuration, or take the value from somewhere else.")
+            : new ValidationIssue(IssueCodes.VariableNotFound, severity, $"The workspace has no variable named {row.Name} with a value.", "Add it on the Variables page, or take the value from somewhere else.");
+    }
 
     /// <summary>The issue for a reference to a name the workspace doesn't have.</summary>
     /// <param name="syntax">The reference's sign.</param>

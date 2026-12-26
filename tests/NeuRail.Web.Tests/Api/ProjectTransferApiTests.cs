@@ -75,7 +75,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
 
         Assert.Null(result.Project);
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.UnknownWidgetType);
-        Assert.Equal((IssueSeverity.Error, "workflows[0].widgets[1].type", 29, 11), (issue.Severity, issue.Path, issue.Line, issue.Column));
+        Assert.Equal((IssueSeverity.Error, "workflows[0].widgets[1].type", 34, 11), (issue.Severity, issue.Path, issue.Line, issue.Column));
         Assert.Contains("flowchemy.brief", issue.Recommendation, StringComparison.Ordinal);
         Assert.Equal(0, await ProjectCountAsync());
     }
@@ -221,8 +221,8 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         Assert.DoesNotContain(key, body, StringComparison.Ordinal);
         Assert.Contains(IssueCodes.SecretInProperty, body, StringComparison.Ordinal);
         using var problem = System.Text.Json.JsonDocument.Parse(body);
-        Assert.Contains("the property \"value\" holds what looks like a secret", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
-        Assert.Contains("workflows[0].widgets[0].properties.value", body, StringComparison.Ordinal);
+        Assert.Contains("the property \"rows\" holds what looks like a secret", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("workflows[0].widgets[0].properties.rows", body, StringComparison.Ordinal);
         Assert.Equal(["Hello World"], await AuditSubjectsAsync(AuditEventTypes.ProjectExportRefused));
         Assert.Empty(await AuditSubjectsAsync(AuditEventTypes.ProjectExported));
     }
@@ -272,7 +272,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     [Theory]
     [InlineData(IssueCodes.FrameWidgetUnknown, "workflows[0].frames[0].widgets[0]", 15)]
     [InlineData(IssueCodes.FrameOverlap, "workflows[0].frames[1].widgets[0]", 18)]
-    [InlineData(IssueCodes.DuplicateRunInput, "workflows[0].widgets[1].properties.inputs", 12)]
+    [InlineData(IssueCodes.DuplicateRunInput, "workflows[0].widgets[1].properties.rows", 12)]
     public async Task Import_BrokenFrameOrRunInput_IsAnErrorAtItsLine(string code, string path, int line)
     {
         var result = await ImportAsync(Fixtures.ReadBroken(code), importAnyway: true);
@@ -285,12 +285,12 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     [Fact]
     public async Task Import_FrameLinkThatDoesntFit_IsFch4010AtItsLine()
     {
-        var text = Fixtures.Read(Fixtures.FlowShapes).Replace("\"from\": \"contracts.text\"", "\"from\": \"line.prompt\"", StringComparison.Ordinal);
+        var text = Fixtures.Read(Fixtures.FlowShapes).Replace("\"from\": \"start.contracts\"", "\"from\": \"line.prompt\"", StringComparison.Ordinal);
 
         var result = await ImportAsync(text, importAnyway: true);
 
         var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.InvalidFrame);
-        Assert.Equal(("workflows[0].links[0]", 88), (issue.Path, issue.Line));
+        Assert.Equal(("workflows[0].links[0]", 86), (issue.Path, issue.Line));
     }
 
     [Fact]
@@ -437,7 +437,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     {
         var result = await ImportAsync(Fixtures.Read(Fixtures.StoreOutputsV1), importAnyway: true);
 
-        Assert.Equal(7, result.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated));
+        Assert.Equal(8, result.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated));
         var workflow = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{result.Project!.Id}/workflows/main", Ct))!.Document;
         var deck = workflow.Widgets.Single(node => node.Id == "deck");
         Assert.Equal((2, "steering-q3.pptx"), (deck.Version, deck.Properties!["fileName"]!.GetValue<string>()));
@@ -457,7 +457,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
 
         var workflow = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", Ct))!.Document;
 
-        Assert.All(workflow.Widgets.Where(node => node.Type != "flowchemy.text-input" && node.Type != "flowchemy.save-to-store"), node => Assert.Equal(2, node.Version));
+        Assert.All(workflow.Widgets.Where(node => node.Type != "flowchemy.save-to-store"), node => Assert.Equal(2, node.Version));
         Assert.Equal(5, workflow.Widgets.Count(node => node.Id.EndsWith("-save", StringComparison.Ordinal)));
     }
 
@@ -474,19 +474,19 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         var storedAfterOpen = await StoredWorkflowAsync(id);
         var again = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
 
-        Assert.Equal(7, opened.Upgrades.Count);
+        Assert.Equal(8, opened.Upgrades.Count);
         Assert.All(opened.Upgrades, note => Assert.Equal(IssueCodes.WidgetMigrated, note.Code));
         Assert.Equal(["deck-save", "video"], opened.Upgrades.Where(note => note.Message.Contains("was removed", StringComparison.Ordinal)).Select(note => note.Target?.WidgetId));
         Assert.All(opened.Upgrades.Where(note => !note.Message.Contains("was removed", StringComparison.Ordinal)), note =>
         {
             Assert.Equal(IssueCodes.WidgetMigrated, note.Code);
             Assert.Equal(IssueSeverity.Info, note.Severity);
-            Assert.Contains("was version 1 and is now version 2.", note.Message, StringComparison.Ordinal);
+            Assert.Contains(note.Target?.WidgetId == "storyboard" ? "(flowchemy.text-input) is now flowchemy.start, version 2." : "was version 1 and is now version 2.", note.Message, StringComparison.Ordinal);
             Assert.Equal(2, opened.Document.Widgets.Single(node => node.Id == note.Target?.WidgetId).Version);
         });
         Assert.Contains(opened.Upgrades, note => note.Target?.WidgetId == "deck" && note.Message.Contains("Save to Store", StringComparison.Ordinal));
         Assert.Equal(WorkflowSerializer.Write(old), storedAfterOpen);
-        Assert.Equal(7, again.Upgrades.Count);
+        Assert.Equal(8, again.Upgrades.Count);
 
         Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync($"api/v1/projects/{id}/workflows/main", new WorkflowSaveDto(opened.Version, opened.Document), Ct)).StatusCode);
         var saved = (await _client.GetFromJsonAsync<WorkflowDto>($"api/v1/projects/{id}/workflows/main", JsonSerializerOptions.Web, Ct))!;
@@ -516,7 +516,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
         var check = (await response.Content.ReadFromJsonAsync<CheckResultDto>(JsonSerializerOptions.Web, Ct))!;
 
         var notes = check.Issues.Where(item => item.Code == IssueCodes.WidgetMigrated).ToList();
-        Assert.Equal(7, notes.Count);
+        Assert.Equal(8, notes.Count);
         Assert.Contains(notes, note => note.Target?.WidgetId == "deck");
         Assert.Equal(5, check.Upgrades.Count); // The two Text Outputs have no newer version: they went.
     }

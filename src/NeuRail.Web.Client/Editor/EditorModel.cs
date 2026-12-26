@@ -317,7 +317,7 @@ public sealed partial class EditorModel
             return "That widget isn't on the canvas any more.";
         }
 
-        var output = source.Descriptor?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
+        var output = source.Outputs.FirstOrDefault(port => port.Id == from.PortId);
         var input = target.Descriptor?.Inputs.FirstOrDefault(port => port.Id == to.PortId);
         if (output is null || input is null)
         {
@@ -562,7 +562,7 @@ public sealed partial class EditorModel
     }
 
     private PortDescriptor? OutputOf(PortAddress from) =>
-        Find(from.WidgetId)?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
+        Find(from.WidgetId)?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
 
     /// <summary>Snaps a canvas coordinate to the grid.</summary>
     /// <param name="value">The coordinate.</param>

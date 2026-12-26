@@ -408,7 +408,7 @@ internal sealed class FrameRunner(WorkflowRunner runner, StepExecutor steps, Dat
         {
             state.Stopped.Remove(member.Id);
             state.NotTaken.Remove(member.Id);
-            foreach (var port in member.Descriptor.Outputs)
+            foreach (var port in member.Outputs)
             {
                 state.Outputs.Remove((member.Id, port.Id));
             }

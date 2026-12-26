@@ -52,7 +52,7 @@ public sealed partial class EditorModel
 
     private bool ShowsResult(EditorNode node, ResultSettings? settings) => node.Descriptor is { } descriptor
         && (settings?.Show ?? (descriptor.PublishesResult || ShownResults.Of(
-            descriptor, settings, port => _links.Exists(link => link.From.WidgetId == node.Id && link.From.PortId == port), FrameHolding(node.Id) is not null).Count > 0));
+            descriptor, node.Properties, settings, port => _links.Exists(link => link.From.WidgetId == node.Id && link.From.PortId == port), FrameHolding(node.Id) is not null).Count > 0));
 
     private void SetResult(EditorNode node, ResultSettings settings)
     {

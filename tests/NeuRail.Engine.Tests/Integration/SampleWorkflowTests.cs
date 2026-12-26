@@ -91,7 +91,7 @@ public sealed class SampleWorkflowTests
         Assert.True(read.Succeeded, string.Join("; ", read.Issues.Select(issue => issue.Message)));
 
         var services = new ServiceCollection()
-            .AddNeuRailWidgets(typeof(TextInputWidget).Assembly)
+            .AddNeuRailWidgets(typeof(VariablesWidget).Assembly)
             .AddNeuRailEngine()
             .AddSingleton<IChatClientProvider>(new EchoChatClientProvider())
             .AddSingleton<IFileStore>(new InMemoryFileStore())

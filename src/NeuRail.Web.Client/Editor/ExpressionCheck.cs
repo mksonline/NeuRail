@@ -45,8 +45,9 @@ public static class ExpressionCheck
         var problems = analysis.Problems.Select(problem => ReferenceRules.Unreadable(property, problem)).ToList();
         if (names.Loaded)
         {
+            var known = names.AllVariables;
             problems.AddRange(analysis.Variables
-                .Where(name => !names.Variables.Contains(name) && !set.Contains(name))
+                .Where(name => !known.Contains(name) && !set.Contains(name))
                 .Select(name => ReferenceRules.Missing(ReferenceSyntax.Variable, name).AtPath(property.Id)));
         }
 

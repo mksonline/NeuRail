@@ -220,10 +220,10 @@ public sealed class WorkflowVersionApiTests : IAsyncLifetime
     private static WidgetNode Text(string id, string text) => new()
     {
         Id = id,
-        Type = "flowchemy.text-input",
-        Version = 1,
+        Type = "flowchemy.start",
+        Version = 2,
         Position = new Position(100, 100),
-        Properties = new JsonObject { ["text"] = text },
+        Properties = new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = text }) },
     };
 
     private async Task<int> SaveAsync(int version, WorkflowDocument document)

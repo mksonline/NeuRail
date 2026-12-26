@@ -11,7 +11,7 @@ public sealed class BuiltInWidgetsTests
     [Fact]
     public void Catalog_WidgetsAssembly_HasTheBuiltInWidgets()
     {
-        var catalog = WidgetCatalog.FromAssemblies([typeof(TextInputWidget).Assembly]);
+        var catalog = WidgetCatalog.FromAssemblies([typeof(VariablesWidget).Assembly]);
 
         Assert.Equal(
             [
@@ -38,11 +38,10 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.save-to-store", "Save to Store", "Outputs"),
                 ("flowchemy.set-variable", "Set Variable", "Logic"),
                 ("flowchemy.spreadsheet-writer", "Spreadsheet Writer", "Outputs"),
-                ("flowchemy.start", "Start", "Flow"),
-                ("flowchemy.text-input", "Text Input", "Inputs"),
+                ("flowchemy.start", "Variables", "Inputs"),
             ],
             catalog.Descriptors.Select(descriptor => (descriptor.TypeId, descriptor.Name, descriptor.Category)).OrderBy(widget => widget.TypeId, StringComparer.Ordinal));
-        var migrations = new ServiceCollection().AddNeuRailWidgets(typeof(TextInputWidget).Assembly).BuildServiceProvider().GetServices<IWidgetMigration>().ToList();
+        var migrations = new ServiceCollection().AddNeuRailWidgets(typeof(VariablesWidget).Assembly).BuildServiceProvider().GetServices<IWidgetMigration>().ToList();
         Assert.All(catalog.Descriptors, descriptor =>
         {
             // A widget past version 1 upgrades from every earlier version (DEC-099).
@@ -53,7 +52,7 @@ public sealed class BuiltInWidgetsTests
             Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
         });
         Assert.Equal(
-            ["flowchemy.audio-narration", "flowchemy.brief", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.presentation", "flowchemy.spreadsheet-writer"],
+            ["flowchemy.audio-narration", "flowchemy.brief", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.presentation", "flowchemy.spreadsheet-writer", "flowchemy.start"],
             catalog.Descriptors.Where(descriptor => descriptor.Version == 2).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
     }
 
@@ -62,7 +61,7 @@ public sealed class BuiltInWidgetsTests
     {
         // R4.18–R4.20: the snapshot of every built-in widget's category order, audience and keywords. Keywords are
         // true ones: Data Table claims Excel since it reads its sheets (M18), and "sql" is the start of two of its words.
-        var catalog = WidgetCatalog.FromAssemblies([typeof(TextInputWidget).Assembly]);
+        var catalog = WidgetCatalog.FromAssemblies([typeof(VariablesWidget).Assembly]);
 
         Assert.Equal(
             [
@@ -89,8 +88,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.save-to-store", 9, "everyone", "save, deliver, file, write, document store"),
                 ("flowchemy.set-variable", 7, "everyone", "assign, expression, var, value"),
                 ("flowchemy.spreadsheet-writer", 9, "everyone", "excel, xlsx, csv, workbook, sheet, export"),
-                ("flowchemy.start", 0, "everyone", "begin, run inputs, variables, parameters, form"),
-                ("flowchemy.text-input", 1, "everyone", "string, fixed text, constant, note"),
+                ("flowchemy.start", 1, "everyone", "start, run inputs, text input, fixed text, constant, note, parameters, form"),
             ],
             catalog.Descriptors
                 .OrderBy(descriptor => descriptor.TypeId, StringComparer.Ordinal)

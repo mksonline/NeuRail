@@ -78,6 +78,37 @@ public sealed class FlowRunApiTests : IAsyncLifetime
         Assert.True(errors.TryGetProperty("inputs", out _), why);
     }
 
+    // R9.8, R9.9: a workflow reads the project's variable with no widget at all, before the workspace's of that name.
+    [Fact]
+    public async Task Run_ProjectVariable_IsReadBeforeTheWorkspaces()
+    {
+        await _client.PostAsJsonAsync("api/v1/variables", new VariableInputDto("Region", VariableKind.Static, "workspace"), Ct);
+        var workflow = Review with { Widgets = [Node("say", "flowchemy.brief", new JsonObject { ["brief"] = "$var:Region" }) with { Version = 2 }], Links = [] };
+        var before = await RunAsync(new RunRequestDto(workflow));
+
+        var saved = await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/configuration", new ProjectConfiguration { Variables = [new("region", "project")] }, Ct);
+        var after = await RunAsync(new RunRequestDto(workflow));
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(("workspace", "project"), (Text(before), Text(after)));
+
+        static string? Text(List<RunEvent> events) => Assert.Single(events.OfType<ResultPublished>()).Value?.ToString();
+    }
+
+    // R9.11: only a value asked for as long text may be longer than 4,000 characters.
+    [Theory]
+    [InlineData("longText", HttpStatusCode.OK)]
+    [InlineData("text", HttpStatusCode.BadRequest)]
+    public async Task Run_AnswerOver4000Characters_OnlyForLongText(string type, HttpStatusCode status)
+    {
+        var rows = new JsonArray(new JsonObject { ["name"] = "Policy", ["type"] = type, ["from"] = "run" });
+        var workflow = Review with { Widgets = [Node("start", "flowchemy.start", new JsonObject { ["rows"] = rows }) with { Version = 2 }], Links = [] };
+
+        var response = await _client.PostAsJsonAsync(RunPath(), new RunRequestDto(workflow, Inputs: new Dictionary<string, string> { ["Policy"] = new('a', 5_000) }), Ct);
+
+        Assert.Equal(status, response.StatusCode);
+    }
+
     [Fact]
     public async Task Run_RunInputsSignedOut_Is401()
     {

@@ -54,6 +54,14 @@ public sealed class ProjectStructureTests
         ["assistants with a number"] = (p => p["configuration"] = new JsonObject { ["assistants"] = new JsonArray(1) }, IssueCodes.InvalidFieldValue, "configuration.assistants"),
         ["stores with an empty name"] = (p => p["configuration"] = new JsonObject { ["stores"] = new JsonArray("") }, IssueCodes.InvalidFieldValue, "configuration.stores"),
         ["stores too many"] = (p => p["configuration"] = new JsonObject { ["stores"] = new JsonArray([.. Enumerable.Range(0, 201).Select(i => (JsonNode)$"s{i}")]) }, IssueCodes.InvalidFieldValue, "configuration.stores"),
+        ["variables not a list"] = (p => p["configuration"] = new JsonObject { ["variables"] = "x" }, IssueCodes.InvalidFieldValue, "configuration.variables"),
+        ["variables too many"] = (p => p["configuration"] = new JsonObject { ["variables"] = new JsonArray([.. Enumerable.Range(0, 101).Select(i => (JsonNode)new JsonObject { ["name"] = $"V{i}", ["value"] = "1" })]) }, IssueCodes.TooLargeOrTooDeep, "configuration.variables"),
+        ["variable twice"] = (p => p["configuration"] = Variables(("Region", "1"), ("region", "2")), IssueCodes.InvalidFieldValue, "configuration.variables"),
+        ["variable with a wrong name"] = (p => p["configuration"] = Variables(("a b", "1")), IssueCodes.InvalidFieldValue, "configuration.variables[0]"),
+        ["variable that refers"] = (p => p["configuration"] = Variables(("Region", "$api:Key")), IssueCodes.InvalidFieldValue, "configuration.variables[0]"),
+        ["variable with a secret"] = (p => p["configuration"] = Variables(("Region", "sk-abcdefghijklmnopqrstuvwx")), IssueCodes.SecretInProperty, "configuration.variables[0]"),
+        ["variable without a value"] = (p => p["configuration"] = new JsonObject { ["variables"] = new JsonArray(new JsonObject { ["name"] = "Region" }) }, IssueCodes.InvalidFieldValue, "configuration.variables[0].value"),
+        ["variable of an unknown type"] = (p => p["configuration"] = new JsonObject { ["variables"] = new JsonArray(new JsonObject { ["name"] = "Region", ["type"] = "date", ["value"] = "1" }) }, IssueCodes.InvalidFieldValue, "configuration.variables[0].type"),
         ["schema not text"] = (p => p["$schema"] = 5, IssueCodes.InvalidFieldValue, "$schema"),
         ["workflows missing"] = (p => p.Remove("workflows"), IssueCodes.RequiredFieldMissing, "workflows"),
         ["workflows empty"] = (p => p["workflows"] = new JsonArray(), IssueCodes.RequiredFieldMissing, "workflows"),
@@ -244,4 +252,7 @@ public sealed class ProjectStructureTests
     }
 
     private static JsonObject FirstLink(JsonObject project) => Workflow(project)["links"]![0]!.AsObject();
+
+    private static JsonObject Variables(params (string Name, string Value)[] variables) =>
+        new() { ["variables"] = new JsonArray([.. variables.Select(variable => (JsonNode)new JsonObject { ["name"] = variable.Name, ["value"] = variable.Value })]) };
 }

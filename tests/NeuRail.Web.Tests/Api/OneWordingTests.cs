@@ -164,7 +164,7 @@ public sealed class OneWordingTests : IAsyncLifetime
         {
             Id = "main",
             Name = "Main",
-            Widgets = [Node("in", "flowchemy.text-input", new JsonObject { ["value"] = "Hi" }), .. made.Widgets],
+            Widgets = [Node("in", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = "Hi" }) }) with { Version = 2 }, .. made.Widgets],
             Links = made.Links,
             Frames = made.Frames,
         };

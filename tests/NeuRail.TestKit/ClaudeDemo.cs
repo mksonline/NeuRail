@@ -163,10 +163,10 @@ public static class ClaudeDemo
         Name = "1 Claude in LLM Chat",
         Widgets =
         [
-            Node("question", "flowchemy.text-input", "Question", 80, 120, new JsonObject { ["value"] = "In two sentences: what is a visual workflow builder good for?" }),
+            Variables("question", 80, 120, "Question", "In two sentences: what is a visual workflow builder good for?"),
             Node("claude", "flowchemy.llm-chat", "Claude", 380, 120, OnClaude()) with { Result = new ResultSettings { Name = "Claude's answer" } },
         ],
-        Links = [new Link("question.text", "claude.prompt")],
+        Links = [new Link("question.question", "claude.prompt")],
     };
 
     private static WorkflowDocument Agent() => new()
@@ -175,13 +175,10 @@ public static class ClaudeDemo
         Name = "2 An agent with tools",
         Widgets =
         [
-            Node("question", "flowchemy.text-input", "Question", 80, 120, new JsonObject
-            {
-                ["value"] = "Look up order 1042. If it is late, add a note to it that the customer must be told the new date. Then say what you found and what you did.",
-            }),
+            Variables("question", 80, 120, "Question", "Look up order 1042. If it is late, add a note to it that the customer must be told the new date. Then say what you found and what you did."),
             Node("agent", "flowchemy.agent", "Order agent", 380, 120, OnClaude(new JsonObject { ["tools"] = new JsonArray("find_order", "add_note") })) with { Result = new ResultSettings { Name = "The agent's answer" } },
         ],
-        Links = [new Link("question.text", "agent.question")],
+        Links = [new Link("question.question", "agent.question")],
     };
 
     private static WorkflowDocument Lead() => new()
@@ -190,10 +187,7 @@ public static class ClaudeDemo
         Name = "3 A lead with helpers",
         Widgets =
         [
-            Node("task", "flowchemy.text-input", "Task", 80, 160, new JsonObject
-            {
-                ["value"] = "Find out whether order 1042 is late. If it is, have a note added to it that the customer must be told the new date. Then say who did what.",
-            }),
+            Variables("task", 80, 160, "Task", "Find out whether order 1042 is late. If it is, have a note added to it that the customer must be told the new date. Then say who did what."),
             Node("lead", "flowchemy.lead-agent", "Lead", 380, 160, OnClaude()) with { Result = new ResultSettings { Name = "The lead's answer" } },
             Node("clerk", "flowchemy.agent", "Order clerk", 420, 420, OnClaude(new JsonObject
             {
@@ -208,7 +202,7 @@ public static class ClaudeDemo
         ],
         Links =
         [
-            new Link("task.text", "lead.task"),
+            new Link("task.task", "lead.task"),
             new Link("lead.toHelpers", "clerk.question"), new Link("clerk.answer", "lead.fromHelpers"),
             new Link("lead.toHelpers", "writer.question"), new Link("writer.answer", "lead.fromHelpers"),
         ],
@@ -222,6 +216,9 @@ public static class ClaudeDemo
         properties["model"] = Model;
         return properties;
     }
+
+    private static WidgetNode Variables(string id, double x, double y, string name, string value) =>
+        Node(id, "flowchemy.start", null, x, y, new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = name, ["value"] = value }) }) with { Version = 2 };
 
     private static WidgetNode Node(string id, string type, string? label, double x, double y, JsonObject properties) =>
         new() { Id = id, Type = type, Version = 1, Label = label, Position = new Position(x, y), Properties = properties };

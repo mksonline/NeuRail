@@ -3,7 +3,7 @@
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Review the contracts",
-  "description": "Demo step 11: Start asks for a margin, If / Else sends the run to review, For Each writes one line per contract.",
+  "description": "Demo step 11: Variables asks for a margin, If / Else sends the run to review, For Each writes one line per contract.",
   "workflows": [
     {
       "id": "main",
@@ -12,29 +12,27 @@
         {
           "id": "start",
           "type": "flowchemy.start",
-          "version": 1,
+          "version": 2,
           "label": "Start",
           "position": {
             "x": 40,
             "y": 40
           },
           "properties": {
-            "inputs": {
-              "margin": "number, required = 0.08"
-            }
-          }
-        },
-        {
-          "id": "contracts",
-          "type": "flowchemy.text-input",
-          "version": 1,
-          "label": "Contracts",
-          "position": {
-            "x": 40,
-            "y": 220
-          },
-          "properties": {
-            "value": "Acme, ends 2027-03-31\nGlobex, ends 2026-12-31\nInitech, ends 2027-06-30"
+            "rows": [
+              {
+                "name": "margin",
+                "type": "number",
+                "from": "run",
+                "required": true,
+                "value": "0.08"
+              },
+              {
+                "name": "Contracts",
+                "type": "longText",
+                "value": "Acme, ends 2027-03-31\nGlobex, ends 2026-12-31\nInitech, ends 2027-06-30"
+              }
+            ]
           }
         },
         {
@@ -86,7 +84,7 @@
       ],
       "links": [
         {
-          "from": "contracts.text",
+          "from": "start.contracts",
           "to": "check.input"
         },
         {

@@ -154,17 +154,24 @@
             </section>
         }
 
-        @if (descriptor.Outputs.Count > 0)
+        @if (Node.Outputs.Count > 0)
         {
             <section class="section outputs">
                 <h3 class="section-title">Output</h3>
-                @foreach (var port in descriptor.Outputs)
+                @foreach (var port in Node.Outputs)
                 {
                     <div class="@(port.Branch ? "port-row out branch" : "port-row out")" @key="port.Id">
                         <span class="port-label" title="@(port.Branch ? "A branch: only one of these outputs carries the run on." : null)">@port.Label</span>
                         <span class="port out" data-port-out="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: gives {port.DataType}. Drag to an input.")"
                               tabindex="0" role="button" aria-label="@($"Link the {port.Label} output of {Node.DisplayName}: press Enter, then the arrow keys")"
                               style="@PortColor(port.DataType)"></span>
+                    </div>
+                }
+                @foreach (var lost in Session.Model.LostOutputsOf(Node))
+                {
+                    <div class="port-row out lost" @key="@($"lost-{lost}")">
+                        <span class="port-label" title="This output isn't there any more. Remove its link, or link the input to another output.">@lost (removed)</span>
+                        <span class="port out" data-port-out="@lost"></span>
                     </div>
                 }
                 <CardResult Node="Node" />

@@ -12,48 +12,65 @@ A widget is one .NET class that:
 Everything else (panel entry, node card, property editors, link checks, serialization, validation, error handling) comes from the base class and the generated descriptor. No front-end code is needed.
 
 ## 2. Smallest example
-The built-in Text Input (`src/NeuRail.Widgets/Inputs/TextInputWidget.cs`):
+The built-in Set Variable (`src/NeuRail.Widgets/Logic/SetVariableWidget.cs`), without its check of the name:
 ```csharp
-/// <summary>Provides a fixed piece of text typed by the user, such as the name in the Hello World workflow.</summary>
-[Widget("flowchemy.text-input", "Text Input", "Inputs", Icon = "TextFields",
-    Description = "A fixed piece of text typed by the user.")]
-public sealed class TextInputWidget : WidgetBase
+/// <summary>
+/// Sets a runtime variable for the rest of the run (R1.38): widgets after it read the value as <c>$var:Name</c>. The value
+/// is an expression (R1.49), such as <c>round($var:Minutes * 60)</c> or <c>steps.Summary.response</c>; the linked text
+/// passes through unchanged, so the widget can sit inside a chain.
+/// </summary>
+[Widget(TypeId, "Set Variable", "Logic", Icon = "DataObject", Keywords = "assign, expression, var, value", VariablesProperty = nameof(Name),
+    Description = "Sets a runtime variable to the value of an expression for the widgets after it.")]
+public sealed class SetVariableWidget : WidgetBase
 {
-    /// <summary>The text, passed downstream.</summary>
-    [Output("Text")]
-    public Output<string> Text { get; } = new();
+    /// <summary>The widget's type id, for the server's checks that know which variables a workflow sets.</summary>
+    public const string TypeId = "flowchemy.set-variable";
 
-    /// <summary>The text to provide.</summary>
-    [Property("Text", Editor = Editors.MultilineText, Required = true, Placeholder = "e.g. World")]
+    /// <summary>Text that passes through unchanged, to place the widget in a chain.</summary>
+    [Input("Input", Required = false)]
+    public Input<string> Input { get; } = new();
+
+    /// <summary>The input, unchanged, or the value when nothing is linked.</summary>
+    [Output("Output")]
+    public Output<string> Output { get; } = new();
+
+    /// <summary>The variable's name, without <c>$var:</c>.</summary>
+    [Property("Variable", Required = true, Placeholder = "e.g. Answer", Description = "The name widgets after this one read as $var:Name.")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The value, as an expression; the engine evaluates it before the widget runs.</summary>
+    [Property("Value", Editor = Editors.Expression, Required = true, Placeholder = "e.g. steps.Summary.response")]
     public string Value { get; set; } = string.Empty;
 
     /// <inheritdoc />
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        context.Set(Text, Value);
+        context.SetVariable(Name.Trim(), Value);
+        context.Set(Output, context.Get(Input) ?? Value);
         return Task.CompletedTask;
     }
 }
 ```
-Two of its tests (`tests/NeuRail.Widgets.Tests/Inputs/TextInputWidgetTests.cs`):
+One of its tests (`tests/NeuRail.Widgets.Tests/Logic/SetVariableWidgetTests.cs`):
 ```csharp
-public sealed class TextInputWidgetTests
+public sealed class SetVariableWidgetTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Execute_WithValue_EmitsValue()
+    public async Task Execute_NothingLinked_SetsTheVariableAndPassesTheValueOn()
     {
-        var harness = new WidgetTestHarness<TextInputWidget>(w => w.Value = "Hello");
+        var harness = new WidgetTestHarness<SetVariableWidget>(w =>
+        {
+            w.Name = " Answer ";
+            w.Value = "42";
+        });
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Hello", harness.Output(w => w.Text));
+        Assert.Equal("42", harness.Context.Variables["Answer"]);
+        Assert.Equal("42", harness.Output(w => w.Output));
     }
-
-    [Fact]
-    public void Widget_WithValue_RoundTripsThroughJson() =>
-        WidgetAssert.RoundTrips<TextInputWidget>(w => w.Value = "Hi");
 }
 ```
 `WidgetTestHarness` gives chat widgets the Echo client, and file widgets an in-memory store (`harness.Files`) and the plain-text parser. Engine and host tests can use the TestKit's fake widgets in `NeuRail.TestKit.SampleWidgets` (`test.failing`, `test.refusing`, `test.waiting`).
@@ -61,7 +78,7 @@ public sealed class TextInputWidgetTests
 ## 3. Ports
 - `[Input("Label")] public Input<T> Name { get; } = new();` with options `Required` (default true), `Multiple` (default false), `Description`.
 - `[Output("Label")] public Output<T> Name { get; } = new();`. `Branch = true` makes it a branch output (DEC-074): the run goes on from it only when the widget sets it, and widgets fed only by branches that weren't set are skipped as not taken. If / Else: `[Output("Yes", Branch = true, Description = "Taken when the condition is true.")]`.
-- A widget that sets run variables names the property that lists them, `[Widget(..., VariablesProperty = nameof(Name))]` (Set Variable; Start uses `nameof(Inputs)`), so Check counts them as known variables. Never compare type ids for this.
+- A widget that sets run variables names the property that lists them, `[Widget(..., VariablesProperty = nameof(Name))]` (Set Variable; Variables uses `nameof(Rows)`), so Check counts them as known variables. With `VariableOutputs = true` each is an output of the card too, named after it (DEC-169): set it with `context.SetVariableOutput(name, value)`, and read a node's outputs with `WidgetDescriptor.OutputsOf(properties)`, never `Outputs` alone. Never compare type ids for this.
 - A widget that repeats widgets per item implements `IFrameWidget` (For Each): the editor draws a frame for it and the engine runs the frame's widgets once per item (`ARCHITECTURE.md` §6). A frame that runs rounds until something is good enough implements `IRepeatFrameWidget` (Repeat Until, DEC-094): the engine runs one round at a time, gives the owner each round's result in `AfterRoundAsync` and stops when the owner's `RoundDecision` says so or `MaxRounds` is reached; `round` (1-based) can be read in expressions and `{{round}}` in text. An owner that decides itself which widget works next implements `ICallingFrameWidget` (Lead Agent, DEC-145): it names its two ports and calls `context.Helpers.AskAsync(id, task, budget, cancellationToken)` while its step runs. A widget that can be called implements `IFrameHelperWidget`: its required input takes the task, its first output gives the answer, and it counts what its model does in `context.Budget`.
 - A widget whose several inputs must keep the order the user linked them in calls `context.LinkOrder(ports)` (DEC-094); a host that doesn't know returns an empty list, so fall back to the declared order.
 - The port id is the property name in camelCase (`Prompt` → `prompt`). Ids are part of the file format, so renaming a port is a breaking change (§7).
@@ -73,7 +90,7 @@ public sealed class TextInputWidgetTests
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
 - Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `MaxLength` and `Extensions` for text (§6), `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
-- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `QueryText` → multi-line query field (a database query: its `{{item}}` and `$var:` fills arrive as parameters in `Parameters`, never in `Text`, and Check runs QueryGuard on it) · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`). A widget that reads a table marks the field that names it with `Editors.Table`, and a workbook's sheet with `Editors.Sheet`: both are text boxes, and a `table-source` output then gives the card its Ontology button (DEC-132).
+- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `ToolRef` → tool picker · `FileRef` → file picker · `QueryText` → multi-line query field (a database query: its `{{item}}` and `$var:` fills arrive as parameters in `Parameters`, never in `Text`, and Check runs QueryGuard on it) · `Dictionary<string, string>` → key/value table · `IReadOnlyList<VariableRow>` → rows of variables. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own (`Editors.Path`). A widget that reads a table marks the field that names it with `Editors.Table`, and a workbook's sheet with `Editors.Sheet`: both are text boxes, and a `table-source` output then gives the card its Ontology button (DEC-132).
 - **Requirements** (R1.54, DEC-051): a widget that needs something outside .NET says so on its class, for example `[Requires("ocr", Optional = true, Purpose = "Reads the text of scanned PDF pages.", Alternative = "Use PDF files with a text layer; scanned pages load with a note that they need OCR.")]` on Data Source. A required component that the server lacks fails the step with FCH5008 before it runs; the Environment page lists the widget under the component. Known ids: `python`, `pwsh`, `ocr`, `libreoffice`, `network-isolation`.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
 - The property id is the property name in camelCase; it's the key in the workflow JSON.
@@ -288,7 +305,6 @@ The UI registry names are finalized in Iteration 1 · M4.
 ## 11. Built-in widget catalog
 | Type id | Name | Category | Inputs | Outputs | Since |
 |---|---|---|---|---|---|
-| `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 |
 | `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text (v2) | It 1, It 9 · M32 |
 | `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text; `ontology`: ontology, optional (M11.2d: adds the context pack) | `response`: text | It 1 |
 | `flowchemy.agent` | Agent | Models | `question`: text; `context`: text, multiple, optional | `answer`: text | It 7 · M23 |
@@ -305,7 +321,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.extract` | Extract | Data | `documents`: documents | `table`: table | It 2 · M11a |
 | `flowchemy.chart` | Chart | Outputs | `table`: table; `question`: text, optional | `chart`: chart (publishes it) | It 2 · M11a |
 | `flowchemy.spreadsheet-writer` | Spreadsheet Writer | Outputs | `tables`: table, multiple | `file`: file (v2, DEC-099) | It 2 · M11a, It 3 · M13.4 |
-| `flowchemy.start` | Start | Flow | none | `values`: text (the run inputs as `name: value` lines) | It 2 · M11.1 |
+| `flowchemy.start` | Variables (version 2; was Start) | Inputs | none | one text output per row; `values`: text (`name: value` lines) | It 2 · M11.1, It 9 · M33 |
 | `flowchemy.if-else` | If / Else | Flow | `input`: text, optional | `yes`, `no`: text, branches | It 2 · M11.1 |
 | `flowchemy.for-each` | For Each | Flow | `list`: text, `documents`: documents, `rows`: table (one of them); `result`: text (the loop-back) | `item`: text, `results`: table | It 2 · M11.1 |
 | `flowchemy.repeat-until` | Repeat Until | Flow | `input`: text, optional; `result`: text (the loop-back) | `item`: text, `final`: text (the last or best round), `rounds`: table | It 3 · M12.2 |
@@ -326,7 +342,7 @@ The UI registry names are finalized in Iteration 1 · M4.
 - **Extract** (R2.11) derives from `ModelWidgetBase` (assistant, or connection and model). `fields` holds one field per row: its name, then `text`, `number`, `date` or `yes/no` and what to look for (`number: the contract's value in CAD`), or an example the type is read from (`e.g. 12000`). `rowPer` is `document` (one row each) or `entity` (one row per `entity`, such as an invoice line). Each document (at most 100, the first 40,000 characters) goes to the model with numbered lines inside a `<document>` tag, as data; the reply must be JSON (`ChatResponseFormat.Json`) with a value and a line per field. A value of the wrong type, on a line out of range, or a number not written on the line it cites is a problem; with problems the model is asked once more, then broken values stay empty. The table has a `document` column and the fields; each value cites its line in `Table.Sources` (`Line 3`), and FCH6004 counts the empty values. With the Echo model every value is empty.
 - **Chart** (R2.13) draws a table: `kind` (auto, line, bar, stacked, scatter, pie), `title` (else the linked question, else "values by x"), `x` (a text or date column, or a number column for a scatter) and `values` (number columns separated by commas; empty: all). Auto picks a line over dates, bars over text and a scatter of two number columns. At most 500 labels and 8 series (one per palette colour); a pie keeps 7 slices and adds the rest as "Other". The output is a `Chart`: the `ChartSpec` (the data, as JSON) and an SVG built from escaped text only, which the run panel shows as an `<img>`.
 - **Spreadsheet Writer** (R2.14) saves `tables` as an Excel workbook (`format: xlsx`, one sheet per table, through `ISpreadsheetWriter`) or a CSV file of one table (`csv`, UTF-8 with a byte-order mark). Text cells and column names starting with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so a spreadsheet app can't run them (CSV injection); every CSV field is quoted. The file is kept in the workspace as `fileName` (default the first table's name) and linked from `file` (DEC-099); link it to Save to Store to put it in a store. At most 20 tables and 20 MB.
-- **Start** (R2.18) declares run inputs in `inputs`, one per row: the name, then `text`, `number` or `yes/no`, then optionally `, required` and `= default` (`number, required = 0.08`). The run panel asks for them before each run; each becomes a run variable (`$var:margin`), and a missing required value or a wrong type fails the step. It runs first.
+- **Variables** (R9.9, DEC-161, DEC-169) holds the values a workflow starts from, one row each: typed here, asked before a run, or taken from the project or the workspace. Each becomes a run variable (`$var:Region`) and an output that can be linked. Types: text, long text (100,000 characters), number, yes/no; a missing required value or a wrong type fails the step. A value may use `$var:` of a row above or of a shared variable. It runs first. Text Input and Start merged into it.
 - **If / Else** (R2.16) evaluates `condition` (the expression language) to true or false and sets `yes` or `no` to its input (or to `yes`/`no` without one); the other branch's widgets are skipped as not taken.
 - **For Each** (R2.17) takes one list: `list` (one item per line), `documents` (one per document) or `rows` (one per row, as `column: value` lines). Dragging it in creates its frame; widgets dropped in the frame run once per item, reading `item`/`index` in expressions or `{{item}}`/`{{index}}` in templates, and may read widgets outside. Link the frame's last widget back into `result`; `results` is a table with `item`, `ok` and `result`. At most 1,000 items, one at a time; with `continueOnFailure` a failed item leaves its result empty instead of failing the run. Frames inside frames aren't supported.
 - **Repeat Until** (R3.2) gives `item` (the `input` in round 1, then the round before's result) to its frame's first widget and takes the frame's last widget's output on `result`, round after round, until `stopWhen` holds: an expression `condition` (reading `round` and `result`, written with `&&` and `||`) or plain `words` judged by the `judge` assistant. `maxRounds` (default 3, at most 10) and an optional `tokenBudget` cap it, and it stops early when a round changes nothing. `return` is the last round or the best by `bestBy` (an expression; the highest wins) on `final`; `rounds` has one row per round. Each round's result is an artifact with a `round-N` qualifier; the judge's verdicts are frozen and can be corrected in the Decisions tab (`overrides`). Used-up rounds or budget is FCH6008. A draft runs one round.

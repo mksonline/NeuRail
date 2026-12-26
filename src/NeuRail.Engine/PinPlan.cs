@@ -24,7 +24,7 @@ internal static class PinPlan
         foreach (var widget in order.Where(widget => widget.Frame is null && widget.OwnedFrame is null))
         {
             var ports = pins
-                .Where(pin => pin.WidgetId == widget.Id && widget.Descriptor.Outputs.FirstOrDefault(port => port.Id == pin.PortId) is { } port && Fits(pin.Value, port.DataType))
+                .Where(pin => pin.WidgetId == widget.Id && widget.Outputs.FirstOrDefault(port => port.Id == pin.PortId) is { } port && Fits(pin.Value, port.DataType))
                 .GroupBy(pin => pin.PortId, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.Ordinal);
             var linked = widget.Outgoing.Select(link => link.FromPort.Id).Distinct(StringComparer.Ordinal).ToList();

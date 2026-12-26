@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using NeuRail.Core.References;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Engine;
@@ -176,6 +177,7 @@ internal sealed class RunExecution(
                 Scope = $"{projectId:N}/{workflow.Id}",
                 WidgetTimeoutSeconds = job.Configuration?.WidgetTimeoutSeconds,
                 Inputs = request.Inputs,
+                ProjectVariables = (job.Configuration?.Variables ?? []).DistinctBy(variable => variable.Name, ReferenceNames.Comparer).ToDictionary(variable => variable.Name, variable => variable.Value, ReferenceNames.Comparer),
                 Control = control,
                 Project = new RunProject(projectId.ToString(), projectName, workflow.Id),
             };

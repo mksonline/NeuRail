@@ -395,7 +395,7 @@ internal sealed class StepExecutor(
         if (kept)
         {
             cache.Set(step.Key.Key, new CachedStep(
-                widget.Descriptor.Outputs
+                widget.Outputs
                     .Where(port => written.ContainsKey(port.Id))
                     .ToDictionary(port => port.Id, port => written[port.Id], StringComparer.Ordinal),
                 context.Published)
@@ -452,7 +452,7 @@ internal sealed class StepExecutor(
         var outputs = invoked.Outputs;
         var secrets = state.References.Secrets;
         var inputTexts = step.Inputs.Select(input => Text(input.Value, input.Link.ToPort.DataType)).ToList();
-        var outputTexts = widget.Descriptor.Outputs
+        var outputTexts = widget.Outputs
             .Where(port => outputs.ContainsKey(port.Id))
             .Select(port => (port.Id, port.DataType, Text: SecretText.Redact(Text(outputs[port.Id], port.DataType), secrets)))
             .ToList();
@@ -482,7 +482,7 @@ internal sealed class StepExecutor(
             [.. outputTexts.Where(output => HasText(outputs[output.Id], output.DataType)).Select(output => (output.Id, output.Text))],
             fromCache ? 0 : elapsed,
             options).ToList();
-        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Descriptor.Outputs
+        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Outputs
             .Where(port => outputs.ContainsKey(port.Id))
             .Select(port => outputs[port.Id])]));
 
@@ -502,7 +502,7 @@ internal sealed class StepExecutor(
         var secrets = state.References.Secrets;
         var succeeded = new WidgetSucceeded(
             widget.Id,
-            [.. widget.Descriptor.Outputs.Where(port => pins.ContainsKey(port.Id))
+            [.. widget.Outputs.Where(port => pins.ContainsKey(port.Id))
                 .Select(port => new OutputPreview(port.Id, port.DataType, Preview(SecretText.Redact(Text(pins[port.Id], port.DataType), secrets))) { FileId = FileIdOf(pins[port.Id]) })],
             0)
         {

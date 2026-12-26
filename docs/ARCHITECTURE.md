@@ -132,7 +132,6 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. The design of all of it: `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md`.
 | What | Decision | To be built in |
 |---|---|---|
-| Variables from the run, the workflow, the project and the workspace, closest first; output ports that follow a property | DEC-161 | M33 |
 | Four widget groups; a card's collapsed state is view, outside the content hash | DEC-159 | M34 |
 | Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M35, M46 |
 | An Agent defines a worker of the project; the Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class | DEC-163 | M36–M39, M41 |

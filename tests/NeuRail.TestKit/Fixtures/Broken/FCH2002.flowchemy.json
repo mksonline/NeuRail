@@ -8,7 +8,7 @@
       "id": "main",
       "name": "Main",
       "widgets": [
-        { "id": "name", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 0 } },
+        { "id": "name", "type": "flowchemy.start", "version": 2, "position": { "x": 0, "y": 0 } },
         { "id": "name", "type": "flowchemy.brief", "version": 1, "position": { "x": 300, "y": 0 } }
       ],
       "links": []

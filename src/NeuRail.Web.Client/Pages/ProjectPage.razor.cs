@@ -338,7 +338,7 @@ public sealed partial class ProjectPage : IDisposable
             session.SetResources(
                 [.. (await credentials).Select(credential => credential.Name)],
                 await files,
-                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)], [.. (await ontologies).Select(ontology => ontology.Name)]));
+                WorkspaceNames.Of(await variables, await keys, [.. (await stores).Select(store => store.Name)], [.. (await ontologies).Select(ontology => ontology.Name)]).WithProject(Project?.Configuration));
             session.SetOntologies(await ontologies);
             session.SetAssistants(await assistants);
             session.SetTools(await Api.GetToolsAsync(PageToken));
@@ -384,6 +384,8 @@ public sealed partial class ProjectPage : IDisposable
         {
             Project = saved;
             Session.Model.DefaultAssistant = saved.Configuration?.DefaultAssistant;
+            Session.SetNames(Session.Names.WithProject(saved.Configuration));
+            _liveCheck?.Again();
             Snackbar.Add("Configuration saved.", Severity.Success);
         }
     }
@@ -653,7 +655,7 @@ public sealed partial class ProjectPage : IDisposable
             return;
         }
 
-        // A Start widget's run inputs are asked for before each run (R2.18); a Chat message reuses the last ones.
+        // The run inputs of Variables are asked for before each run (R2.18); a Chat message reuses the last ones.
         if (inputs is null && session.Model.RunInputs() is { Count: > 0 } declared)
         {
             inputs = chat is not null && _runInputs is not null
@@ -935,9 +937,16 @@ public sealed partial class ProjectPage : IDisposable
     private async Task ImportAsync()
     {
         await CloseSettingsMenuAsync();
-        if (await ImportDialog.ShowAsync(Dialogs) is { } project)
+        if (await ImportDialog.ShowAsync(Dialogs) is { Project: { } project } imported)
         {
             Snackbar.Add($"Imported as \"{project.Name}\".", Severity.Success);
+
+            // No version change is silent (R4.17): the file is stored upgraded, so its own opening has nothing to say.
+            if (imported.Issues.Count(issue => issue.Code == IssueCodes.WidgetMigrated) is > 0 and var upgraded)
+            {
+                Snackbar.Add(upgraded == 1 ? "1 widget was upgraded to its new version." : $"{upgraded} widgets were upgraded to their new versions.", Severity.Info);
+            }
+
             Navigation.NavigateTo($"projects/{project.Id}");
         }
     }

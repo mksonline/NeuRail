@@ -131,7 +131,14 @@ public static class TestWidgets
         properties: []) with
     { Frame = new FrameDescriptor("item", "result") };
 
-    /// <summary>Start (R2.18): declares run inputs. Not in <see cref="All"/>.</summary>
+    /// <summary>Variables (R9.9): rows, each an output too. Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Variables { get; } = Widget("flowchemy.start", "Variables", "Inputs", "DataObject",
+        inputs: [],
+        outputs: [Port("values", "All values", "text")],
+        properties: [Property("rows", "Variables", Editors.Variables, "variables")]) with
+    { VariablesProperty = "rows", VariableOutputs = true };
+
+    /// <summary>A package's widget that asks for run inputs (R2.18) in lines of its own, as Start did. Not in <see cref="All"/>.</summary>
     public static WidgetDescriptor Start { get; } = Widget("flowchemy.start", "Start", "Flow", "PlayArrow",
         inputs: [],
         outputs: [Port("values", "Inputs", "text")],

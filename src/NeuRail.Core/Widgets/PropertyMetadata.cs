@@ -1,6 +1,7 @@
 using System.Reflection;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Descriptors;
+using NeuRail.Core.Variables;
 
 namespace NeuRail.Core.Widgets;
 
@@ -65,6 +66,11 @@ internal sealed record PropertyMetadata(
             throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs both the {Editors.Overrides} editor and the type IReadOnlyList<Override>");
         }
 
+        if (attribute.Editor is not null && attribute.Editor != EditorFor(kind) && (kind == PropertyKind.Variables || attribute.Editor == Editors.Variables))
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} needs both the {Editors.Variables} editor and the type IReadOnlyList<VariableRow>");
+        }
+
         // The checks of a tool go by the editor (WidgetDescriptor.NamedTools), so another editor would hide it from them.
         if (attribute.Editor is not null && attribute.Editor != EditorFor(kind)
             && (kind is PropertyKind.Tool or PropertyKind.Tools || attribute.Editor == Editors.Tools))
@@ -113,6 +119,7 @@ internal sealed record PropertyMetadata(
             || type == typeof(IDictionary<string, string>)
             || type == typeof(IReadOnlyDictionary<string, string>) => PropertyKind.Dictionary,
         _ when type == typeof(IReadOnlyList<Override>) => PropertyKind.Overrides,
+        _ when type == typeof(IReadOnlyList<VariableRow>) => PropertyKind.Variables,
         _ => null,
     };
 
@@ -129,6 +136,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.File => Editors.File,
         PropertyKind.Query => Editors.Query,
         PropertyKind.Overrides => Editors.Overrides,
+        PropertyKind.Variables => Editors.Variables,
         _ => Editors.KeyValue,
     };
 }
@@ -174,4 +182,7 @@ internal enum PropertyKind
 
     /// <summary>The user's corrections (<see cref="Override"/>), stored as an array of objects (DEC-093).</summary>
     Overrides,
+
+    /// <summary>Rows of variables (<see cref="VariableRow"/>), stored as an array of objects (R9.9).</summary>
+    Variables,
 }

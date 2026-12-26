@@ -183,7 +183,7 @@ public sealed partial class NodeCard
     private string? Preview => Session.Check?.Previews.GetValueOrDefault(Node.Id);
 
     // A widget that says what table it reads can show what is known of it (R6.6), whatever its type.
-    private bool ReadsATable => Node.Descriptor?.Outputs.Any(port => port.DataType == BuiltInDataTypes.TableSource.Id) == true;
+    private bool ReadsATable => Node.Outputs.Any(port => port.DataType == BuiltInDataTypes.TableSource.Id);
 
     private Task ShowOntologyAsync() => SourceOntologyDialog.ShowAsync(Dialogs, Node.DisplayName, WidgetSources.Read(Node, Session));
 

@@ -288,7 +288,6 @@ public sealed class WorkflowApiTests : IAsyncLifetime
             [
                 "flowchemy.agent", "flowchemy.audio-narration", "flowchemy.brief", "flowchemy.calculate", "flowchemy.chart", "flowchemy.chat", "flowchemy.data-map", "flowchemy.data-source", "flowchemy.data-table", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.extract", "flowchemy.for-each", "flowchemy.http-request", "flowchemy.if-else",
                 "flowchemy.lead-agent", "flowchemy.llm-chat", "flowchemy.presentation", "flowchemy.repeat-until", "flowchemy.run-tool", "flowchemy.save-to-store", "flowchemy.set-variable", "flowchemy.spreadsheet-writer", "flowchemy.start",
-                "flowchemy.text-input",
             ],
             widgets.Select(widget => widget.TypeId).Order(StringComparer.Ordinal));
         var template = widgets.Single(widget => widget.TypeId == "flowchemy.brief");
@@ -299,10 +298,10 @@ public sealed class WorkflowApiTests : IAsyncLifetime
     private static WidgetNode Text(string id, string value) => new()
     {
         Id = id,
-        Type = "flowchemy.text-input",
-        Version = 1,
+        Type = "flowchemy.start",
+        Version = 2,
         Position = new Position(100, 100),
-        Properties = new JsonObject { ["value"] = value },
+        Properties = new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = value }) },
     };
 
     private static async Task AssertProblemAsync(HttpResponseMessage response, string field)

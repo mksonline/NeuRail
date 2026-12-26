@@ -95,6 +95,24 @@ public sealed class LiveCheckTests
     }
 
     [Fact]
+    public async Task Again_NothingChanged_ChecksOnceMore()
+    {
+        // A saved Configuration can add the project variable a row names, and the canvas is still the same.
+        _model.SetProperty(_node.Id, "model", JsonValue.Create("a"));
+        _waits[^1].Done.SetResult();
+        _answers[^1].SetResult(Result(_node.Id, "credential"));
+        await _check.Current;
+
+        _check.Again();
+        _waits[^1].Done.SetResult();
+        _answers[^1].SetResult(Result());
+        await _check.Current;
+
+        Assert.Equal(2, _check.Sent);
+        Assert.DoesNotContain(_session.IssuesOf(_node, "credential"), item => item.Code == IssueCodes.CredentialNotFound);
+    }
+
+    [Fact]
     public async Task Move_OnlyPositionsChanged_SendsNothingNew()
     {
         _model.SetProperty(_node.Id, "model", JsonValue.Create("a"));

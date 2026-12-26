@@ -52,6 +52,21 @@ public interface IWidgetContext
     /// <exception cref="ArgumentException"><paramref name="name"/> isn't a valid variable name.</exception>
     void SetVariable(string name, string value) => throw new NotSupportedException("This context doesn't keep runtime variables.");
 
+    /// <summary>Sets a runtime variable of a type: one of <see cref="Variables.VariableType.LongText"/> may be longer (R9.11).</summary>
+    /// <param name="name">The variable's name.</param>
+    /// <param name="value">Its value.</param>
+    /// <param name="type">Its type.</param>
+    /// <exception cref="WidgetException">The value is too long for the type, or holds a reference.</exception>
+    void SetVariable(string name, string value, Variables.VariableType type) => SetVariable(name, value);
+
+    /// <summary>
+    /// Sets the output that follows a variable of the widget (<see cref="WidgetAttribute.VariableOutputs"/>, R9.10). A
+    /// variable that has no output of its own is passed over.
+    /// </summary>
+    /// <param name="name">The variable's name.</param>
+    /// <param name="value">Its value.</param>
+    void SetVariableOutput(string name, string value) => throw new NotSupportedException("This context has no outputs that follow a variable.");
+
     /// <summary>
     /// Whether an output of this widget is linked to another widget in the run (R2.3), so a widget can skip work only
     /// an unlinked output needs, as Data Source skips loading files when only its Knowledge is linked. A context that

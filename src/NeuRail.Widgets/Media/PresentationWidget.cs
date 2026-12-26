@@ -46,7 +46,7 @@ public sealed class PresentationWidget : WidgetBase
     private const string HandoutRole = ".handout";
 
     /// <summary>Storyboard text from another widget, instead of a storyboard file.</summary>
-    [Input("Storyboard text", Required = false, Description = "The storyboard as text, such as a Text Input's; leave the Storyboard file empty then.")]
+    [Input("Storyboard text", Required = false, Description = "The storyboard as text, such as a long text of Variables; leave the Storyboard file empty then.")]
     public Input<string> StoryboardText { get; } = new();
 
     /// <summary>The deck: where it was saved and its manifest (the <c>deck</c> data type).</summary>

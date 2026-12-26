@@ -1,3 +1,5 @@
+using NeuRail.Core.Variables;
+
 namespace NeuRail.Core.Model;
 
 /// <summary>
@@ -31,10 +33,14 @@ public sealed record ProjectConfiguration
     /// <summary>The document stores the project may use, by name; all of them when <see langword="null"/>.</summary>
     public IReadOnlyList<string>? Stores { get; init; }
 
+    /// <summary>The variables the project's workflows share (R9.8, DEC-161); <see langword="null"/> for none.</summary>
+    public IReadOnlyList<ProjectVariable>? Variables { get; init; }
+
     /// <summary>Whether nothing is set, so the file can leave the configuration out.</summary>
     /// <returns><see langword="true"/> when every setting is left at its default.</returns>
     public bool IsEmpty() =>
-        string.IsNullOrWhiteSpace(DefaultAssistant) && WidgetTimeoutSeconds is null && Credentials is null && Assistants is null && Stores is null;
+        string.IsNullOrWhiteSpace(DefaultAssistant) && WidgetTimeoutSeconds is null && Credentials is null && Assistants is null && Stores is null
+        && Variables is not { Count: > 0 };
 
     /// <summary>Whether a list allows a name: a missing list allows every name; names ignore case.</summary>
     /// <param name="allowed">The list, or <see langword="null"/>.</param>

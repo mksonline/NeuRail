@@ -2,6 +2,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
+using NeuRail.Core.Variables;
 using NeuRail.Web.Client.Api;
 
 namespace NeuRail.Web.Api;
@@ -15,7 +16,7 @@ internal static class RunRequestGuard
     /// <summary>The first problem with the request, or <see langword="null"/> when it may run.</summary>
     /// <param name="input">The request.</param>
     /// <param name="workflow">The workflow it sends, already read and checked.</param>
-    /// <param name="catalog">The widget types, to find the Start widgets' run inputs.</param>
+    /// <param name="catalog">The widget types, to find the Variables widgets' run inputs.</param>
     /// <returns>The field and the message for the 400, or <see langword="null"/>.</returns>
     public static (string Field, string Message)? Problem(RunRequestDto input, WorkflowDocument workflow, IWidgetCatalog catalog)
     {
@@ -53,8 +54,8 @@ internal static class RunRequestGuard
         return RunInputProblem(input.Inputs, workflow, catalog) is { } inputProblem ? ("inputs", inputProblem) : null;
     }
 
-    // Run inputs (R2.15, DEC-074): few, short, free of references, and each one a Start widget of the workflow asks
-    // for. The types are Start's to check, where the run shows the failure on the widget.
+    // Run inputs (R2.15, DEC-074): few, short, free of references, and each one a Variables widget of the workflow asks
+    // for. The types are the widget's to check, where the run shows the failure on the widget.
     private static string? RunInputProblem(IReadOnlyDictionary<string, string>? inputs, WorkflowDocument workflow, IWidgetCatalog catalog)
     {
         if (inputs is null || inputs.Count == 0)
@@ -68,10 +69,9 @@ internal static class RunRequestGuard
         }
 
         var declared = workflow.Widgets
-            .SelectMany(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.IsStarter
-                ? descriptor.VariableNames(node.Properties)
-                : [])
-            .ToHashSet(ReferenceNames.Comparer);
+            .SelectMany(node => catalog.TryGetDescriptor(node.Type, out var descriptor) ? descriptor.RunInputs(node.Properties) : [])
+            .DistinctBy(input => input.Name, ReferenceNames.Comparer)
+            .ToDictionary(input => input.Name, input => VariableTypes.MaxLengthOf(input.Type), ReferenceNames.Comparer);
         var seen = new HashSet<string>(ReferenceNames.Comparer);
         foreach (var (name, value) in inputs)
         {
@@ -80,14 +80,14 @@ internal static class RunRequestGuard
                 return "Each run input needs a valid name, given once.";
             }
 
-            if (!declared.Contains(name))
+            if (!declared.TryGetValue(name, out var most))
             {
-                return $"No Start widget asks for the run input \"{name}\".";
+                return $"No Variables widget asks for the run input \"{name}\".";
             }
 
-            if (value is null || value.Length > RunInput.MaxValueLength || ReferenceSyntax.FindAny(value) is not null)
+            if (value is null || value.Length > most || ReferenceSyntax.FindAny(value) is not null)
             {
-                return $"The run input \"{name}\" needs a value of at most {RunInput.MaxValueLength:N0} characters, without references.";
+                return $"The run input \"{name}\" needs a value of at most {most:N0} characters, without references.";
             }
         }
 

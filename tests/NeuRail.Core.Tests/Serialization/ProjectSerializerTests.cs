@@ -1,5 +1,6 @@
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Validation;
 using NeuRail.TestKit;
 
@@ -124,6 +125,7 @@ public sealed class ProjectSerializerTests
                 Credentials = ["Local"],
                 Assistants = ["Writer", "Critic"],
                 Stores = [],
+                Variables = [new("Region", "EMEA"), new("Year", "2026") { Type = VariableType.Number }],
             },
             Workflows = [new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }],
         };
@@ -138,6 +140,7 @@ public sealed class ProjectSerializerTests
         Assert.Equal(("Writer", 30), (configuration.DefaultAssistant, configuration.WidgetTimeoutSeconds));
         Assert.Equal(["Writer", "Critic"], configuration.Assistants);
         Assert.Empty(configuration.Stores!);
+        Assert.Equal([new("Region", "EMEA"), new("Year", "2026") { Type = VariableType.Number }], configuration.Variables);
     }
 
     [Fact]

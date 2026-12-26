@@ -13,15 +13,20 @@
       "widgets": [
         {
           "id": "name",
-          "type": "flowchemy.text-input",
-          "version": 1,
+          "type": "flowchemy.start",
+          "version": 2,
           "label": "Name",
           "position": {
             "x": 80,
             "y": 120
           },
           "properties": {
-            "value": "World"
+            "rows": [
+              {
+                "name": "Name",
+                "value": "World"
+              }
+            ]
           }
         },
         {
@@ -58,7 +63,7 @@
       ],
       "links": [
         {
-          "from": "name.text",
+          "from": "name.name",
           "to": "greeting.input"
         },
         {

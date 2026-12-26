@@ -9,7 +9,8 @@ namespace NeuRail.Web.Api;
 
 /// <summary>
 /// The widget types a project uses, for its tile on the Projects page (DEC-029): read from its stored workflows and
-/// named from the widget catalog. A type the catalog doesn't know shows its id, and a stored workflow that can't be
+/// named from the widget catalog. A workflow with a type the catalog doesn't know is read as the editor opens it, so a
+/// widget that became another shows its successor; a type that is still unknown shows its id, and a stored workflow that can't be
 /// read adds nothing, so one bad document never breaks the list.
 /// </summary>
 internal static class ProjectWidgets
@@ -17,14 +18,15 @@ internal static class ProjectWidgets
     /// <summary>Lists the widget types the workflows use, each once: <c>main</c> first, then by workflow id.</summary>
     /// <param name="workflows">A project's workflows.</param>
     /// <param name="catalog">The installation's widget types.</param>
+    /// <param name="reading">The migrations a stored workflow opens with, or <see langword="null"/> when it was just written.</param>
     /// <returns>The widget types in the order they first appear.</returns>
-    public static IReadOnlyList<ProjectWidgetDto> Of(IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog)
+    public static IReadOnlyList<ProjectWidgetDto> Of(IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, WorkflowReading? reading = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var widgets = new List<ProjectWidgetDto>();
         foreach (var workflow in workflows.OrderBy(row => row.WorkflowId == WorkflowDocument.MainId ? 0 : 1).ThenBy(row => row.WorkflowId, StringComparer.Ordinal))
         {
-            foreach (var type in TypesIn(workflow.Document).Where(seen.Add))
+            foreach (var type in Upgraded(workflow.Document, TypesIn(workflow.Document), catalog, reading).Where(seen.Add))
             {
                 widgets.Add(catalog.TryGetDescriptor(type, out var descriptor) ? new(type, descriptor.Name, descriptor.Icon) : new(type, type, null));
             }
@@ -41,6 +43,12 @@ internal static class ProjectWidgets
         [.. workflows.SelectMany(workflow => workflow.Widgets.Select(widget => widget.Type))
             .Distinct(StringComparer.Ordinal)
             .Select(type => catalog.TryGetDescriptor(type, out var descriptor) ? new ProjectWidgetDto(type, descriptor.Name, descriptor.Icon) : new ProjectWidgetDto(type, type, null))];
+
+    private static List<string> Upgraded(string document, List<string> types, IWidgetCatalog catalog, WorkflowReading? reading) =>
+        reading is not null && types.Exists(type => !catalog.TryGetDescriptor(type, out _))
+        && WorkflowSerializer.Read(document, reading.Options(int.MaxValue)).Workflow is { } workflow
+            ? [.. workflow.Widgets.Select(widget => widget.Type)]
+            : types;
 
     // Read in full inside the try, skipping missing parts, so no malformed document can fail later.
     private static List<string> TypesIn(string document)

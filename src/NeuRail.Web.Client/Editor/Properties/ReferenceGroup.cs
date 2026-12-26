@@ -19,7 +19,7 @@ public sealed record ReferenceGroup(string Title, ReferenceSyntax Syntax, IReadO
     public static IReadOnlyList<ReferenceGroup> ForText(WorkspaceNames names, bool sendsToServer)
     {
         ArgumentNullException.ThrowIfNull(names);
-        var variables = new ReferenceGroup("Variables", ReferenceSyntax.Variable, Sorted(names.Variables), "No variables yet. Add one on the Variables page.");
+        var variables = new ReferenceGroup("Variables", ReferenceSyntax.Variable, Sorted(names.AllVariables), "No variables yet. Add one in the project's Configuration or on the Variables page.");
         return sendsToServer
             ? [variables, new ReferenceGroup("API keys", ReferenceSyntax.ApiKey, Sorted(names.ApiKeys), "No API keys yet. Add one on the API Keys page.")]
             : [variables];

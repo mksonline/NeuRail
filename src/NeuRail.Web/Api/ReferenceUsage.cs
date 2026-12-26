@@ -39,7 +39,7 @@ internal static class ReferenceUsage
     internal static bool RefersTo(string document, ReferenceSyntax syntax, string name)
     {
         // Cheap first: most workflows have no reference at all.
-        if (!syntax.HasReferences(document))
+        if (!syntax.HasReferences(document) && !(syntax == ReferenceSyntax.Variable && document.Contains("\"workspace\"", StringComparison.Ordinal)))
         {
             return false;
         }
@@ -58,8 +58,14 @@ internal static class ReferenceUsage
     private static bool RefersTo(JsonElement element, ReferenceSyntax syntax, string name) => element.ValueKind switch
     {
         JsonValueKind.String => syntax.RefersTo(element.GetString()!, name),
+        JsonValueKind.Object when syntax == ReferenceSyntax.Variable && TakesFromTheWorkspace(element, name) => true,
         JsonValueKind.Object => element.EnumerateObject().Any(property => RefersTo(property.Value, syntax, name)),
         JsonValueKind.Array => element.EnumerateArray().Any(item => RefersTo(item, syntax, name)),
         _ => false,
     };
+
+    // A row of Variables names the workspace's variable without the sign (R9.9): { "name": "Region", "from": "workspace" }.
+    private static bool TakesFromTheWorkspace(JsonElement row, string name) =>
+        row.TryGetProperty("from", out var from) && from.ValueKind == JsonValueKind.String && from.ValueEquals("workspace")
+        && row.TryGetProperty("name", out var named) && named.ValueKind == JsonValueKind.String && ReferenceNames.Comparer.Equals(named.GetString(), name);
 }
