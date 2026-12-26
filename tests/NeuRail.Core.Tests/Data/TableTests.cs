@@ -147,7 +147,7 @@ public sealed class TableTests
     [Fact]
     public void Cut_SaysBothNumbers_WhenTheSourceWasCounted()
     {
-        var rows = Enumerable.Range(0, 1_200).Select(i => (IReadOnlyList<object?>)[(decimal)i]).ToList();
+        var rows = Enumerable.Range(0, 1_200).Select(i => new object?[] { (decimal)i }).ToList();
         TableColumn[] columns = [new("n", ColumnType.Number)];
 
         Assert.Null(new Table("T", columns, rows).Cut);

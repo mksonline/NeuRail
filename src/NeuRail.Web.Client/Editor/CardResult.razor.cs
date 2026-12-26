@@ -18,7 +18,7 @@ public sealed partial class CardResult
 
     // One name, or one per output for a node that names its outputs, such as an If / Else from an older workflow.
     private IEnumerable<(string? Port, string Label, string Name)> Names => Node.Result?.Outputs is { Count: > 0 } outputs
-        ? outputs.Select(pair => ((string?)pair.Key, $"Name of {Node.Outputs.FirstOrDefault(port => port.Id == pair.Key)?.Label ?? pair.Key}", pair.Value))
+        ? outputs.Select((string? Port, string Label, string Name) (pair) => (pair.Key, $"Name of {Node.Outputs.FirstOrDefault(port => port.Id == pair.Key)?.Label ?? pair.Key}", pair.Value))
         : [(null, "Name (optional)", Node.Result?.Name ?? string.Empty)];
 
     private void Toggle(ChangeEventArgs args) => Session.Model.SetShowsResult(Node.Id, args.Value is true);

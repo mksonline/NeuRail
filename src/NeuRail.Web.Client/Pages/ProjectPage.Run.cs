@@ -42,6 +42,7 @@ public sealed partial class ProjectPage
         }
         catch (OperationCanceledException)
         {
+            // The page is closing.
         }
 
         // The run is over or can't be reached: stop following it here.
@@ -182,6 +183,7 @@ public sealed partial class ProjectPage
         }
         catch (OperationCanceledException)
         {
+            // The page is closing; the run goes on without it.
         }
     }
 

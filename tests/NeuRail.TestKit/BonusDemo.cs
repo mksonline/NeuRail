@@ -127,7 +127,7 @@ public static class BonusDemo
         [new TableColumn("EmpID", ColumnType.Number), new TableColumn("Year", ColumnType.Number), new TableColumn("Bonus", ColumnType.Number)],
         [
             .. HrSample.Rows().SelectMany(each => new[] { 2025, 2026 }.Select(year =>
-                (IReadOnlyList<object?>)[(decimal)each.EmpID, (decimal)year, Math.Round(each.Salary / 12 * (year == 2025 ? 0.5m : 1m) * (4 - (DepartmentOf(each) / 10)) / 3, 0)])),
+                new object?[] { (decimal)each.EmpID, (decimal)year, Math.Round(each.Salary / 12 * (year == 2025 ? 0.5m : 1m) * (4 - (DepartmentOf(each) / 10m)) / 3, 0) })),
         ]);
 
     /// <summary>The project: its main workflow is demo step 1.</summary>

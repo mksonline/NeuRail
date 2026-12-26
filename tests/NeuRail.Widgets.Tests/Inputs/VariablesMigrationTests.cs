@@ -56,7 +56,8 @@ public sealed class VariablesMigrationTests
             [Text("a", "Name", "World") with { Position = new Position(80, 120) }, Text("b", "Name", "Again"), Node("llm", "flowchemy.llm-chat")],
             [new("a.text", "llm.prompt"), new("b.text", "llm.system")]);
 
-        Assert.Equal(("a", "flowchemy.start", 2, (string?)null, new Position(80, 120)), (workflow.Widgets[0].Id, workflow.Widgets[0].Type, workflow.Widgets[0].Version, workflow.Widgets[0].Label, workflow.Widgets[0].Position));
+        Assert.Equal(("a", "flowchemy.start", 2, new Position(80, 120)), (workflow.Widgets[0].Id, workflow.Widgets[0].Type, workflow.Widgets[0].Version, workflow.Widgets[0].Position));
+        Assert.Null(workflow.Widgets[0].Label);
         Assert.Equal([new("Name") { Value = "World" }, new("NameText") { Value = "Again" }], Rows(workflow.Widgets[0]));
         Assert.Equal([new("a.name", "llm.prompt"), new("a.nameText", "llm.system")], workflow.Links);
     }

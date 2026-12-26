@@ -144,16 +144,15 @@ public sealed record WidgetDescriptor
             return Outputs;
         }
 
-        var ports = new List<PortDescriptor>(Outputs);
-        foreach (var name in VariableNames(properties).Take(VariableRow.MaxRows))
-        {
-            if (OutputIdOf(name) is { } id && !ports.Exists(port => port.Id == id))
-            {
-                ports.Add(new PortDescriptor(id, name, BuiltInDataTypes.Text.Id, false, false, $"The value of $var:{name}."));
-            }
-        }
-
-        return ports;
+        return
+        [
+            .. Outputs,
+            .. VariableNames(properties).Take(VariableRow.MaxRows)
+                .Select(name => (Id: OutputIdOf(name), Name: name))
+                .Where(each => each.Id is not null && Outputs.All(port => port.Id != each.Id))
+                .DistinctBy(each => each.Id, StringComparer.Ordinal)
+                .Select(each => new PortDescriptor(each.Id!, each.Name, BuiltInDataTypes.Text.Id, false, false, $"The value of $var:{each.Name}.")),
+        ];
     }
 
     /// <summary>

@@ -48,9 +48,9 @@ internal sealed class RunChecks(
     public Dictionary<string, string> Previews(WorkflowDocument workflow)
     {
         var previews = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var node in workflow.Widgets)
+        foreach (var node in workflow.Widgets.Where(node => catalog.TryGetDescriptor(node.Type, out _)))
         {
-            if (catalog.TryGetDescriptor(node.Type, out _) && catalog.Create(node.Type) is var widget && widget is IPlaceholderWidget text)
+            if (catalog.Create(node.Type) is var widget && widget is IPlaceholderWidget text)
             {
                 WidgetPropertyBinder.Bind(widget, node.Properties);
                 var preview = text.Preview();
