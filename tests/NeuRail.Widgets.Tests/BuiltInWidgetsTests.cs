@@ -26,7 +26,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.data-table", "Data Table", "Gather"),
                 ("flowchemy.document-writer", "Document", "Shape"),
                 ("flowchemy.doodle-video", "Video", "Shape"),
-                ("flowchemy.extract", "Extract", "Shape"),
+                ("flowchemy.extract", "Data", "Shape"),
                 ("flowchemy.for-each", "For Each", "Steer"),
                 ("flowchemy.http-request", "HTTP Request", "Steer"),
                 ("flowchemy.hub", "Hub", "Think"),
@@ -39,6 +39,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.set-variable", "Set Variable", "Steer"),
                 ("flowchemy.spreadsheet-writer", "Spreadsheet", "Shape"),
                 ("flowchemy.start", "Variables", "Gather"),
+                ("flowchemy.table", "Table", "Shape"),
             ],
             catalog.Descriptors.Select(descriptor => (descriptor.TypeId, descriptor.Name, descriptor.Category)).OrderBy(widget => widget.TypeId, StringComparer.Ordinal));
         var migrations = new ServiceCollection().AddNeuRailWidgets(typeof(VariablesWidget).Assembly).BuildServiceProvider().GetServices<IWidgetMigration>().ToList();
@@ -53,15 +54,15 @@ public sealed class BuiltInWidgetsTests
         });
         Assert.Equal(
             [
-                "flowchemy.agent", "flowchemy.brief", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.extract", "flowchemy.lead-agent",
+                "flowchemy.agent", "flowchemy.brief", "flowchemy.document-writer", "flowchemy.doodle-video", "flowchemy.lead-agent",
                 "flowchemy.repeat-until", "flowchemy.spreadsheet-writer", "flowchemy.start",
             ],
             catalog.Descriptors.Where(descriptor => descriptor.Version == 2).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
 
-        // The two that named an assistant for their notes and scripts name an agent since version 3 (DEC-172), and Chat
-        // is the Conversation since its version 3 (DEC-173).
+        // The two that named an assistant for their notes and scripts name an agent since version 3 (DEC-172), Chat is
+        // the Conversation since its version 3 (DEC-173), and Extract is Data since its version 3 (DEC-174).
         Assert.Equal(
-            ["flowchemy.audio-narration", "flowchemy.chat", "flowchemy.presentation"],
+            ["flowchemy.audio-narration", "flowchemy.chat", "flowchemy.extract", "flowchemy.presentation"],
             catalog.Descriptors.Where(descriptor => descriptor.Version == 3).Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
     }
 
@@ -85,7 +86,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.data-table", 0, "everyone", "database, query, csv, excel, xlsx, sqlite, sql server, rows"),
                 ("flowchemy.document-writer", 2, "everyone", "word, docx, pdf, markdown, report, export, document writer"),
                 ("flowchemy.doodle-video", 2, "everyone", "whiteboard, animation, captions, voice, doodle video"),
-                ("flowchemy.extract", 2, "everyone", "ai, llm, fields, parse, entities, structured"),
+                ("flowchemy.extract", 2, "everyone", "ai, llm, fields, parse, structured, json, xml, extract"),
                 ("flowchemy.for-each", 3, "everyone", "loop, iterate, repeat, list, items, frame"),
                 ("flowchemy.http-request", 3, "everyone", "api, rest, web, url, fetch, call"),
                 ("flowchemy.hub", 1, "everyone", "ai, llm, agent, prompt, knowledge, tables, answer, rag"),
@@ -98,6 +99,7 @@ public sealed class BuiltInWidgetsTests
                 ("flowchemy.set-variable", 3, "everyone", "assign, expression, var, value"),
                 ("flowchemy.spreadsheet-writer", 2, "everyone", "excel, xlsx, csv, workbook, sheet, export, spreadsheet writer"),
                 ("flowchemy.start", 0, "everyone", "start, run inputs, text input, fixed text, constant, note, parameters, form"),
+                ("flowchemy.table", 2, "everyone", "rows, columns, grid, list, ai, structured, json, markdown"),
             ],
             catalog.Descriptors
                 .OrderBy(descriptor => descriptor.TypeId, StringComparer.Ordinal)

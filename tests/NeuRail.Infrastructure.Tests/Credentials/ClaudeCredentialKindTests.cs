@@ -195,7 +195,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         Assert.Contains("Be brief.", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
 
-    // Extract asks for JSON without a schema, and sends the model's own answer back when it asks again (R7.2).
+    // Data (Extract until its version 2) asks for JSON without a schema, and sends the model's own answer back when it asks again (R7.2).
     [Fact]
     public async Task Extract_OnClaude_AsksAgainAndGivesTheRow()
     {
@@ -203,9 +203,9 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
         using var client = Claude.CreateChatClient(Values(Address(server)));
         var harness = new WidgetTestHarness<ExtractWidget>(
-            w => (w.Agent, w.Fields) = (new AgentRef("Agent"), new Dictionary<string, string> { ["client"] = "text: the client" }),
+            w => w.Fields = new Dictionary<string, string> { ["client"] = "text: the client" },
             services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
-            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6")).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
+            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6")).WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
 
         await harness.RunAsync(Token);
 

@@ -11,6 +11,7 @@ using NeuRail.Core.Storyboards;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Media.Presentation;
+using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,7 +25,7 @@ namespace NeuRail.Widgets.Media;
 /// </summary>
 [Widget(TypeId, "Presentation", WidgetCategories.Shape, PublishesResult = true, Icon = "Slideshow", Keywords = "powerpoint, pptx, slides, deck, storyboard", Version = 3, DraftProfile = "No handout; Redraw pictures kept as pictures",
     Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder, kept in the workspace.")]
-public sealed class PresentationWidget : WidgetBase
+public sealed class PresentationWidget : OutputWidgetBase
 {
     /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.presentation";
@@ -121,6 +122,18 @@ public sealed class PresentationWidget : WidgetBase
             yield return name;
         }
     }
+
+    /// <summary>How a Hub's agent must write a storyboard so it can be read: the labels of <c>docs/help/media-widgets.md</c>, without data, charts or pictures.</summary>
+    internal const string StoryboardForm =
+        "Write a storyboard as plain text and nothing else. Start with the line PRESENTATION, then the lines Title:, Audience:, Tone: and Language:. "
+        + "Then one block per slide: a line \"SLIDE n \u2013 short name\", a line \"LAYOUT:\" with Title, Bullets, Section or Closing, a line \"KEY MESSAGE:\" of at most 12 words, "
+        + "a line \"CONTENT:\" followed by up to 5 points that each start with \"- \" and have at most 12 words, and a line \"NOTES:\" followed by a line \"SAY:\" with 40 to 80 spoken words. "
+        + "Write no DATA, CHART, IMAGE or OPEN ITEMS lines.";
+
+    /// <summary>With a Hub: what its agent writes the storyboard about.</summary>
+    [Property("Request", Editor = Editors.MultilineText, MaxLength = 4000, Placeholder = "e.g. Five slides on who works where, for the board.",
+        Description = "With a Hub, and no storyboard file or text: what the deck is about. The Hub's agent writes the storyboard, without charts or pictures. Empty: the Hub's Brief.")]
+    public string? Request { get; set; }
 
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
@@ -448,11 +461,14 @@ public sealed class PresentationWidget : WidgetBase
     {
         var linked = context.Get(StoryboardText); // null when unlinked: IsLinked is for outputs only
         var hasFile = !string.IsNullOrWhiteSpace(Storyboard);
+
+        // A storyboard that is ready is used as it is; only without one does the Hub's agent write it (R10.15).
+        linked ??= hasFile ? null : (await MakeAsync(context, Request, StoryboardForm, cancellationToken))?.Text;
         if (hasFile == linked is not null)
         {
             var (message, recommendation) = hasFile
                 ? ("Presentation got both a storyboard file and storyboard text.", "Clear the Storyboard file, or unlink Storyboard text.")
-                : ("Presentation has no storyboard.", "Set Storyboard to a file in the folder, or link storyboard text to it.");
+                : ("Presentation has no storyboard.", "Set Storyboard to a file in the folder, link storyboard text to it, or link a Hub and write a Request.");
             context.ReportIssue(ValidationIssue.Error(IssueCodes.StoryboardMissing, message, recommendation));
             throw new WidgetException(message, recommendation) { Code = IssueCodes.StoryboardMissing };
         }

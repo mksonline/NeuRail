@@ -236,6 +236,46 @@ public sealed class AudioNarrationWidgetTests
     }
 
     [Fact]
+    public async Task Execute_AHubAndARequest_NarratesWhatItsAgentWritesWithNoStore()
+    {
+        var model = new ScriptedChatClient("# Who works where\n\nElena and Tom work in Zurich. Priya works in Management.");
+        var harness = Harness(
+            w =>
+            {
+                w.Mode = NarrationMode.AsWritten;
+                w.Request = "A short briefing on who works where.";
+            },
+            model).WithInput(w => w.Hub, new HubValue { Agent = "Writer" });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("answer.narration.mp3", harness.Output(w => w.Audio)!.Name);
+        Assert.Contains("Elena and Tom work in Zurich.", string.Join(" ", Local.Requests.Select(request => request.Text)), StringComparison.Ordinal);
+        var asked = model.Requests.Single().Messages.Last().Text!;
+        Assert.Contains("A short briefing on who works where.", asked, StringComparison.Ordinal);
+        Assert.Contains("to be read aloud", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_ADocumentAndAHub_NarratesTheDocumentAndAsksNoModel()
+    {
+        _stores.Files["Reports/report.md"] = Report;
+        var model = new ScriptedChatClient();
+        var harness = DocumentHarness(
+            w =>
+            {
+                w.Mode = NarrationMode.AsWritten;
+                w.Request = "Unused: the document is ready.";
+            },
+            model).WithInput(w => w.Hub, new HubValue { Agent = "Writer" });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("report.narration.mp3", harness.Output(w => w.Audio)!.Name);
+        Assert.Empty(model.Requests);
+    }
+
+    [Fact]
     public async Task Execute_NoInput_FailsWithFCH8401()
     {
         var harness = Harness();
@@ -615,8 +655,8 @@ public sealed class AudioNarrationWidgetTests
         Assert.Equal((AudioNarrationWidget.TypeId, "Shape"), (descriptor.TypeId, descriptor.Category));
         Assert.Equal([("ffmpeg", false), ("local-voice", true)], descriptor.Requirements.Select(requirement => (requirement.Component, requirement.Optional)));
         Assert.NotNull(descriptor.DraftProfile);
-        Assert.Equal(["deck"], descriptor.Inputs.Select(port => port.Id));
-        Assert.False(descriptor.Inputs[0].Required);
+        Assert.Equal(["hub", "deck"], descriptor.Inputs.Select(port => port.Id));
+        Assert.All(descriptor.Inputs, port => Assert.False(port.Required));
         Assert.Equal(["audio", "transcriptText", "transcriptFile"], descriptor.Outputs.Select(port => port.Id));
     }
 

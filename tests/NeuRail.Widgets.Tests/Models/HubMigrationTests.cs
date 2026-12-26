@@ -267,6 +267,50 @@ public sealed class HubMigrationTests
         Assert.Throws<ArgumentNullException>(() => new ChatConversationMigration().Migrate(new WorkflowDocument { Id = "main", Name = "Main" }, null!));
     }
 
+    [Fact]
+    public void Extract_BecomesDataWithAHubAndAnAgentCard_AndKeepsItsDocumentsFieldsAndCorrections()
+    {
+        var fields = new JsonObject { ["client"] = "text: the client" };
+        var corrections = new JsonArray(new JsonObject { ["subject"] = "acme.client", ["action"] = "confirm" });
+        var extract = Node("extract", "flowchemy.extract", 2, new() { ["agent"] = "Reader", ["fields"] = fields, ["overrides"] = corrections, ["name"] = "Contracts" }) with
+        {
+            Position = new Position(600, 80),
+            Result = new ResultSettings { Name = "Contracts" },
+        };
+
+        var (workflow, issues) = Upgrade(
+            [Node("files", "flowchemy.data-source", 3), extract, Node("calc", "flowchemy.calculate", 2)],
+            [new Link("files.documents", "extract.documents"), new Link("extract.table", "calc.tables")],
+            new Frame { Id = "f1", Owner = "each", Position = new Position(0, 0), Size = new CanvasSize(400, 300), Widgets = ["extract"] });
+
+        var data = workflow.Widgets.Single(node => node.Id == "extract");
+        Assert.Equal((3, "Contracts"), (data.Version, data.Result!.Name));
+        Assert.Null(data.Properties!["agent"]);
+        Assert.Equal("text: the client", (string?)data.Properties["fields"]!["client"]);
+        Assert.Equal("acme.client", (string?)data.Properties["overrides"]![0]!["subject"]);
+        var hub = workflow.Widgets.Single(node => node.Type == "flowchemy.hub");
+        var card = workflow.Widgets.Single(node => node.Type == "flowchemy.agent");
+        Assert.Equal(("extract-hub", "Reader"), (hub.Id, (string?)card.Properties!["agent"]));
+        Assert.Equal(
+            ["files.documents>extract.documents", "extract.table>calc.tables", "extract-hub.hub>extract.hub", $"{card.Id}.out>extract-hub.agent"],
+            workflow.Links.Select(link => $"{link.From}>{link.To}"));
+        Assert.Contains("extract-hub", workflow.Frames!.Single().Widgets);
+        var issue = Assert.Single(issues, issue => issue.Message.Contains("Extract is now Data", StringComparison.Ordinal));
+        Assert.Equal((IssueCodes.WidgetMigrated, IssueSeverity.Info), (issue.Code, issue.Severity));
+        Assert.Contains("\"Reader\"", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Extract_ThatNamedNoAgent_GetsAHubAndIsToldToLinkAnAgentCard()
+    {
+        var (workflow, issues) = Upgrade([Node("extract", "flowchemy.extract", 2, new() { ["fields"] = new JsonObject { ["client"] = "text" } })], []);
+
+        Assert.DoesNotContain(workflow.Widgets, node => node.Type == "flowchemy.agent");
+        Assert.Equal("extract-hub.hub>extract.hub", Assert.Single(workflow.Links.Select(link => $"{link.From}>{link.To}")));
+        Assert.Contains("link an Agent card to the Hub", Assert.Single(issues).Message, StringComparison.Ordinal);
+        Assert.Equal(("flowchemy.extract", 2), (new ExtractDataMigration().WidgetType, new ExtractDataMigration().FromVersion));
+    }
+
     private static WidgetNode Node(string id, string type, int version, JsonObject? properties = null) =>
         new() { Id = id, Type = type, Version = version, Position = new Position(0, 0), Properties = properties };
 

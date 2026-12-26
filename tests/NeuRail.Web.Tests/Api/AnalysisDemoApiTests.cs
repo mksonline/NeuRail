@@ -91,7 +91,7 @@ public sealed class AnalysisDemoApiTests : IAsyncLifetime
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
         Assert.Equal(3, _model.Sent.Count); // Acme and Globex come from their frozen extractions (DEC-092)
         var extracted = Assert.Single(events.OfType<WidgetSucceeded>(), succeeded => succeeded.WidgetId == "extract");
-        var rows = Assert.Single(extracted.Outputs).Text;
+        var rows = Assert.Single(extracted.Outputs, output => output.PortId == "table").Text;
         Assert.Contains("Acme", rows, StringComparison.Ordinal);
         Assert.Contains("Globex", rows, StringComparison.Ordinal);
         Assert.Contains("Initech", rows, StringComparison.Ordinal);

@@ -33,7 +33,7 @@ public sealed class AgentMigrationTests
 
     // The upgrades to agents alone (DEC-172), without the ones to the Hub that follow them since DEC-173: the tests of
     // one step read what that step leaves.
-    private static readonly IReadOnlyList<IWidgetMigration> AgentSteps = [.. Migrations.Where(migration => migration is not (AnswerToHubMigration or ChatConversationMigration))];
+    private static readonly IReadOnlyList<IWidgetMigration> AgentSteps = [.. Migrations.Where(migration => migration is not (AnswerToHubMigration or ChatConversationMigration or ExtractDataMigration))];
 
     private static ProjectReadOptions Options => new() { Migrations = Migrations, SavedSetups = [Reviewer] };
 
@@ -95,11 +95,13 @@ public sealed class AgentMigrationTests
         Assert.Equal("LLM Chat", AgentOf(workflow, "third"));
 
         // Chat and Extract held the same connection and model with no tuning: one agent for both, and their own settings stay.
+        // Extract is Data since DEC-174: an Agent card linked to the Hub before it names its agent.
         Assert.Equal(new AgentDefinition { Name = "Chat", Assistant = "Local Ollama", Model = "llama3.2", Temperature = 0.7 }, agents[3]);
-        Assert.Equal(("Chat", "Chat"), (AgentOf(workflow, "talk-hub"), Text(workflow, "read", "agent")));
+        Assert.Equal(("Chat", "Chat"), (AgentOf(workflow, "talk-hub"), AgentOf(workflow, "read-hub")));
         Assert.Contains(workflow.Links, link => link is { From: "talk-hub.hub", To: "talk.hub" });
         Assert.Equal(4, Node(workflow, "talk").Properties!["topK"]!.GetValue<int>());
-        Assert.Equal(["agent", "name", "fields"], Node(workflow, "read").Properties!.Select(property => property.Key));
+        Assert.Equal(["name", "fields"], Node(workflow, "read").Properties!.Select(property => property.Key));
+        Assert.Contains(workflow.Links, link => link is { From: "read-hub.hub", To: "read.hub" });
 
         // The Agent that ran is a Hub with its Agent card; its tools, budget, when to ask and what it is for are the agent's.
         var helper = Node(workflow, "helper");

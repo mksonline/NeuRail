@@ -7,6 +7,7 @@ using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Outputs;
+using NeuRail.Widgets.Tests.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NeuRail.Widgets.Tests.Outputs;
@@ -214,12 +215,40 @@ public sealed class DocumentWriterWidgetTests
         });
 
     [Fact]
+    public async Task Execute_AHubAndARequest_WritesWhatItsAgentWritesFirstAndThenWhatIsLinked()
+    {
+        var model = new ScriptedChatClient("# Who is at risk\n\nAcme is the largest.");
+        var harness = Harness(w => w.Request = "A short note on the risks.", model)
+            .WithInput(w => w.Hub, new HubValue { Agent = "Agent" }).WithInput(w => w.Tables, Risks);
+
+        await harness.RunAsync(Token);
+
+        var markdown = Markdown(harness);
+        Assert.True(markdown.IndexOf("Acme is the largest.", StringComparison.Ordinal) < markdown.IndexOf("| client", StringComparison.Ordinal));
+        var asked = model.Requests.Single().Messages.Last().Text!;
+        Assert.Contains("A short note on the risks.", asked, StringComparison.Ordinal);
+        Assert.Contains("Write it in Markdown", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_NoHub_WritesWhatIsLinkedAndAsksNoModel()
+    {
+        var model = new ScriptedChatClient();
+        var harness = Harness(w => w.Request = "Unused without a Hub.", model).WithInput(w => w.Tables, Risks);
+
+        await harness.RunAsync(Token);
+
+        Assert.Contains("| client", Markdown(harness), StringComparison.Ordinal);
+        Assert.Empty(model.Requests);
+    }
+
+    [Fact]
     public void Descriptor_HasADraftProfile() =>
         Assert.Equal("Markdown only", Core.Descriptors.WidgetDescriptor.Create(typeof(DocumentWriterWidget)).DraftProfile);
 
     private string Markdown(WidgetTestHarness<DocumentWriterWidget> harness) => _artifacts.Text(harness.Output(w => w.MarkdownFile)!);
 
-    private WidgetTestHarness<DocumentWriterWidget> Harness(Action<DocumentWriterWidget>? configure = null)
+    private WidgetTestHarness<DocumentWriterWidget> Harness(Action<DocumentWriterWidget>? configure = null, ScriptedChatClient? model = null)
     {
         var harness = new WidgetTestHarness<DocumentWriterWidget>(
             w =>
@@ -228,8 +257,15 @@ public sealed class DocumentWriterWidgetTests
                 w.Title = "Q3 risks";
                 configure?.Invoke(w);
             },
-            services => services.AddSingleton<IDocumentWriter>(_writer));
+            services =>
+            {
+                services.AddSingleton<IDocumentWriter>(_writer);
+                if (model is not null)
+                {
+                    services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model));
+                }
+            });
         harness.Context.Artifacts = _artifacts;
-        return harness;
+        return model is null ? harness : harness.WithAgent(TestAgents.On("Local", "llama3.2"));
     }
 }

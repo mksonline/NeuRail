@@ -16,14 +16,16 @@ using Corrections = NeuRail.Core.Artifacts.Overrides;
 namespace NeuRail.Widgets.Data;
 
 /// <summary>
-/// Pulls fields out of documents into a table (R2.11): one row per document, or one per entity such as an invoice line.
-/// The model gets each document with numbered lines, as quoted data, and answers in JSON; the answer is checked against
-/// the fields, and asked for once more with the problems when it breaks a rule. A value the document doesn't state stays
-/// empty (never guessed), and each value cites the line it came from in the table's sources.
+/// Data (R10.14, DEC-174; Extract until version 2, R2.11): pulls the fields you define out of documents or text, one
+/// row per document, or one per entity such as an invoice line, and gives them as a table and as JSON or XML. The
+/// agent of the linked Hub reads: it gets each document with numbered lines, as quoted data, and answers in JSON; the
+/// answer is checked against the fields and their types, and asked for once more with the problems when it breaks a
+/// rule. A value the document doesn't state stays empty (never guessed), and each value cites the line it came from in
+/// the table's sources. With Stop on an empty value, nothing goes on while a value is missing.
 /// </summary>
-[Widget(TypeId, "Extract", WidgetCategories.Shape, Version = 2, Icon = "DocumentScanner", Keywords = "ai, llm, fields, parse, entities, structured",
-    Description = "Pulls the fields you name out of documents into a table, one row per document or per entity. Each value cites its line; a missing value stays empty.")]
-public sealed class ExtractWidget : ModelWidgetBase
+[Widget(TypeId, "Data", WidgetCategories.Shape, Version = 3, Icon = "DocumentScanner", Keywords = "ai, llm, fields, parse, structured, json, xml, extract",
+    Description = "Pulls the fields you define out of documents or text, checked against their types, as a table and as JSON or XML. A Hub's agent reads; each value cites its line, and a missing value stays empty.")]
+public sealed class ExtractWidget : OutputWidgetBase
 {
     /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.extract";
@@ -44,12 +46,36 @@ public sealed class ExtractWidget : ModelWidgetBase
     public const string DocumentColumn = "document";
 
     /// <summary>The documents to read.</summary>
-    [Input("Documents", Description = "Link a Data Source.")]
+    [Input("Documents", Required = false, Description = "The documents to read: link a Data Source. Or link a text.")]
     public Input<IReadOnlyList<Document>> Documents { get; } = new();
+
+    /// <summary>Texts to read, each as one document.</summary>
+    [Input("Text", Multiple = true, Required = false, Description = "Optional. A text to read as one document, such as an answer or a web page's text.")]
+    public Input<string> Text { get; } = new();
 
     /// <summary>The extracted rows.</summary>
     [Output("Table", Description = "A row per document or entity, a column per field, and each value's source line.")]
     public Output<Table> Table { get; } = new();
+
+    /// <summary>The rows as JSON or XML text.</summary>
+    [Output("Data", Description = "The same rows as text, in JSON or XML: a list with one entry per row, and in each a value per field.")]
+    public Output<string> Data { get; } = new();
+
+    /// <summary>The name the answer of the Hub's agent goes by, as the document the fields are read from.</summary>
+    public const string AnswerName = "Answer";
+
+    /// <summary>With nothing to read linked: what the Hub's agent answers, to pull the fields from.</summary>
+    [Property("Request", Editor = Editors.MultilineText, MaxLength = 4000, Placeholder = "e.g. Each department with its head and its location.",
+        Description = "With no documents and no text linked: what the Hub's agent answers from what the Hub links. The fields are read from its answer. Empty: the Hub's Brief.")]
+    public string? Request { get; set; }
+
+    /// <summary>JSON or XML, for the Data output.</summary>
+    [Property("Format", Description = "How the Data output is written: JSON, or XML.")]
+    public DataFormat Format { get; set; } = DataFormat.Json;
+
+    /// <summary>Whether a missing value stops the step.</summary>
+    [Property("Stop on an empty value", Editor = Editors.Toggle, Description = "On: when a document doesn't state a field, the step stops and says which, and nothing goes on. Off: the value stays empty.")]
+    public bool RequireAll { get; set; }
 
     /// <summary>The fields: name, then a type and what to look for, or an example.</summary>
     [Property("Fields", Required = true, Editor = Editors.KeyValue,
@@ -74,20 +100,15 @@ public sealed class ExtractWidget : ModelWidgetBase
     /// Your corrections of the values Extract found (DEC-093), made in the Decisions tab and hidden on the card: each
     /// applies on the next run while its document is unchanged.
     /// </summary>
-    [Property("Corrections", Group = PropertyGroup.Advanced, Description = "Your corrections of the values Extract found, made in the Decisions tab. Each applies on the next run while its document is unchanged.")]
+    [Property("Corrections", Group = PropertyGroup.Advanced, Description = "Your corrections of the values Data found, made in the Decisions tab. Each applies on the next run while its document is unchanged.")]
     public IReadOnlyList<Override> Overrides { get; set; } = [];
 
     /// <inheritdoc />
     public override IEnumerable<ValidationIssue> Validate()
     {
-        foreach (var issue in base.Validate())
-        {
-            yield return issue;
-        }
-
         if (Fields.Count > MaxFields)
         {
-            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"Extract takes at most {MaxFields} fields.", "Split the fields over two Extract widgets.")
+            yield return ValidationIssue.Error(IssueCodes.InvalidPropertyValue, $"Data takes at most {MaxFields} fields.", "Split the fields over two Data widgets.")
                 .AtPath("fields");
         }
 
@@ -115,8 +136,21 @@ public sealed class ExtractWidget : ModelWidgetBase
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var fields = Fields.Select(pair => ExtractField.Parse(pair.Key, pair.Value, "fields." + pair.Key, out _)!).ToList();
-        var documents = CheckDocuments(context.Get(Documents));
-        var model = await ResolveAsync(context, cancellationToken);
+        var hub = RequireHub(context);
+        var texts = context.GetAll(Text).Where(text => !string.IsNullOrWhiteSpace(text)).Select((text, index) => new Document($"Text {index + 1}", text));
+        List<Document> linked = [.. context.Get(Documents) ?? [], .. texts];
+        if (linked.Count == 0 && (!string.IsNullOrWhiteSpace(Request) || hub.Brief is not null))
+        {
+            // Nothing to read is linked: the Hub's agent answers the request from what the Hub links, and that answer is
+            // the document the fields are pulled from, checked like any other (R10.14, R10.15).
+            var answer = await MakeAsync(context, Request, AnswerForm(fields), cancellationToken);
+            linked.Add(new Document(AnswerName, answer!.Text));
+        }
+
+        var documents = CheckDocuments(linked);
+
+        // The Hub's agent reads the documents too.
+        var model = await AgentModels.ResolveAsync(context, HubAnswers.AgentOf(context, hub), cancellationToken);
         var options = model.Options.Clone();
         options.ResponseFormat = ChatResponseFormat.Json;
         var maxRows = RowPer == ExtractRows.Document ? 1 : MaxRowsPerDocument;
@@ -161,7 +195,16 @@ public sealed class ExtractWidget : ModelWidgetBase
         var columns = new List<TableColumn> { new(DocumentColumn, ColumnType.Text) };
         columns.AddRange(fields.Select(field => new TableColumn(field.Name, field.Type)));
         var table = new Table(string.IsNullOrWhiteSpace(Name) ? "Extracted" : Name.Trim(), columns, rows, sources);
+        if (RequireAll && DataText.FirstEmpty(table) is { } missing)
+        {
+            // Checked before it goes on (R10.14): no output is set, so nothing after Data runs on a row with a gap.
+            throw new WidgetException(
+                $"\"{missing.Document}\" doesn't state {missing.Field}{(missing.More == 0 ? string.Empty : $", and {Count(missing.More, "more value")} {(missing.More == 1 ? "is" : "are")} empty too")}.",
+                "Give the value in the Decisions tab, word the field as the document does, or turn off Stop on an empty value.");
+        }
+
         context.Set(Table, table);
+        context.Set(Data, Format == DataFormat.Xml ? DataText.Xml(table) : DataText.Json(table));
         ReportEmpty(context, table, fields, decisions.ConfirmedEmpty);
     }
 
@@ -260,7 +303,7 @@ public sealed class ExtractWidget : ModelWidgetBase
 
         if (decisions.Rejected.Count > 0)
         {
-            var message = $"You rejected {Count(decisions.Rejected.Count, "value")} Extract found ({string.Join(", ", decisions.Rejected.Take(5))}), and the documents haven't changed since.";
+            var message = $"You rejected {Count(decisions.Rejected.Count, "value")} Data found ({string.Join(", ", decisions.Rejected.Take(5))}), and the documents haven't changed since.";
             const string recommendation = "Fix the documents so the values can be found, or drop the rejection in the Decisions tab.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.RejectedGuess, message, recommendation));
             throw new WidgetException(message, recommendation) { Code = IssueCodes.RejectedGuess };
@@ -302,16 +345,21 @@ public sealed class ExtractWidget : ModelWidgetBase
             "Empty values are never guessed. Check that the fields' descriptions match the documents' words, or fill the gaps by hand."));
     }
 
+    // How the Hub's agent writes the answer the fields are then pulled from: plain lines that state each field.
+    private string AnswerForm(IReadOnlyList<ExtractField> fields) =>
+        $"Write the answer as plain text, one line per {(RowPer == ExtractRows.Entity && !string.IsNullOrWhiteSpace(Entity) ? Entity.Trim() : "item")}. "
+        + $"On each line, state these by name: {string.Join(", ", fields.Select(field => field.Name))}. Leave out what you don't know; don't guess.";
+
     // The documents to read: at least one, at most MaxDocuments.
     private static IReadOnlyList<Document> CheckDocuments(IReadOnlyList<Document>? documents)
     {
         if (documents is null || documents.Count == 0)
         {
-            throw new WidgetException("Extract got no documents.", "Link a Data Source that loads files.");
+            throw new WidgetException("Data got no documents and no text.", "Link a Data Source that loads files to Documents, or a text to Text. Or write a Request: the Hub's agent then answers it, and the fields are read from its answer.");
         }
 
         return documents.Count > MaxDocuments
-            ? throw new WidgetException($"Extract got {documents.Count} documents; it reads at most {MaxDocuments} in a run.", "Pick a smaller folder, or filter the files.")
+            ? throw new WidgetException($"Data got {documents.Count} documents; it reads at most {MaxDocuments} in a run.", "Pick a smaller folder, or filter the files.")
             : documents;
     }
 

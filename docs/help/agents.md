@@ -5,7 +5,7 @@ To try it on Claude with ready-made workflows and tools: [claude-demo.md](claude
 An **agent** is who does a model's work in a project: which assistant and model, in which role, with which instructions and which tools. You make it once, and every workflow of the project can pick it. An agent works through a **Hub**: link the agent's card and a Brief to the Hub, and the agent answers the Brief. With tools it looks something up, reads the result, looks up more if it needs to, and then answers. Before it changes anything it asks you.
 
 ## Make an agent
-1. Add an **Agent** card (Think), or take any widget with an **Agent** field (Extract, Lead Agent), and press **+** beside the field.
+1. Add an **Agent** card (Think), or take any widget with an **Agent** field (Lead Agent), and press **+** beside the field.
 2. Give it a name, such as *Analyst*, and pick its **assistant**. Leave **Model** empty for the assistant's first model.
 3. Optional: a role and its dials, instructions, the tools it may call, its creativity and its limits.
 4. **Save**. The agent is stored with the project. The pencil beside the field changes it, for every widget that names it.
@@ -33,6 +33,23 @@ The **Hub** (Think) is where who works meets what they work with. It has no sett
 A **Conversation** (Shape) after the Hub lets you ask as often as you like. Each message is answered in the **Chat** tab, and nothing linked after the Conversation runs. When an answer is the one you want, press **Use this** under it: what is linked after the Conversation runs once, with that answer.
 
 A project saved before the Hub keeps working: when you open it, an LLM Chat or an Ask Agent is a Hub with an Agent card, and a Chat is a Conversation with a Hub before it. A project from before agents gets its agents too, named after the assistant or the widget. **Save** stores it all.
+
+## Several outputs from one Hub
+Link the Hub's **Hub** output to as many Shape widgets as you like. Each has a **Request**: what it should make, in your words. The Hub's agent answers each request from the same tables and knowledge. An empty Request uses the Hub's Brief.
+
+| Widget | With a Hub and a Request | With ready data linked |
+|---|---|---|
+| **Table** | rows and columns the agent works out; **Columns** names the columns you want | a linked text that holds a table is read, with no model |
+| **Data** | the fields you define, read from the agent's answer and checked against their types; as a table and as JSON or XML | the fields are read from the linked documents or text (the Hub's agent reads them) |
+| **Chart** | draws the rows the agent works out | draws the linked table |
+| **Spreadsheet** | adds a sheet **Answer** with the rows the agent works out | saves the linked tables |
+| **Document** | starts with what the agent writes | then holds what is linked, in link order |
+| **Presentation** | builds the deck from a storyboard the agent writes | builds it from your storyboard file or text |
+| **Audio** | narrates what the agent writes to be read aloud | narrates the linked deck or the document |
+
+- Ready data wins: a Chart with a table linked asks no model, with or without a Hub.
+- **Data** always needs a Hub, because an agent reads. Turn on **Stop on an empty value** when nothing may go on with a gap: the step stops and names the document and the field.
+- **Data** was called Extract. A project saved before opens with a Hub and an Agent card before it, holding the agent it named.
 
 ## Before you start
 1. An administrator turns tools on and adds them on the **Tools** page. A tool gets a name such as `find_order`, a description and its inputs. The description is what the model reads, so say what the tool does and what each input is, with an example.

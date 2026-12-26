@@ -50,6 +50,44 @@ internal static class HubUpgrades
         return (workflow with { Widgets = widgets, Links = [.. workflow.Links, new Link($"{card.Id}.out", $"{hubId}.agent")] }, card.Id);
     }
 
+    /// <summary>
+    /// Puts a Hub before a widget that named its agent in a property (DEC-173, DEC-174): the Hub takes the inputs that
+    /// are a Hub's now, an Agent card gives the Hub the agent, the Hub is linked to the widget's Hub input, and the
+    /// property goes.
+    /// </summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="node">The widget.</param>
+    /// <param name="moved">The widget's inputs that are the Hub's now: the Hub's port id by the widget's.</param>
+    /// <returns>The workflow, the Hub, the Agent card's id (none when the widget named no agent) and the agent's name.</returns>
+    public static (WorkflowDocument Workflow, WidgetNode Hub, string? Card, string? Agent) HubBefore(WorkflowDocument workflow, WidgetNode node, IReadOnlyDictionary<string, string> moved)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        ArgumentNullException.ThrowIfNull(node);
+        var agent = node.Text(AgentProperty);
+        var properties = node.Properties?.DeepClone().AsObject() ?? [];
+        properties.Remove(AgentProperty);
+        var hub = new WidgetNode
+        {
+            Id = WorkflowEdits.FreeId(workflow, node.Id + "-hub"),
+            Type = HubWidget.TypeId,
+            Version = 1,
+            Position = new Position(Math.Max(0, node.Position.X - Offset), node.Position.Y),
+            Inputs = Inputs(node.Inputs, moved, named: true),
+        };
+        var kept = node with { Properties = properties, Inputs = Inputs(node.Inputs, moved, named: false) };
+        var links = workflow.Links.Select(link => link with { To = Renamed(link.To, node.Id, moved, hub.Id) }).Append(new Link($"{hub.Id}.hub", $"{node.Id}.hub"));
+        var upgraded = workflow.With(kept) with
+        {
+            Widgets = [.. workflow.Widgets.Select(each => each.Id == node.Id ? kept : each), hub],
+            Links = [.. links],
+
+            // The Hub stands where the widget stands: in its frame, if it is in one, so what is linked from inside still reaches it.
+            Frames = workflow.Frames is null ? null : [.. workflow.Frames.Select(frame => frame.Widgets.Contains(node.Id) ? frame with { Widgets = [.. frame.Widgets, hub.Id] } : frame)],
+        };
+        var (linked, card) = LinkAgent(upgraded, hub, hub.Id, agent);
+        return (linked, hub, card, agent);
+    }
+
     /// <summary>A link whose end at <paramref name="id"/> names a port that got another name, or moved to another widget.</summary>
     /// <param name="end">The link's end, <c>widget.port</c>.</param>
     /// <param name="id">The widget whose ports changed.</param>
@@ -199,6 +237,31 @@ public sealed class AskAgentHubMigration() : AnswerToHubMigration(
 }
 
 /// <summary>
+/// Extract, version 2 to 3 (R10.14, DEC-174): Extract is Data, and an output takes its agent from a Hub. A Hub is added
+/// before it, with an Agent card that gives the Hub the agent Extract named; its documents, its fields, its corrections
+/// and what is linked after it stay as they are.
+/// </summary>
+public sealed class ExtractDataMigration : IWidgetMigration
+{
+    private static readonly Dictionary<string, string> Moved = new(StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public string WidgetType => Data.ExtractWidget.TypeId;
+
+    /// <inheritdoc />
+    public int FromVersion => 2;
+
+    /// <inheritdoc />
+    public WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node)
+    {
+        var (linked, hub, card, agent) = HubUpgrades.HubBefore(workflow, node, Moved);
+        return new WidgetMigrationResult(linked, card is null
+            ? $"Extract is now Data, and takes its agent from the Hub \"{hub.Id}\" before it. It named no agent: link an Agent card to the Hub."
+            : $"Extract is now Data, and takes its agent from the Hub \"{hub.Id}\" before it: the Agent card \"{card}\" gives the Hub the agent \"{agent}\". Its documents, fields and corrections are as they were.");
+    }
+}
+
+/// <summary>
 /// Chat, version 2 to 3 (R10.13, DEC-173): Chat is the Conversation. What was linked to it is linked to a Hub added
 /// before it, an Agent card gives the Hub the agent Chat named, and the Hub is linked to the Conversation. A linked
 /// Question stays where it was.
@@ -222,30 +285,7 @@ public sealed class ChatConversationMigration : IWidgetMigration
     /// <inheritdoc />
     public WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node)
     {
-        ArgumentNullException.ThrowIfNull(workflow);
-        ArgumentNullException.ThrowIfNull(node);
-        var agent = node.Text(HubUpgrades.AgentProperty);
-        var properties = node.Properties?.DeepClone().AsObject() ?? [];
-        properties.Remove(HubUpgrades.AgentProperty);
-        var hub = new WidgetNode
-        {
-            Id = WorkflowEdits.FreeId(workflow, node.Id + "-hub"),
-            Type = HubWidget.TypeId,
-            Version = 1,
-            Position = new Position(Math.Max(0, node.Position.X - HubUpgrades.Offset), node.Position.Y),
-            Inputs = HubUpgrades.Inputs(node.Inputs, Moved, named: true),
-        };
-        var conversation = node with { Properties = properties, Inputs = HubUpgrades.Inputs(node.Inputs, Moved, named: false) };
-        var links = workflow.Links.Select(link => link with { To = HubUpgrades.Renamed(link.To, node.Id, Moved, hub.Id) }).Append(new Link($"{hub.Id}.hub", $"{node.Id}.hub"));
-        var upgraded = workflow.With(conversation) with
-        {
-            Widgets = [.. workflow.Widgets.Select(each => each.Id == node.Id ? conversation : each), hub],
-            Links = [.. links],
-
-            // The Hub stands where the Conversation stands: in its frame, if it is in one, so what is linked from inside still reaches it.
-            Frames = workflow.Frames is null ? null : [.. workflow.Frames.Select(frame => frame.Widgets.Contains(node.Id) ? frame with { Widgets = [.. frame.Widgets, hub.Id] } : frame)],
-        };
-        var (linked, card) = HubUpgrades.LinkAgent(upgraded, hub, hub.Id, agent);
+        var (linked, hub, card, agent) = HubUpgrades.HubBefore(workflow, node, Moved);
         return new WidgetMigrationResult(linked, card is null
             ? $"It is now the Conversation: what was linked to it is linked to the Hub \"{hub.Id}\" before it. It named no agent: link an Agent card to the Hub."
             : $"It is now the Conversation: what was linked to it is linked to the Hub \"{hub.Id}\" before it, and the Agent card \"{card}\" gives the Hub the agent \"{agent}\". What is linked after it runs when you press Use this.");

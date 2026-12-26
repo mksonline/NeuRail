@@ -6,6 +6,7 @@ using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
+using NeuRail.Widgets.Models;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,7 +20,7 @@ namespace NeuRail.Widgets.Outputs;
 /// </summary>
 [Widget(TypeId, "Spreadsheet", WidgetCategories.Shape, Icon = "GridOn", Keywords = "excel, xlsx, csv, workbook, sheet, export, spreadsheet writer", Version = 2,
     Description = "Makes an Excel workbook (a sheet per table) or a CSV file of tables, kept in the workspace. Link Save to Store to deliver it.")]
-public sealed class SpreadsheetWriterWidget : WidgetBase
+public sealed class SpreadsheetWriterWidget : OutputWidgetBase
 {
     /// <summary>The widget's type id.</summary>
     public const string TypeId = "flowchemy.spreadsheet-writer";
@@ -31,7 +32,7 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
     public const int MaxTables = 20;
 
     /// <summary>The tables to save.</summary>
-    [Input("Tables", Multiple = true, Description = "One or more tables; each becomes a sheet of the workbook.")]
+    [Input("Tables", Multiple = true, Required = false, Description = "One or more tables; each becomes a sheet of the workbook, with no model. Or link a Hub and write a Request.")]
     public Input<Table> Tables { get; } = new();
 
     /// <summary>The spreadsheet, kept in the workspace.</summary>
@@ -65,13 +66,25 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
         }
     }
 
+    /// <summary>With a Hub: which rows its agent works out for a sheet.</summary>
+    [Property("Request", Editor = Editors.MultilineText, MaxLength = 4000, Placeholder = "e.g. One row per department, with its name and the number of people.",
+        Description = "With a Hub: which rows to save, as one more sheet. The Hub's agent works them out. Empty: the Hub's Brief.")]
+    public string? Request { get; set; }
+
     /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var linked = context.GetAll(Tables).Where(table => table is not null).ToList();
+
+        // A Hub's agent works out one more sheet (R10.15); linked tables are saved as they are, with no model.
+        if (await MakeTableAsync(context, Request, [], linked.Any(table => table.Name == "Answer") ? "Answer_2" : "Answer", cancellationToken) is { } made)
+        {
+            linked.Add(made);
+        }
+
         if (linked.Count == 0)
         {
-            throw new WidgetException("Spreadsheet got no table.", "Link a table, such as Calculate's result.");
+            throw new WidgetException("Spreadsheet got no table.", "Link a table, such as Calculate's result, or link a Hub and write a Request.");
         }
 
         if (linked.Count > MaxTables)
