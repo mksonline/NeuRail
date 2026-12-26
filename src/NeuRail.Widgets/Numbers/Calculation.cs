@@ -15,6 +15,9 @@ internal sealed class Calculation
     /// <summary>The id of Calculate's Formulas property, which a formula's failure names (R7.12, DEC-157).</summary>
     public const string FormulasProperty = "formulas";
 
+    /// <summary>The property a condition's problem is shown at.</summary>
+    public const string WhereProperty = "where";
+
     /// <summary>The most formula evaluations one run may make (rows or groups times formulas).</summary>
     public const int MaxEvaluations = 200_000;
 
@@ -24,6 +27,9 @@ internal sealed class Calculation
     private readonly List<(string? Table, string Column)> _keys;
     private readonly List<(string Column, Expression Formula)> _formulas;
     private readonly List<string> _formulaTexts;
+    private readonly Expression? _where;
+    private readonly string _whereText;
+    private readonly bool _oneGroup;
     private readonly CancellationToken _cancellationToken;
 
     /// <summary>Prepares a run.</summary>
@@ -34,7 +40,9 @@ internal sealed class Calculation
         JoinKind join,
         List<(string? Table, string Column)> keys,
         List<(string Column, string Formula)> formulas,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? where = null,
+        bool oneGroup = false)
     {
         var duplicate = tables.GroupBy(table => table.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1);
         if (duplicate is not null)
@@ -49,6 +57,11 @@ internal sealed class Calculation
         _formulas = [.. formulas.Select(pair => (pair.Column, Parse(pair.Column, pair.Formula)))];
         _formulaTexts = [.. formulas.Select(pair => pair.Formula)];
         _cancellationToken = cancellationToken;
+        _where = string.IsNullOrWhiteSpace(where) ? null : ParseWhere(where);
+        _whereText = where ?? string.Empty;
+
+        // With no column to group by, every row is one group: the formulas total them all (the Hub's totals, R10.17).
+        _oneGroup = oneGroup;
     }
 
     /// <summary>Reads <c>Table.column = Other.column</c>.</summary>
@@ -80,8 +93,8 @@ internal sealed class Calculation
     /// <returns>The result.</returns>
     public Table Run(string name)
     {
-        var rows = Match();
-        var budget = (long)(_keys.Count > 0 ? Math.Min(rows.Count, TableLimits.MaxRows) : rows.Count) * _formulas.Count;
+        var rows = Kept(Match());
+        var budget = (long)(_oneGroup ? 1 : _keys.Count > 0 ? Math.Min(rows.Count, TableLimits.MaxRows) : rows.Count) * _formulas.Count;
         if (budget > MaxEvaluations)
         {
             throw new WidgetException(
@@ -89,7 +102,130 @@ internal sealed class Calculation
                 "Read fewer rows, group them, or use fewer formulas.");
         }
 
-        return _keys.Count > 0 ? Grouped(name, rows) : Rows(name, rows);
+        return _keys.Count > 0 || _oneGroup ? Grouped(name, rows) : Rows(name, rows);
+    }
+
+    // The rows the condition is true for (R10.20), before they are grouped: a total is of the rows kept. The condition
+    // reads a row's columns as a formula does; it counts against the same budget as the formulas.
+    private List<IReadOnlyList<object?>?[]> Kept(List<IReadOnlyList<object?>?[]> rows)
+    {
+        if (_where is null)
+        {
+            return rows;
+        }
+
+        if (rows.Count > MaxEvaluations)
+        {
+            throw new WidgetException(
+                $"Calculate would check {rows.Count:N0} rows against Keep rows where; one run checks at most {MaxEvaluations:N0}.", "Read fewer rows, or match fewer tables.");
+        }
+
+        var kept = new List<IReadOnlyList<object?>?[]>(rows.Count);
+        for (var r = 0; r < rows.Count; r++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            object? result;
+            try
+            {
+                result = _where.Evaluate(new RowScope(this, rows[r], null));
+            }
+            catch (ExpressionException exception)
+            {
+                throw new WidgetException($"Keep rows where, in row {r + 1}: {exception.Message}", "Correct the condition, or the rows it reads.", exception) { Property = WhereProperty };
+            }
+
+            var keep = result switch
+            {
+                bool flag => flag,
+                null => false,
+                string text when bool.TryParse(text, out var parsed) => parsed,
+                // The value isn't said: it may be one of a Confidential column.
+                _ => throw new WidgetException(
+                    $"Keep rows where gives a value in row {r + 1} that isn't true or false.", "Write a comparison, such as amount > 0 or year = 2026.")
+                {
+                    Property = WhereProperty,
+                },
+            };
+            if (keep)
+            {
+                kept.Add(rows[r]);
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// A condition as a formula reads it: <c>and</c>, <c>or</c> and <c>not</c> stand for <c>&amp;&amp;</c>, <c>||</c>
+    /// and <c>!</c>, and <c>&lt;&gt;</c> for <c>!=</c>, as people and models write them. Text in quotes is left as it is.
+    /// <c>not</c> takes what follows it at once, so a comparison after it goes in brackets: <c>not (amount = 0)</c>.
+    /// </summary>
+    /// <param name="where">The condition as written.</param>
+    /// <returns>The formula.</returns>
+    public static string Condition(string where)
+    {
+        var text = new System.Text.StringBuilder(where.Length + 8);
+        for (var at = 0; at < where.Length;)
+        {
+            var c = where[at];
+            if (c is '\'' or '"')
+            {
+                // A quoted text ends at the next quote of its kind; one that isn't closed is the parser's to report.
+                var end = where.IndexOf(c, at + 1);
+                end = end < 0 ? where.Length - 1 : end;
+                text.Append(where, at, end - at + 1);
+                at = end + 1;
+            }
+            else if (char.IsLetterOrDigit(c) || c is '_' or '.')
+            {
+                var end = at;
+                while (end < where.Length && (char.IsLetterOrDigit(where[end]) || where[end] is '_' or '.'))
+                {
+                    end++;
+                }
+
+                var word = where[at..end];
+                text.Append(word.ToUpperInvariant() switch { "AND" => "&&", "OR" => "||", "NOT" => "!", _ => word });
+                at = end;
+            }
+            else if (c == '<' && at + 1 < where.Length && where[at + 1] == '>')
+            {
+                text.Append("!=");
+                at += 2;
+            }
+            else
+            {
+                text.Append(c);
+                at++;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>The Confidential columns of a table that a formula, a condition or a list of columns names, by any of its words: a text in quotes counts too, to be on the safe side.</summary>
+    /// <param name="text">The formula, the condition or the columns.</param>
+    /// <param name="table">The table it is worked out on.</param>
+    /// <returns>The columns' names, as the table has them.</returns>
+    public static IReadOnlyList<string> SecretsIn(string? text, Table table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        var words = Words(text ?? string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. table.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential && words.Contains(column.Name)).Select(column => column.Name)];
+    }
+
+    private static string[] Words(string text) => System.Text.RegularExpressions.Regex.Split(text, @"[^\w]+");
+
+    private static Expression ParseWhere(string where)
+    {
+        try
+        {
+            return Expression.Parse(Condition(where), ExpressionOptions.Columns);
+        }
+        catch (ExpressionException exception)
+        {
+            throw new WidgetException($"Keep rows where: {exception.Message}", "Correct the condition.", exception) { Property = WhereProperty };
+        }
     }
 
     // Each matched row holds one source row per table (null for a table a left match found nothing in).
@@ -236,13 +372,18 @@ internal sealed class Calculation
     }
 
     // Columns of the source tables keep their types and sensitivity; a formula's column takes the type its values share,
-    // else text, and is Confidential when its formula names a Confidential column (redaction at the source, DEC-079).
+    // else text, and is Confidential when its formula names a Confidential column (redaction at the source, DEC-079),
+    // or when the rows were kept by one: a count of the rows over a salary says something of the salaries.
     private Table Build(string name, List<(string Name, ColumnType? Type, Sensitivity? Sensitivity)> sources, List<object?[]> values)
     {
-        var columns = sources.Select(source => new TableColumn(source.Name, source.Type ?? ColumnType.Text) { Sensitivity = source.Sensitivity }).ToList();
         var secret = _tables.SelectMany(table => table.Table.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name))
             .Concat(sources.Where(source => source.Sensitivity == Sensitivity.Confidential).Select(source => source.Name))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Which rows are here says something of the column that kept them: "the departments where someone earns over
+        // 100,000" is of the salaries. So every column of such a result is Confidential, the group's own too.
+        var keptBySecret = Words(_whereText).Any(secret.Contains);
+        var columns = sources.Select(source => new TableColumn(source.Name, source.Type ?? ColumnType.Text) { Sensitivity = keptBySecret ? Sensitivity.Confidential : source.Sensitivity }).ToList();
         for (var f = 0; f < _formulas.Count; f++)
         {
             var index = sources.Count + f;
@@ -259,8 +400,13 @@ internal sealed class Calculation
                 throw new WidgetException($"The formula {formulaColumn} has the name of a column the tables already have.", "Give the formula another name.") { Property = FormulasProperty };
             }
 
-            var words = System.Text.RegularExpressions.Regex.Split(_formulaTexts[f], @"[^\w]+");
-            columns.Add(new TableColumn(formulaColumn, type) { Sensitivity = words.Any(secret.Contains) ? Sensitivity.Confidential : null });
+            // A formula that reads an earlier Confidential formula is Confidential too: "b = a + 0" is still the salary.
+            var confidential = keptBySecret || Words(_formulaTexts[f]).Any(secret.Contains);
+            columns.Add(new TableColumn(formulaColumn, type) { Sensitivity = confidential ? Sensitivity.Confidential : null });
+            if (confidential)
+            {
+                secret.Add(formulaColumn);
+            }
         }
 
         try

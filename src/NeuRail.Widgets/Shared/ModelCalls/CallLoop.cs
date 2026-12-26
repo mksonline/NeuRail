@@ -241,6 +241,17 @@ internal sealed class CallLoop
             "Raise Most tokens, or give it less context.");
     }
 
+    /// <summary>
+    /// What a provider's client marks a failure with when the model can't call tools (<see cref="Exception.Data"/>), so
+    /// a widget that offered a tool of its own can ask again without it.
+    /// </summary>
+    public const string NoToolsMark = "ToolsUnsupported";
+
+    /// <summary>Whether a failure says that the model can't call tools.</summary>
+    /// <param name="exception">The failure.</param>
+    /// <returns><see langword="true"/> when it carries <see cref="NoToolsMark"/>.</returns>
+    public static bool SaysNoTools(Exception exception) => exception.Data.Contains(NoToolsMark);
+
     // A request that fails, or whose answer can't be used, was sent all the same: it counts, so a lead can't have a helper
     // fail again and again outside the budget (DEC-145).
     private async Task<T> CountedAsync<T>(long sent, Func<Task<T>> request, Func<ChatResponse?>? unusable = null)

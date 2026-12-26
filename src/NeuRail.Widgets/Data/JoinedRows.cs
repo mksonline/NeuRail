@@ -7,20 +7,31 @@ namespace NeuRail.Widgets.Data;
 
 /// <summary>
 /// A joined table (R6.13): one row per thing, with what its links find beside it. A row whose link finds nothing stays,
-/// and where two rows share the ID a link looks for, none is picked. A column starts with the label its read gave it and
-/// only goes up: both sides of a link hold the same value, so they take the stricter label.
+/// and where two rows share the ID a link looks for, none is picked; or, for a Hub (R10.16), the row is given once for
+/// each of them. A column starts with the label its read gave it and only goes up: both sides of a link hold the same
+/// value, so they take the stricter label.
 /// </summary>
 /// <param name="Table">The table.</param>
 /// <param name="Matches">What each link found, in the plan's order.</param>
 /// <param name="Notes">Why the table may be less than it seems: counts and names of things and links, never a value.</param>
 internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches, IReadOnlyList<string> Notes)
 {
+    /// <summary>The thing each row is about.</summary>
+    public string Root { get; init; } = string.Empty;
+
+    /// <summary>The things whose rows are in the table, the row's own first.</summary>
+    public IReadOnlyList<string> Things { get; init; } = [];
+
     /// <summary>Joins the things read.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="tables">Each thing's read, labelled, by the thing's name.</param>
+    /// <param name="expand">
+    /// What a row becomes when several rows share the ID its link looks for: one row for each of them
+    /// (<see langword="true"/>, R10.16), or one row with none picked.
+    /// </param>
     /// <returns>The joined table.</returns>
     /// <exception cref="WidgetException">A table's columns aren't the ones planned: it changed while it was read.</exception>
-    public static JoinedRows Join(JoinPlan plan, IReadOnlyDictionary<string, Table> tables)
+    public static JoinedRows Join(JoinPlan plan, IReadOnlyDictionary<string, Table> tables, bool expand = false)
     {
         var reads = plan.Things.ToDictionary(thing => thing.Key, thing => new ThingRows(thing.Value, tables[thing.Key]), StringComparer.Ordinal);
         var root = new Part(string.Empty, reads[plan.Root], [.. Enumerable.Range(0, tables[plan.Root].Rows.Count)]);
@@ -30,13 +41,53 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
             notes.Add($"Only {root.Read.Table.Cut} of {plan.Root} were read, so the rest are missing.");
         }
 
+        // How many rows a cut left out is known only for the first cut of rows that were all read.
+        var (cut, uncut) = (false, (long?)null);
+
+        // A link with a Confidential column on either side hides which row a row links to: which department someone is
+        // in, or whose pay row this is. Everything found along it tells that (the department's name, the amount beside
+        // a name), so it is Confidential too, and so is everything further out.
+        var hidden = new HashSet<JoinLink>(ReferenceEqualityComparer.Instance);
         foreach (var link in plan.Links)
         {
             var from = link.By is null ? root : parts[link.By];
             var (part, match) = Follow(link, from, reads[link.To.Name]);
             parts[link] = part;
             matches.Add(match);
-            if (match.Repeated > 0)
+            if (from.LabelOf(from.Read.IndexOf(link.Column)) == Sensitivity.Confidential
+                || part.LabelOf(part.Read.IndexOf(link.To.IdColumn!)) == Sensitivity.Confidential
+                || (link.By is not null && hidden.Contains(link.By)))
+            {
+                hidden.Add(link);
+            }
+
+            if (hidden.Contains(link) && match.Repeated > 0)
+            {
+                // No row for each match, and no count: how many rows share a hidden ID says something of it.
+                notes.Add($"Some {link.From.Name} rows have a {link.Name} whose ID more than one {link.To.Name} has, so none was picked.");
+            }
+            else if (expand && match.Repeated > 0)
+            {
+                // One row for each row that shares the ID: every part that stands beside the rows is given again with it.
+                var (origin, found, all) = Expand(from, part, reads[link.To.Name], link);
+                foreach (var each in parts.Values.Append(root))
+                {
+                    each.Rows = each == part ? found : [.. origin.Select(row => each.Rows[row])];
+                }
+
+                // Said always, not only when cut: a total of the repeated side's own columns counts them once per match.
+                notes.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{match.Repeated:N0} {link.From.Name} {(match.Repeated == 1 ? "row has" : "rows have")} a {link.Name} that several {link.To.Name} rows share, so each is here once for every one of them: a total of {link.From.Name}'s own columns counts it more than once."));
+                if (all > origin.Length)
+                {
+                    uncut = cut || root.Read.Table.Truncated ? null : all;
+                    cut = true;
+                    var here = uncut is null ? string.Create(CultureInfo.InvariantCulture, $"the first {origin.Length:N0} rows") : string.Create(CultureInfo.InvariantCulture, $"{origin.Length:N0} of {all:N0} rows");
+                    notes.Add(string.Create(CultureInfo.InvariantCulture, $"Only {here} are here: a table holds {TableLimits.MaxRows:N0} rows, and {link.From.Name}'s {link.Name} finds several {link.To.Name} rows for one row."));
+                }
+            }
+            else if (match.Repeated > 0)
             {
                 notes.Add(string.Create(CultureInfo.InvariantCulture, $"{match.Repeated:N0} {link.From.Name} {(match.Repeated == 1 ? "row has" : "rows have")} a {link.Name} whose ID more than one {link.To.Name} has, so none was picked."));
             }
@@ -46,7 +97,43 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
             .Select(to => $"Only {reads[to.Name].Table.Cut} of {to.Name} were read, so a match may be missing."));
         notes.AddRange(reads.Values.SelectMany(read => read.Gone.Select(column => $"{read.Thing.Name} no longer has the column {column}, so nothing of it is here.")));
         Raise(plan, root, parts);
-        return new JoinedRows(Build(plan, root, parts, notes), matches, notes);
+        foreach (var part in hidden.Select(link => parts[link]))
+        {
+            part.RaiseAll(Sensitivity.Confidential);
+        }
+
+        var table = Build(plan, root, parts, notes);
+        return new JoinedRows(!cut ? table : new Table(table.Name, table.Columns, table.Rows, table.Sources) { Truncated = true, TotalRows = uncut }, matches, notes)
+        {
+            Root = plan.Root,
+            Things = [.. plan.Things.Keys],
+        };
+    }
+
+    // The rows after a link that finds several rows for one: for each new row the row it comes from, and the row found.
+    private static (int[] Origin, int[] Found, long All) Expand(Part from, Part part, ThingRows to, JoinLink link)
+    {
+        var column = from.Read.IndexOf(link.Column);
+        var (origin, found, all) = (new List<int>(part.Rows.Length), new List<int>(part.Rows.Length), 0L);
+        for (var r = 0; r < part.Rows.Length; r++)
+        {
+            if (part.Rows[r] == ThingRows.Repeated && origin.Count >= TableLimits.MaxRows)
+            {
+                // Past the limit the rows are only counted.
+                all += to.CountAll(from.Read.Table.Rows[from.Rows[r]][column]);
+                continue;
+            }
+
+            IReadOnlyList<int> rows = part.Rows[r] == ThingRows.Repeated ? to.FindAll(from.Read.Table.Rows[from.Rows[r]][column]) : [part.Rows[r]];
+            all += rows.Count;
+            foreach (var row in rows.Take(TableLimits.MaxRows - origin.Count))
+            {
+                origin.Add(r);
+                found.Add(row);
+            }
+        }
+
+        return ([.. origin], [.. found], all);
     }
 
     private static (Part Part, JoinMatch Match) Follow(JoinLink link, Part from, ThingRows to)
@@ -124,6 +211,25 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         return new Table(Table.NameFrom(plan.Root), columns, rows) { Truncated = root.Read.Table.Truncated, TotalRows = root.Read.Table.TotalRows };
     }
 
+    /// <summary>
+    /// The columns a plan's joined table has, before anything is read: for a tool that must name them to a model
+    /// (R10.17). A file's read can lack a column the ontology names; the table then has one less.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The names, in the table's order.</returns>
+    public static IReadOnlyList<string> ColumnsOf(JoinPlan plan)
+    {
+        var (names, used) = (new List<string>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        foreach (var (prefix, thing) in plan.Links.Select(link => (link.Prefix, link.To)).Prepend((string.Empty, plan.Things[plan.Root])))
+        {
+            var details = thing.Details.Where(detail => thing.IsFile || thing.Reads(detail.Column)).Select(detail => detail.Name);
+            var shown = prefix.Length == 0 ? details : thing.IsFolder ? [prefix] : details.Select(detail => $"{prefix}_{detail}");
+            names.AddRange(shown.Take(TableLimits.MaxColumns - names.Count).ToList().Select(name => Unique(name, used)));
+        }
+
+        return names;
+    }
+
     // A file is one column, its link, called as the link that finds it: photo.
     private static IEnumerable<(string Name, int Column)> Shown(Part part)
     {
@@ -175,7 +281,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
 
         public ThingRows Read { get; } = read;
 
-        public int[] Rows { get; } = rows;
+        public int[] Rows { get; set; } = rows;
 
         public Sensitivity? LabelOf(int column) => column < 0 ? null : _labels[column];
 
@@ -190,6 +296,14 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
             _labels[column] = raised;
             return true;
         }
+
+        public void RaiseAll(Sensitivity label)
+        {
+            for (var column = 0; column < _labels.Length; column++)
+            {
+                Raise(column, label);
+            }
+        }
     }
 
     // A thing's rows, found by their ID: the one written the same way first, else the one with the same number.
@@ -200,6 +314,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         public const int Repeated = -3;
 
         private readonly Lazy<(Dictionary<string, int> Written, Dictionary<string, int> Same)> _ids;
+        private readonly Lazy<(ILookup<string, int> Written, ILookup<string, int> Same)> _all;
 
         public ThingRows(JoinThing thing, Table table)
         {
@@ -210,6 +325,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
             }
 
             _ids = new(() => Index(IndexOf(thing.IdColumn!)));
+            _all = new(All);
         }
 
         public JoinThing Thing { get; }
@@ -230,6 +346,27 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
 
             var (written, same) = _ids.Value;
             return written.TryGetValue(Text(value), out var row) || same.TryGetValue(key, out row) ? row : Missing;
+        }
+
+        /// <summary>Every row with the ID, for a value <see cref="Find"/> calls repeated: those written the same way, else those with the same number.</summary>
+        public IReadOnlyList<int> FindAll(object? value)
+        {
+            var (written, same) = _all.Value;
+            return written[Text(value)].ToList() is { Count: > 0 } exact ? exact : [.. same[OntologyLinkKey.Of(value) ?? string.Empty]];
+        }
+
+        /// <summary>How many rows <see cref="FindAll"/> gives, without making the list.</summary>
+        public int CountAll(object? value)
+        {
+            var (written, same) = _all.Value;
+            return written[Text(value)].Count() is > 0 and var exact ? exact : same[OntologyLinkKey.Of(value) ?? string.Empty].Count();
+        }
+
+        private (ILookup<string, int> Written, ILookup<string, int> Same) All()
+        {
+            var column = IndexOf(Thing.IdColumn!);
+            var rows = Enumerable.Range(0, column < 0 ? 0 : Table.Rows.Count).Where(row => OntologyLinkKey.Of(Table.Rows[row][column]) is not null).ToList();
+            return (rows.ToLookup(row => Text(Table.Rows[row][column]), StringComparer.Ordinal), rows.ToLookup(row => OntologyLinkKey.Of(Table.Rows[row][column])!, StringComparer.Ordinal));
         }
 
         private static string Text(object? value) => Table.CellText(value).Trim();

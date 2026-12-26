@@ -52,8 +52,11 @@ public sealed class HubDataTests
         Assert.Contains(SensitivityHints.Mask, prompt, StringComparison.Ordinal);
         Assert.Equal(["before", HubAnswers.BeforeQuery, HubAnswers.BeforeQuery], harness.Context.Checkpoints);
         Assert.Equal(
-            [TraceKind.Info, TraceKind.Query, TraceKind.Output, TraceKind.Query, TraceKind.Output, TraceKind.Decision, TraceKind.Decision, TraceKind.Step],
+            [TraceKind.Info, TraceKind.Query, TraceKind.Output, TraceKind.Query, TraceKind.Output, TraceKind.Decision, TraceKind.Decision, TraceKind.Decision, TraceKind.Step],
             harness.Traces.Select(trace => trace.Kind));
+
+        // The last decision before the model's step: its totals are on offer (R10.17).
+        Assert.StartsWith("The agent can ask NeuRail for totals over every row: one row per ", harness.Traces[^2].Message, StringComparison.Ordinal);
         Assert.Contains("- Customer: One customer we bill.", harness.Traces[0].Details!["pack"], StringComparison.Ordinal);
         Assert.Equal("SELECT id, name, email FROM customers (at most 200 rows, confirmed details only)", harness.Traces[1].Details!["query"]);
         Assert.DoesNotContain(harness.Traces, trace => trace.Details?.Values.Any(value => value.Contains(Email, StringComparison.Ordinal)) == true);

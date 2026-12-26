@@ -34,8 +34,8 @@ internal sealed class StepServices(RunServices inner, UsageCounter usage, StepRe
             IEmbeddingProvider embedding when serviceType == typeof(IEmbeddingProvider) => new CountingEmbeddingProvider(embedding, usage),
             IDocumentStores stores when serviceType == typeof(IDocumentStores) => new RecordingDocumentStores(stores, reads, Checker(stores)),
             IDataTableSource tables when serviceType == typeof(IDataTableSource) => inner.Host(typeof(IDocumentStores)) is IDocumentStores stores
-                ? new RecordingDataTableSource(tables, stores, reads, Checker(stores))
-                : Unverifiable(tables),
+                ? new RecordingDataTableSource(new SharedDataTableSource(tables, inner.SharedReads), stores, reads, Checker(stores))
+                : Unverifiable(new SharedDataTableSource(tables, inner.SharedReads)),
             _ => service,
         };
     }

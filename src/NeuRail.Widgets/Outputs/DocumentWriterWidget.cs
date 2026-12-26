@@ -116,7 +116,7 @@ public sealed class DocumentWriterWidget : OutputWidgetBase
         var notes = new SortedSet<string>(StringComparer.Ordinal);
 
         // A Hub's agent writes the text (R10.15); what is linked beside it is written as it is, with no model.
-        var written = await MakeAsync(context, Request, "Write it in Markdown, with headings where they help.", cancellationToken);
+        var written = await MakeAsync(context, Request, "Write it in Markdown, with headings where they help.", cancellationToken, notesInText: true);
         var (plan, sensitivity) = Plan(context, notes, written);
         var formats = new QualityProfile<IReadOnlyList<DocumentFormatKind>>([DocumentFormatKind.Markdown], Formats()).For(context.Run.Mode);
         var family = FileOutputs.Name(FileName, string.IsNullOrWhiteSpace(Title) ? "document" : Title, ".docx", ".pdf", ".md");

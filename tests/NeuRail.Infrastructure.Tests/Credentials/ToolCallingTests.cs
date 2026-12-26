@@ -145,6 +145,9 @@ public sealed class ToolCallingTests : IAsyncLifetime
         var exception = await Assert.ThrowsAsync<WidgetException>(() => conversation.AskAsync(mayCall: true, Token));
 
         Assert.Equal("The model \"some-model\" of \"Model\" can't call tools.", exception.Message);
+
+        // The mark a widget reads to ask again without a tool of its own (the Hub's totals, DEC-175).
+        Assert.True(CallLoop.SaysNoTools(exception));
         Assert.Contains("qwen3:4b", exception.Recommendation, StringComparison.Ordinal);
     }
 

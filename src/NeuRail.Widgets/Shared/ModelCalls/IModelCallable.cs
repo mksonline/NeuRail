@@ -14,8 +14,14 @@ internal interface IModelCallable
     /// <summary>What it is for, in the words the model reads.</summary>
     string Description { get; }
 
-    /// <summary>What it takes. All of them are required.</summary>
+    /// <summary>What it takes. All of them are required, but those <see cref="Optional"/> names.</summary>
     IReadOnlyList<ToolInput> Inputs { get; }
+
+    /// <summary>
+    /// The inputs a call may leave out; none unless it says so. A tool of the project has none: its inputs are checked
+    /// by its own description. What NeuRail itself offers, such as a Hub's totals, can have them.
+    /// </summary>
+    IReadOnlySet<string> Optional => System.Collections.Frozen.FrozenSet<string>.Empty;
 
     /// <summary>Whether it changes nothing outside the run. When not, <see cref="CallLoop"/> asks the user first.</summary>
     bool OnlyReads { get; }
@@ -24,7 +30,7 @@ internal interface IModelCallable
     bool MayUseNetwork { get; }
 
     /// <summary>Does it. Only <see cref="ModelCall.RunAsync"/> calls this, with values that were checked.</summary>
-    /// <param name="inputs">One value per declared input, by its declared name.</param>
+    /// <param name="inputs">One value per declared input, by its declared name; one that is <see cref="Optional"/> may be missing.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The result, or what went wrong, for the model.</returns>
     Task<ModelCallResult> CallAsync(IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken);

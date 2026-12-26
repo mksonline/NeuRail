@@ -1,18 +1,22 @@
-// Writes the bonus demo into a folder (Iteration 9's demo script): hr.db (a SQLite database with Employees, Departments and
-// Salaries), bonus.xlsx (the bonuses of two years, on the sheet Bonus), hr_bonus.ontology.yaml (what the tables mean: a
-// salary's amount is Confidential), bonus-demo.flowchemy.json (the project: Chat with only Employees linked),
-// bonus-by-department.flowchemy.json (use case 1: totals, a chart, a workbook and Chat) and README.md
-// (what to set up once, and the steps). No file holds a key: the project names an assistant and a database connection you create in the app.
-// Usage: dotnet run scripts/make-bonus-demo.cs <folder>
+// Writes the bonus demo into a folder (Iteration 9's and 10's demo scripts): hr.db (a SQLite database with Employees,
+// Departments and Salaries), bonus.xlsx (the bonuses of two years, on the sheet Bonus), hr_bonus.ontology.yaml (what the
+// tables mean: a salary's amount is Confidential), bonus-demo.flowchemy.json (the project: a Hub with only Employees
+// linked), bonus-by-department.flowchemy.json (use case 1: totals, a chart, a workbook and a Conversation),
+// bonus-exact.flowchemy.json (use case 1, whole: exact numbers from one Hub) and README.md (what to set up once, and the
+// steps). No file holds a key: the projects name an assistant and a database connection you create in the app.
+// Usage: dotnet run scripts/make-bonus-demo.cs <folder> [people]
+// people: 12 unless given (the sample's people in three departments); 5000 for Iteration 10's last demo step (made-up
+// people in eight departments); at most 7000.
 #:project ../src/NeuRail.Infrastructure/NeuRail.Infrastructure.csproj
 #:project ../tests/NeuRail.TestKit/NeuRail.TestKit.csproj
 using NeuRail.Infrastructure.Spreadsheets;
 using NeuRail.TestKit;
 using Microsoft.Data.Sqlite;
 
-if (args.Length != 1)
+var people = BonusDemo.SamplePeople;
+if (args.Length is < 1 or > 2 || (args.Length == 2 && (!int.TryParse(args[1], out people) || people is < 1 or > BonusDemo.MostPeople)))
 {
-    Console.Error.WriteLine("Usage: dotnet run scripts/make-bonus-demo.cs <folder>");
+    Console.Error.WriteLine($"Usage: dotnet run scripts/make-bonus-demo.cs <folder> [people, 1 to {BonusDemo.MostPeople}]");
     return 2;
 }
 
@@ -25,7 +29,7 @@ if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any
 }
 
 Directory.CreateDirectory(folder);
-foreach (var (name, text) in BonusDemo.Files())
+foreach (var (name, text) in BonusDemo.Files(people))
 {
     File.WriteAllText(Path.Join(folder, name), text);
     Console.WriteLine($"Wrote {name}");
@@ -38,16 +42,16 @@ using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder {
 {
     connection.Open();
     using var command = connection.CreateCommand();
-    command.CommandText = BonusDemo.CreateSql();
+    command.CommandText = BonusDemo.CreateSql(people);
     command.ExecuteNonQuery();
 }
 
 Console.WriteLine($"Wrote {BonusDemo.DatabaseFile}");
 using (var workbook = File.Create(Path.Join(folder, BonusDemo.WorkbookFile)))
 {
-    await new OpenXmlSpreadsheetWriter().WriteXlsxAsync([BonusDemo.Bonuses()], workbook, CancellationToken.None);
+    await new OpenXmlSpreadsheetWriter().WriteXlsxAsync([BonusDemo.Bonuses(people)], workbook, CancellationToken.None);
 }
 
 Console.WriteLine($"Wrote {BonusDemo.WorkbookFile}");
-Console.WriteLine($"Done: {folder}. Next: its README.md.");
+Console.WriteLine($"Done: {folder}, for {people} people. Next: its README.md.");
 return 0;

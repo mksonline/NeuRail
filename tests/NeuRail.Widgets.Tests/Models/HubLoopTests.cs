@@ -390,8 +390,8 @@ public sealed class HubLoopTests
     [Fact]
     public async Task Execute_NoAgentOrUnknownAgent_SaysWhichAndAsksNothing()
     {
-        var none = new WidgetTestHarness<HubWidget>(null, Services).WithInput(w => w.Brief, "Hi");
-        var unknown = new WidgetTestHarness<HubWidget>(null, Services).WithInput(w => w.Agent, new AgentDefinition { Name = "Gone" }).WithInput(w => w.Brief, "Hi");
+        var none = new WidgetTestHarness<HubWidget>(null, Services).Answering().WithInput(w => w.Brief, "Hi");
+        var unknown = new WidgetTestHarness<HubWidget>(null, Services).Answering().WithInput(w => w.Agent, new AgentDefinition { Name = "Gone" }).WithInput(w => w.Brief, "Hi");
 
         Assert.Equal("The Hub has no agent to do this.", (await Assert.ThrowsAsync<WidgetException>(() => none.RunAsync(Token))).Message);
         Assert.Equal("The project has no agent named \"Gone\".", (await Assert.ThrowsAsync<WidgetException>(() => unknown.RunAsync(Token))).Message);

@@ -84,6 +84,13 @@ public sealed record DataTableQuery
     public bool TagByHints { get; init; } = true;
 
     /// <summary>
+    /// Whether a run may answer this read with the rows the same read gave earlier in the run (R10.18, DEC-175), so the
+    /// widgets that work from one Hub see the same rows. Off by default: a read then reaches its source every time, as
+    /// a Data Table's does after a step that changed the data.
+    /// </summary>
+    public bool ShareInRun { get; init; }
+
+    /// <summary>
     /// Told what a read left out that its rows don't show, such as a workbook's cells with no saved value (FCH6014);
     /// <see langword="null"/> when nobody asks. An issue names places, never values.
     /// </summary>

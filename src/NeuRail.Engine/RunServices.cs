@@ -34,6 +34,9 @@ internal sealed class RunServices(
     /// <summary>The project's agents, which a widget reads through <see cref="IProjectAgents"/> (DEC-172).</summary>
     public IReadOnlyList<AgentDefinition> Agents { get; init; } = [];
 
+    /// <summary>The table reads this run's steps share (R10.18).</summary>
+    public RunTableReads SharedReads { get; } = new();
+
     // An object of its own, so a widget that holds the run inputs holds nothing else of the run.
     private readonly RunInputs _inputs = new(Copy(inputs));
 

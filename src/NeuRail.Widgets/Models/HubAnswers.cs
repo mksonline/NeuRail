@@ -7,6 +7,7 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared;
+using NeuRail.Widgets.Shared.ModelCalls;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,6 +31,12 @@ internal sealed record HubAsk(string Question)
 
     /// <summary>Whether the question is the Hub's Brief itself, which then isn't said a second time.</summary>
     public bool IsBrief { get; init; }
+
+    /// <summary>
+    /// Whether what wasn't read is said in the run's trace and not under the answer: for an answer that is read as
+    /// data, drawn or spoken, where a list of notes would become rows, a slide or speech.
+    /// </summary>
+    public bool NotesApart { get; init; }
 }
 
 /// <summary>
@@ -64,6 +71,30 @@ internal static partial class HubAnswers
         Answer as soon as you know enough.
         """;
 
+    /// <summary>What an agent that is given the totals tool is told (R10.17).</summary>
+    internal const string TotalsRule =
+        "A table in the question may show only its first rows. Never add up, count or average rows yourself: "
+        + "for a total, a count, an average, the smallest or the largest value, call the tool totals, which works on every row, and give its numbers as they are.";
+
+    /// <summary>
+    /// What the question ends with when the agent can ask for totals: a small model reads hundreds of rows and adds them
+    /// up itself unless the last thing it reads says not to (found with a 4B local model over 5,000 employees, DEC-175).
+    /// </summary>
+    internal const string TotalsReminder =
+        "Before you answer: if the question asks for a total, a sum, a count, an average, the smallest or the largest value, call the tool totals first. "
+        + "A table above may show only its first rows, so a number worked out from them is wrong.";
+
+    /// <summary>
+    /// How many rows the agent is shown of a table that was cut, when it can ask for totals (DEC-175): enough to see
+    /// what the rows look like. The 200 rows it couldn't add up anyway cost a small model its whole context, and with it
+    /// the instructions and the tool.
+    /// </summary>
+    internal const int SampleRows = 20;
+
+    // How a note starts that says a table's rows were shown only in part: "Employee: only the first 200 of 5,000 rows were read."
+    private const string PartOnly = ": only ";
+    private const string WereRead = " were read.";
+
     /// <summary>The agent the Hub names, from the project's.</summary>
     /// <param name="context">The run context.</param>
     /// <param name="hub">The Hub's value.</param>
@@ -91,7 +122,7 @@ internal static partial class HubAnswers
         var history = ask.History.TakeLast(MaxHistoryTurns).ToList();
         var question = ask.Question;
         var standalone = history.Count == 0 ? question : await RewriteAsync(context, agent, history, question, cancellationToken);
-        var (pack, data, notes) = await ReadDataAsync(context, hub, standalone, cancellationToken);
+        var (pack, data, notes, samples) = await ReadDataAsync(context, hub, standalone, cancellationToken);
 
         IReadOnlyList<KnowledgePassage> passages = hub.Knowledge.Count == 0
             ? []
@@ -112,16 +143,67 @@ internal static partial class HubAnswers
             messages.Add(new ChatMessage(ChatRole.Assistant, turn.Answer));
         }
 
+        // NeuRail totals, the model gets the result (R10.17, Q6): offered when the Hub's tables were read for the
+        // question. A model that can't call tools answers from the rows it is shown, and the answer says what was cut.
+        // An agent that lists a tool of that name keeps its own: two tools of one name can't be told apart.
+        var named = agent.Tools?.Contains(HubTotals.ToolName, StringComparer.OrdinalIgnoreCase) == true;
+        var totals = data.Count > 0 && pack is not null && !named ? await HubTables.TotalsAsync(context, hub, cancellationToken) : null;
         var prompt = hub.HasSources ? Prompt(passages, standalone, data) : standalone;
-        messages.Add(AgentPrompts.Ask(prompt, hub.Context));
-        var instructions = InstructionsFor(hub, ask, pack, data.Count > 0, agent.HasTools);
-        var reply = await AgentLoops.AnswerAsync(context, agent, instructions, messages, cancellationToken);
+        var whole = notes;
+        if (totals is null)
+        {
+            messages.Add(AgentPrompts.Ask(prompt, hub.Context));
+        }
+        else
+        {
+            // A table the totals are of, and that was cut, is shown as a sample: the agent asks for the numbers.
+            var few = samples.Where(sample => totals.Joins.Contains(sample.Key)).ToDictionary(StringComparer.Ordinal);
+            var shown = data.Select(each => few.TryGetValue(each.Thing, out var sample) ? (each.Thing, sample.Text) : each).ToList();
+            notes = [.. notes.Select(note => few.Values.FirstOrDefault(sample => sample.Was == note)?.Note ?? note)];
+            messages.Add(AgentPrompts.Ask($"{Prompt(passages, standalone, shown)}\n\n{TotalsReminder}", hub.Context));
+            Trace(context, TraceKind.Decision, $"The agent can ask NeuRail for totals over every row: one row per {totals.Root}.{(few.Count == 0 ? string.Empty : $" It is shown {SampleRows} rows of {string.Join(", ", few.Keys)}.")}");
+        }
+
+        CallLoopResult reply;
+        try
+        {
+            reply = await AgentLoops.AnswerAsync(context, agent, InstructionsFor(hub, ask, pack, data.Count > 0, agent.HasTools || totals is not null, totals is not null), messages, cancellationToken, totals is null ? null : [totals]);
+        }
+        catch (WidgetException exception) when (totals is not null && !agent.HasTools && CallLoop.SaysNoTools(exception))
+        {
+            Trace(context, TraceKind.Decision, "The model can't call tools, so it answers from the rows it was shown.");
+            (totals, notes) = (null, whole);
+            messages[^1] = AgentPrompts.Ask(prompt, hub.Context);
+            reply = await AgentLoops.AnswerAsync(context, agent, InstructionsFor(hub, ask, pack, data.Count > 0, false), messages, cancellationToken);
+        }
+
+        if (totals is { Answered: > 0 })
+        {
+            // The totals are of every row, so what was cut from the rows shown isn't missing from them: the note says so.
+            var shown = totals.Notes.Count == 0 ? " were shown to the agent; the totals are of every row." : " were shown to the agent.";
+            for (var n = 0; n < notes.Count; n++)
+            {
+                if (notes[n].EndsWith(WereRead, StringComparison.Ordinal) && totals.Things.Any(thing => notes[n].StartsWith(thing + PartOnly, StringComparison.Ordinal)))
+                {
+                    notes[n] = notes[n][..^WereRead.Length] + shown;
+                }
+            }
+
+            notes.AddRange(totals.Notes);
+        }
+
         var cited = CitationNumber().Matches(reply.Text).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();
         var citations = ask.ShowSources
             ? passages.Select((passage, index) => new Citation(index + 1, passage.Store, passage.Path, passage.Location, passage.Text))
                 .Where(citation => cited.Contains(citation.Number))
                 .ToList()
             : [];
+        if (ask.NotesApart)
+        {
+            notes.ForEach(note => Trace(context, TraceKind.Decision, $"Not everything was read: {note}"));
+            return new Answer(reply.Text.Trim(), citations);
+        }
+
         return new Answer(WithNotes(reply.Text.Trim(), notes), citations);
     }
 
@@ -182,9 +264,10 @@ internal static partial class HubAnswers
     /// <param name="ask">The question and how the answer is wanted.</param>
     /// <param name="pack">The things the question touches and how they link, if a Blueprint says.</param>
     /// <param name="hasData">Whether a table was read.</param>
-    /// <param name="hasTools">Whether the agent lists a tool.</param>
+    /// <param name="hasTools">Whether the agent lists a tool, or is given one.</param>
+    /// <param name="hasTotals">Whether the agent is given the totals tool.</param>
     /// <returns>The instructions; empty for a plain question to an agent with no tools, which gets only its own.</returns>
-    internal static string InstructionsFor(HubValue hub, HubAsk ask, OntologyContextPack? pack, bool hasData, bool hasTools)
+    internal static string InstructionsFor(HubValue hub, HubAsk ask, OntologyContextPack? pack, bool hasData, bool hasTools, bool hasTotals = false)
     {
         var sources = !hub.HasSources
             ? null
@@ -194,18 +277,19 @@ internal static partial class HubAnswers
             + (ask.RefuseWithoutSource
                 ? "If the sources don't answer the question, say that you couldn't find it in the sources, and don't guess."
                 : "If the sources don't answer the question, say so, then answer from general knowledge and make clear which part isn't from the sources.");
-        return string.Join("\n\n", new[] { hasTools || hub.Context.Count > 0 ? Instructions : null, ask.IsBrief ? null : hub.Brief, sources, pack is { Things.Count: > 0 } ? pack.Text : null }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return string.Join("\n\n", new[] { hasTools || hub.Context.Count > 0 ? Instructions : null, ask.IsBrief ? null : hub.Brief, sources, hasTotals ? TotalsRule : null, pack is { Things.Count: > 0 } ? pack.Text : null }.Where(part => !string.IsNullOrWhiteSpace(part)));
     }
 
     // Spec §5.6 and R9.1: the things the question touches that can be read through the tables linked to the Hub, the
     // pack that tells the model of those and no others, their rows, the result of each linked SELECT, and the tables
     // that were already worked out.
-    private static async Task<(OntologyContextPack? Pack, List<(string Thing, string Text)> Data, List<string> Notes)> ReadDataAsync(
+    private static async Task<(OntologyContextPack? Pack, List<(string Thing, string Text)> Data, List<string> Notes, Dictionary<string, Sample> Samples)> ReadDataAsync(
         IWidgetContext context, HubValue hub, string question, CancellationToken cancellationToken)
     {
         var tables = hub.Tables;
         var name = tables.Select(table => table.Ontology).FirstOrDefault(each => !string.IsNullOrWhiteSpace(each));
-        var (data, notes) = (new List<(string Thing, string Text)>(), new List<string>());
+        var data = new Read([], [], new(StringComparer.Ordinal));
+        var notes = data.Notes;
         OntologyContextPack? pack = null;
         string? checkedBy = null;
         if (await OntologyOfAsync(context, hub, name, cancellationToken) is { } ontology)
@@ -237,7 +321,7 @@ internal static partial class HubAnswers
                 foreach (var read in reads)
                 {
                     Trace(context, TraceKind.Query, $"Reading {read.Thing} from {read.Source}.", new Dictionary<string, string> { ["query"] = read.Statement });
-                    await ReadAsync(context, read.Thing, read.Query, data, notes, cancellationToken);
+                    await ReadAsync(context, read.Thing, read.Query, data, cancellationToken);
                 }
             }
 
@@ -247,17 +331,27 @@ internal static partial class HubAnswers
                 $"The question touches {(pack.Things.Count == 0 ? "nothing the Hub links" : string.Join(", ", pack.Things))}; joins only on {(pack.Links.Count == 0 ? "no links" : string.Join(", ", pack.Links.Select(link => $"{link.From}.{link.Name} → {link.To}")))}.");
         }
 
-        await ReadQueriesAsync(context, tables, checkedBy, data, notes, cancellationToken);
+        await ReadQueriesAsync(context, tables, checkedBy, data, cancellationToken);
         foreach (var table in hub.Data)
         {
-            Add(context, table.Name, table, data, notes);
+            Add(context, table.Name, table, data);
         }
 
-        return (pack, data, notes);
+        return (pack, data.Data, notes, data.Samples);
     }
 
+    // What was read for a question: each table as the model reads it, what the answer says was cut, and, of a table
+    // that was cut, the few rows an agent that can ask for totals is shown of it.
+    private sealed record Read(List<(string Thing, string Text)> Data, List<string> Notes, Dictionary<string, Sample> Samples);
+
+    /// <summary>The first rows of a table that was cut, for an agent that can ask for totals.</summary>
+    /// <param name="Text">The rows, as the model reads them.</param>
+    /// <param name="Was">The note that says how many rows the whole text holds.</param>
+    /// <param name="Note">The note that says how many rows this text holds.</param>
+    internal sealed record Sample(string Text, string Was, string Note);
+
     // The linked Blueprint, else the ontology the linked tables name; null with neither, when no table needs one.
-    private static async Task<OntologyDocument?> OntologyOfAsync(IWidgetContext context, HubValue hub, string? name, CancellationToken cancellationToken)
+    internal static async Task<OntologyDocument?> OntologyOfAsync(IWidgetContext context, HubValue hub, string? name, CancellationToken cancellationToken)
     {
         if (hub.Blueprint is { } linked)
         {
@@ -281,7 +375,7 @@ internal static partial class HubAnswers
     // strictest floor, and nothing else of its database. Only a Hub with no ontology at all reads a SELECT as its Data
     // Table does.
     private static async Task ReadQueriesAsync(
-        IWidgetContext context, IReadOnlyList<TableSource> tables, string? ontology, List<(string Thing, string Text)> data, List<string> notes, CancellationToken cancellationToken)
+        IWidgetContext context, IReadOnlyList<TableSource> tables, string? ontology, Read data, CancellationToken cancellationToken)
     {
         foreach (var table in tables.Where(table => table.Query is not null && !table.IsFile))
         {
@@ -295,29 +389,35 @@ internal static partial class HubAnswers
                 Floor = tables.Where(each => string.Equals(each.Source, table.Source, StringComparison.OrdinalIgnoreCase)).Max(each => each.Floor),
             };
             Trace(context, TraceKind.Query, $"Reading the SELECT of a Data Table on {table.Source}.", new Dictionary<string, string> { ["query"] = table.Query.Text });
-            await ReadAsync(context, null, query, data, notes, cancellationToken);
+            await ReadAsync(context, null, query, data, cancellationToken);
         }
     }
 
     private static async Task ReadAsync(
-        IWidgetContext context, string? thing, DataTableQuery query, List<(string Thing, string Text)> data, List<string> notes, CancellationToken cancellationToken)
+        IWidgetContext context, string? thing, DataTableQuery query, Read data, CancellationToken cancellationToken)
     {
         await context.WaitAtBreakpointAsync(BeforeQuery, cancellationToken);
         var table = await context.Services.GetRequiredService<IDataTableSource>().ReadAsync(query with { Report = context.ReportIssue }, cancellationToken);
-        Add(context, thing ?? table.Name, table, data, notes);
+        Add(context, thing ?? table.Name, table, data);
     }
 
     // A table as the model reads it. Two of one name are told apart by a number; one that holds only some of its rows,
     // or more than its text shows, is said in the answer.
-    private static void Add(IWidgetContext context, string name, Table table, List<(string Thing, string Text)> data, List<string> notes)
+    private static void Add(IWidgetContext context, string name, Table table, Read read)
     {
+        var (data, notes) = (read.Data, read.Notes);
         name = data.Exists(each => each.Thing == name) ? string.Create(CultureInfo.InvariantCulture, $"{name} {data.Count + 1}") : name;
         var text = (string)BuiltInDataTypes.TableToText.Convert(table);
         Trace(context, TraceKind.Output, $"{name}: {table.Cut ?? string.Create(CultureInfo.InvariantCulture, $"{table.Rows.Count:N0} rows")}.", new Dictionary<string, string> { ["rows"] = text });
         data.Add((name, text));
         if (table.Cut is { } cut)
         {
-            notes.Add($"{name}: only {cut} were read.");
+            notes.Add($"{name}{PartOnly}{cut}{WereRead}");
+            if (table.Rows.Count > SampleRows)
+            {
+                var few = table.With(table.Columns, [.. table.Rows.Take(SampleRows)], null);
+                read.Samples[name] = new Sample((string)BuiltInDataTypes.TableToText.Convert(few), notes[^1], $"{name}{PartOnly}{few.Cut}{WereRead}");
+            }
         }
         else if (table.Rows.Count > TableLimits.TextRows)
         {

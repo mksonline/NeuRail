@@ -98,10 +98,10 @@ public static class AgentLinks
 
     /// <summary>
     /// Whether an agent that reaches a widget by link works there, calling its model with what the widget gets: the
-    /// widget takes a Hub, or it is a Hub that answers. A Hub answers unless its Hub output is linked and its answer is
-    /// neither linked nor asked for as a result: then it only passes on what is linked and calls no model. This is the
-    /// widget's own rule seen from the workflow, and errs towards "works": a Hub with nothing after it counts even when
-    /// it has no Brief.
+    /// widget takes a Hub, or it is a Hub that answers. A Hub answers unless its Hub output or its rows are linked and
+    /// its answer is neither linked nor asked for as a result: then it only passes on what is linked, or joins the
+    /// linked tables itself (R10.19), and calls no model. This is the widget's own rule seen from the workflow, and errs
+    /// towards "works": a Hub with nothing after it counts even when it has no Brief.
     /// </summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="node">The widget's node.</param>
@@ -123,10 +123,12 @@ public static class AgentLinks
             return false;
         }
 
+        // What a Hub gives without its agent: what is linked, by name, and the linked tables' rows.
+        static bool NeedsNoAgent(Core.Descriptors.PortDescriptor port) => port.DataType == BuiltInDataTypes.Hub.Id || port.DataType == BuiltInDataTypes.Table.Id;
         bool IsLinked(string port) => workflow.Links.Any(link => PortAddress.TryParse(link.From, out var from) && from.WidgetId == node.Id && from.PortId == port);
-        return !outputs.Any(port => port.DataType == BuiltInDataTypes.Hub.Id && IsLinked(port.Id))
-            || outputs.Any(port => port.DataType != BuiltInDataTypes.Hub.Id && IsLinked(port.Id))
-            || Core.Descriptors.ShownResults.Of(descriptor, node.Properties, node.Result, IsLinked, insideFrame: true).Count > 0;
+        return !outputs.Any(port => NeedsNoAgent(port) && IsLinked(port.Id))
+            || outputs.Any(port => !NeedsNoAgent(port) && IsLinked(port.Id))
+            || Core.Descriptors.ShownResults.Of(descriptor, node.Properties, node.Result, IsLinked, insideFrame: true).Any(shown => !NeedsNoAgent(shown.Port));
     }
 
     /// <summary>Whether an agent that reaches a widget by link lists a tool, so the widget's step may ask before a call (R7.7).</summary>

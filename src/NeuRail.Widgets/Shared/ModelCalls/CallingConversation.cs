@@ -132,7 +132,7 @@ internal sealed class CallingConversation
         {
             ["type"] = "object",
             ["properties"] = properties,
-            ["required"] = new JsonArray([.. callable.Inputs.Select(input => (JsonNode)input.Name)]),
+            ["required"] = new JsonArray([.. callable.Inputs.Where(input => !callable.Optional.Contains(input.Name)).Select(input => (JsonNode)input.Name)]),
             ["additionalProperties"] = false,
         };
         return AIFunctionFactory.CreateDeclaration(callable.Name, callable.Description, JsonSerializer.SerializeToElement(schema));

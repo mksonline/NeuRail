@@ -92,4 +92,14 @@ public sealed class TableTextTests
         Assert.DoesNotContain("exactly these", TableText.Form([]), StringComparison.Ordinal);
         Assert.Empty(TableText.Columns(null));
     }
+
+    [Fact]
+    public void Parse_ANameWrittenTwiceInARow_KeepsItsFirstValue()
+    {
+        // A model's slip, which was an ArgumentException and so a failure nobody could act on.
+        var table = TableText.Parse("""[{"Name":"Ada","name":"Bob","n":1}]""", [], "T")!;
+
+        Assert.Equal(["Name", "n"], table.Columns.Select(column => column.Name));
+        Assert.Equal(["Ada", 1m], table.Rows[0]);
+    }
 }

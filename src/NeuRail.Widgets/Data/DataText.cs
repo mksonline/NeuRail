@@ -75,11 +75,12 @@ internal static class DataText
     }
 
     // XML text: a number in the invariant culture, a date and yes/no as the JSON form writes them.
+    // XML can't hold most control characters, even escaped: a value read from a scan may have one, and it is left out.
     private static string? Text(object? value) => value switch
     {
         null => null,
         decimal number => number.ToString(CultureInfo.InvariantCulture),
         bool flag => flag ? "true" : "false",
-        _ => Table.CellText(value),
+        _ => Table.CellText(value) is var text && text.All(XmlConvert.IsXmlChar) ? text : string.Concat(text.Where(XmlConvert.IsXmlChar)),
     };
 }

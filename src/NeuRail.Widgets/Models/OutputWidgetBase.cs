@@ -53,9 +53,13 @@ public abstract class OutputWidgetBase : WidgetBase
     /// <param name="request">What to make, as written on the output; empty for the Hub's Brief.</param>
     /// <param name="form">How the answer must be written, when the output reads it as data; <see langword="null"/> for free text.</param>
     /// <param name="cancellationToken">Cancels the reads and the calls.</param>
+    /// <param name="notesInText">
+    /// Whether what wasn't read is written under the answer, for an output a person reads as text. Otherwise it is said
+    /// in the run's trace: an output that reads the answer as data, draws it or speaks it would take the notes for content.
+    /// </param>
     /// <returns>The agent's answer, or <see langword="null"/> when no Hub is linked.</returns>
     /// <exception cref="WidgetException">A Hub is linked, and neither the output nor the Hub says what to make.</exception>
-    protected async Task<Answer?> MakeAsync(IWidgetContext context, string? request, string? form, CancellationToken cancellationToken)
+    protected async Task<Answer?> MakeAsync(IWidgetContext context, string? request, string? form, CancellationToken cancellationToken, bool notesInText = false)
     {
         if (LinkedHub(context) is not { } hub)
         {
@@ -65,7 +69,7 @@ public abstract class OutputWidgetBase : WidgetBase
         var written = !string.IsNullOrWhiteSpace(request);
         var task = written ? request!.Trim() : hub.Brief
             ?? throw new WidgetException("There is nothing to make from the Hub.", "Write what to make in Request, or link a Brief to the Hub.");
-        return await HubAnswers.AnswerAsync(context, hub, new HubAsk(form is null ? task : $"{task}\n\n{form}") { IsBrief = !written }, cancellationToken);
+        return await HubAnswers.AnswerAsync(context, hub, new HubAsk(form is null ? task : $"{task}\n\n{form}") { IsBrief = !written, NotesApart = !notesInText }, cancellationToken);
     }
 
     /// <summary>Makes a table from the Hub: the agent answers with rows, which are read and checked (R10.14).</summary>

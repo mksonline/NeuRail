@@ -13,7 +13,7 @@ An **agent** is who does a model's work in a project: which assistant and model,
 The **Agent** card shows one of the project's agents on the canvas. It runs nothing by itself: link it to a Hub's **Agent** input, and the Hub's agent is that one. One card can serve several Hubs.
 
 ## The Hub, and what you link to it
-The **Hub** (Think) is where who works meets what they work with. It has no settings; everything is a link:
+The **Hub** (Think) is where who works meets what they work with. Everything is a link:
 
 | Input | Link |
 |---|---|
@@ -27,6 +27,7 @@ The **Hub** (Think) is where who works meets what they work with. It has no sett
 
 - **Answer** is the Brief answered by the agent. Link it on, or leave the Hub last: its answer is then the workflow's result.
 - **Hub** is for the widgets that make something from the same knowledge. Link it to a **Conversation** to keep asking in the run panel's **Chat** tab.
+- **Table** is the linked tables joined into one, by NeuRail and with no AI. See "Exact numbers" below.
 - What isn't linked can't be read. A question that needs a table that isn't linked is told so.
 
 ## Ask, then use the answer
@@ -50,6 +51,20 @@ Link the Hub's **Hub** output to as many Shape widgets as you like. Each has a *
 - Ready data wins: a Chart with a table linked asks no model, with or without a Hub.
 - **Data** always needs a Hub, because an agent reads. Turn on **Stop on an empty value** when nothing may go on with a gap: the step stops and names the document and the field.
 - **Data** was called Extract. A project saved before opens with a Hub and an Agent card before it, holding the agent it named.
+
+## Exact numbers
+An agent is shown at most 200 rows of a table. A total it added up from those rows would be wrong, so NeuRail does the adding:
+
+- **In an answer.** When the tables linked to the Hub join (their ontology says how), the agent can ask NeuRail for totals: sums, counts, averages, the smallest and the largest value, by group and with a condition. NeuRail works them out over every row and the agent gets the result. Ask "Total bonus by department for 2026" and the numbers are exact. Under the answer it says how many rows the agent was shown, and that the totals are of every row.
+- **Without an agent.** Link the Hub's **Table** output to **Calculate**, a **Chart** or a **Spreadsheet**. The Hub joins the linked tables into one table, with one row per the thing that reaches the most others; set **One row per** to choose another. No agent is needed and no model is asked.
+- **Calculate** has **Keep rows where**: a condition such as `bonus_year = 2026 and bonus_amount > 0`. Only those rows are added up.
+- A joined table holds at most 10,000 rows. When that cuts something, the result says both numbers.
+- When one row links to several rows (two departments with the same ID), it is in the joined table once for each of them. The result and the answer say so, because a total of that row's own columns then counts it more than once.
+- The agent can't ask for totals of a **Confidential** column, group by one or filter on one: NeuRail refuses, and the agent says so. Use Calculate for those: its result stays Confidential.
+- The agent's model must be able to call tools to ask for totals. One that can't answers from the rows it was shown, and the note under the answer says how many that was.
+- With totals to ask for, the agent is shown the first 20 rows of a table that has more than 200, so that the question also fits a small local model.
+
+Try it: `dotnet run scripts/make-bonus-demo.cs <folder> 5000`, then the folder's `README.md`.
 
 ## Before you start
 1. An administrator turns tools on and adds them on the **Tools** page. A tool gets a name such as `find_order`, a description and its inputs. The description is what the model reads, so say what the tool does and what each input is, with an example.

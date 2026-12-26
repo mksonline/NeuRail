@@ -46,4 +46,15 @@ public sealed class DataTextTests
         Assert.Equal(("b.md", "client", 2), DataText.FirstEmpty(Contracts));
         Assert.Null(DataText.FirstEmpty(new Table("T", Contracts.Columns, [Contracts.Rows[0]])));
     }
+
+    [Fact]
+    public void Xml_AValueWithAControlCharacter_IsWrittenWithoutIt()
+    {
+        // A form feed from a scanned page: XML has no way to write it, and the text must still be read back.
+        var table = new Table("T", [new("file", ColumnType.Text), new("note", ColumnType.Text)], [["a.pdf", "Page\u000C two\u0001\ttab"]]);
+
+        var text = DataText.Xml(table);
+
+        Assert.Equal("Page two\ttab", XDocument.Parse(text).Root!.Element("row")!.Element("note")!.Value);
+    }
 }

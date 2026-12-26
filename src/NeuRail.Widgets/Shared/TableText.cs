@@ -102,7 +102,19 @@ internal static class TableText
             return null;
         }
 
-        return [.. list.Select(item => item!.AsObject().ToDictionary(pair => pair.Key.Trim(), pair => Value(pair.Value), StringComparer.OrdinalIgnoreCase))];
+        return [.. list.Select(item => Row(item!.AsObject().Select(pair => (pair.Key.Trim(), Value(pair.Value)))))];
+    }
+
+    // A name written twice in one row ("Name" and "name") keeps its first value: a model's slip, not a failure.
+    private static Dictionary<string, object?> Row(IEnumerable<(string Name, object? Value)> cells)
+    {
+        var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in cells)
+        {
+            row.TryAdd(name, value);
+        }
+
+        return row;
     }
 
     private static object? Value(JsonNode? node) => node switch
@@ -134,7 +146,7 @@ internal static class TableText
         foreach (var line in lines.Skip(rule + 1).TakeWhile(line => line.Contains('|', StringComparison.Ordinal)))
         {
             var cells = Split(line);
-            rows.Add(names.Select((column, index) => (column, Value: index < cells.Count ? Read(cells[index]) : null)).ToDictionary(pair => pair.column, pair => pair.Value, StringComparer.OrdinalIgnoreCase));
+            rows.Add(Row(names.Select((column, index) => (column, index < cells.Count ? Read(cells[index]) : null))));
         }
 
         return rows;

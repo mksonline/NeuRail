@@ -97,14 +97,26 @@ internal static partial class ProviderErrors
             $"The account behind \"{credentialName}\" has no credit left, or reached its spending limit.", OutOfCreditRecommendation),
         ProviderFailureKind.Rejected => new WidgetException(
             $"The model server of \"{credentialName}\" didn't accept the request: {failure.Detail}", "Check the model name and the widget's settings, or send less text."),
-        ProviderFailureKind.ToolsUnsupported => new WidgetException(
+        ProviderFailureKind.ToolsUnsupported => NoTools(new WidgetException(
             $"The model \"{model}\" of \"{credentialName}\" can't call tools.",
-            $"Pick one that can. On Ollama, {ModelWithTools} can: install it with: ollama pull {ModelWithTools}. Every current Claude model can too."),
+            $"Pick one that can. On Ollama, {ModelWithTools} can: install it with: ollama pull {ModelWithTools}. Every current Claude model can too.")),
         ProviderFailureKind.Ollama => new WidgetException(
             $"Ollama couldn't answer: {failure.Detail}", "Check the model name, and that Ollama is up to date."),
         _ => new WidgetException(
             $"The model server of \"{credentialName}\" answered with an error ({failure.Status}).", failure.Advice ?? "Try again. If it keeps failing, check the server's logs."),
     };
+
+    /// <summary>
+    /// The mark a widget reads to know that the model can't call tools, so one that offered a tool of its own can ask
+    /// again without it (the Hub's totals, DEC-175). The widgets know the same word: <c>CallLoop.NoToolsMark</c>.
+    /// </summary>
+    public const string NoToolsMark = "ToolsUnsupported";
+
+    private static WidgetException NoTools(WidgetException exception)
+    {
+        exception.Data[NoToolsMark] = true;
+        return exception;
+    }
 
     /// <summary>Classifies a failure.</summary>
     /// <param name="exception">What the provider threw.</param>

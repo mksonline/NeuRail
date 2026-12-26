@@ -55,6 +55,15 @@ public sealed class HubWidget : WidgetBase, IFrameHelperWidget
     [Output("Answer", Description = "The Brief answered by the agent, in text. It is worked out when this output is linked or shown as a result, or when nothing is linked after the Hub.")]
     public Output<Answer> Answer { get; } = new();
 
+    /// <summary>The linked tables joined along the Blueprint, with no model (R10.19).</summary>
+    [Output("Table", Description = "The linked tables as one table, joined along the Blueprint's links: one row per thing, with what its links find beside it. It needs no agent and asks no model. Read only when linked.")]
+    public Output<Table> Table { get; } = new();
+
+    /// <summary>The thing <see cref="Table"/> has a row for each of; empty for the one whose links reach the most others.</summary>
+    [Property("One row per", Placeholder = "e.g. Bonus",
+        Description = "For the Table output: the thing each row is about. Empty: the thing whose links reach the most others.")]
+    public string? RowsOf { get; set; }
+
     /// <summary>For a lead: what the agent linked to the Hub is for, which the engine reads from the agent.</summary>
     string? IFrameHelperWidget.Purpose => null;
 
@@ -73,10 +82,17 @@ public sealed class HubWidget : WidgetBase, IFrameHelperWidget
             Context = [.. context.GetAll(Context).Where(text => !string.IsNullOrWhiteSpace(text))],
         };
         context.Set(Hub, hub);
+
+        // Rows only when they are wanted, as for a Data Table (DEC-067): NeuRail joins them, with or without an agent.
+        if (context.IsLinked(Table))
+        {
+            context.Set(Table, (await HubTables.JoinAsync(context, hub, RowsOf, cancellationToken)).Table);
+        }
+
         // The Answer is worked out when something takes it. A Hub that nothing is linked after answers its Brief too,
         // when it has one: the answer is then the workflow's result, as LLM Chat's was, and a Brief without an agent
         // is said, not passed over.
-        if (!context.IsLinked(Answer) && (context.IsLinked(Hub) || hub.Brief is null))
+        if (!context.IsLinked(Answer) && (context.IsLinked(Hub) || context.IsLinked(Table) || hub.Brief is null))
         {
             return;
         }

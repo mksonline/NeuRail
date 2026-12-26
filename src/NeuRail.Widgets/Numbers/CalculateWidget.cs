@@ -43,6 +43,11 @@ public sealed class CalculateWidget : WidgetBase
     [Property("Rows without a match", Description = "Keep them with empty cells (left match), or drop them (inner match).")]
     public JoinKind Join { get; set; } = JoinKind.Inner;
 
+    /// <summary>The condition a row must meet to be kept (R10.20); empty keeps every row.</summary>
+    [Property("Keep rows where", Placeholder = "e.g. year = 2026 and amount > 0",
+        Description = "A condition on a row, written as a formula; join two with and, or. Only the rows it is true for are kept, before they are grouped. Empty: every row.")]
+    public string? Where { get; set; }
+
     /// <summary>The columns to group by, separated by commas.</summary>
     [Property("Group by", Placeholder = "e.g. client", Description = "Columns separated by commas. Each group becomes one row; formulas then use sum, count, avg, min or max over it.")]
     public string? GroupBy { get; set; }
@@ -94,6 +99,11 @@ public sealed class CalculateWidget : WidgetBase
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(Where) && Expression.Analyze(Calculation.Condition(Where), ExpressionOptions.Columns).Problems is [var wrong, ..])
+        {
+            yield return Invalid($"Keep rows where: {wrong.Message}", "Correct the condition, such as amount > 0.", Calculation.WhereProperty);
+        }
+
         foreach (var key in Keys(GroupBy))
         {
             if (Calculation.ParseColumn(key) is null)
@@ -126,7 +136,8 @@ public sealed class CalculateWidget : WidgetBase
             Join,
             [.. Keys(GroupBy).Select(key => Calculation.ParseColumn(key)!.Value)],
             [.. Formulas.Select(pair => (pair.Key, pair.Value))],
-            cancellationToken);
+            cancellationToken,
+            Where);
         context.Set(Result, calculation.Run(string.IsNullOrWhiteSpace(Name) ? "Result" : Name.Trim()));
         return Task.CompletedTask;
     }

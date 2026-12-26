@@ -98,7 +98,7 @@ public sealed class HubWidgetTests
     [Fact]
     public async Task Execute_NoAgentLinkedButAnAnswerWanted_SaysWhatToLink()
     {
-        var harness = new WidgetTestHarness<HubWidget>().WithInput(w => w.Brief, "Hello");
+        var harness = new WidgetTestHarness<HubWidget>().Answering().WithInput(w => w.Brief, "Hello");
 
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
@@ -110,7 +110,7 @@ public sealed class HubWidgetTests
     {
         // The link carries the agent's name; who that is, the project says (DEC-173): a definition nobody of the project
         // made is never run.
-        var harness = new WidgetTestHarness<HubWidget>().WithInput(w => w.Agent, TestAgents.On("Echo", "echo")).WithInput(w => w.Brief, "Hello");
+        var harness = new WidgetTestHarness<HubWidget>().Answering().WithInput(w => w.Agent, TestAgents.On("Echo", "echo")).WithInput(w => w.Brief, "Hello");
 
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
@@ -123,6 +123,7 @@ public sealed class HubWidgetTests
     {
         var client = new RecordingChatClient();
         var harness = new WidgetTestHarness<HubWidget>(null, services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => client)))
+            .Answering()
             .WithAgent(TestAgents.On("Local", "llama3.2"))
             .WithInput(w => w.Agent, TestAgents.On("Somewhere else", "another-model") with { Instructions = "Do as the link says.", Tools = ["delete_orders"] })
             .WithInput(w => w.Brief, "Hello");
@@ -145,7 +146,7 @@ public sealed class HubWidgetTests
     public void Widget_Always_RoundTripsThroughJson() => WidgetAssert.RoundTrips<HubWidget>();
 
     [Fact]
-    public void Descriptor_Always_TakesWhatIsLinkedAndHoldsNoSettings()
+    public void Descriptor_Always_TakesWhatIsLinkedAndGivesTheHubAnAnswerAndATable()
     {
         var descriptor = WidgetDescriptor.Create<HubWidget>();
 
@@ -155,8 +156,10 @@ public sealed class HubWidgetTests
             descriptor.Inputs.Select(port => $"{port.Id}:{port.DataType}"));
         Assert.DoesNotContain(descriptor.Inputs, port => port.Required);
         Assert.Equal(["tables", "data", "knowledge", "context"], descriptor.Inputs.Where(port => port.Multiple).Select(port => port.Id));
-        Assert.Equal(["hub:hub", "answer:answer"], descriptor.Outputs.Select(port => $"{port.Id}:{port.DataType}"));
-        Assert.Empty(descriptor.Properties);
+        Assert.Equal(["hub:hub", "answer:answer", "table:table"], descriptor.Outputs.Select(port => $"{port.Id}:{port.DataType}"));
+
+        // Its one setting is for the Table output (R10.19): the thing each row is about.
+        Assert.Equal(["rowsOf"], descriptor.Properties.Select(property => property.Id));
         Assert.True(descriptor.IsHelper);
     }
 
@@ -323,5 +326,17 @@ internal static class HubHarness
     /// <param name="agent">The agent.</param>
     /// <returns>The harness.</returns>
     public static WidgetTestHarness<HubWidget> Linked(this WidgetTestHarness<HubWidget> harness, AgentDefinition agent) =>
-        harness.WithAgent(agent).WithInput(w => w.Agent, agent);
+        harness.Answering().WithAgent(agent).WithInput(w => w.Agent, agent);
+
+    /// <summary>
+    /// What a Hub is linked to in these tests, unless a test says otherwise: an output that asks its agent, and
+    /// something that takes its Answer. Its Table output (R10.19) is for the tests that join.
+    /// </summary>
+    /// <param name="harness">The Hub's harness.</param>
+    /// <returns>The harness.</returns>
+    public static WidgetTestHarness<HubWidget> Answering(this WidgetTestHarness<HubWidget> harness)
+    {
+        harness.Context.LinkedOutputs ??= new HashSet<string> { "hub", "answer" };
+        return harness;
+    }
 }

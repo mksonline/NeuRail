@@ -189,6 +189,9 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         var harness = new WidgetTestHarness<HubWidget>(null, services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
             .WithAgent(agent).WithInput(w => w.Agent, agent).WithInput(w => w.Brief, "Hi");
 
+        // Its Answer is what is taken; its Table output (R10.19) is for a Hub with tables.
+        harness.Context.LinkedOutputs = new HashSet<string> { "hub", "answer" };
+
         await harness.RunAsync(Token);
 
         Assert.Equal("Hello", harness.Output(w => w.Answer)!.Text);

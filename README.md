@@ -54,7 +54,7 @@ Codes go only to a confirmed email: confirm yours once under the gear → **Prof
 | [Architecture](docs/ARCHITECTURE.md) | the map: layers, contracts, extension points; detail in [docs/architecture](docs/architecture) and a note per project (`src/NeuRail.*/README.md`) |
 | [Widget guide](docs/WIDGET_GUIDE.md) | how to build your own widget |
 | [Agents](docs/help/agents.md) | how to let a model use your tools, and what it asks you first |
-| [The Claude demo](docs/help/claude-demo.md) | three ready-made workflows on Claude: an LLM Chat, an agent with tools, a lead with helpers; you add your key |
+| [The Claude demo](docs/help/claude-demo.md) | three ready-made workflows on Claude: Claude in a Hub, an agent with tools, a lead with helpers; you add your key |
 | [Runs and history](docs/help/runs-and-history.md) | what happens to a run when you close the page, what Executions says, and how to compare and restore versions |
 | [The ontology map](docs/help/ontology-map.md) | how to draw what your data means, for the people who use NeuRail |
 | [Workflow file format](docs/WORKFLOW_FORMAT.md) | import/export JSON and issue codes |

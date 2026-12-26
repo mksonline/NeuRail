@@ -93,6 +93,15 @@ public sealed class AgentLinkTests
         Assert.True(AgentLinks.WorksAt(last, Find(last, "hub"), Of(HubWidget.TypeId)));
         Assert.True(AgentLinks.WorksAt(shown, Find(shown, "hub"), Of(HubWidget.TypeId)));
         Assert.False(AgentLinks.WorksAt(passing, Find(passing, "hub"), Of(HubWidget.TypeId)));
+
+        // Its joined table is NeuRail's own work (R10.19): giving the rows, or showing them, asks no model; with the
+        // Answer taken as well, the agent works.
+        var rows = last with { Links = [.. last.Links, new Link("hub.table", "q.nowhere")] };
+        var rowsShown = passing with { Widgets = [.. passing.Widgets.Select(node => node.Id == "hub" ? node with { Result = new ResultSettings { Outputs = new Dictionary<string, string> { ["table"] = "Rows" } } } : node)] };
+        var rowsAndAnswer = rows with { Links = [.. rows.Links, new Link("hub.answer", "q.nowhere")] };
+        Assert.False(AgentLinks.WorksAt(rows, Find(rows, "hub"), Of(HubWidget.TypeId)));
+        Assert.False(AgentLinks.WorksAt(rowsShown, Find(rowsShown, "hub"), Of(HubWidget.TypeId)));
+        Assert.True(AgentLinks.WorksAt(rowsAndAnswer, Find(rowsAndAnswer, "hub"), Of(HubWidget.TypeId)));
         Assert.True(AgentLinks.WorksAt(passing, Find(passing, "take"), Of("test.hub-taker")));
         Assert.False(AgentLinks.WorksAt(passing, Find(passing, "card"), Of(AgentWidget.TypeId)));
         Assert.False(AgentLinks.WorksAt(passing, Find(passing, "q"), Of("test.source")));

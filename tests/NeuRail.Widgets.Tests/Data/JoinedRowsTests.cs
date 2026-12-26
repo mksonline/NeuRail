@@ -86,9 +86,12 @@ public sealed class JoinedRowsTests
 
         var joined = JoinedRows.Join(Plan, tables).Table;
 
+        // The department's name and its city tell the department, which is the hidden DeptID: everything found
+        // along a Confidential link is Confidential. So is the manager's name: it tells the manager's hidden EmpID.
         Assert.Equal(
-            ["EmpID", "department_id", "manager_EmpID", "photo"],
-            joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name));
+            ["EmpID", "department_id", "department_location_city", "department_location_code", "department_name", "manager_EmpID", "manager_name", "photo"],
+            joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(Sensitivity.Internal, Label(joined, "name"));
     }
 
     [Fact]
@@ -143,7 +146,8 @@ public sealed class JoinedRowsTests
 
         var joined = JoinedRows.Join(plan, tables).Table;
 
-        Assert.Equal(["EmpID", "photo", "pay_who"], joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name));
+        // The amount beside a name would tell whose pay row it is, which is what hiding "who" is for (DEC-175).
+        Assert.Equal(["EmpID", "photo", "pay_who", "pay_amount"], joined.Columns.Where(column => column.Sensitivity == Sensitivity.Confidential).Select(column => column.Name));
     }
 
     [Fact]
@@ -209,8 +213,12 @@ public sealed class JoinedRowsTests
 
         Assert.All(["EmpID", "photo"], name => Assert.Equal(Raised(own, other), Label(joined, name)));
         Assert.All(["department_id", "department_location_code"], name => Assert.Equal(Raised(other, own), Label(joined, name)));
-        Assert.All(["name", "manager_EmpID", "manager_name", "department_location_city"], name => Assert.Equal(own, Label(joined, name)));
-        Assert.Equal(other, Label(joined, "department_name"));
+        Assert.All(["name", "manager_EmpID", "manager_name"], name => Assert.Equal(own, Label(joined, name)));
+
+        // What is found along a link with a Confidential side tells the link, so it is Confidential whatever its own label (DEC-175).
+        var hidden = own == Sensitivity.Confidential || other == Sensitivity.Confidential;
+        Assert.Equal(hidden ? Sensitivity.Confidential : other, Label(joined, "department_name"));
+        Assert.Equal(hidden ? Sensitivity.Confidential : own, Label(joined, "department_location_city"));
     }
 
     // No label is the source's own, which Public would lower.
