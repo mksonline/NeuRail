@@ -185,6 +185,9 @@ public static class IssueCodes
     /// </summary>
     public const string FileAboveStoreLabel = "FCH5015";
 
+    /// <summary>FCH5016: an agent a widget names isn't an agent of the project, or the agent names no assistant (an error on a run, R10.6).</summary>
+    public const string AgentNotFound = "FCH5016";
+
     /// <summary>FCH6001: a recommendation after a step: it took long.</summary>
     public const string SlowStep = "FCH6001";
 

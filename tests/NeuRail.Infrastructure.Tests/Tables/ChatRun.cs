@@ -29,12 +29,9 @@ internal sealed record ChatRun(IReadOnlyList<DataTableQuery> Asked, string Sent,
         await using var scope = host.CreateScope();
         var asked = new AskedTables(scope.ServiceProvider.GetRequiredService<IDataTableSource>());
         var harness = new WidgetTestHarness<ChatWidget>(
-            w =>
-            {
-                w.Credential = new CredentialRef("Local");
-                w.Model = "llama3.2";
-            },
-            services => services.AddSingleton<IDataTableSource>(asked).AddSingleton(scope.ServiceProvider.GetRequiredService<IOntologies>()));
+            w => w.Agent = new AgentRef("Agent"),
+            services => services.AddSingleton<IDataTableSource>(asked).AddSingleton(scope.ServiceProvider.GetRequiredService<IOntologies>()))
+            .WithAgent(TestAgents.On("Local", "llama3.2"));
         foreach (var table in tables)
         {
             harness.WithInput(w => w.Tables, table);

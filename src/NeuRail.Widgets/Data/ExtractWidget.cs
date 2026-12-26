@@ -21,7 +21,7 @@ namespace NeuRail.Widgets.Data;
 /// the fields, and asked for once more with the problems when it breaks a rule. A value the document doesn't state stays
 /// empty (never guessed), and each value cites the line it came from in the table's sources.
 /// </summary>
-[Widget(TypeId, "Extract", WidgetCategories.Shape, Icon = "DocumentScanner", Keywords = "ai, llm, fields, parse, entities, structured",
+[Widget(TypeId, "Extract", WidgetCategories.Shape, Version = 2, Icon = "DocumentScanner", Keywords = "ai, llm, fields, parse, entities, structured",
     Description = "Pulls the fields you name out of documents into a table, one row per document or per entity. Each value cites its line; a missing value stays empty.")]
 public sealed class ExtractWidget : ModelWidgetBase
 {

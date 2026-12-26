@@ -94,6 +94,7 @@ public sealed class SampleWorkflowTests
             .AddNeuRailWidgets(typeof(VariablesWidget).Assembly)
             .AddNeuRailEngine()
             .AddSingleton<IChatClientProvider>(new EchoChatClientProvider())
+            .AddSingleton<IAssistantProvider>(new AssistantsByName()).AddWidgetService<IAssistantProvider>()
             .AddSingleton<IFileStore>(new InMemoryFileStore())
             .AddSingleton<IDocumentParser, PlainTextDocumentParser>()
             .AddSingleton<DocumentParserRegistry>().AddWidgetService<IChatClientProvider>().AddWidgetService<IFileStore>().AddWidgetService<DocumentParserRegistry>();
@@ -103,7 +104,7 @@ public sealed class SampleWorkflowTests
         var runner = scope.ServiceProvider.GetRequiredService<WorkflowRunner>();
 
         var events = new List<RunEvent>();
-        await foreach (var runEvent in runner.RunAsync(read.Project!.Workflows[0], "workspace-1", Token))
+        await foreach (var runEvent in runner.RunAsync(read.Project!.Workflows[0], "workspace-1", RunOptions.Default with { Agents = read.Project.Configuration?.Agents ?? [] }, Token))
         {
             TestContext.Current.TestOutputHelper?.WriteLine(EngineHarness.Describe(runEvent));
             events.Add(runEvent);

@@ -28,6 +28,17 @@ public interface IWidgetMigration
     /// <param name="node">The node to upgrade.</param>
     /// <returns>The workflow with the node upgraded (its version is set to the next one if the migration didn't), given another type, or gone, and what changed, for people.</returns>
     WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node);
+
+    /// <summary>
+    /// Upgrades one node with what the read knows of the project (DEC-172): a migration that turns a widget's own model
+    /// settings into an agent of the project overrides this one and asks <see cref="MigrationContext.Adopt"/> for the
+    /// agent. By default it is <see cref="Migrate(WorkflowDocument, WidgetNode)"/>.
+    /// </summary>
+    /// <param name="workflow">The workflow as it stands, with the node at <see cref="FromVersion"/>.</param>
+    /// <param name="node">The node to upgrade.</param>
+    /// <param name="context">The project's agents and the assistants' saved setups, as far as the read knows them.</param>
+    /// <returns>As <see cref="Migrate(WorkflowDocument, WidgetNode)"/>.</returns>
+    WidgetMigrationResult Migrate(WorkflowDocument workflow, WidgetNode node, MigrationContext context) => Migrate(workflow, node);
 }
 
 /// <summary>What a migration did.</summary>

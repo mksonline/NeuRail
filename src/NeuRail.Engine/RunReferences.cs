@@ -9,6 +9,7 @@ using NeuRail.Core.Ontology;
 using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Security;
+using NeuRail.Core.Serialization;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
 using NeuRail.Core.Variables;
@@ -27,7 +28,8 @@ internal sealed class RunReferences(
     IWorkspaceReferences? workspace,
     IReadOnlyList<AnalyzedWidget> widgets,
     Dictionary<(string WidgetId, string PortId), object> outputs,
-    IReadOnlyDictionary<string, string> projectVariables) : IVariableScopes
+    IReadOnlyDictionary<string, string> projectVariables,
+    IReadOnlyList<AgentDefinition>? agents = null) : IVariableScopes
 {
     private readonly IReadOnlyList<AnalyzedWidget> _widgets = widgets;
     private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = outputs;
@@ -144,7 +146,7 @@ internal sealed class RunReferences(
     /// <returns>One <c>property=stamp</c> entry per named assistant, credential or ontology, in descriptor order.</returns>
     public async Task<IReadOnlyList<string>> StampSettingsAsync(AnalyzedWidget widget, JsonObject? properties, CancellationToken cancellationToken)
     {
-        if (workspace is null || properties is null)
+        if (properties is null)
         {
             return [];
         }
@@ -152,7 +154,23 @@ internal sealed class RunReferences(
         var stamps = new List<string>();
         foreach (var property in widget.Descriptor.Properties)
         {
-            if (property.Editor is Editors.Assistant or Editors.Credential or Editors.Ontology
+            // An agent is stamped by what it says and by its assistant (DEC-172): a step kept before either changed is made again.
+            if (property.Editor == Editors.Agent
+                && properties[property.Id] is JsonValue named
+                && named.GetValueKind() == JsonValueKind.String
+                && AgentDefinition.Find(agents, named.GetValue<string>()) is { } agent)
+            {
+                var said = ValueHash.Of(JsonSerializer.Serialize(agent, NeuRailJsonContext.Default.AgentDefinition));
+                // What the agent says is stamped also where no host knows the workspace's settings.
+                var assistant = workspace is null || string.IsNullOrWhiteSpace(agent.Assistant)
+                    ? string.Empty
+                    : await workspace.GetSettingsStampAsync(Editors.Assistant, agent.Assistant, cancellationToken).ConfigureAwait(false);
+                stamps.Add($"{property.Id}={said}/{assistant}");
+                continue;
+            }
+
+            if (workspace is not null
+                && property.Editor is Editors.Assistant or Editors.Credential or Editors.Ontology
                 && properties[property.Id] is JsonValue value
                 && value.GetValueKind() == JsonValueKind.String
                 && value.GetValue<string>() is { Length: > 0 } name)

@@ -1,3 +1,4 @@
+using NeuRail.Core.Model;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,10 +25,15 @@ public sealed class WidgetTestHarness<TWidget>
         var services = new ServiceCollection()
             .AddSingleton<IFileStore>(Files)
             .AddSingleton<IChatClientProvider>(ChatClients)
+            .AddSingleton<IProjectAgents>(Agents)
+            .AddSingleton<IAssistantProvider>(new AssistantsByName())
             .AddSingleton(new DocumentParserRegistry([new PlainTextDocumentParser()]));
         configureServices?.Invoke(services);
         Context = new TestWidgetContext(services.BuildServiceProvider(), Logger, new RunInfo("test-run", "test-workspace", "test-widget"));
     }
+
+    /// <summary>The project's agents (DEC-172): add the ones the widget names with <see cref="WithAgent"/>.</summary>
+    public TestAgents Agents { get; } = new();
 
     /// <summary>The widget under test.</summary>
     public TWidget Widget { get; }
@@ -72,6 +78,15 @@ public sealed class WidgetTestHarness<TWidget>
     {
         ArgumentNullException.ThrowIfNull(port);
         Context.AddInput(port(Widget), name, value);
+        return this;
+    }
+
+    /// <summary>Gives the project an agent, which a widget names in an agent property.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>This harness.</returns>
+    public WidgetTestHarness<TWidget> WithAgent(AgentDefinition agent)
+    {
+        Agents.Add(agent);
         return this;
     }
 

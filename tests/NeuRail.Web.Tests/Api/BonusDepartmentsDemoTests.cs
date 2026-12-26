@@ -62,6 +62,7 @@ public sealed class BonusDepartmentsDemoTests : IAsyncLifetime
     {
         _model.ReplyWith("Management got the most: 42,438.");
         var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Bonus by department");
+        await NeuRailAppFactory.SetAgentsAsync(_client, projectId, BonusDemo.Agent());
 
         var events = await RunAsync(projectId, ProjectSerializer.Read(BonusDemo.Files()[BonusDemo.DepartmentsProjectFile]).Project!.Workflows[0]);
 

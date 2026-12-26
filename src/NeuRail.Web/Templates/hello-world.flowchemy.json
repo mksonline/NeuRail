@@ -3,8 +3,18 @@
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",
-  "description": "Greets a name with a model: Variables, Brief and LLM Chat, which shows its answer as the result. Runs at once on the built-in Echo model; pick your own credential or assistant for a real answer.",
+  "description": "Greets a name with a model: Variables, Brief and LLM Chat, which shows its answer as the result. Runs at once on the built-in Echo model; open its agent and pick your own assistant for a real answer.",
   "category": "Starters",
+  "configuration": {
+    "agents": [
+      {
+        "name": "Echo",
+        "purpose": "Repeats what it is asked, so the workflow runs at once. Pick another assistant for a real answer.",
+        "assistant": "Echo",
+        "model": "echo"
+      }
+    ]
+  },
   "workflows": [
     {
       "id": "main",
@@ -42,14 +52,13 @@
         {
           "id": "llm",
           "type": "flowchemy.llm-chat",
-          "version": 1,
+          "version": 2,
           "position": {
             "x": 680,
             "y": 120
           },
           "properties": {
-            "credential": "Echo",
-            "model": "echo"
+            "agent": "Echo"
           },
           "result": {
             "name": "Greeting"

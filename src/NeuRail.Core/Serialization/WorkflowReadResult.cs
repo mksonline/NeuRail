@@ -10,4 +10,10 @@ public sealed record WorkflowReadResult(WorkflowDocument? Workflow, IReadOnlyLis
 {
     /// <summary>Gets whether the workflow was read, that is, the text has no errors.</summary>
     public bool Succeeded => Workflow is not null;
+
+    /// <summary>
+    /// The agents the upgrade of older widgets made of their own model settings (DEC-172), which the workflow now names.
+    /// Whoever stores the upgraded workflow adds them to the project's agents; empty when nothing was made.
+    /// </summary>
+    public IReadOnlyList<AgentDefinition> Agents { get; init; } = [];
 }

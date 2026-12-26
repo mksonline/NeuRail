@@ -21,7 +21,7 @@ namespace NeuRail.Widgets.Media;
 /// changed (R3.25); ID3 title, author and chapter markers; an optional transcript. Rules by default; an optional
 /// assistant rewrites or condenses documents, and its answers are frozen.
 /// </summary>
-[Widget(TypeId, "Audio", WidgetCategories.Shape, PublishesResult = true, Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, narrate, chapters, audio narration", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
+[Widget(TypeId, "Audio", WidgetCategories.Shape, PublishesResult = true, Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, narrate, chapters, audio narration", Version = 3, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -100,8 +100,8 @@ public sealed class AudioNarrationWidget : WidgetBase
     public string? Music { get; set; }
 
     /// <summary>An assistant that rewrites (Narrated) or condenses (Summary) documents; empty for rules only.</summary>
-    [Property("Assistant", Description = "Optional: a saved assistant that rewrites a document for listening (Narrated) or condenses it (Summary). Empty: rules only, offline. Decks don't use it.")]
-    public AssistantRef Assistant { get; set; }
+    [Property("Agent", Description = "Optional: an agent of the project whose model rewrites a document for listening (Narrated) or condenses it (Summary). Empty: rules only, offline. Decks don't use it.")]
+    public AgentRef Agent { get; set; }
 
     /// <summary>The MP3's file name, without a folder; empty for the input's name with <c>.narration</c>.</summary>
     [Property("File name", Placeholder = "e.g. steering-q3.narration",
@@ -394,7 +394,7 @@ public sealed class AudioNarrationWidget : WidgetBase
     private async Task<ScriptRewriter?> RewriterAsync(IWidgetContext context, DeckFindings findings, Sensitivity? sensitivity, CancellationToken cancellationToken)
     {
         await Task.CompletedTask;
-        if (Assistant.IsEmpty || Mode == NarrationMode.AsWritten)
+        if (Agent.IsEmpty || Mode == NarrationMode.AsWritten)
         {
             return null;
         }
@@ -405,7 +405,7 @@ public sealed class AudioNarrationWidget : WidgetBase
             return null;
         }
 
-        return new ScriptRewriter(context, Assistant, findings, sensitivity);
+        return new ScriptRewriter(context, Agent, findings, sensitivity);
     }
 
     // The chapters inside Part to narrate: pages (blocks on those pages), slides, or chapters by number.

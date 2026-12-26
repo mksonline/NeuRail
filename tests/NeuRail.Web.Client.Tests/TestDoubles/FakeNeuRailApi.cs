@@ -114,7 +114,7 @@ public sealed partial class FakeNeuRailApi : INeuRailApi, IEditorApi
     /// <returns>The project.</returns>
     public ProjectDto AddProject(string name, string? description = null, IReadOnlyList<ProjectWidgetDto>? widgets = null, string? category = null)
     {
-        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? [], category);
+        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? [], category) { Workflows = [new ProjectWorkflowDto(Core.Model.WorkflowDocument.MainId, "Main")] };
         Projects.Add(project);
         return project;
     }

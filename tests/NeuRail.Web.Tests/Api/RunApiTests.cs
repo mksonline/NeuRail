@@ -25,7 +25,7 @@ public sealed class RunApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
     }
 
     /// <inheritdoc />
@@ -112,8 +112,9 @@ public sealed class RunApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Run_CredentialThatIsNotThere_FailsBeforeAnyStepWithFch5001()
+    public async Task Run_AgentsAssistantThatIsNotThere_FailsBeforeAnyStepWithFch5003()
     {
+        // Until M36 the widget named a credential and the code was FCH5001; its agent now names an assistant (DEC-172).
         var (response, events) = await RunAsync(new RunRequestDto(HelloWorld));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -121,7 +122,7 @@ public sealed class RunApiTests : IAsyncLifetime
         var completed = Assert.IsType<RunCompleted>(events[1]);
         Assert.Equal(RunStatus.Failed, completed.Status);
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.CredentialNotFound, IssueSeverity.Error, "widgets[2].properties.credential"), (issue.Code, issue.Severity, issue.Path));
+        Assert.Equal((IssueCodes.AssistantNotFound, IssueSeverity.Error, "widgets[2].properties.agent"), (issue.Code, issue.Severity, issue.Path));
     }
 
     [Fact]
@@ -131,7 +132,7 @@ public sealed class RunApiTests : IAsyncLifetime
         await RunAsync(new RunRequestDto(HelloWorld));
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
         await AssistantSeeds.EchoAsync(other, "Local Ollama", Ct);
-        var otherProject = await NeuRailAppFactory.CreateProjectAsync(other, "Hello World");
+        var otherProject = await NeuRailAppFactory.CreateSampleProjectAsync(other, "Hello World");
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld), other, otherProject);
 

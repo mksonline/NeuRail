@@ -37,8 +37,9 @@ public sealed class AssistantsTests : ClientTestContext
     }
 
     [Fact]
-    public void Render_Assistant_ShowsModelAddressCredentialAndRole()
+    public void Render_Assistant_ShowsModelAddressAndCredential_AndNoRole()
     {
+        // The role an assistant held as a saved setup is an agent's since DEC-172: the tile no longer says one.
         var assistant = Api.AddAssistant("Reviewer", "OpenAiKey", role: "critic");
         RenderHosts();
 
@@ -47,13 +48,10 @@ public sealed class AssistantsTests : ClientTestContext
         Assert.Equal("llama3.2", tile.QuerySelector(".model")?.TextContent);
         Assert.Equal("at http://localhost:11434 with OpenAiKey", tile.QuerySelector(".via")?.TextContent);
         Assert.NotNull(tile.QuerySelector($"#local-{assistant.Id}"));
-        Assert.Equal(RoleCatalog.Find("critic")!.Name, tile.QuerySelector(".role")?.TextContent);
+        Assert.Null(tile.QuerySelector(".role"));
+        Assert.DoesNotContain(RoleCatalog.Find("critic")!.Name, tile.TextContent, StringComparison.Ordinal);
         Assert.Equal("No description", tile.QuerySelector(".description")?.TextContent.Trim());
     }
-
-    [Fact]
-    public void RoleText_NoRole_SaysSo() =>
-        Assert.Equal("No role", AssistantsPage.RoleText(new AssistantDto(Guid.NewGuid(), "A", null, "ollama", new Dictionary<string, string>(), null, ["m"], true, null, new Dictionary<string, string>(), null, null, null, FakeNeuRailApi.Now, FakeNeuRailApi.Now)));
 
     [Fact]
     public void Add_ProviderAndModel_CreatesItWithTheProvidersDefaults()
@@ -149,20 +147,26 @@ public sealed class AssistantsTests : ClientTestContext
     }
 
     [Fact]
-    public void Edit_RoleWithDials_ShowsASliderPerDialAndTest()
+    public void Edit_AssistantWithASavedRole_ShowsNoRoleFieldsKeepsTheRoleAndTests()
     {
+        // The role and its dials are an agent's since DEC-172 (AgentDialogTests has the sliders); what the assistant
+        // held stays in its row untouched, so a workflow saved before agents still upgrades with it.
         var assistant = Api.AddAssistant("Reviewer", role: "critic");
         var dialogs = RenderHosts();
         var cut = Render<AssistantsPage>();
 
         cut.On($"#edit-{assistant.Id}", each => each.Click());
 
-        var role = RoleCatalog.Find("critic")!;
-        dialogs.WaitForAssertion(() => Assert.Equal(role.Dials.Count, dialogs.FindAll("#assistant-dials .dial").Count));
-        Assert.Contains($"{role.Dials[0].Label}: {RoleDial.DefaultLevel} of {RoleDial.MaxLevel}", dialogs.Markup, StringComparison.Ordinal);
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#assistant-test")));
+        Assert.Empty(dialogs.FindAll("#assistant-dials .dial"));
+        Assert.Empty(dialogs.FindAll("#assistant-role, #assistant-system-prompt, #assistant-temperature, #assistant-max-tokens"));
         dialogs.On("#assistant-test", each => each.Click());
         dialogs.WaitForAssertion(() => Assert.Contains("“Hello!”", dialogs.Find("#assistant-test-result").TextContent, StringComparison.Ordinal));
         Assert.Contains($"TestAssistant {assistant.Id}", Api.Calls);
+        dialogs.On("#assistant-save", each => each.Click());
+        cut.WaitForAssertion(() => Assert.Contains(
+            Api.Calls,
+            call => call.StartsWith($"UpdateAssistant {assistant.Id}|Reviewer|", StringComparison.Ordinal) && call.EndsWith("|critic", StringComparison.Ordinal)));
     }
 
     [Fact]

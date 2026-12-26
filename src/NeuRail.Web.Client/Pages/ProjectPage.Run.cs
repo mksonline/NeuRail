@@ -1,4 +1,3 @@
-using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Validation;
 using NeuRail.Web.Client.Api;
@@ -164,7 +163,7 @@ public sealed partial class ProjectPage
                 return;
             }
 
-            if (await Editor.GetActiveRunAsync(Id, WorkflowDocument.MainId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
+            if (await Editor.GetActiveRunAsync(Id, WorkflowId, PageToken) is not { } active || session != Session || session.Run.IsRunning)
             {
                 return;
             }
@@ -289,7 +288,7 @@ public sealed partial class ProjectPage
     {
         try
         {
-            session.SetPins(await Editor.GetPinsAsync(Id, WorkflowDocument.MainId, PageToken));
+            session.SetPins(await Editor.GetPinsAsync(Id, WorkflowId, PageToken));
             await InvokeAsync(StateHasChanged);
         }
         catch (ApiException exception) when (exception.Status != ApiException.Unauthorized)
@@ -307,7 +306,7 @@ public sealed partial class ProjectPage
     {
         try
         {
-            var listing = await Editor.GetArtifactsAsync(Id, WorkflowDocument.MainId, null, null, PageToken);
+            var listing = await Editor.GetArtifactsAsync(Id, WorkflowId, null, null, PageToken);
             session.SetArtifactCounts(listing.Counts, ranAgain);
             await InvokeAsync(StateHasChanged);
         }

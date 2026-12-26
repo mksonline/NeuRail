@@ -163,16 +163,21 @@ internal static class AssistantEndpoints
             return TypedResults.NotFound();
         }
 
+        // A workflow stored before agents (DEC-172) names the assistant in the widget, under these ids, until it is saved again.
+        string[] legacy = ["assistant", "credential", "judge"];
         var properties = catalog.Descriptors.ToDictionary(
             descriptor => descriptor.TypeId,
-            descriptor => descriptor.Properties.Where(property => property.Editor is Editors.Assistant or Editors.Credential).Select(property => property.Id).ToList(),
+            descriptor => descriptor.Properties.Where(property => property.Editor is Editors.Assistant or Editors.Credential).Select(property => property.Id)
+                .Concat(legacy.Where(id => descriptor.Properties.All(property => property.Id != id || property.Editor == Editors.Agent))).Distinct(StringComparer.Ordinal).ToList(),
             StringComparer.Ordinal);
         var workflows = await db.Workflows.AsNoTracking().Select(workflow => new { workflow.ProjectId, workflow.Document }).ToListAsync(cancellationToken);
         var projectIds = workflows.Where(workflow => Picks(workflow.Document, properties, row.Name)).Select(workflow => workflow.ProjectId).ToHashSet();
         var projects = await db.Projects.AsNoTracking().Select(project => new { project.Id, project.Name, project.Configuration }).ToListAsync(cancellationToken);
         var names = projects
+            .Select(project => new { project.Id, project.Name, Configuration = ProjectConfigurations.Read(project.Configuration) })
             .Where(project => projectIds.Contains(project.Id)
-                || string.Equals(ProjectConfigurations.Read(project.Configuration)?.DefaultAssistant, row.Name, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(project.Configuration?.DefaultAssistant, row.Name, StringComparison.OrdinalIgnoreCase)
+                || project.Configuration?.Agents?.Any(agent => string.Equals(agent.Assistant?.Trim(), row.Name, StringComparison.OrdinalIgnoreCase)) == true)
             .Select(project => project.Name)
             .Order(StringComparer.OrdinalIgnoreCase);
         return TypedResults.Ok(new UsageDto([.. names]));

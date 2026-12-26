@@ -53,6 +53,10 @@ public sealed partial class ProjectDialog
     // The categories in use, loaded once when the dialog opens; none when they can't be loaded.
     private IReadOnlyList<string> Categories { get; set; } = [];
 
+    /// <summary>Whether the dialog asks for a name alone.</summary>
+    [Parameter]
+    public bool NameOnly { get; set; }
+
     /// <summary>Opens the dialog and waits for the user.</summary>
     /// <param name="dialogs">The dialog service.</param>
     /// <param name="title">The dialog title, such as "New project".</param>
@@ -60,9 +64,10 @@ public sealed partial class ProjectDialog
     /// <param name="current">The project's current values, when editing it.</param>
     /// <param name="descriptionMaxLength">The longest description.</param>
     /// <param name="categoryHelp">The help under the category field.</param>
+    /// <param name="nameOnly">Whether it asks for a name alone, as for a new workflow of a project.</param>
     /// <returns>The trimmed values, blank ones as <see langword="null"/>, or <see langword="null"/> when the user cancelled.</returns>
     public static async Task<ProjectInputDto?> ShowAsync(
-        IDialogService dialogs, string title, string saveText, ProjectInputDto? current = null, int descriptionMaxLength = 2000, string categoryHelp = DefaultCategoryHelp)
+        IDialogService dialogs, string title, string saveText, ProjectInputDto? current = null, int descriptionMaxLength = 2000, string categoryHelp = DefaultCategoryHelp, bool nameOnly = false)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         var parameters = new DialogParameters<ProjectDialog>
@@ -73,6 +78,7 @@ public sealed partial class ProjectDialog
             { dialog => dialog.SaveText, saveText },
             { dialog => dialog.DescriptionMaxLength, descriptionMaxLength },
             { dialog => dialog.CategoryHelp, categoryHelp },
+            { dialog => dialog.NameOnly, nameOnly },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
         var reference = await dialogs.ShowAsync<ProjectDialog>(title, parameters, options);

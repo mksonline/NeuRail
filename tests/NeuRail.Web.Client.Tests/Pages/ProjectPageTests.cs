@@ -152,7 +152,7 @@ public sealed class ProjectPageTests : ClientTestContext
         ClickMenuItem(item);
 
         dialogs.WaitForAssertion(() => Assert.Contains(dialogText, dialogs.Markup, StringComparison.Ordinal));
-        Assert.False(cut.FindComponent<MudBlazor.MudMenu>().Instance.GetState(menu => menu.Open));
+        Assert.False(cut.FindComponents<MudBlazor.MudMenu>().Single(menu => menu.Instance.AriaLabel == "Project settings").Instance.GetState(menu => menu.Open));
     }
 
     [Fact]
@@ -256,6 +256,55 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => NeuRail.Web.Client.Components.ProjectDialog.ShowAsync(null!, "New project", "Create"));
         await Assert.ThrowsAsync<ArgumentNullException>(() => NeuRail.Web.Client.Components.ProjectDialog.ConfirmDeleteAsync(null!, "Hello World"));
+    }
+
+    [Fact]
+    public void Workflows_Menu_ListsThemAndOpensAnotherThroughItsAddress()
+    {
+        Api.Projects[0] = _project with { Workflows = [new ProjectWorkflowDto("main", "Main"), new ProjectWorkflowDto("flow-2", "Checks")] };
+        RenderHosts();
+        var cut = RenderPage();
+
+        cut.On("#workflows button", each => each.Click());
+
+        Assert.Equal(["Main", "Checks", "New workflow"], Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
+        ClickMenuItem("Checks");
+        cut.WaitForAssertion(() => Assert.EndsWith($"projects/{_project.Id}?workflow=flow-2", Navigation.Uri, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Workflows_OtherWorkflowInTheAddress_OpensAndSavesThatOne()
+    {
+        var second = new WorkflowDocument { Id = "flow-2", Name = "Checks", Widgets = [new WidgetNode { Id = "a", Type = TestWidgets.TextInput.TypeId, Version = 1, Position = new Position(0, 0) }] };
+        Api.OtherWorkflows[(_project.Id, "flow-2")] = (3, second);
+        Api.Projects[0] = _project with { Workflows = [new ProjectWorkflowDto("main", "Main"), new ProjectWorkflowDto("flow-2", "Checks")] };
+
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("workflow", "flow-2"));
+
+        var cut = RenderPage();
+
+        Assert.Contains($"GetWorkflow {_project.Id}|flow-2", Api.Calls);
+        Assert.DoesNotContain($"GetWorkflow {_project.Id}|main", Api.Calls);
+        Assert.Contains("Checks", cut.Find("#workflows").TextContent, StringComparison.Ordinal);
+        Assert.Contains(Api.Calls, call => call.StartsWith($"GetPins {_project.Id}|flow-2", StringComparison.Ordinal));
+        Assert.Empty(cut.FindAll("#empty-canvas"));
+    }
+
+    [Fact]
+    public void Workflows_New_AsksForANameCreatesItAndOpensIt()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.On("#workflows button", each => each.Click());
+
+        ClickMenuItem("New workflow");
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#project-name")));
+        Assert.Empty(dialogs.FindAll("#project-description"));
+        dialogs.On("#project-name", each => each.Input("Checks"));
+        dialogs.On("#project-save", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Contains($"CreateWorkflow {_project.Id}|Checks", Api.Calls));
+        cut.WaitForAssertion(() => Assert.EndsWith($"projects/{_project.Id}?workflow=flow-2", Navigation.Uri, StringComparison.Ordinal));
     }
 
     private IRenderedComponent<ProjectPage> RenderPage() =>

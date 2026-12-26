@@ -36,7 +36,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -406,7 +406,7 @@ public sealed class ToolsOffApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ToolWhileToolsAreOff_StopsWithFch5011()
     {
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        var projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
         var hello = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
         var workflow = hello with
         {
@@ -440,7 +440,7 @@ public sealed class ToolsWithoutIsolationApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ConfidentialStoreIntoANoNetworkTool_StopsWithFch5009()
     {
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        var projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
         var store = await _client.PostAsJsonAsync(
             "api/v1/document-stores", new DocumentStoreInputDto("Secret", null, DocumentStoreKind.Uploaded, null, null, false, false, null, Sensitivity.Confidential), Ct);
         Assert.Equal(HttpStatusCode.Created, store.StatusCode);

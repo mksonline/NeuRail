@@ -79,7 +79,7 @@ internal sealed class RunChecks(
                 .Select(issue => issue.AtPath($"widgets[{i}].properties.{issue.Path}"))
             : []));
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity == IssueSeverity.Error));
-        issues.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, projectId, toolOptions.Value, gate, cancellationToken));
+        issues.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, projectId, toolOptions.Value, gate, cancellationToken, configuration?.Agents));
         issues.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, connections, databases, configuration, environment, IssueSeverity.Error, cancellationToken));
         return [.. issues.Select(issue => issue.In(workflow))];
     }
@@ -118,7 +118,7 @@ internal sealed class RunChecks(
         // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
 
-        issues.AddRange(await RunGuards.UnusedSettingsAsync(workflow, catalog, connections, cancellationToken));
+        issues.AddRange(await RunGuards.UnusedSettingsAsync(workflow, catalog, connections, cancellationToken, configuration?.Agents));
 
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {

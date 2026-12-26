@@ -55,7 +55,7 @@ public sealed class RunLogApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
         await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
     }
 
@@ -181,7 +181,7 @@ public sealed class RunLogApiTests : IAsyncLifetime
         // of a run too large to keep whole holds how it ended, and that event has the run's last position.
         await using var factory = new NeuRailAppFactory { ImportBytes = 64 * 1024, Settings = { ["Flowchemy:Limits:MaxRunBytes"] = "64" } };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(client, "Small");
+        var projectId = await NeuRailAppFactory.CreateSampleProjectAsync(client, "Small");
         await using var run = await LiveRun.StartAsync(client, $"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(Paused, StopAtBreakpoints: true), Ct);
         await run.NextAsync<RunPaused>();
 
@@ -209,7 +209,7 @@ public sealed class RunLogApiTests : IAsyncLifetime
             ExtraServices = services => services.ConfigureDbContext<NeuRailDbContext>(options => options.AddInterceptors(new NoRunLog())),
         };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(client, "No log");
+        var projectId = await NeuRailAppFactory.CreateSampleProjectAsync(client, "No log");
         await using var run = await LiveRun.StartAsync(client, $"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(Paused, StopAtBreakpoints: true), Ct);
         await run.NextAsync<RunPaused>();
 
@@ -237,7 +237,7 @@ public sealed class RunLogApiTests : IAsyncLifetime
             ExtraServices = services => services.ConfigureDbContext<NeuRailDbContext>(options => options.AddInterceptors(failing)),
         };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(client, "Busy");
+        var projectId = await NeuRailAppFactory.CreateSampleProjectAsync(client, "Busy");
         await using var run = await LiveRun.StartAsync(client, $"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(Paused, StopAtBreakpoints: true), Ct);
         await run.NextAsync<RunPaused>();
 
@@ -273,7 +273,7 @@ public sealed class RunLogApiTests : IAsyncLifetime
             ExtraServices = services => services.ConfigureDbContext<NeuRailDbContext>(options => options.AddInterceptors(failing)),
         };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
-        var projectId = await NeuRailAppFactory.CreateProjectAsync(client, "Busy");
+        var projectId = await NeuRailAppFactory.CreateSampleProjectAsync(client, "Busy");
         await using var run = await LiveRun.StartAsync(client, $"api/v1/projects/{projectId}/workflows/main/runs", new RunRequestDto(Paused), Ct);
         await run.EndAsync();
 

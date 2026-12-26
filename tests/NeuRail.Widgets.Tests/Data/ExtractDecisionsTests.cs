@@ -208,8 +208,7 @@ public sealed class ExtractDecisionsTests
 
     private static void Configure(ExtractWidget widget)
     {
-        widget.Credential = new CredentialRef("Local Ollama");
-        widget.Model = "llama3.2";
+        widget.Agent = new AgentRef("Agent");
         widget.Name = "Contracts";
         widget.Fields = new()
         {
@@ -227,7 +226,7 @@ public sealed class ExtractDecisionsTests
         {
             Configure(w);
             w.Overrides = corrections ?? [];
-        }).WithInput(w => w.Documents, documents);
+        }).WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Documents, documents);
         harness.Context.Artifacts = store;
         return (harness, store);
     }

@@ -383,6 +383,10 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         SendAsync<WorkflowDto>(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<ProjectWorkflowDto> CreateWorkflowAsync(Guid projectId, WorkflowCreateDto input, CancellationToken cancellationToken) =>
+        SendAsync<ProjectWorkflowDto>(HttpMethod.Post, $"projects/{projectId}/workflows", Json(input), cancellationToken);
+
+    /// <inheritdoc />
     public Task<WorkflowSavedDto> SaveWorkflowAsync(Guid projectId, WorkflowSaveDto save, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(save);

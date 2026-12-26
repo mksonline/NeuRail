@@ -57,7 +57,7 @@ internal static class RunEndpoints
         WorkflowReading reading,
         CancellationToken cancellationToken)
     {
-        var (workflow, configuration, failure, _) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
+        var (workflow, configuration, failure, _) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, catalog, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
@@ -80,7 +80,7 @@ internal static class RunEndpoints
         var actor = new RunActor(userId, ApiEndpoints.IsAdministrator(context.User), Infrastructure.Audit.RunTriggers.Editor);
         var job = new RunJob(Guid.NewGuid(), workspace, id, actor, workflow!, configuration, RunRequest.Of(input))
         {
-            MayWait = stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties)),
+            MayWait = stopsAtBreakpoints || workflow!.Widgets.Any(node => catalog.TryGetDescriptor(node.Type, out var descriptor) && descriptor.MayAsk(node.Properties, configuration?.Agents)),
             StartedAt = time.GetUtcNow().UtcDateTime,
             StartedTimestamp = time.GetTimestamp(),
         };
@@ -132,7 +132,7 @@ internal static class RunEndpoints
         WorkflowReading reading,
         CancellationToken cancellationToken)
     {
-        var (workflow, configuration, failure, upgraded) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, cancellationToken);
+        var (workflow, configuration, failure, upgraded) = await ReadAsync(id, workflowId, input.Document, db, limits, reading, catalog, cancellationToken);
         if (failure is not null)
         {
             return failure.Result is NotFound notFound ? notFound : (ValidationProblem)failure.Result;
@@ -161,7 +161,7 @@ internal static class RunEndpoints
     // The same checks as a save: what can't be saved can't run or be checked either. Older widgets are upgraded first
     // (DEC-099), as when a stored workflow opens, so a document from before a widget's new version still runs.
     private static async Task<(WorkflowDocument? Workflow, ProjectConfiguration? Configuration, Failure? Failure, IReadOnlyList<ValidationIssue> Upgraded)> ReadAsync(
-        Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, WorkflowReading reading, CancellationToken cancellationToken)
+        Guid id, string workflowId, WorkflowDocument? document, NeuRailDbContext db, NeuRailLimits limits, WorkflowReading reading, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
         if (!await WorkflowRows.Of(db, id, workflowId).AsNoTracking().AnyAsync(cancellationToken))
         {
@@ -178,15 +178,17 @@ internal static class RunEndpoints
             return (null, null, new Failure(Problem("document.id", $"The workflow's id must be \"{workflowId}\", as in the address.")), []);
         }
 
-        var read = WorkflowSerializer.Read(WorkflowSerializer.Write(document), reading.Options(limits.ImportBytes));
+        var configuration = ProjectConfigurations.Read(
+            await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Configuration).FirstOrDefaultAsync(cancellationToken));
+        var read = WorkflowSerializer.Read(WorkflowSerializer.Write(document), await reading.OptionsAsync(db, configuration?.Agents, limits.ImportBytes, cancellationToken));
         if (read.Workflow is not { } workflow)
         {
             var error = read.Issues.First(issue => issue.Severity == IssueSeverity.Error);
             return (null, null, new Failure(Problem("document" + (error.Path is { Length: > 0 } path ? "." + path : string.Empty), $"{error.Message} {error.Recommendation}".Trim())), []);
         }
 
-        var configuration = ProjectConfigurations.Read(
-            await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Configuration).FirstOrDefaultAsync(cancellationToken));
+        // The agents an upgrade made of older widgets' settings aren't stored until the workflow is saved (DEC-104, DEC-172).
+        configuration = await ProjectAgents.EffectiveAsync(db, reading, catalog, id, workflow, configuration, read.Agents, cancellationToken);
         return (workflow, configuration, null, [.. read.Issues.Where(issue => issue.Code == IssueCodes.WidgetMigrated)]);
     }
 

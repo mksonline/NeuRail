@@ -41,7 +41,7 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Reports");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Reports");
         Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Reports"));
         var store = new DocumentStoreInputDto("Reports", null, DocumentStoreKind.Local, "Documents", "Reports", false, true, null);
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/document-stores", store, Ct)).StatusCode);

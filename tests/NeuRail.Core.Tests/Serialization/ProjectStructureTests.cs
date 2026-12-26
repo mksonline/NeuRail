@@ -60,6 +60,14 @@ public sealed class ProjectStructureTests
         ["variable twice"] = (p => p["configuration"] = Variables(("Region", "1"), ("region", "2")), IssueCodes.InvalidFieldValue, "configuration.variables"),
         ["variable with a wrong name"] = (p => p["configuration"] = Variables(("a b", "1")), IssueCodes.InvalidFieldValue, "configuration.variables[0]"),
         ["variable that refers"] = (p => p["configuration"] = Variables(("Region", "$api:Key")), IssueCodes.InvalidFieldValue, "configuration.variables[0]"),
+        ["agents that are no list"] = (p => p["configuration"] = new JsonObject { ["agents"] = "Analyst" }, IssueCodes.InvalidFieldValue, "configuration.agents"),
+        ["agent that is no object"] = (p => p["configuration"] = new JsonObject { ["agents"] = new JsonArray("Analyst") }, IssueCodes.InvalidFieldValue, "configuration.agents[0]"),
+        ["agent with a setting of the wrong kind"] = (p => p["configuration"] = Agents(new JsonObject { ["name"] = "Analyst", ["temperature"] = "hot" }), IssueCodes.InvalidFieldValue, "configuration.agents[0]"),
+        ["agent without a name"] = (p => p["configuration"] = Agents(new JsonObject { ["assistant"] = "Local" }), IssueCodes.InvalidFieldValue, "configuration.agents[0]"),
+        ["agent with an unknown role"] = (p => p["configuration"] = Agents(new JsonObject { ["name"] = "Analyst", ["role"] = "wizard" }), IssueCodes.InvalidFieldValue, "configuration.agents[0]"),
+        ["agent with a secret in its instructions"] = (p => p["configuration"] = Agents(new JsonObject { ["name"] = "Analyst", ["instructions"] = "The key is sk-abcdefghijklmnopqrstuvwx." }), IssueCodes.InvalidFieldValue, "configuration.agents[0]"),
+        ["agent twice"] = (p => p["configuration"] = Agents(new JsonObject { ["name"] = "Analyst" }, new JsonObject { ["name"] = "ANALYST" }), IssueCodes.InvalidFieldValue, "configuration.agents"),
+        ["too many agents"] = (p => p["configuration"] = Agents([.. Enumerable.Range(0, 201).Select(i => new JsonObject { ["name"] = $"A{i}" })]), IssueCodes.TooLargeOrTooDeep, "configuration.agents"),
         ["variable with a secret"] = (p => p["configuration"] = Variables(("Region", "sk-abcdefghijklmnopqrstuvwx")), IssueCodes.SecretInProperty, "configuration.variables[0]"),
         ["variable without a value"] = (p => p["configuration"] = new JsonObject { ["variables"] = new JsonArray(new JsonObject { ["name"] = "Region" }) }, IssueCodes.InvalidFieldValue, "configuration.variables[0].value"),
         ["variable of an unknown type"] = (p => p["configuration"] = new JsonObject { ["variables"] = new JsonArray(new JsonObject { ["name"] = "Region", ["type"] = "date", ["value"] = "1" }) }, IssueCodes.InvalidFieldValue, "configuration.variables[0].type"),
@@ -161,6 +169,7 @@ public sealed class ProjectStructureTests
         ["input settings"] = (p => Input(p)["merge"] = true, "workflows[0].widgets[1].inputs.in.merge"),
         ["viewport"] = (p => Workflow(p)["viewport"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["zoom"] = 1, ["angle"] = 0 }, "workflows[0].viewport.angle"),
         ["frame"] = (p => Frames(p, f => f["colour"] = "blue"), "workflows[0].frames[0].colour"),
+        ["agent"] = (p => p["configuration"] = Agents(new JsonObject { ["name"] = "Analyst", ["apiKey"] = "x" }), "configuration.agents[0].apiKey"),
         ["frame size"] = (p => Frames(p, f => f["size"]!["depth"] = 1), "workflows[0].frames[0].size.depth"),
     };
 
@@ -256,6 +265,8 @@ public sealed class ProjectStructureTests
     }
 
     private static JsonObject FirstLink(JsonObject project) => Workflow(project)["links"]![0]!.AsObject();
+
+    private static JsonObject Agents(params JsonObject[] agents) => new() { ["agents"] = new JsonArray([.. agents]) };
 
     private static JsonObject Variables(params (string Name, string Value)[] variables) =>
         new() { ["variables"] = new JsonArray([.. variables.Select(variable => (JsonNode)new JsonObject { ["name"] = variable.Name, ["value"] = variable.Value })]) };

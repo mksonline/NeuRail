@@ -21,6 +21,7 @@ internal static class PropertyValues
         PropertyKind.Enum => JsonValue.Create(WidgetMetadata.ToId(value.ToString()!)),
         PropertyKind.Credential => CredentialToJson((CredentialRef)value),
         PropertyKind.Assistant => ((AssistantRef)value).IsEmpty ? null : JsonValue.Create(((AssistantRef)value).Name),
+        PropertyKind.Agent => ((AgentRef)value).IsEmpty ? null : JsonValue.Create(((AgentRef)value).Name),
         PropertyKind.Tool => ((ToolRef)value).IsEmpty ? null : JsonValue.Create(((ToolRef)value).Name),
         PropertyKind.Tools => ((IReadOnlyList<ToolRef>)value).Where(tool => !tool.IsEmpty).ToList() is { Count: > 0 } tools ? new JsonArray([.. tools.Select(tool => (JsonNode)tool.Name)]) : null,
         PropertyKind.File => FileToJson((FileRef)value),
@@ -61,6 +62,9 @@ internal static class PropertyValues
             case PropertyKind.Assistant when TryGetString(node, out var assistant):
                 value = new AssistantRef(assistant);
                 return true;
+            case PropertyKind.Agent when TryGetString(node, out var agent):
+                value = new AgentRef(agent);
+                return true;
             case PropertyKind.Tool when TryGetString(node, out var tool):
                 value = new ToolRef(tool);
                 return true;
@@ -99,6 +103,7 @@ internal static class PropertyValues
         PropertyKind.Enum => "one of: " + string.Join(", ", EnumNames(property.ValueType)),
         PropertyKind.Credential => "a credential name",
         PropertyKind.Assistant => "an assistant name",
+        PropertyKind.Agent => "the name of an agent of the project",
         PropertyKind.Tool => "a tool name",
         PropertyKind.Tools => $"a list of at most {ToolRef.MaxPerWidget} tool names",
         PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",

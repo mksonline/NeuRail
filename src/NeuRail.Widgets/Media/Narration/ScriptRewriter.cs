@@ -11,6 +11,7 @@ using NeuRail.Widgets.Media.Shared;
 using NeuRail.Widgets.Shared;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using NeuRail.Widgets.Models;
 
 namespace NeuRail.Widgets.Media.Narration;
 
@@ -20,7 +21,7 @@ namespace NeuRail.Widgets.Media.Narration;
 /// mode, assistant, model, audience, budget and the chapter's text, so a rerun asks nothing until the chapter changes.
 /// An answer with a number the chapter doesn't hold is refused (FCH8408) and the rules' version is said instead.
 /// </summary>
-internal sealed partial class ScriptRewriter(IWidgetContext context, AssistantRef assistant, DeckFindings findings, Sensitivity? sensitivity)
+internal sealed partial class ScriptRewriter(IWidgetContext context, AgentRef agent, DeckFindings findings, Sensitivity? sensitivity)
 {
     /// <summary>The version of the frozen answers: raise it when the prompt changes what comes back.</summary>
     public const int Version = 1;
@@ -56,11 +57,11 @@ internal sealed partial class ScriptRewriter(IWidgetContext context, AssistantRe
             return null;
         }
 
-        var settings = await context.Services.GetRequiredService<IAssistantProvider>().GetAsync(assistant, cancellationToken);
+        var settings = await AgentModels.ModelAsync(context, agent, cancellationToken);
         var key = ArtifactKey.Create("narration-rewrite", Version, new JsonObject
         {
             ["mode"] = mode.ToString(),
-            ["assistant"] = assistant.Name,
+            ["assistant"] = settings.Assistant,
             ["model"] = settings.Model,
             ["audience"] = audience,
             ["words"] = mode == NarrationMode.Summary ? words : 0,

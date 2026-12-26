@@ -1,4 +1,5 @@
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
@@ -286,7 +287,7 @@ public sealed class RepeatUntilWidgetTests
         {
             w.StopWhen = StopCondition.Words;
             w.Words = "every claim cites a contract";
-            w.Judge = new AssistantRef("Critic");
+            w.Judge = new AgentRef("Critic");
             w.MaxRounds = 5;
             w.TokenBudget = 4000;
             w.Return = RepeatReturn.Best;
@@ -312,10 +313,10 @@ public sealed class RepeatUntilWidgetTests
             {
                 w.StopWhen = StopCondition.Words;
                 w.Words = "every claim cites a contract";
-                w.Judge = new AssistantRef("Critic");
+                w.Judge = new AgentRef("Critic");
                 w.Overrides = corrections ?? [];
             },
-            services => services.AddSingleton<IAssistantProvider>(new FakeAssistants())).WithInput(w => w.Input, "draft");
+            services => services.AddSingleton<IAssistantProvider>(new FakeAssistants())).WithAgent(new AgentDefinition { Name = "critic", Assistant = "Judge" }).WithInput(w => w.Input, "draft");
         harness.Context.Artifacts = store;
         return harness;
     }

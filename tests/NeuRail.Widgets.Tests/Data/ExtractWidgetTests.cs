@@ -154,7 +154,7 @@ public sealed class ExtractWidgetTests
     {
         var recorder = new OptionsRecorder();
         var harness = new WidgetTestHarness<ExtractWidget>(Configure, services => services.AddSingleton<IChatClientProvider>(recorder))
-            .WithInput(w => w.Documents, [Acme]);
+            .WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Documents, [Acme]);
 
         await harness.RunAsync(Token);
 
@@ -185,7 +185,7 @@ public sealed class ExtractWidgetTests
     [Fact]
     public void Validate_MisspeltType_SuggestsTheClosest()
     {
-        var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = new() { ["valueCad"] = "nubmer: the value" } };
+        var widget = new ExtractWidget { Agent = new("Agent"), Fields = new() { ["valueCad"] = "nubmer: the value" } };
 
         var issue = Assert.Single(WidgetValidator.Validate(widget));
 
@@ -201,7 +201,7 @@ public sealed class ExtractWidgetTests
     [InlineData("client", "e.g.", "gives no example")]
     public void Validate_BadField_SaysWhy(string name, string spec, string expected)
     {
-        var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = new() { [name] = spec } };
+        var widget = new ExtractWidget { Agent = new("Agent"), Fields = new() { [name] = spec } };
 
         Assert.Contains(WidgetValidator.Validate(widget), issue => issue.Message.Contains(expected, StringComparison.Ordinal));
     }
@@ -209,7 +209,7 @@ public sealed class ExtractWidgetTests
     [Fact]
     public void Validate_NoFieldsNoEntityAndABadName_ReportsEach()
     {
-        var widget = new ExtractWidget { Credential = new("Echo"), Model = "echo", RowPer = ExtractRows.Entity, Name = "1x" };
+        var widget = new ExtractWidget { Agent = new("Agent"), RowPer = ExtractRows.Entity, Name = "1x" };
 
         var paths = WidgetValidator.Validate(widget).Select(issue => issue.Path).ToList();
 
@@ -221,7 +221,7 @@ public sealed class ExtractWidgetTests
     {
         var fields = Enumerable.Range(0, ExtractWidget.MaxFields + 1).ToDictionary(i => $"f{i}", _ => "text");
 
-        Assert.Contains(WidgetValidator.Validate(new ExtractWidget { Credential = new("Echo"), Model = "echo", Fields = fields }), issue => issue.Message.Contains("at most", StringComparison.Ordinal));
+        Assert.Contains(WidgetValidator.Validate(new ExtractWidget { Agent = new("Agent"), Fields = fields }), issue => issue.Message.Contains("at most", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -251,7 +251,8 @@ public sealed class ExtractWidgetTests
         Assert.Equal("documents", Assert.Single(descriptor.Inputs).DataType);
         Assert.Equal("table", Assert.Single(descriptor.Outputs).DataType);
         Assert.Contains(descriptor.Properties, property => property.Id == "fields");
-        Assert.Contains(descriptor.Properties, property => property.Id == "credential");
+        Assert.Contains(descriptor.Properties, property => property.Id == "agent");
+        Assert.DoesNotContain(descriptor.Properties, property => property.Id is "credential" or "model" or "assistant");
     }
 
     [Fact]
@@ -265,8 +266,7 @@ public sealed class ExtractWidgetTests
 
     private static void Configure(ExtractWidget widget)
     {
-        widget.Credential = new CredentialRef("Local Ollama");
-        widget.Model = "llama3.2";
+        widget.Agent = new AgentRef("Agent");
         widget.Name = "Contracts";
         widget.Fields = new()
         {
@@ -281,7 +281,7 @@ public sealed class ExtractWidgetTests
         {
             Configure(w);
             configure?.Invoke(w);
-        }).WithInput(w => w.Documents, documents);
+        }).WithAgent(TestAgents.On("Local Ollama", "llama3.2")).WithInput(w => w.Documents, documents);
 
     private sealed class OptionsRecorder : IChatClientProvider
     {

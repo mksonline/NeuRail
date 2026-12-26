@@ -285,8 +285,9 @@ public sealed class ApprovalApiTests : IAsyncLifetime
         var completed = await run.NextAsync<RunCompleted>();
 
         Assert.Equal(RunStatus.Failed, completed.Status);
-        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotConfirmed, Path: "widgets[1].properties.tools[1]" });
-        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotFound, Path: "widgets[1].properties.tools[2]" });
+        // The tools are the agent's since M36 (DEC-172): what is wrong with one is said at the widget's agent, by the tool's name.
+        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotConfirmed, Path: "widgets[1].properties.agent" } && issue.Message.Contains("new_tool", StringComparison.Ordinal));
+        Assert.Contains(completed.Issues, issue => issue is { Code: IssueCodes.ToolNotFound, Path: "widgets[1].properties.agent" } && issue.Message.Contains("nope", StringComparison.Ordinal));
         Assert.Empty(_model.Requests);
     }
 
@@ -305,7 +306,7 @@ public sealed class ApprovalApiTests : IAsyncLifetime
 
         var issue = Assert.Single((await run.NextAsync<RunCompleted>()).Issues, each => each.Code == IssueCodes.ConfidentialToExternal);
 
-        Assert.Equal("widgets[1].properties.tools[1]", issue.Path);
+        Assert.Equal("widgets[1].properties.agent", issue.Path);
         Assert.Contains("send_mail", issue.Message, StringComparison.Ordinal);
         Assert.Empty(_model.Requests);
     }

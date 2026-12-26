@@ -19,7 +19,7 @@ namespace NeuRail.Widgets.Flow;
 /// runs more than Max rounds (at most 10) and stops when the token budget is spent. Final result is the last round's or
 /// the best one by an expression; Rounds lists every round. A draft runs one round (DEC-089).
 /// </summary>
-[Widget(TypeId, "Repeat Until", WidgetCategories.Steer, Icon = "Loop", Keywords = "loop, retry, iterate, while, frame, judge", DraftProfile = "one round",
+[Widget(TypeId, "Repeat Until", WidgetCategories.Steer, Version = 2, Icon = "Loop", Keywords = "loop, retry, iterate, while, frame, judge", DraftProfile = "one round",
     Description = "Repeats the widgets in its frame until a condition holds, an expression or words a model judges, at most a few rounds.")]
 public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
 {
@@ -75,9 +75,9 @@ public sealed class RepeatUntilWidget : WidgetBase, IRepeatFrameWidget
     public string? Words { get; set; }
 
     /// <summary>The assistant that judges the words.</summary>
-    [Property("Judge", Description = "The saved assistant that judges the condition in words.")]
-    [RequiredWhen(nameof(StopWhen), StopCondition.Words, Message = "\"Judge\" is required when a model judges.", Recommendation = "Pick a saved assistant to judge the rounds.")]
-    public AssistantRef Judge { get; set; }
+    [Property("Judge", Description = "The agent of the project that judges the condition in words, with its assistant and model.")]
+    [RequiredWhen(nameof(StopWhen), StopCondition.Words, Message = "\"Judge\" is required when a model judges.", Recommendation = "Pick an agent of the project to judge the rounds.")]
+    public AgentRef Judge { get; set; }
 
     /// <summary>The most rounds.</summary>
     [Property("Max rounds", Min = 1, Max = RoundsLimit, Description = "The most rounds in a final run; a draft runs one.")]

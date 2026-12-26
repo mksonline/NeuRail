@@ -21,11 +21,10 @@ public sealed class LeadAgentWidgetTests
         var harness = new WidgetTestHarness<LeadAgentWidget>(
             w =>
             {
-                w.Credential = new CredentialRef("Scripted");
-                w.Model = "scripted";
+                w.Agent = new AgentRef("Agent");
                 configure?.Invoke(w);
             },
-            services => services.AddSingleton<IChatClientProvider>(_model)).WithInput(w => w.Task, "Where is order 7?");
+            services => services.AddSingleton<IChatClientProvider>(_model)).WithAgent(TestAgents.On("Scripted", "scripted")).WithInput(w => w.Task, "Where is order 7?");
         harness.Context.Helpers = helpers;
         return harness;
     }
@@ -116,15 +115,14 @@ public sealed class LeadAgentWidgetTests
     {
         var failure = await Assert.ThrowsAsync<WidgetException>(() => Lead(noFrame ? null : new Helpers()).RunAsync(Token));
 
-        Assert.Equal(("The lead has no helper.", "Drop an Agent into its frame."), (failure.Message, failure.Recommendation));
+        Assert.Equal(("The lead has no helper.", "Drop an Ask Agent into its frame."), (failure.Message, failure.Recommendation));
         Assert.Empty(_model.Requests);
     }
 
     [Fact]
     public void Properties_EverySetting_RoundTrips() => WidgetAssert.RoundTrips<LeadAgentWidget>(w =>
     {
-        w.Credential = new CredentialRef("Local Ollama");
-        w.Model = "qwen3:4b";
+        w.Agent = new AgentRef("Planner");
         w.MaxSteps = 30;
         w.MaxTokens = 20_000;
     });
@@ -139,7 +137,8 @@ public sealed class LeadAgentWidgetTests
         Assert.Equal(("20", 50d, "100000"), (Property("maxSteps").Default!.ToJsonString(), Property("maxSteps").Max, Property("maxTokens").Default!.ToJsonString()));
         Assert.DoesNotContain(descriptor.Properties, property => property.Editor is Editors.Tool or Editors.Tools);
         Assert.False(descriptor.IsHelper);
-        Assert.True(WidgetDescriptor.Create(typeof(AgentWidget)).IsHelper);
+        Assert.True(WidgetDescriptor.Create(typeof(AskAgentWidget)).IsHelper);
+        Assert.False(WidgetDescriptor.Create(typeof(AgentWidget)).IsHelper);
     }
 
     private string Result(int request) => _model.Requests[request].Messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>().Last().Result!.ToString()!;

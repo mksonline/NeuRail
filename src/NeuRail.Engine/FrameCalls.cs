@@ -31,10 +31,15 @@ internal sealed class FrameCalls(
     private bool _ended;
 
     /// <inheritdoc />
-    public IReadOnlyList<FrameHelper> All { get; } = [.. frame.Members.Select(member => new FrameHelper(member.Id, member.Label, (member.Widget as IFrameHelperWidget)?.Purpose)
+    public IReadOnlyList<FrameHelper> All { get; } = [.. frame.Members.Select(member => new FrameHelper(member.Id, member.Label, PurposeOf(member, state.Options.Agents))
     {
-        HasTools = member.Descriptor.MayAsk(member.Node.Properties),
+        HasTools = member.Descriptor.MayAsk(member.Node.Properties, state.Options.Agents),
     })];
+
+    // What the widget says it is for, else what the agent it names is for (DEC-172).
+    private static string? PurposeOf(AnalyzedWidget member, IReadOnlyList<Core.Model.AgentDefinition> agents) =>
+        (member.Widget as IFrameHelperWidget)?.Purpose is { Length: > 0 } own ? own
+        : member.Descriptor.NamedAgents(member.Node.Properties).Select(named => Core.Model.AgentDefinition.Find(agents, named.Name)?.Purpose).FirstOrDefault(purpose => !string.IsNullOrWhiteSpace(purpose));
 
     /// <summary>Ends the owner's step: nothing can be called any more.</summary>
     public void End() => _ended = true;

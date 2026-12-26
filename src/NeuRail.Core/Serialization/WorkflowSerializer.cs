@@ -52,8 +52,9 @@ public static class WorkflowSerializer
         }
 
         var workflow = root!.Deserialize(NeuRailJsonContext.Default.WorkflowDocument)!;
-        workflow = WidgetMigrations.Apply(workflow, options.Migrations, issues, options.MaxWidgetsPerWorkflow);
+        var context = new MigrationContext(options.Agents, options.SavedSetups);
+        workflow = WidgetMigrations.Apply(workflow, options.Migrations, issues, context, options.MaxWidgetsPerWorkflow);
         options.CapIssues(issues);
-        return new WorkflowReadResult(workflow, issues);
+        return new WorkflowReadResult(workflow, issues) { Agents = context.Made };
     }
 }

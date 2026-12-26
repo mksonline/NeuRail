@@ -40,6 +40,22 @@ public sealed class EditorSession
     /// <summary>Gets the project id.</summary>
     public Guid ProjectId { get; }
 
+    /// <summary>The workflow's id within the project (R10.7); the main one by default.</summary>
+    public string WorkflowId { get; init; } = Core.Model.WorkflowDocument.MainId;
+
+    /// <summary>
+    /// The project's agents (R10.6), for agent fields: the stored ones and, until the workflow is saved, the ones an
+    /// upgrade made of older widgets' settings (DEC-172).
+    /// </summary>
+    public IReadOnlyList<Core.Model.AgentDefinition> Agents { get; private set; } = [];
+
+    /// <summary>
+    /// Saves an agent into the project's Configuration: the page that shows this session sets it, and the agent picker
+    /// calls it with a new or a changed agent. It answers whether the agent was saved. <see langword="null"/> while no
+    /// page can save.
+    /// </summary>
+    public Func<Core.Model.AgentDefinition, Task<bool>>? SaveAgent { get; set; }
+
     /// <summary>The widget panel's open groups; empty when a project loads, so every group is collapsed (R9.15).</summary>
     public ISet<string> OpenGroups { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -468,6 +484,15 @@ public sealed class EditorSession
         ArgumentNullException.ThrowIfNull(stores);
         StoreIds = stores.GroupBy(store => store.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().Id, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Sets the project's agents, when the project loads and when one is saved.</summary>
+    /// <param name="agents">The agents.</param>
+    public void SetAgents(IReadOnlyList<Core.Model.AgentDefinition> agents)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+        Agents = agents;
+        Raise();
     }
 
     /// <summary>Sets the workspace's assistants once they are loaded.</summary>

@@ -4,6 +4,16 @@
   "formatVersion": 1,
   "name": "Document Summary",
   "description": "Summarizes an uploaded document in three bullets",
+  "configuration": {
+    "agents": [
+      {
+        "name": "LLM Chat",
+        "assistant": "Echo",
+        "model": "echo",
+        "temperature": 0.7
+      }
+    ]
+  },
   "workflows": [
     {
       "id": "main",
@@ -40,14 +50,13 @@
         {
           "id": "llm",
           "type": "flowchemy.llm-chat",
-          "version": 1,
+          "version": 2,
           "position": {
             "x": 680,
             "y": 120
           },
           "properties": {
-            "credential": "Echo",
-            "model": "echo"
+            "agent": "LLM Chat"
           },
           "result": {
             "outputs": {

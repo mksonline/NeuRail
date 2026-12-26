@@ -35,7 +35,7 @@ public sealed partial class ActorApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync(Email, "ada");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
         await using var scope = _factory.Services.CreateAsyncScope();
         _userId = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Users.Where(user => user.Email == Email).Select(user => user.Id).SingleAsync(Ct);
     }
@@ -61,9 +61,11 @@ public sealed partial class ActorApiTests : IAsyncLifetime
         Assert.True((await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}", new { name = "Renamed", description = "Secret plans" }, Ct)).IsSuccessStatusCode);
 
         Assert.Equal(_userId, (await ProjectRowAsync(_projectId)).UpdatedBy);
-        var row = Assert.Single(await AuditAsync(AuditEventTypes.ProjectUpdated));
+        // The project got the sample's agents when it was made, which is a change of its configuration.
+        var rows = await AuditAsync(AuditEventTypes.ProjectUpdated);
+        Assert.Equal(["configuration", "details"], rows.Select(each => Details(each).GetProperty("change").GetString()));
+        var row = rows[^1];
         Assert.Equal((_userId, _projectId.ToString()), (row.UserId, row.Subject));
-        Assert.Equal("details", Details(row).GetProperty("change").GetString());
         AssertNoNames(row, "Renamed", "Secret plans");
     }
 

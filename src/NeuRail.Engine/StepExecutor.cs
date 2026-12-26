@@ -267,6 +267,7 @@ internal sealed class StepExecutor(
             && widget.Frame is not { CallsHelpers: true }
             && widget.Descriptor.VariablesProperty is null
             && !widget.Widget.ActsOutsideRun
+            && !widget.Descriptor.MayAsk(fill.Filled, state.Options.Agents)
             && !widget.Descriptor.Inputs.Any(port => port.DataType == BuiltInDataTypes.Knowledge.Id);
         var inputs = RunWidgetContext.Inputs(widget, state.Outputs);
         var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
@@ -329,7 +330,7 @@ internal sealed class StepExecutor(
         }
 
         // The server's limit depends on the widget (DEC-142, DEC-143); the project's own time per widget can only lower it.
-        var serverSeconds = options.TimeoutSecondsOf(widget.Descriptor, widget.Node.Properties);
+        var serverSeconds = options.TimeoutSecondsOf(widget.Descriptor, widget.Node.Properties, state.Options.Agents);
         var timeoutSeconds = Math.Min(state.Options.WidgetTimeoutSeconds ?? serverSeconds, serverSeconds);
         using var timeout = new StepTimeout(TimeSpan.FromSeconds(timeoutSeconds), time);
         var context = CreateContext(widget, state, run, timeout, step);

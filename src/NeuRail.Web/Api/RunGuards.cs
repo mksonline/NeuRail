@@ -105,9 +105,10 @@ internal static class RunGuards
     /// <param name="catalog">The widget catalog.</param>
     /// <param name="connections">The workspace's assistants, whose providers know what their models take.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <param name="agents">The project's agents, whose creativity is a temperature (DEC-172).</param>
     /// <returns>Advice only; it never stops a run.</returns>
     public static async Task<List<ValidationIssue>> UnusedSettingsAsync(
-        WorkflowDocument workflow, IWidgetCatalog catalog, ModelConnections connections, CancellationToken cancellationToken)
+        WorkflowDocument workflow, IWidgetCatalog catalog, ModelConnections connections, CancellationToken cancellationToken, IReadOnlyList<AgentDefinition>? agents = null)
     {
         var without = (await connections.ListAsync(cancellationToken)).Values
             .Where(assistant => assistant.Provider is { TakesTemperature: false })
@@ -134,6 +135,11 @@ internal static class RunGuards
                 {
                     issues.Add(NotSent($"{assistant.Provider!.Name} takes no temperature, so the one the assistant \"{assistant.Name}\" sets isn't sent.", property.Id));
                 }
+                else if (property.Editor == Editors.Agent && AgentDefinition.Find(agents, name) is { Temperature: not null, Assistant: { } through } agent
+                    && without.TryGetValue(through.Trim(), out assistant))
+                {
+                    issues.Add(NotSent($"{assistant.Provider!.Name} takes no temperature, so the creativity the agent \"{agent.Name}\" sets isn't sent.", property.Id));
+                }
             }
 
             ValidationIssue NotSent(string message, string property) =>
@@ -155,11 +161,12 @@ internal static class RunGuards
     /// <param name="options">The tool settings.</param>
     /// <param name="gate">The request's gate, which receives the confirmed tools.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <param name="agents">The project's agents, whose tools are their widgets' (DEC-172).</param>
     /// <returns>The issues.</returns>
     public static async Task<List<ValidationIssue>> ToolsAsync(
-        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, Guid projectId, ToolOptions options, ToolRunGate gate, CancellationToken cancellationToken)
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, Guid projectId, ToolOptions options, ToolRunGate gate, CancellationToken cancellationToken, IReadOnlyList<AgentDefinition>? agents = null)
     {
-        var uses = WorkflowReferences.NamedTools(workflow, catalog).ToList();
+        var uses = WorkflowReferences.NamedTools(workflow, catalog, agents).ToList();
         if (uses.Count == 0)
         {
             return [];
@@ -285,7 +292,7 @@ internal static class RunGuards
                 continue;
             }
 
-            foreach (var named in descriptor.NamedTools(node.Properties))
+            foreach (var named in descriptor.NamedTools(node.Properties, configuration?.Agents))
             {
                 var name = named.Name.Trim();
                 if (tools.FirstOrDefault(tool => string.Equals(tool.Name, name, StringComparison.OrdinalIgnoreCase)) is { } tool && (tool.AllowNetwork || !isolated))
@@ -306,6 +313,10 @@ internal static class RunGuards
                     Editors.Assistant when (value is { Length: > 0 } ? value : configuration?.DefaultAssistant) is { Length: > 0 } assistantName
                         && !LocalAssistant(assistantName)
                         => $"the assistant \"{assistantName}\", which isn't local",
+
+                    // An agent sends what its widget gets to its assistant (DEC-172); one the project doesn't have can't run.
+                    Editors.Agent when value is { Length: > 0 } && AgentDefinition.Find(configuration?.Agents, value) is { } agent && !LocalAssistant(agent.Assistant?.Trim())
+                        => $"the agent \"{agent.Name}\", whose assistant \"{agent.Assistant?.Trim()}\" isn't local",
                     Editors.Store when value is { Length: > 0 } && ReferenceSyntax.Store.HasReferences(value)
                         && ReferenceSyntax.Store.ReferencedNames(value).Where(name => !confidential.Contains(name) && labels.Any(store => string.Equals(store.Name, name, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } open
                         => $"the store {string.Join(", ", open)}, which isn't labelled Confidential",

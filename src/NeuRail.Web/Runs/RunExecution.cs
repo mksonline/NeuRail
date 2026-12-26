@@ -178,6 +178,7 @@ internal sealed class RunExecution(
                 WidgetTimeoutSeconds = job.Configuration?.WidgetTimeoutSeconds,
                 Inputs = request.Inputs,
                 ProjectVariables = (job.Configuration?.Variables ?? []).DistinctBy(variable => variable.Name, ReferenceNames.Comparer).ToDictionary(variable => variable.Name, variable => variable.Value, ReferenceNames.Comparer),
+                Agents = job.Configuration?.Agents ?? [],
                 Control = control,
                 Project = new RunProject(projectId.ToString(), projectName, workflow.Id),
             };

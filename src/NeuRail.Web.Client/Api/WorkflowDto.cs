@@ -15,4 +15,10 @@ public sealed record WorkflowDto(int Version, DateTime UpdatedAt, WorkflowDocume
     /// only when it is saved. Empty when nothing was upgraded.
     /// </summary>
     public IReadOnlyList<ValidationIssue> Upgrades { get; init; } = [];
+
+    /// <summary>
+    /// The agents the upgrade of older widgets made of their own model settings (DEC-172). They are the project's once
+    /// the workflow is saved; until then the editor offers them beside the project's. Empty when nothing was made.
+    /// </summary>
+    public IReadOnlyList<AgentDefinition> Agents { get; init; } = [];
 }

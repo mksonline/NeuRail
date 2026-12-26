@@ -22,7 +22,7 @@ namespace NeuRail.Widgets.Media;
 /// from the Storyboard text input; SOURCES and IMAGES name files in the folder. Every inference (a column guessed, a join
 /// assumed) is a warning in the Issues tab and a decision in the Decisions tab; errors stop the run.
 /// </summary>
-[Widget(TypeId, "Presentation", WidgetCategories.Shape, PublishesResult = true, Icon = "Slideshow", Keywords = "powerpoint, pptx, slides, deck, storyboard", Version = 2, DraftProfile = "No handout; Redraw pictures kept as pictures",
+[Widget(TypeId, "Presentation", WidgetCategories.Shape, PublishesResult = true, Icon = "Slideshow", Keywords = "powerpoint, pptx, slides, deck, storyboard", Version = 3, DraftProfile = "No handout; Redraw pictures kept as pictures",
     Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder, kept in the workspace.")]
 public sealed class PresentationWidget : WidgetBase
 {
@@ -101,8 +101,8 @@ public sealed class PresentationWidget : WidgetBase
     public Sensitivity Floor { get; set; } = Sensitivity.Public;
 
     /// <summary>The saved assistant that writes missing notes and shortens long text; empty for rules only.</summary>
-    [Property("Assistant", Description = "A saved assistant that writes missing speaker notes and reads diagrams. Empty: notes come from rules and the data.")]
-    public AssistantRef Assistant { get; set; }
+    [Property("Agent", Description = "An agent of the project whose model writes missing speaker notes and reads diagrams. Empty: notes come from rules and the data.")]
+    public AgentRef Agent { get; set; }
 
     /// <summary>The user's corrections of the widget's guesses, made in the Decisions tab (DEC-093).</summary>
     [Property("Corrections", Group = PropertyGroup.Advanced, Description = "Your corrections of column matches and joins, made in the Decisions tab. Each applies while its input is unchanged.")]
@@ -159,7 +159,7 @@ public sealed class PresentationWidget : WidgetBase
 
         var pictures = await PicturesAsync(read.Document, pasted, loader, findings, cancellationToken);
         await StopOnErrorsAsync(context, tables, findings, loader, cancellationToken);
-        var notes = new NotesWriter(context, Assistant, read.Document, findings);
+        var notes = new NotesWriter(context, Agent, read.Document, findings);
         var planned = await new DeckPlanner(read.Document, findings, notes).PlanAsync(tables.ToDictionary(entry => entry.Slide.Number, entry => entry.Table), pictures, cancellationToken);
         await StopOnErrorsAsync(context, tables, findings, loader, cancellationToken);
 

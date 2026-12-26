@@ -1,8 +1,8 @@
 # The Claude demo: your key, three runs
 
-Three ready-made workflows on Claude, for the Claude steps of Iteration 7's demo: Claude in an **LLM Chat**, an **Agent** with two tools, and a **Lead Agent** with two helpers. Everything is prepared; the one thing missing is your key.
+Three ready-made workflows on Claude, for the Claude steps of Iteration 7's demo: Claude in an **LLM Chat**, an **Ask Agent** with two tools, and a **Lead Agent** with two helpers. Everything is prepared; the one thing missing is your key.
 
-**The key has one place:** the credential named `Claude_demo`, in the vault. The assistant `Claude demo` uses it, and every workflow of the demo uses that assistant by name. NeuRail keeps a key only in its vault, so no file of the demo holds one, and none should: where this page shows `PASTE-YOUR-CLAUDE-KEY-HERE`, you paste your own.
+**The key has one place:** the credential named `Claude_demo`, in the vault. The assistant `Claude demo` uses it, and the project's four agents (Claude, Order agent, Order clerk, Note writer) use that assistant by name. NeuRail keeps a key only in its vault, so no file of the demo holds one, and none should: where this page shows `PASTE-YOUR-CLAUDE-KEY-HERE`, you paste your own.
 
 You need: a Claude API key (from the Claude Console; the runs are short, and Anthropic bills them to the key's account), PowerShell 7 (`pwsh`) for the two tools, and an administrator's sign-in.
 
@@ -45,7 +45,7 @@ To change the key later: **Credentials** → `Claude_demo` → **Edit**. The que
 ## 5. Import the project
 Open any project, then its menu → **Import** → `claude-demo.flowchemy.json`. With the assistant and the tools in place it imports with nothing to say. If you import first, it names what is missing (FCH5001, FCH5012) and waits: add them, or choose **Import anyway** and add them after.
 
-The project **Claude demo** has three workflows. **Check** on each should find no error and no warning.
+The project **Claude demo** has three workflows; pick one in the workflow menu beside the project's name. Its four agents come with the file. **Check** on each should find no error and no warning.
 
 ## 6. Run them
 | Workflow | Do | You should see |
@@ -54,13 +54,13 @@ The project **Claude demo** has three workflows. **Check** on each should find n
 | **2 An agent with tools** | **Run**. The first time, the project shows the two scripts: read them and **Confirm and run**. | The terminal shows the call to `find_order` with `1042` and what came back, with no question. Then the run waits and shows `add_note` with the exact number and note: **Allow once**. `notes.txt` has a new line, and the answer says what the agent found and did. Run again and **Refuse**: no line is written, and the agent says what is missing. |
 | **3 A lead with helpers** | **Run**, and **Allow once** when the Note writer asks. | The terminal shows each task with the helper it went to. The Order clerk uses `find_order`; the Note writer asks, on its own card, before `add_note`. The cards show tasks, calls and tokens, and the answer says who did what. |
 
-Every model widget names the model `claude-sonnet-5-6`. To try another, change **Model** on the widget.
+Every agent names the model `claude-sonnet-5-6`. To try another, open the agent with the pencil beside a widget's **Agent** field and change **Model**.
 
 ## If something goes wrong
 | You see | Do this |
 |---|---|
 | Test or a run says the key was refused | Paste the key again under **Credentials** → `Claude_demo` → **Edit**. |
-| The model isn't known | Set **Model** on the widget to one your account has. |
+| The model isn't known | Set **Model** in the agent to one your account has. |
 | FCH5011, tools are turned off | Start NeuRail as in step 2. |
 | A tool without network permission is refused | On Windows, start with `AllowWithoutNetworkIsolation` as in step 2. |
 | The tool stops because `pwsh` isn't found | Install PowerShell 7, or write the two scripts in Python on the Tools page. |

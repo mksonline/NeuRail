@@ -1,4 +1,3 @@
-using NeuRail.Core.Roles;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Client.Pages;
 using Microsoft.AspNetCore.Components;
@@ -65,6 +64,8 @@ public sealed partial class AssistantDialog : ApiPageBase
 
     private IReadOnlyList<CredentialKindDto> Providers { get; set; } = [];
 
+    // What the assistant held as a saved setup before agents took that over (DEC-172): no longer edited here, and kept
+    // as it is, so a workflow saved before agents still opens with its role and prompt.
     private string RoleId { get; set; } = NoRole;
 
     private IReadOnlyDictionary<string, string> Dials { get; set; } = new Dictionary<string, string>();
@@ -94,8 +95,6 @@ public sealed partial class AssistantDialog : ApiPageBase
     private string CredentialHelp(CredentialFieldDto secret) => Credentials.Count == 0
         ? $"No credentials yet: add the {secret.Label} on the Credentials page, bound to this provider's host."
         : $"Its {secret.Label}, from the Credentials page. It is sent only to a host that credential is bound to.";
-
-    private string RoleHelp => RoleCatalog.Find(RoleId) is { } role ? $"Good at {role.GoodAt}" : "A role gives the model instructions you tune with dials.";
 
     private bool CanSave => !Busy && Name.Trim().Length > 0 && ProviderId.Length > 0;
 
@@ -201,12 +200,6 @@ public sealed partial class AssistantDialog : ApiPageBase
             }
         },
         ["provider", "credential", .. SettingFields.Select(field => field.Id)]);
-
-    private void SetRole(string? id)
-    {
-        RoleId = id ?? NoRole;
-        Dials = new Dictionary<string, string>();
-    }
 
     private void Cancel() => Dialog.Cancel();
 

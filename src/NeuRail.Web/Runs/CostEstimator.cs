@@ -47,8 +47,25 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
         foreach (var node in workflow.Widgets)
         {
             if (!catalog.TryGetDescriptor(node.Type, out var descriptor)
-                || !descriptor.Properties.Any(property => property.Editor is Editors.Credential or Editors.Assistant))
+                || !descriptor.Properties.Any(property => property.Editor is Editors.Credential or Editors.Assistant or Editors.Agent))
             {
+                continue;
+            }
+
+            // A widget that names an agent talks through the agent's assistant, within the agent's limits (DEC-172).
+            // With no agent chosen it calls no model, or Check stops the run before it does.
+            if (descriptor.Properties.Any(property => property.Editor == Editors.Agent))
+            {
+                if (descriptor.NamedAgents(node.Properties).Select(named => AgentDefinition.Find(configuration?.Agents, named.Name)).FirstOrDefault(found => found is not null) is not { } agent)
+                {
+                    continue;
+                }
+
+                var through = string.IsNullOrWhiteSpace(agent.Assistant) ? null : assistants.GetValueOrDefault(agent.Assistant.Trim());
+                var turns = agent.HasTools ? agent.Steps + 1 : Calls(node, descriptor);
+                var own = agent.HasTools ? agent.Tokens : Budget(node, descriptor);
+                long? written = agent.MaxOutputTokens is { } each ? Math.Min((long)each * turns, own ?? long.MaxValue) : own;
+                steps.Add((node.Id, through?.Name ?? agent.Assistant?.Trim(), leads.ContainsValue(node.Id) ? own : leads.ContainsKey(node.Id) ? null : written, turns));
                 continue;
             }
 
@@ -67,9 +84,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             var perCall = assistant is not null ? assistant.MaxOutputTokens : Number(node.Properties?[MaxOutputTokensProperty]);
 
             // A step with a token budget of its own (R7.5) can't write more than that, however often it calls.
-            var budget = descriptor.Properties.FirstOrDefault(property => property.Id == MaxTokensProperty) is { } most
-                ? Math.Clamp(Number(node.Properties?[MaxTokensProperty]) ?? Number(most.Default) ?? int.MaxValue, 0, (int)(most.Max ?? int.MaxValue))
-                : (int?)null;
+            var budget = Budget(node, descriptor);
             long? output = perCall is { } limit ? Math.Min((long)limit * calls, budget ?? long.MaxValue) : budget;
             if (leads.ContainsValue(node.Id))
             {
@@ -150,6 +165,12 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             workflow.Widgets.FirstOrDefault(node => node.Id == id) is { } owner
             && catalog.TryGetDescriptor(owner.Type, out var descriptor) && descriptor.Frame is { CallsHelpers: true };
     }
+
+    // The step's own token budget, when its widget has one.
+    private static int? Budget(WidgetNode node, Core.Descriptors.WidgetDescriptor descriptor) =>
+        descriptor.Properties.FirstOrDefault(property => property.Id == MaxTokensProperty) is { } most
+            ? Math.Clamp(Number(node.Properties?[MaxTokensProperty]) ?? Number(most.Default) ?? int.MaxValue, 0, (int)(most.Max ?? int.MaxValue))
+            : null;
 
     // The most requests one run of the step makes: a widget that lets its model call tools (R7.5) or helpers (R7.10) asks
     // once per step of its budget, and once more for the last answer; any other widget asks once.

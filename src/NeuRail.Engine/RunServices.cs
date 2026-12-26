@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
+using NeuRail.Core.Widgets;
 using Microsoft.Extensions.Logging;
 
 namespace NeuRail.Engine;
@@ -29,6 +31,9 @@ internal sealed class RunServices(
     /// <summary>What the Variables widget reads the project's and the workspace's variables through (R9.9); never an API key.</summary>
     public IVariableScopes? Variables { get; init; }
 
+    /// <summary>The project's agents, which a widget reads through <see cref="IProjectAgents"/> (DEC-172).</summary>
+    public IReadOnlyList<AgentDefinition> Agents { get; init; } = [];
+
     // An object of its own, so a widget that holds the run inputs holds nothing else of the run.
     private readonly RunInputs _inputs = new(Copy(inputs));
 
@@ -54,6 +59,11 @@ internal sealed class RunServices(
         if (serviceType == typeof(IVariableScopes))
         {
             return Variables is null ? null : _variables ??= new VariableScopes(Variables);
+        }
+
+        if (serviceType == typeof(IProjectAgents))
+        {
+            return _agents ??= new ProjectAgents(Agents);
         }
 
         if (allowed.Contains(serviceType))
@@ -82,6 +92,15 @@ internal sealed class RunServices(
     }
 
     private VariableScopes? _variables;
+    private ProjectAgents? _agents;
+
+    // The project's agents as the run was given them: a list of its own, which no widget can change for another.
+    private sealed class ProjectAgents(IReadOnlyList<AgentDefinition> agents) : IProjectAgents
+    {
+        public IReadOnlyList<AgentDefinition> All { get; } = [.. agents];
+
+        public AgentDefinition? Find(AgentRef agent) => AgentDefinition.Find(All, agent.Name);
+    }
 
     // An object of its own too: a widget can't cast it to the run's references, which hold the secrets filled in so far.
     private sealed class VariableScopes(IVariableScopes run) : IVariableScopes

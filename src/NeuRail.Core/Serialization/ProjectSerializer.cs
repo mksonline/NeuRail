@@ -53,11 +53,18 @@ public static class ProjectSerializer
         var project = root!.Deserialize(NeuRailJsonContext.Default.ProjectDocument)!;
         if (options.Migrations.Count > 0)
         {
+            // The agents an upgrade makes of widgets' own settings join the file's own (DEC-172).
+            var context = new MigrationContext(project.Configuration?.Agents, options.SavedSetups);
             project = project with
             {
                 Workflows = [.. project.Workflows.Select((workflow, index) =>
-                    WidgetMigrations.Apply(workflow, options.Migrations, issues, options.MaxWidgetsPerWorkflow, $"workflows[{index}]."))],
+                    WidgetMigrations.Apply(workflow, options.Migrations, issues, context, options.MaxWidgetsPerWorkflow, $"workflows[{index}]."))],
             };
+            if (context.Made.Count > 0)
+            {
+                project = project with { Configuration = (project.Configuration ?? new ProjectConfiguration()) with { Agents = context.Agents } };
+            }
+
             options.CapIssues(issues);
         }
 

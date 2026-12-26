@@ -45,9 +45,13 @@ public sealed class MergedWidgetMigrationTests
         var llm = Assert.Single(workflow.Widgets);
         Assert.Equal("Greeting", llm.Result!.Outputs!["response"]);
         Assert.Empty(workflow.Links);
-        var issue = Assert.Single(issues);
+        var issue = Assert.Single(issues, each => each.Message.Contains("removed", StringComparison.Ordinal));
         Assert.Equal("widgets[0]", issue.Path);
         Assert.Equal("Widget \"result\" isn't needed any more and was removed. \"llm\" shows its own result as \"Greeting\".", issue.Message);
+
+        // The other is LLM Chat's own upgrade: it names an agent of the project now (DEC-172).
+        Assert.Equal(2, issues.Count);
+        Assert.Equal(2, llm.Version);
     }
 
     // Security review of M32 to M34: every old node asked every other one, and the rows, again. Minutes then; about a second now.

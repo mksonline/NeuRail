@@ -1,0 +1,49 @@
+{
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Before agents",
+  "description": "One of each widget that held its own model settings before Iteration 10",
+  "configuration": {
+    "defaultAssistant": "Reviewer"
+  },
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "ask", "type": "flowchemy.start", "version": 2, "position": { "x": 0, "y": 0 }, "properties": { "rows": [ { "name": "Question", "value": "Where is order 7?" } ] } },
+        {
+          "id": "summary", "type": "flowchemy.llm-chat", "version": 1, "label": "Summariser", "position": { "x": 300, "y": 0 },
+          "properties": { "credential": "Local Ollama", "model": "llama3.2", "role": "critic", "roleDials": { "harshness": "4" }, "systemPrompt": "Be brief.", "temperature": 0.2, "maxOutputTokens": 300 }
+        },
+        { "id": "again", "type": "flowchemy.llm-chat", "version": 1, "position": { "x": 300, "y": 200 }, "properties": { "assistant": "Reviewer" } },
+        { "id": "third", "type": "flowchemy.llm-chat", "version": 1, "position": { "x": 300, "y": 400 }, "properties": { "assistant": "Reviewer", "systemPrompt": "Answer in French." } },
+        { "id": "talk", "type": "flowchemy.chat", "version": 1, "position": { "x": 600, "y": 0 }, "properties": { "credential": "Local Ollama", "model": "llama3.2", "topK": 4 } },
+        {
+          "id": "read", "type": "flowchemy.extract", "version": 1, "position": { "x": 600, "y": 200 },
+          "properties": { "credential": "Local Ollama", "model": "llama3.2", "name": "Contracts", "fields": { "client": "text: the client's name" } }
+        },
+        {
+          "id": "helper", "type": "flowchemy.agent", "version": 1, "label": "Order finder", "position": { "x": 900, "y": 60 },
+          "properties": { "credential": "Local Ollama", "model": "qwen3:4b", "tools": [ "find_order", "add_note" ], "maxSteps": 5, "maxTokens": 20000, "askBefore": "everyCall", "purpose": "Finds an order\nby its number" }
+        },
+        { "id": "lead", "type": "flowchemy.lead-agent", "version": 1, "position": { "x": 860, "y": 0 }, "properties": { "assistant": "Reviewer", "maxSteps": 30, "maxTokens": 200000 } },
+        {
+          "id": "loop", "type": "flowchemy.repeat-until", "version": 1, "position": { "x": 1300, "y": 0 },
+          "properties": { "stopWhen": "words", "words": "every claim cites a contract", "judge": "Reviewer", "maxRounds": 3 }
+        },
+        { "id": "deck", "type": "flowchemy.presentation", "version": 2, "position": { "x": 0, "y": 400 }, "properties": { "store": "$store:Steering", "fileName": "q3", "assistant": "Reviewer" } },
+        { "id": "voice", "type": "flowchemy.audio-narration", "version": 2, "position": { "x": 0, "y": 600 }, "properties": { "store": "$store:Reports", "document": "report.md", "assistant": "Writer" } }
+      ],
+      "links": [
+        { "from": "ask.question", "to": "summary.prompt" },
+        { "from": "ask.question", "to": "lead.task" },
+        { "from": "lead.toHelpers", "to": "helper.question" },
+        { "from": "helper.answer", "to": "lead.fromHelpers" }
+      ],
+      "frames": [
+        { "id": "team", "owner": "lead", "position": { "x": 840, "y": 40 }, "size": { "width": 400, "height": 200 }, "widgets": [ "helper" ] }
+      ]
+    }
+  ]
+}

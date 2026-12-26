@@ -30,7 +30,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
     }
 
     /// <inheritdoc />
@@ -79,7 +79,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     [Fact]
     public async Task List_Filters_ByProjectStatusAndPage()
     {
-        var other = await NeuRailAppFactory.CreateProjectAsync(_client, "Other");
+        var other = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Other");
         await RunAsync(new RunRequestDto(HelloWorld), other);
         await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));

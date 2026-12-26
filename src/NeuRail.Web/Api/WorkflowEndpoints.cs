@@ -1,3 +1,5 @@
+using NeuRail.Core.Catalog;
+using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
@@ -22,10 +24,42 @@ internal static class WorkflowEndpoints
     /// <param name="limits">The configured limits; a saved workflow may be as large as an imported project.</param>
     public static void MapWorkflowEndpoints(this RouteGroupBuilder api, NeuRailLimits limits)
     {
+        api.MapPost("/projects/{id:guid}/workflows", CreateAsync).RequireRateLimiting(Hosting.RateLimits.Save);
         api.MapGet("/projects/{id:guid}/workflows/{workflowId}", GetAsync);
         api.MapPut("/projects/{id:guid}/workflows/{workflowId}", SaveAsync)
             .RequireRateLimiting(Hosting.RateLimits.Save)
             .WithMetadata(new RequestSizeLimitAttribute(limits.ImportBytes));
+    }
+
+    // Another workflow of the project (R10.7): empty, with an id of its own. It shares the project's agents and variables.
+    private static async Task<Results<NotFound, ValidationProblem, Created<ProjectWorkflowDto>>> CreateAsync(
+        Guid id, WorkflowCreateDto input, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        if (await db.Projects.FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is not { } project)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var name = input.Name?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > WorkflowCreateDto.MaxNameLength || name.Any(char.IsControl))
+        {
+            return Problem(new() { ["name"] = [$"Give the workflow a name of 1 to {WorkflowCreateDto.MaxNameLength} characters on one line."] });
+        }
+
+        var ids = await db.Workflows.AsNoTracking().Where(row => row.ProjectId == id).Select(row => row.WorkflowId).ToListAsync(cancellationToken);
+        if (ids.Count >= ProjectReadOptions.DefaultMaxWorkflows)
+        {
+            return Problem(new() { ["name"] = [$"A project holds at most {ProjectReadOptions.DefaultMaxWorkflows} workflows. Put this one into another project."] });
+        }
+
+        var workflowId = Enumerable.Range(2, ProjectReadOptions.DefaultMaxWorkflows + 1).Select(number => $"flow-{number}").First(candidate => !ids.Contains(candidate));
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var userId = ApiEndpoints.Actor(context).UserId;
+        db.Workflows.Add(WorkflowRows.New(id, workflowId, WorkflowSerializer.Write(new WorkflowDocument { Id = workflowId, Name = name }), now, userId));
+        project.UpdatedAt = now;
+        project.UpdatedBy = userId;
+        await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.WorkflowSaved, context, db, $"{id}/{workflowId}", new() { ["version"] = 1, ["via"] = "new" }), cancellationToken);
+        return TypedResults.Created($"/api/v1/projects/{id}/workflows/{workflowId}", new ProjectWorkflowDto(workflowId, name));
     }
 
     private static async Task<Results<NotFound, ProblemHttpResult, Ok<WorkflowDto>>> GetAsync(
@@ -37,12 +71,17 @@ internal static class WorkflowEndpoints
         }
 
         // Saves are validated, so only a document changed outside NeuRail can fail here; say so instead of a 500.
-        var read = WorkflowSerializer.Read(row.Document, reading.Options());
+        var agents = ProjectConfigurations.Read(
+            await db.Projects.AsNoTracking().Where(project => project.Id == id).Select(project => project.Configuration).FirstOrDefaultAsync(cancellationToken))?.Agents;
+        var read = WorkflowSerializer.Read(row.Document, await reading.OptionsAsync(db, agents, ProjectReadOptions.DefaultMaxBytes, cancellationToken));
         return read.Workflow is { } document
             ? TypedResults.Ok(new WorkflowDto(row.Version, ApiEndpoints.Utc(row.UpdatedAt), document)
             {
                 // No version change is silent (R4.17): the editor lists what opening upgraded, until it is saved.
                 Upgrades = [.. read.Issues.Where(issue => issue.Code == Core.Validation.IssueCodes.WidgetMigrated).Select(issue => issue.In(document))],
+
+                // The agents an upgrade made of widgets' own settings (DEC-172): the editor offers them, and Save stores them.
+                Agents = read.Agents,
             })
             : TypedResults.Problem(
                 statusCode: StatusCodes.Status422UnprocessableEntity,
@@ -51,7 +90,17 @@ internal static class WorkflowEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, ProblemHttpResult, Ok<WorkflowSavedDto>>> SaveAsync(
-        Guid id, string workflowId, WorkflowSaveDto input, HttpContext context, NeuRailDbContext db, NeuRailLimits limits, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id,
+        string workflowId,
+        WorkflowSaveDto input,
+        HttpContext context,
+        NeuRailDbContext db,
+        NeuRailLimits limits,
+        AuditLog audit,
+        TimeProvider timeProvider,
+        WorkflowReading reading,
+        IWidgetCatalog catalog,
+        CancellationToken cancellationToken)
     {
         if (await WorkflowRows.Of(db, id, workflowId).FirstOrDefaultAsync(cancellationToken) is not { } row
             || await db.Projects.FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is not { } project)
@@ -82,6 +131,25 @@ internal static class WorkflowEndpoints
         if (row.Version != input.Version)
         {
             return Conflict();
+        }
+
+        // An upgrade that was shown when the workflow opened is stored now (DEC-104): the agents it made of widgets' own
+        // settings join the project's, worked out again from the stored workflow and never taken from the request (DEC-172).
+        var configuration = ProjectConfigurations.Read(project.Configuration);
+        if (ProjectAgents.Missing(read.Workflow!, catalog, configuration?.Agents) is { Count: > 0 } missing)
+        {
+            var pending = await ProjectAgents.PendingAsync(db, reading, id, workflowId, configuration?.Agents, cancellationToken);
+            var added = pending.Where(agent => missing.Contains(agent.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (added.Count > 0)
+            {
+                var stored = ProjectConfigurations.Write((configuration ?? new ProjectConfiguration()) with { Agents = ProjectAgents.Merge(configuration?.Agents, added) });
+                if (stored is { Length: > Project.MaxConfigurationLength })
+                {
+                    return Problem(new() { ["document"] = ["The agents this upgrade makes don't fit into the project's configuration. Remove an agent or shorten its instructions in the Configuration, then save again."] });
+                }
+
+                project.Configuration = stored;
+            }
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;

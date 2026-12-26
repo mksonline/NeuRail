@@ -186,8 +186,9 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         await using var server = await AnswerAsync(ClaudeWire.Message(ClaudeWire.Text("Hello")));
         using var client = Claude.CreateChatClient(Values(Address(server)));
         var harness = new WidgetTestHarness<LlmChatWidget>(
-            w => (w.Credential, w.Model, w.SystemPrompt) = (new CredentialRef("Claude"), "claude-opus-5-6", "Be brief."),
-            services => services.AddSingleton<IChatClientProvider>(new OneClient(client))).WithInput(w => w.Prompt, "Hi");
+            w => w.Agent = new AgentRef("Agent"),
+            services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
+            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6") with { Instructions = "Be brief." }).WithInput(w => w.Prompt, "Hi");
 
         await harness.RunAsync(Token);
 
@@ -203,8 +204,9 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
         using var client = Claude.CreateChatClient(Values(Address(server)));
         var harness = new WidgetTestHarness<ExtractWidget>(
-            w => (w.Credential, w.Model, w.Fields) = (new CredentialRef("Claude"), "claude-opus-5-6", new Dictionary<string, string> { ["client"] = "text: the client" }),
-            services => services.AddSingleton<IChatClientProvider>(new OneClient(client))).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
+            w => (w.Agent, w.Fields) = (new AgentRef("Agent"), new Dictionary<string, string> { ["client"] = "text: the client" }),
+            services => services.AddSingleton<IChatClientProvider>(new OneClient(client)))
+            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6")).WithInput(w => w.Documents, [new Document("a.md", "Client: Acme")]);
 
         await harness.RunAsync(Token);
 
@@ -222,8 +224,9 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(200, ClaudeWire.Message(ClaudeWire.Text(replies.Dequeue())))));
         using var client = Claude.CreateChatClient(Values(Address(server)));
         var harness = new WidgetTestHarness<ChatWidget>(
-            w => (w.Credential, w.Model) = (new CredentialRef("Claude"), "claude-opus-5-6"),
+            w => w.Agent = new AgentRef("Agent"),
             services => services.AddSingleton<IChatClientProvider>(new OneClient(client)).AddSingleton<IKnowledgeSearch>(new OnePassage()).AddSingleton<IChatSession>(new FollowUp()))
+            .WithAgent(TestAgents.On("Claude", "claude-opus-5-6"))
             .WithInput(w => w.Knowledge, new Knowledge("Contracts", string.Empty, []));
 
         await harness.RunAsync(Token);

@@ -20,6 +20,7 @@ public sealed class ProjectSchemaTests
         { "#", typeof(ProjectDocument) },
         { "configuration", typeof(ProjectConfiguration) },
         { "projectVariable", typeof(ProjectVariable) },
+        { "agent", typeof(AgentDefinition) },
         { "workflow", typeof(WorkflowDocument) },
         { "widget", typeof(WidgetNode) },
         { "inputSettings", typeof(InputSettings) },
@@ -35,7 +36,9 @@ public sealed class ProjectSchemaTests
     [MemberData(nameof(Levels))]
     public void Schema_Level_HasExactlyTheModelsFields(string level, Type type)
     {
-        var model = NeuRailJsonContext.Default.GetTypeInfo(type)!.Properties.Select(property => property.Name).Order(StringComparer.Ordinal);
+        // The fields the file holds: a member the serializer never writes or reads, such as an agent's computed Steps, is none.
+        var model = NeuRailJsonContext.Default.GetTypeInfo(type)!.Properties.Where(property => property.Get is not null || property.Set is not null)
+            .Select(property => property.Name).Order(StringComparer.Ordinal);
 
         var schema = Properties(level).Select(pair => pair.Key).Order(StringComparer.Ordinal);
 
@@ -70,6 +73,15 @@ public sealed class ProjectSchemaTests
         Assert.Equal(VariableTypes.MaxLongLength, Properties("projectVariable")["value"]!["maxLength"]!.GetValue<int>());
         Assert.All(Properties("projectVariable")["type"]!["enum"]!.AsArray(), name => Assert.NotNull(VariableTypes.FromJsonName(name!.GetValue<string>())));
         Assert.Equal(ProjectConfiguration.MaxNames, names["maxItems"]!.GetValue<int>());
+        var agent = Properties("agent");
+        Assert.Equal(AgentDefinition.MaxPerProject, configuration["agents"]!["maxItems"]!.GetValue<int>());
+        Assert.Equal(
+            (AgentDefinition.MaxNameLength, AgentDefinition.MaxPurposeLength, AgentDefinition.MaxModelLength, AgentDefinition.MaxInstructionsLength, ProjectConfiguration.MaxNameLength),
+            (Max(agent, "name", "maxLength"), Max(agent, "purpose", "maxLength"), Max(agent, "model", "maxLength"), Max(agent, "instructions", "maxLength"), Max(agent, "assistant", "maxLength")));
+        Assert.Equal((AgentDefinition.MostSteps, AgentDefinition.FewestTokens, AgentDefinition.MostTokens), (Max(agent, "maxSteps", "maximum"), Max(agent, "maxTokens", "minimum"), Max(agent, "maxTokens", "maximum")));
+        Assert.Equal(Core.Widgets.ToolRef.MaxPerWidget, Max(agent, "tools", "maxItems"));
+
+        static int Max(JsonObject level, string field, string limit) => level[field]![limit]!.GetValue<int>();
         Assert.Equal(ProjectConfiguration.MaxNameLength, names["items"]!["maxLength"]!.GetValue<int>());
     }
 

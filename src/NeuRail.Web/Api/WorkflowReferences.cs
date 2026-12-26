@@ -81,6 +81,30 @@ internal static class WorkflowReferences
             .Select(found => (found.Path, Name: Text(found.Value)))
             .Where(found => !string.IsNullOrWhiteSpace(found.Name))
             .ToList();
+
+        // An agent a widget names must be the project's, and its assistant is checked and held to the lists as one the
+        // widget named itself (DEC-172).
+        var throughAgents = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (path, name) in NamedAgents(workflow, catalog))
+        {
+            if (AgentDefinition.Find(configuration?.Agents, name) is not { } agent)
+            {
+                issues.Add(new ValidationIssue(IssueCodes.AgentNotFound, severity, $"The project has no agent named \"{name}\".", "Pick another agent in the widget, or make this one again.")
+                    .AtPath(pathPrefix + path));
+            }
+            else if (string.IsNullOrWhiteSpace(agent.Assistant))
+            {
+                issues.Add(new ValidationIssue(IssueCodes.AgentNotFound, severity, $"The agent \"{agent.Name}\" has no assistant.", "Open the agent and pick the assistant it talks through.")
+                    .AtPath(pathPrefix + path));
+            }
+            else
+            {
+                assistants.Add((path, agent.Assistant.Trim()));
+                throughAgents.Add(path);
+            }
+        }
+
+        issues.AddRange(HelpersWithoutPurpose(workflow, catalog, configuration?.Agents, pathPrefix));
         if (assistants.Count > 0)
         {
             var names = assistants.Select(found => found.Name!).Distinct().ToList();
@@ -116,7 +140,7 @@ internal static class WorkflowReferences
                 .AtPath(pathPrefix + found.Path)));
         }
 
-        var tools = NamedTools(workflow, catalog).ToList();
+        var tools = NamedTools(workflow, catalog, configuration?.Agents).ToList();
         if (tools.Count > 0)
         {
             var names = tools.Select(found => found.Name).Distinct().ToList();
@@ -162,7 +186,9 @@ internal static class WorkflowReferences
                 .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));
             issues.AddRange(credentials.Where(found => (data.Contains(found.Name!) || !models.Contains(found.Name!)) && !ProjectConfiguration.Allows(configuration.Credentials, found.Name!))
                 .Select(found => NotAllowed(severity, "credential", found.Name!, pathPrefix + found.Path)));
-            issues.AddRange(assistants.Where(found => !ProjectConfiguration.Allows(configuration.Assistants, found.Name!))
+            // An agent's assistant is its model connection, as a widget's connection was before agents: it is held to
+            // the same list, so a limit a file set in its credentials' list alone doesn't open when the file is upgraded.
+            issues.AddRange(assistants.Where(found => !ProjectConfiguration.Allows(throughAgents.Contains(found.Path) ? modelsAllowed : configuration.Assistants, found.Name!))
                 .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));
             issues.AddRange(stores.Where(found => !ProjectConfiguration.Allows(configuration.Stores, found.Name))
                 .Select(found => NotAllowed(severity, "document store", found.Name, pathPrefix + found.Path)));
@@ -326,14 +352,59 @@ internal static class WorkflowReferences
         };
     }
 
-    /// <summary>Every tool the workflow's widgets name (<see cref="Core.Descriptors.WidgetDescriptor.NamedTools"/>), with its path in the workflow.</summary>
+    /// <summary>Every tool the workflow's widgets name (<see cref="Core.Descriptors.WidgetDescriptor.NamedTools(JsonObject?, IReadOnlyList{AgentDefinition}?)"/>), with its path in the workflow.</summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog.</param>
     /// <returns>The path and the name of each.</returns>
-    internal static IEnumerable<(string Path, string Name)> NamedTools(WorkflowDocument workflow, IWidgetCatalog catalog) => workflow.Widgets
+    /// <param name="agents">The project's agents, whose tools count as their widgets' (DEC-172).</param>
+    internal static IEnumerable<(string Path, string Name)> NamedTools(WorkflowDocument workflow, IWidgetCatalog catalog, IReadOnlyList<AgentDefinition>? agents = null) => workflow.Widgets
         .SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
-            ? descriptor.NamedTools(node.Properties).Select(tool => ($"widgets[{i}].properties.{tool.Path}", tool.Name))
+            ? descriptor.NamedTools(node.Properties, agents).Select(tool => ($"widgets[{i}].properties.{tool.Path}", tool.Name))
             : []);
+
+    /// <summary>Every agent the workflow's widgets name, with its path in the workflow.</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <returns>The path and the name of each.</returns>
+    internal static IEnumerable<(string Path, string Name)> NamedAgents(WorkflowDocument workflow, IWidgetCatalog catalog) => workflow.Widgets
+        .SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
+            ? descriptor.NamedAgents(node.Properties).Select(agent => ($"widgets[{i}].properties.{agent.PropertyId}", agent.Name))
+            : []);
+
+    // A lead sees each helper of its frame by its name and what it is for (DEC-145); a helper that names an agent is
+    // for what the agent is for (DEC-172), so an agent that says nothing leaves the lead with the name alone.
+    private static IEnumerable<ValidationIssue> HelpersWithoutPurpose(WorkflowDocument workflow, IWidgetCatalog catalog, IReadOnlyList<AgentDefinition>? agents, string pathPrefix)
+    {
+        foreach (var frame in workflow.Frames ?? [])
+        {
+            if (workflow.Widgets.FirstOrDefault(node => node.Id == frame.Owner) is not { } owner
+                || !catalog.TryGetDescriptor(owner.Type, out var lead) || lead.Frame is not { CallsHelpers: true })
+            {
+                continue;
+            }
+
+            for (var i = 0; i < workflow.Widgets.Count; i++)
+            {
+                var member = workflow.Widgets[i];
+                if (!frame.Widgets.Contains(member.Id) || !catalog.TryGetDescriptor(member.Type, out var descriptor))
+                {
+                    continue;
+                }
+
+                foreach (var named in descriptor.NamedAgents(member.Properties))
+                {
+                    if (AgentDefinition.Find(agents, named.Name) is { } agent && string.IsNullOrWhiteSpace(agent.Purpose))
+                    {
+                        yield return ValidationIssue.Warning(
+                                IssueCodes.InvalidFrame,
+                                $"{owner.Label ?? lead.Name} doesn't know what {member.Label ?? descriptor.Name} is for: it sees only the name.",
+                                $"Open the agent \"{agent.Name}\" and say what it is for, and what to ask it.")
+                            .AtPath($"{pathPrefix}widgets[{i}].properties.{named.PropertyId}");
+                    }
+                }
+            }
+        }
+    }
 
     internal static string? Text(JsonNode? node) =>
         node?.GetValueKind() == System.Text.Json.JsonValueKind.String ? node.GetValue<string>() : null;

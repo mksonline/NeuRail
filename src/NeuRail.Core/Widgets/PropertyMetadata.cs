@@ -111,6 +111,7 @@ internal sealed record PropertyMetadata(
         _ when type.IsEnum => PropertyKind.Enum,
         _ when type == typeof(CredentialRef) => PropertyKind.Credential,
         _ when type == typeof(AssistantRef) => PropertyKind.Assistant,
+        _ when type == typeof(AgentRef) => PropertyKind.Agent,
         _ when type == typeof(ToolRef) => PropertyKind.Tool,
         _ when type == typeof(IReadOnlyList<ToolRef>) => PropertyKind.Tools,
         _ when type == typeof(FileRef) => PropertyKind.File,
@@ -131,6 +132,7 @@ internal sealed record PropertyMetadata(
         PropertyKind.Enum => Editors.Select,
         PropertyKind.Credential => Editors.Credential,
         PropertyKind.Assistant => Editors.Assistant,
+        PropertyKind.Agent => Editors.Agent,
         PropertyKind.Tool => Editors.Tool,
         PropertyKind.Tools => Editors.Tools,
         PropertyKind.File => Editors.File,
@@ -164,6 +166,9 @@ internal enum PropertyKind
 
     /// <summary>An <see cref="AssistantRef"/>.</summary>
     Assistant,
+
+    /// <summary>An <see cref="AgentRef"/>, stored as the agent's name.</summary>
+    Agent,
 
     /// <summary>A <see cref="ToolRef"/>, stored as the tool name.</summary>
     Tool,

@@ -68,7 +68,7 @@ public sealed class RunCapsApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
         await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
     }
 
@@ -216,7 +216,7 @@ public sealed class RunCapsApiTests : IAsyncLifetime
         await _model.Entered;
         using var colleague = await _factory.MemberOfAsync("ada@neurail.test", "cy@neurail.test");
         using var stranger = await _factory.SignedInClientAsync("eve@neurail.test");
-        var theirProject = await NeuRailAppFactory.CreateProjectAsync(stranger, "Theirs");
+        var theirProject = await NeuRailAppFactory.CreateSampleProjectAsync(stranger, "Theirs");
 
         await using var second = await LiveRun.OpenAsync(colleague, RunPath(), new RunRequestDto(Plain), Ct);
         await using var theirs = await LiveRun.StartAsync(stranger, $"api/v1/projects/{theirProject}/workflows/main/runs", new RunRequestDto(Plain), Ct);
@@ -246,7 +246,7 @@ public sealed class RunCapsApiTests : IAsyncLifetime
         await using var first = await StartAsync(new RunRequestDto(HelloWorld));
         await _model.Entered;
         using var stranger = await _factory.SignedInClientAsync("eve@neurail.test");
-        var theirProject = await NeuRailAppFactory.CreateProjectAsync(stranger, "Theirs");
+        var theirProject = await NeuRailAppFactory.CreateSampleProjectAsync(stranger, "Theirs");
 
         await using var theirs = await LiveRun.OpenAsync(stranger, $"api/v1/projects/{theirProject}/workflows/main/runs", new RunRequestDto(Plain), Ct);
         _model.Release();

@@ -49,6 +49,7 @@ internal static class ProjectEndpoints
         ProjectConfigurations.Read(project.Configuration))
     {
         UpdatedBy = project.UpdatedBy is { } userId ? names?.GetValueOrDefault(userId) : null,
+        Workflows = ProjectWidgets.Names(workflows),
     };
 
     /// <summary>The API form of one project, with the name of who last updated it.</summary>

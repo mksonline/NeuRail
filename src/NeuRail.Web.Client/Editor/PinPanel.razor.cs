@@ -1,6 +1,5 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Descriptors;
-using NeuRail.Core.Model;
 using NeuRail.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -52,7 +51,7 @@ public sealed partial class PinPanel
         _saving = true;
         try
         {
-            await Editor.PinAsync(Session.ProjectId, WorkflowDocument.MainId, Node.Id, port.Id, new PinInputDto(port.DataType, _draft), CancellationToken.None);
+            await Editor.PinAsync(Session.ProjectId, Session.WorkflowId, Node.Id, port.Id, new PinInputDto(port.DataType, _draft), CancellationToken.None);
             _editing = null;
             await ReloadAsync();
         }
@@ -70,7 +69,7 @@ public sealed partial class PinPanel
     {
         try
         {
-            await Editor.UnpinAsync(Session.ProjectId, WorkflowDocument.MainId, Node.Id, port.Id, CancellationToken.None);
+            await Editor.UnpinAsync(Session.ProjectId, Session.WorkflowId, Node.Id, port.Id, CancellationToken.None);
             await ReloadAsync();
         }
         catch (ApiException exception)
@@ -79,5 +78,5 @@ public sealed partial class PinPanel
         }
     }
 
-    private async Task ReloadAsync() => Session.SetPins(await Editor.GetPinsAsync(Session.ProjectId, WorkflowDocument.MainId, CancellationToken.None));
+    private async Task ReloadAsync() => Session.SetPins(await Editor.GetPinsAsync(Session.ProjectId, Session.WorkflowId, CancellationToken.None));
 }

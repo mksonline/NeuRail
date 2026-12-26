@@ -354,7 +354,9 @@ internal sealed class WorkflowAnalysis
                     .AtPath(path));
             }
 
-            if (string.IsNullOrWhiteSpace(helper.Purpose))
+            // A helper that names an agent of the project is for what its agent is for, which the host checks with the
+            // project's agents at hand (DEC-172).
+            if (string.IsNullOrWhiteSpace(helper.Purpose) && !member.Descriptor.NamedAgents(member.Node.Properties).Any())
             {
                 var property = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(IFrameHelperWidget.Purpose));
                 _issues.Add(ValidationIssue.Warning(

@@ -243,6 +243,45 @@ public sealed partial class NeuRailAppFactory : WebApplicationFactory<Program>
         return (await response.Content.ReadFromJsonAsync<IdOnly>())!.Id;
     }
 
+    /// <summary>
+    /// Gives a project its agents (DEC-172), in place of the ones it had: what a test's widgets name in their Agent
+    /// property. The rest of the project's Configuration is kept.
+    /// </summary>
+    /// <param name="client">A signed-in client.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="agents">The agents.</param>
+    /// <returns>A task that completes when the project has them.</returns>
+    public static async Task SetAgentsAsync(HttpClient client, Guid projectId, params NeuRail.Core.Model.AgentDefinition[] agents)
+    {
+        var project = await client.GetFromJsonAsync<NeuRail.Web.Client.Api.ProjectDto>($"api/v1/projects/{projectId}");
+        var configuration = (project!.Configuration ?? new NeuRail.Core.Model.ProjectConfiguration()) with { Agents = agents };
+        var response = await client.PutAsJsonAsync($"api/v1/projects/{projectId}/configuration", configuration);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>The agents of the Hello World sample (<see cref="Fixtures.HelloWorld"/>): "LLM Chat" on the assistant "Local Ollama".</summary>
+    public static NeuRail.Core.Model.AgentDefinition[] SampleAgents { get; } =
+        [.. NeuRail.Core.Serialization.ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Configuration!.Agents!];
+
+    /// <summary>Creates a project with the agents of the Hello World sample, for tests that run the sample's workflow in it.</summary>
+    /// <param name="client">A signed-in client.</param>
+    /// <param name="name">The project name.</param>
+    /// <returns>The new project's id.</returns>
+    public static async Task<Guid> CreateSampleProjectAsync(HttpClient client, string name)
+    {
+        var id = await CreateProjectAsync(client, name);
+        await SetAgentsAsync(client, id, SampleAgents);
+        return id;
+    }
+
+    /// <summary>An agent that talks through an assistant, with the model given or the assistant's first.</summary>
+    /// <param name="name">The agent's name.</param>
+    /// <param name="assistant">The assistant's name; the built-in Echo when not given.</param>
+    /// <param name="model">The model; the assistant's first when <see langword="null"/>.</param>
+    /// <returns>The agent.</returns>
+    public static NeuRail.Core.Model.AgentDefinition Agent(string name, string assistant = "Echo", string? model = null) =>
+        new() { Name = name, Assistant = assistant, Model = model };
+
     /// <inheritdoc />
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

@@ -30,7 +30,6 @@
                 </div>
                 <MudText Typo="Typo.body2" Class="@($"description mud-text-secondary{(assistant.Description is null ? " none" : null)}")">@DescriptionText(assistant)</MudText>
                 <div class="tile-foot">
-                    <span class="@($"role{(assistant.Role is null ? " none" : null)}")">@RoleText(assistant)</span>
                     <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Updated @ListPage.Updated(assistant.UpdatedAt)</MudText>
                 </div>
             </article>
@@ -40,7 +39,6 @@
         <tr>
             <th>Name</th>
             <th>Model</th>
-            <th>Role</th>
             <th>Updated</th>
             <th><span class="visually-hidden">Actions</span></th>
         </tr>
@@ -55,7 +53,6 @@
                     <span class="description mud-text-secondary">@DescriptionText(assistant)</span>
                 </td>
                 <td><span class="model">@ModelText(assistant)</span> <span class="via mud-text-secondary">@Via(assistant) · @(assistant.IsLocal ? "local" : "external")</span></td>
-                <td><span class="@($"role{(assistant.Role is null ? " none" : null)}")">@RoleText(assistant)</span></td>
                 <td class="updated">@ListPage.Updated(assistant.UpdatedAt)</td>
                 <td class="actions">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditAsync(assistant)" Disabled="Busy"

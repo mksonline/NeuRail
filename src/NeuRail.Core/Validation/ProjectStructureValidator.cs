@@ -22,7 +22,10 @@ internal static class ProjectStructureValidator
     private static readonly string[] ProjectFields =
         ["$schema", "format", "formatVersion", "name", "description", "category", "configuration", "exportedAt", "exportedBy", "workflows"];
 
-    private static readonly string[] ConfigurationFields = ["defaultAssistant", "widgetTimeoutSeconds", "credentials", "assistants", "stores", "variables"];
+    private static readonly string[] ConfigurationFields = ["defaultAssistant", "widgetTimeoutSeconds", "credentials", "assistants", "stores", "variables", "agents"];
+
+    private static readonly string[] AgentFields =
+        ["name", "purpose", "assistant", "model", "role", "roleDials", "instructions", "temperature", "tools", "maxOutputTokens", "maxSteps", "maxTokens", "askBeforeEveryCall"];
 
     private static readonly string[] VariableFields = ["name", "type", "value"];
 
@@ -142,6 +145,7 @@ internal static class ProjectStructureValidator
         }
 
         ValidateVariables(configuration, path, issues);
+        ValidateAgents(configuration, path, issues);
         foreach (var list in new[] { "credentials", "assistants", "stores" })
         {
             if (configuration[list] is not { } node)
@@ -220,6 +224,69 @@ internal static class ProjectStructureValidator
         if (ProjectVariable.ProblemOf(read) is { } together)
         {
             issues.Add(Error(IssueCodes.InvalidFieldValue, listPath, together, "Give each variable its own name, and shorten or remove some."));
+        }
+    }
+
+    // The project's agents (R10.6): each names an assistant and holds no secret, so the file can carry them.
+    private static void ValidateAgents(JsonObject configuration, string path, List<ValidationIssue> issues)
+    {
+        if (configuration["agents"] is not { } node)
+        {
+            return;
+        }
+
+        var listPath = Join(path, "agents");
+        if (node is not JsonArray rows)
+        {
+            issues.Add(WrongType(listPath, "a list"));
+            return;
+        }
+
+        if (rows.Count > AgentDefinition.MaxPerProject)
+        {
+            issues.Add(TooMany(listPath, rows.Count, AgentDefinition.MaxPerProject, "agents", "Remove some of them."));
+            return;
+        }
+
+        var read = new List<AgentDefinition>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var rowPath = $"{listPath}[{i}]";
+            if (rows[i] is not JsonObject row)
+            {
+                issues.Add(WrongType(rowPath, "an object"));
+                continue;
+            }
+
+            ReportUnknownFields(row, AgentFields, rowPath, issues);
+            AgentDefinition? agent;
+            try
+            {
+                agent = row.Deserialize(NeuRailJsonContext.Default.AgentDefinition);
+            }
+            catch (JsonException)
+            {
+                agent = null;
+            }
+
+            if (agent is null)
+            {
+                issues.Add(WrongType(rowPath, "an agent: a name, and settings of the kinds docs/WORKFLOW_FORMAT.md lists"));
+                continue;
+            }
+
+            if (agent.Problem() is { } problem)
+            {
+                issues.Add(Error(IssueCodes.InvalidFieldValue, rowPath, problem, "Correct the agent in the file, then import it again."));
+                continue;
+            }
+
+            read.Add(agent);
+        }
+
+        if (AgentDefinition.ProblemOf(read) is { } together)
+        {
+            issues.Add(Error(IssueCodes.InvalidFieldValue, listPath, together, "Give each agent its own name."));
         }
     }
 

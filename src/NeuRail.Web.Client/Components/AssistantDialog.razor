@@ -1,5 +1,4 @@
 @inherits NeuRail.Web.Client.Pages.ApiPageBase
-@using NeuRail.Core.Roles
 
 <MudDialog>
     <DialogContent>
@@ -48,27 +47,6 @@
                 {
                     <MudText Typo="Typo.caption" Class="mud-text-secondary" role="status" id="assistant-models-note">@note</MudText>
                 }
-            </div>
-            <MudText Typo="Typo.subtitle2" Class="mud-text-secondary">Saved setup (optional): what an LLM Chat that picks this assistant uses</MudText>
-            <MudSelect T="string" Value="RoleId" ValueChanged="SetRole" Label="Role" Dense="true" id="assistant-role"
-                       HelperText="@RoleHelp" Error="@(ProblemText("role") is not null)" ErrorText="@ProblemText("role")">
-                <MudSelectItem Value="@NoRole">No role</MudSelectItem>
-                @foreach (var role in RoleCatalog.Starter)
-                {
-                    <MudSelectItem Value="@role.Id">@role.Name</MudSelectItem>
-                }
-            </MudSelect>
-            <RoleDialSliders Role="RoleCatalog.Find(RoleId)" Levels="Dials" LevelsChanged="levels => Dials = levels" IdPrefix="assistant-dials" />
-            <MudTextField @bind-Value="SystemPrompt" Label="System prompt (optional)" Lines="3" Sizing="InputSizing.Auto" MaxLines="10" MaxLength="@MaxSystemPromptLength"
-                          HelperText="Added after the role's instructions." Error="@(ProblemText("systemPrompt") is not null)" ErrorText="@ProblemText("systemPrompt")"
-                          id="assistant-system-prompt" />
-            <div class="pair">
-                <MudNumericField T="double?" @bind-Value="Temperature" Label="Temperature (optional)" Min="0" Max="2" Step="0.1" Clearable="true"
-                                 HelperText="0 to 2. Empty: the provider's default." Error="@(ProblemText("temperature") is not null)" ErrorText="@ProblemText("temperature")"
-                                 id="assistant-temperature" />
-                <MudNumericField T="int?" @bind-Value="MaxOutputTokens" Label="Max output tokens (optional)" Min="1" Clearable="true" HideSpinButtons="true"
-                                 HelperText="Empty: the provider's default." Error="@(ProblemText("maxOutputTokens") is not null)" ErrorText="@ProblemText("maxOutputTokens")"
-                                 id="assistant-max-tokens" />
             </div>
             @if (TestResult is { } test)
             {

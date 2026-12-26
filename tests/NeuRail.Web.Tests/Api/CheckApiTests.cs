@@ -29,19 +29,20 @@ public sealed class CheckApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
     }
 
     /// <inheritdoc />
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     [Fact]
-    public async Task Check_CredentialThatIsNotThere_IsAnErrorAtItsWidget()
+    public async Task Check_AgentsAssistantThatIsNotThere_IsAnErrorAtItsWidget()
     {
+        // Until M36 the widget named a credential and the code was FCH5001; its agent now names an assistant (DEC-172).
         var result = await CheckAsync(HelloWorld);
 
-        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.CredentialNotFound);
-        Assert.Equal(("llm", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Severity));
+        var issue = Assert.Single(result.Issues, issue => issue.Code == IssueCodes.AssistantNotFound);
+        Assert.Equal(("llm", "agent", IssueSeverity.Error), (issue.Target?.WidgetId, issue.Target?.Property, issue.Severity));
     }
 
     [Fact]
@@ -101,33 +102,41 @@ public sealed class CheckApiTests : IAsyncLifetime
 
     [Theory]
     [InlineData("claude", 0.2, 1)]
-    [InlineData("claude", 0.7, 0)]
+    [InlineData("claude", null, 0)]
     [InlineData("echo", 0.2, 0)]
-    public async Task Check_TemperatureSetForClaude_SaysOnceThatItIsntSent(string kind, double temperature, int notices)
+    public async Task Check_AgentWithACreativityOnClaude_SaysOnceThatItIsntSent(string kind, double? temperature, int notices)
     {
+        // Until M36 the temperature was the widget's own, and its default said nothing; an agent has none until someone sets it.
         Assert.Equal(HttpStatusCode.Created, (await (kind == "claude" ? AssistantSeeds.ClaudeAsync(_client, "Local Ollama", Ct) : AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct))).StatusCode);
+        await NeuRailAppFactory.SetAgentsAsync(_client, _projectId, NeuRailAppFactory.SampleAgents[0] with { Temperature = temperature });
 
-        var result = await CheckAsync(WithModel(new JsonObject { ["temperature"] = temperature }));
+        var result = await CheckAsync(HelloWorld);
 
         var found = result.Issues.Where(issue => issue.Message.Contains("temperature", StringComparison.Ordinal)).ToList();
         Assert.Equal(notices, found.Count);
         Assert.All(found, issue =>
         {
             Assert.Equal(("llm", IssueSeverity.Info), (issue.Target?.WidgetId, issue.Severity));
-            Assert.EndsWith(".properties.temperature", issue.Path, StringComparison.Ordinal);
+            Assert.Contains("the creativity the agent \"LLM Chat\" sets isn't sent", issue.Message, StringComparison.Ordinal);
+            Assert.EndsWith(".properties.agent", issue.Path, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public async Task Check_AssistantWithATemperatureOnClaude_SaysItIsntSent()
+    public async Task Check_WidgetFromBeforeAgentsThatNamedAnAssistantWithATemperatureOnClaude_SaysTheAgentsIsntSent()
     {
+        // The widget named an assistant that kept a temperature: the upgrade makes the agent "Writer" with it (DEC-172).
         Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, "Writer", Ct, shape: input => input with { Models = ["claude-opus-5-6"], Temperature = 0.3 })).StatusCode);
+        var old = HelloWorld with
+        {
+            Widgets = [.. HelloWorld.Widgets.Select(widget => widget.Id == "llm" ? widget with { Version = 1, Properties = new JsonObject { ["assistant"] = "Writer" } } : widget)],
+        };
 
-        var result = await CheckAsync(WithModel(new JsonObject { ["assistant"] = "Writer", ["credential"] = null, ["model"] = null }));
+        var result = await CheckAsync(old);
 
         var issue = Assert.Single(result.Issues, issue => issue.Message.Contains("temperature", StringComparison.Ordinal));
-        Assert.Contains("\"Writer\"", issue.Message, StringComparison.Ordinal);
-        Assert.EndsWith(".properties.assistant", issue.Path, StringComparison.Ordinal);
+        Assert.Contains("the agent \"Writer\"", issue.Message, StringComparison.Ordinal);
+        Assert.EndsWith(".properties.agent", issue.Path, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -137,10 +146,9 @@ public sealed class CheckApiTests : IAsyncLifetime
     {
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
         Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, "Local Ollama", Ct, baseUrl)).StatusCode);
-        var workflow = WithModel([]);
-        workflow = workflow with
+        var workflow = HelloWorld with
         {
-            Widgets = [Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }), .. workflow.Widgets.Where(widget => widget.Id == "llm")],
+            Widgets = [Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }), .. HelloWorld.Widgets.Where(widget => widget.Id == "llm")],
             Links = [new Link("loader.documents", "llm.prompt")],
         };
 
@@ -508,33 +516,6 @@ public sealed class CheckApiTests : IAsyncLifetime
                 && (issue.Code, issue.Message, issue.Recommendation) == (found.Issue.Code, found.Issue.Message, found.Issue.Recommendation)
                 && issue.Target == found.Issue.Target));
     }
-
-    // Hello World with other settings on its LLM Chat; null takes one away.
-    private static WorkflowDocument WithModel(JsonObject settings) => HelloWorld with
-    {
-        Widgets =
-        [
-            .. HelloWorld.Widgets.Select(widget =>
-            {
-                if (widget.Id != "llm")
-                {
-                    return widget;
-                }
-
-                var properties = (JsonObject)widget.Properties!.DeepClone();
-                foreach (var (name, value) in settings)
-                {
-                    properties.Remove(name);
-                    if (value is not null)
-                    {
-                        properties[name] = value.DeepClone();
-                    }
-                }
-
-                return widget with { Properties = properties };
-            }),
-        ],
-    };
 
     private string CheckPath() => $"api/v1/projects/{_projectId}/workflows/main/check";
 

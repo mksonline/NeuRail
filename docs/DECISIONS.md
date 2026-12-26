@@ -177,6 +177,7 @@ A new decision takes the next number: add `docs/decisions/DEC-nnn.md` (copy the 
 | [DEC-169](decisions/DEC-169.md) | 2026-12-25 | Accepted | Variables keeps readable rows that set run variables in order; an output per row (`OutputsOf`); project variables in the Configuration; long text | Workspace, Widgets, Engine, File format |
 | [DEC-170](decisions/DEC-170.md) | 2026-12-25 | Accepted | Four groups as constants in Core, with their lines; four new names, no new id; a collapsed card is saved and makes no version | Widgets, Editor, File format |
 | [DEC-171](decisions/DEC-171.md) | 2026-12-25 | Accepted | The vault as built: its rows are the API keys; an assistant is the connection and names one; the binding is checked at every open; rows move at start-up | Workspace, Security |
+| [DEC-172](decisions/DEC-172.md) | 2026-12-25 | Accepted | Agents as built: rows of the project's Configuration; a widget names one; an upgrade makes them from old settings, shown on open and stored on Save | Core, Engine, Widgets, File format |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed. On 2026-12-10 (It 1 · M5) the twelve 10.0.15 packages moved to the 10.0.16 servicing release, same MIT licence, because restore failed on advisories GHSA-rqwp-67g9-2w53 (high, Microsoft.Extensions.Validation, brought by the web packages) and GHSA-47j5-f64q-w7xc (moderate, Identity); the `dotnet-ef` tool stays at 10.0.15. The owner approved the update on 2026-12-11.

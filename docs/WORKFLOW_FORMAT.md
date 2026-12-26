@@ -16,6 +16,9 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
   "formatVersion": 1,
   "name": "Hello World",
   "description": "My first NeuRail workflow",
+  "configuration": {
+    "agents": [ { "name": "Greeter", "assistant": "Local Ollama", "model": "llama3.2", "temperature": 0.7 } ]
+  },
   "exportedAt": "2026-11-15T22:00:00Z",   // informational, ignored on import
   "exportedBy": "NeuRail 0.1.0",        // informational, ignored on import
   "workflows": [
@@ -28,9 +31,9 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
         { "id": "greeting", "type": "flowchemy.brief", "version": 2,
           "position": { "x": 380, "y": 120 },
           "properties": { "brief": "Write a cheerful one-line hello to {input}." } },
-        { "id": "llm", "type": "flowchemy.llm-chat", "version": 1,
+        { "id": "llm", "type": "flowchemy.llm-chat", "version": 2,
           "position": { "x": 680, "y": 120 },
-          "properties": { "credential": "Local Ollama", "model": "llama3.2", "temperature": 0.7 },
+          "properties": { "agent": "Greeter" },
           "result": { "name": "Greeting" } }
       ],
       "links": [
@@ -52,7 +55,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `name` | yes | 1–100 characters |
 | | `description` | no | |
 | | `category` | no | up to 50 characters; groups projects on the Projects page (Q16) |
-| | `configuration` | no | the project's Configuration (R1.24, DEC-058): `defaultAssistant` (up to 100 characters), `widgetTimeoutSeconds` (1–3600; a run uses the lower of it and the server's limit), and `credentials`, `assistants`, `stores` (at most 200 names each of up to 100 characters; absent = all the workspace's), and `variables` (DEC-169): at most 100 of `{ "name", "type", "value" }`, read as `$var:Name` by the project's workflows before the workspace's. They are in the file in clear: a value that looks like a secret stops the import (FCH3011). Absent when nothing is set |
+| | `configuration` | no | the project's Configuration (R1.24, DEC-058): `defaultAssistant` (up to 100 characters), `widgetTimeoutSeconds` (1–3600; a run uses the lower of it and the server's limit), and `credentials`, `assistants`, `stores` (at most 200 names each of up to 100 characters; absent = all the workspace's), and `variables` (DEC-169): at most 100 of `{ "name", "type", "value" }`, read as `$var:Name` by the project's workflows before the workspace's. They are in the file in clear: a value that looks like a secret stops the import (FCH3011). And `agents` (DEC-172), the project's agents, below. Absent when nothing is set |
 | | `exportedAt`, `exportedBy` | no | informational |
 | | `workflows` | yes | at least one |
 | Workflow | `id` | yes | unique in the project; same rules as widget ids |
@@ -114,6 +117,24 @@ Rules:
 - Data Table's Advanced `floor` (`public`, the default, `internal` or `confidential`, M11.2d) is the source's sensitivity floor: no column is labelled below it, so with `confidential` every value is masked in previews, traces and prompts. Chat's optional `Tables` input takes Data Tables' `Source` output and its optional `Ontology` input a Data Map; its `Knowledge` input is optional too. LLM Chat has an optional `Ontology` input.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 - Flow (R2.15–R2.18, DEC-074): an output marked as a branch, such as If / Else's `yes` and `no`, carries the run on only when the widget sets it. A widget fed only by outputs that weren't taken, or whose required input has only such links, is skipped as **not taken** (`widgetSkipped` with `"kind": "notTaken"`), and so is everything after it; a widget where branches meet runs with the links that were taken. A frame's owner runs its widgets once per item, one item at a time (`iterationStarted`/`iterationCompleted` events); inside, `{{item}}` and `{{index}}` (from 1) fill templates and `item`/`index` work in expressions. Links between the frame and the outside go only through the owner: the item output into the frame, the loop-back link from the frame into the owner's result input, and the owner's other outputs out (FCH4010 otherwise). The loop-back link isn't a cycle. A Lead Agent's frame has no items: each helper has its own link from the lead's `toHelpers` and back into `fromHelpers`, runs when the lead asks it, and its `iterationStarted` names it in `widgetId`; helpers that were never asked are `notTaken`. Start's `inputs` declare run inputs as `"name": "type[, required][= default]"` with `text`, `number` or `yes/no`; names are unique ignoring case (FCH2010).
+
+### The project's agents (`configuration.agents`, DEC-172)
+An agent is who does a model's work: the widgets of every workflow of the project name one in a property (`"agent": "Greeter"`), and the agent holds what the widget used to hold itself. At most 200 agents; names are unique in the project, ignoring case. The whole Configuration is stored in at most 64,000 characters.
+
+| Field | Required | Notes |
+|---|---|---|
+| `name` | yes | up to 100 characters on one line; a widget names the agent by it |
+| `purpose` | no | what it is for, up to 500 characters; a Lead Agent chooses among its helpers by it |
+| `assistant` | no | the workspace assistant it talks through; an agent without one can't run (FCH5016) |
+| `model` | no | one of the assistant's models, up to 200 characters; absent = the assistant's first |
+| `role`, `roleDials` | no | a role's id and its dial levels (`"1"`–`"5"`), as on a Brief |
+| `instructions` | no | up to 20,000 characters, sent to the model before the task. In the file in clear: text that looks like a secret stops the import (FCH3011) |
+| `temperature` | no | 0–2; absent = the provider's own default |
+| `tools` | no | at most 20 names of workspace tools it may call |
+| `maxOutputTokens`, `maxSteps`, `maxTokens` | no | the longest reply (at least 1), the most tool calls of one piece of work (1–50; 10 when absent) and the most tokens of one piece of work (1,000–10,000,000; 50,000 when absent) |
+| `askBeforeEveryCall` | no | `true` asks the user before every tool call, not only before tools that may change something |
+
+An agent holds no key and no address: those are the assistant's and the vault's, which no file carries. On import, an agent's assistant and tools are looked up by name in the target workspace.
 
 ## 4. Import pipeline
 1. **Read:** size limit (5 MB by default), JSON parse with comments and trailing commas allowed, maximum depth 64. Syntax errors carry line and column.
@@ -188,6 +209,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH5011 | error | The workflow runs a tool while tools are turned off on this server (runs only) | The administrator sets `Flowchemy:Tools:Enabled` to `true`. |
 | FCH5012 | error | A Tool property names a tool that doesn't exist in this workspace | Add the tool on the Tools page, or pick another one. |
 | FCH5013 | error | A store field names a store that doesn't exist in this workspace | Add the store on the Document Stores page, or pick another one. |
+| FCH5016 | error | An Agent property names an agent the project doesn't have, or the agent names no assistant (DEC-172) | Pick or make the agent in the widget's Agent field, and give it an assistant. |
 | FCH5015 | error | Save to Store got a file labelled higher than the store, such as a Confidential deck for an Internal store (runs only, DEC-099); a store's unknown label counts as Public | Choose a store labelled at least as high as the file. |
 | FCH5014 | error | A widget's ontology field (`$onto:Name`) names an ontology that doesn't exist in this workspace (M11.2b) | Add it on the Ontologies page, or pick another one. |
 | FCH5901 | error | The server stopped or restarted while the run waited or ran, so it didn't finish (runs only, DEC-154). The run service's own code, not in Core's `IssueCodes` | Run it again. |
@@ -325,6 +347,7 @@ On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH
 - **`$schema` after the repository rename (DEC-062).** Exports write the URL of the `mksonline/NeuRail` repository. Import doesn't check `$schema`, so files that point to the old `mksonline/Flowchemy` repository import unchanged, and GitHub redirects their link.
 - `formatVersion` describes the document structure. Version 1 is the only one so far, and the writer always writes it. A version 2 will come with a migration in the reader and a test that imports a fixture of version 1; widget upgrades inside a version are the next point.
 - Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node from the previous version (DEC-099). The server applies the migrations the widget assemblies register when it opens a stored workflow, on import and on a run or Check request, one version at a time (at most 20), with one FCH3005 per node; a node of the current version is left alone, so reading twice changes nothing. No version change is silent (DEC-120): opening a stored workflow returns the FCH3005 notes with it (`upgrades`), the editor shows them on the cards and offers Save, and the stored copy changes only when the upgraded workflow is saved. A node of a version above the server's is kept as it is, with the warning FCH3012. A migration may change the workflow around the node, as the file widgets' version 1 → 2 does: it adds a Save to Store beside the widget (320 px to the right, id `<widget>-save`) with the old store, place and If the file exists, links the file outputs to it, and moves links from the old Path output to its Path; without a store, the old Path links are dropped and the message says so. A migration may also remove the node or give it another type (DEC-168): Text Output and End go, and the widget that fed one keeps its title in `result`; Prompt Template becomes Brief version 2, with its variables written into the text; Document Loader becomes Data Source. Old files are kept as fixtures (`tests/NeuRail.TestKit/Fixtures/Migrations`) with a test that reads them.
+- **Agents made by an upgrade (DEC-172).** A migration can also read and add to the project's agents (`MigrationContext`). The model widgets' upgrade (LLM Chat, Chat, Extract and Lead Agent 1 → 2, Repeat Until 1 → 2, Presentation and Audio Narration 2 → 3) turns each node's own model settings (`credential` or `assistant`, `model`, `role`, `roleDials`, `systemPrompt`, `temperature`, `maxOutputTokens`, and an Agent's `tools`, limits and `purpose`) into an agent and leaves `"agent": "<name>"` on the node. Two nodes with the same settings share one agent, and an agent the project has already for the same work is named again. The agent is named after the assistant when the node only named one, and after the node's label or widget otherwise (`LLM Chat`, `LLM Chat 2`). `flowchemy.agent` version 1, which ran a loop, becomes `flowchemy.ask-agent` version 1; `flowchemy.agent` version 2 is the Agent card, which names an agent and runs nothing. An import stores the made agents with the project; a stored workflow shows them on open and Save stores them. A made agent keeps the limits of §3: a setting out of range is brought into it, a prompt that looks as if it holds a secret is left out, and the upgrade note (FCH3005) says so; a project that already holds 200 agents gets none, and the node is left for the user to pick one.
 - A file newer than the app is rejected with FCH1003; nothing is guessed.
 
 ## 7. JSON Schema

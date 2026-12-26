@@ -42,6 +42,14 @@ public sealed partial class ProjectPage : IDisposable
     [Parameter]
     public Guid Id { get; set; }
 
+    /// <summary>The workflow of the project to open (R10.7), from <c>?workflow=</c>; the main one when absent.</summary>
+    [SupplyParameterFromQuery(Name = "workflow")]
+    public string? Workflow { get; set; }
+
+    private string WorkflowId => string.IsNullOrWhiteSpace(Workflow) ? WorkflowDocument.MainId : Workflow;
+
+    private string WorkflowName => Project?.Workflows.FirstOrDefault(workflow => workflow.Id == WorkflowId)?.Name ?? WorkflowId;
+
     /// <summary>A stored run to show in the Step Inspector, from Executions (R1.41).</summary>
     [SupplyParameterFromQuery(Name = "run")]
     public Guid? RunId { get; set; }
@@ -110,7 +118,7 @@ public sealed partial class ProjectPage : IDisposable
     {
         var project = Api.GetProjectAsync(Id, PageToken);
         var widgets = Editor.GetWidgetsAsync(PageToken);
-        var workflow = Editor.GetWorkflowAsync(Id, WorkflowDocument.MainId, PageToken);
+        var workflow = Editor.GetWorkflowAsync(Id, WorkflowId, PageToken);
         Project = await project;
         var model = new EditorModel(await widgets) { DefaultAssistant = Project.Configuration?.DefaultAssistant };
         var loaded = await workflow;
@@ -127,7 +135,12 @@ public sealed partial class ProjectPage : IDisposable
             }
         }
 
-        Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name };
+        Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView, ProjectName = Project.Name, WorkflowId = loaded.Document.Id };
+
+        // The agents an upgrade made on opening are offered beside the project's until Save stores them (DEC-172).
+        _pendingAgents = loaded.Agents;
+        Session.SetAgents(WithPending(Project.Configuration?.Agents));
+        Session.SaveAgent = SaveAgentAsync;
         Session.RunToHere = target => RunWorkflowAsync(target, null, runToHere: true);
         Session.AnswerApproval = AnswerApprovalAsync;
         model.Changed += OnEdited;
@@ -207,7 +220,7 @@ public sealed partial class ProjectPage : IDisposable
     {
         try
         {
-            _history = (await Api.GetRunsAsync(Id, WorkflowDocument.MainId, null, 1, 20, PageToken)).Items;
+            _history = (await Api.GetRunsAsync(Id, WorkflowId, null, 1, 20, PageToken)).Items;
         }
         catch (ApiException)
         {
@@ -384,8 +397,59 @@ public sealed partial class ProjectPage : IDisposable
             Project = saved;
             Session.Model.DefaultAssistant = saved.Configuration?.DefaultAssistant;
             Session.SetNames(Session.Names.WithProject(saved.Configuration));
+            Session.SetAgents(WithPending(saved.Configuration?.Agents));
             _liveCheck?.Again();
             Snackbar.Add("Configuration saved.", Severity.Success);
+        }
+    }
+
+    private IReadOnlyList<AgentDefinition> _pendingAgents = [];
+
+    // The project's agents with the ones an upgrade made, which the project doesn't hold yet.
+    private List<AgentDefinition> WithPending(IReadOnlyList<AgentDefinition>? stored) =>
+        [.. stored ?? [], .. _pendingAgents.Where(agent => AgentDefinition.Find(stored, agent.Name) is null)];
+
+    // Saves a new or changed agent into the project's Configuration (R10.6); every workflow of the project then has it.
+    private async Task<bool> SaveAgentAsync(AgentDefinition agent)
+    {
+        if (Project is null || Session is not { } session)
+        {
+            return false;
+        }
+
+        var configuration = Project.Configuration ?? new ProjectConfiguration();
+        var agents = (configuration.Agents ?? []).Where(each => !string.Equals(each.Name, agent.Name, StringComparison.OrdinalIgnoreCase)).Append(agent).ToList();
+        var saved = false;
+        await RunAsync(async () =>
+        {
+            Project = await Api.ConfigureProjectAsync(Id, configuration with { Agents = agents }, PageToken);
+            _pendingAgents = [.. _pendingAgents.Where(each => !string.Equals(each.Name, agent.Name, StringComparison.OrdinalIgnoreCase))];
+            session.SetAgents(WithPending(Project.Configuration?.Agents));
+            _liveCheck?.Again();
+            saved = true;
+        });
+
+        // The field that asked is another component: this page renders only when told, and a refusal is shown here.
+        StateHasChanged();
+        return saved;
+    }
+
+    // Another workflow of the project (R10.7): the page opens it through its address, so Back returns to this one.
+    private void OpenWorkflow(string id) =>
+        Navigation.NavigateTo(id == WorkflowDocument.MainId ? $"projects/{Id}" : $"projects/{Id}?workflow={Uri.EscapeDataString(id)}");
+
+    private async Task NewWorkflowAsync()
+    {
+        if (await ProjectDialog.ShowAsync(Dialogs, "New workflow", "Create", new ProjectInputDto($"Workflow {(Project?.Workflows.Count ?? 1) + 1}", null, null), nameOnly: true) is not { } input)
+        {
+            return;
+        }
+
+        ProjectWorkflowDto? made = null;
+        await RunAsync(async () => made = await Editor.CreateWorkflowAsync(Id, new WorkflowCreateDto(input.Name), PageToken));
+        if (made is not null)
+        {
+            OpenWorkflow(made.Id);
         }
     }
 
@@ -419,6 +483,13 @@ public sealed partial class ProjectPage : IDisposable
                     _version = saved.Version;
                     session.Model.MarkSaved(changes);
                     session.SetUpgrades([]);
+                    if (_pendingAgents.Count > 0)
+                    {
+                        // The save stored the agents the upgrade made (DEC-172): read the project's again.
+                        _pendingAgents = [];
+                        Project = await Api.GetProjectAsync(Id, PageToken);
+                        session.SetAgents(Project.Configuration?.Agents ?? []);
+                    }
                 }
                 catch (ApiException exception) when (exception.Status == 409)
                 {
@@ -544,7 +615,7 @@ public sealed partial class ProjectPage : IDisposable
         {
             try
             {
-                await Editor.RestoreWorkflowVersionAsync(Id, WorkflowDocument.MainId, number, _version, PageToken);
+                await Editor.RestoreWorkflowVersionAsync(Id, WorkflowId, number, _version, PageToken);
                 await LoadAsync();
                 Snackbar.Add($"Version {number} is restored, as a new version.", Severity.Success);
             }
@@ -585,7 +656,7 @@ public sealed partial class ProjectPage : IDisposable
     private static List<string> ToolNames(EditorSession session) =>
     [
         .. session.Model.Nodes
-            .SelectMany(node => node.Descriptor?.NamedTools(node.Properties) ?? [])
+            .SelectMany(node => node.Descriptor?.NamedTools(node.Properties, session.Agents) ?? [])
             .Select(tool => tool.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase),
     ];

@@ -130,13 +130,21 @@ public static class BonusDemo
                 new object?[] { (decimal)each.EmpID, (decimal)year, Math.Round(each.Salary / 12 * (year == 2025 ? 0.5m : 1m) * (4 - (DepartmentOf(each) / 10m)) / 3, 0) })),
         ]);
 
+    /// <summary>The name of the agent Chat names in both projects.</summary>
+    public const string AgentName = "Analyst";
+
+    /// <summary>The agent of both projects (DEC-172): the assistant <see cref="ModelAssistant"/> with the model <see cref="Model"/>.</summary>
+    /// <returns>The agent.</returns>
+    public static AgentDefinition Agent() => new() { Name = AgentName, Assistant = ModelAssistant, Model = Model, Temperature = 0.7 };
+
     /// <summary>The project: its main workflow is demo step 1.</summary>
     /// <returns>The project.</returns>
     public static ProjectDocument Project() => new()
     {
         Name = "Bonus demo",
-        Description = $"Employees, departments and salaries in a database, bonuses in Excel. Chat uses the assistant \"{ModelAssistant}\" and reads only the tables linked to it.",
+        Description = $"Employees, departments and salaries in a database, bonuses in Excel. Chat's agent \"{AgentName}\" uses the assistant \"{ModelAssistant}\" and reads only the tables linked to it.",
         Category = "Demos",
+        Configuration = new ProjectConfiguration { Agents = [Agent()] },
         Workflows = [Linked()],
     };
 
@@ -147,6 +155,7 @@ public static class BonusDemo
         Name = "Bonus by department",
         Description = $"The total bonus by department: people and departments from a database, bonuses from Excel, the sums by Calculate. Chat uses the assistant \"{ModelAssistant}\".",
         Category = "Demos",
+        Configuration = new ProjectConfiguration { Agents = [Agent()] },
         Workflows = [ByDepartment()],
     };
 
@@ -174,7 +183,7 @@ public static class BonusDemo
         ## Once, in NeuRail
         1. Stores: add a store named **{StoreName}** that points at this folder, and offer `.db` and `.xlsx` in it.
         2. Credentials: under Database connections, add a SQLite connection named **{DatabaseCredential}** with the store `$store:{StoreName}` and the file `{DatabaseFile}`.
-        3. Assistants: add an assistant named **{ModelAssistant}**, for example a local Ollama, and list its models. The Chat widget names the model `{Model}`: change it to one you have.
+        3. Assistants: add an assistant named **{ModelAssistant}**, for example a local Ollama, and list its models. The projects' agent **{AgentName}** names the model `{Model}`: to use another, open the agent from Chat's Agent field.
         4. Ontologies: import `{OntologyFile}`. It is named **{OntologyName}**.
         5. Projects: import `{ProjectFile}` and `{DepartmentsProjectFile}`.
 
@@ -212,7 +221,7 @@ public static class BonusDemo
         [
             Node("employees", "flowchemy.data-table", "Employees", 60, 40, OnTheDatabase("Employees")),
             Variables("question", 480, 40, "Question", Question),
-            Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelAssistant, ["model"] = Model }) with { Result = new ResultSettings { Name = "Chat's answer" } },
+            Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["agent"] = AgentName }) with { Version = 2, Result = new ResultSettings { Name = "Chat's answer" } },
         ],
         Links = [new Link("employees.source", "chat.tables"), new Link("question.question", "chat.question")],
     };
@@ -242,7 +251,7 @@ public static class BonusDemo
             Variables("question", 480, 700, "Question", DepartmentsQuestion),
             Node("chart", "flowchemy.chart", "Chart", 900, 40, new JsonObject { ["kind"] = "bar", ["title"] = "Total bonus by department" }),
             Node("workbook", "flowchemy.spreadsheet-writer", "Workbook", 900, 560, new JsonObject { ["fileName"] = "bonus-by-department" }) with { Version = 2 },
-            Node("chat", "flowchemy.chat", "Chat", 900, 1080, new JsonObject { ["credential"] = ModelAssistant, ["model"] = Model }),
+            Node("chat", "flowchemy.chat", "Chat", 900, 1080, new JsonObject { ["agent"] = AgentName }) with { Version = 2 },
         ],
         Links =
         [

@@ -119,7 +119,7 @@ public sealed class ChatWidgetTests
     [InlineData(6, 0)]
     public void Validate_Passages_AreFrom1To20(int topK, int errors)
     {
-        var widget = new ChatWidget { Credential = new CredentialRef("Echo"), Model = "m", TopK = topK };
+        var widget = new ChatWidget { Agent = new AgentRef("Agent"), TopK = topK };
 
         Assert.Equal(errors, WidgetValidator.Validate(widget).Count());
     }
@@ -135,11 +135,10 @@ public sealed class ChatWidgetTests
 
     private static WidgetTestHarness<ChatWidget> Harness(
         FakeKnowledgeSearch search, ScriptedChatClient model, FakeChatSession? session = null, Action<ChatWidget>? configure = null) =>
-        new(
+        new WidgetTestHarness<ChatWidget>(
             w =>
             {
-                w.Credential = new CredentialRef("Local");
-                w.Model = "llama3.2";
+                w.Agent = new AgentRef("Agent");
                 configure?.Invoke(w);
             },
             services =>
@@ -149,7 +148,7 @@ public sealed class ChatWidgetTests
                 {
                     services.AddSingleton<IChatSession>(session);
                 }
-            });
+            }).WithAgent(TestAgents.On("Local", "llama3.2"));
 
     private sealed class FakeKnowledgeSearch(params KnowledgePassage[] passages) : IKnowledgeSearch
     {

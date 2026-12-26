@@ -28,7 +28,7 @@ public sealed class OneWordingTests : IAsyncLifetime
     public static TheoryData<string, string, string, string> Cases => new()
     {
         { "required", "FCH3004", "widgets[1].properties.url", "http url" },
-        { "range", "FCH3003", "widgets[1].properties.temperature", "llm temperature" },
+        { "range", "FCH3003", "widgets[1].properties.maxRounds", "rep maxRounds" },
         { "unlinked", "FCH4006", "widgets[1]", "llm :prompt" },
         { "key-in-text", "FCH3008", "widgets[1].properties.body", "http body" },
         { "key-in-table", "FCH3008", "widgets[1].properties.headers", "http headers" },
@@ -47,7 +47,7 @@ public sealed class OneWordingTests : IAsyncLifetime
         { "max-length", "FCH3003", "widgets[1].properties.title", "chart title" },
         { "file-type", "FCH3003", "widgets[1].properties.music", "audio music" },
         { "required-when", "FCH3004", "widgets[1].properties.entity", "extract entity" },
-        { "required-unless", "FCH3004", "widgets[1].properties.model", "llm model" },
+        { "required-unless", "FCH3004", "widgets[1].properties.store", "loader store" },
         { "one-of-first", "FCH3003", "widgets[1].properties.connection", "table connection" },
         { "one-of-second", "FCH3003", "widgets[1].properties.store", "table store" },
     };
@@ -60,6 +60,7 @@ public sealed class OneWordingTests : IAsyncLifetime
 
         // A refused run stops at missing names first, so the cases about something else find the names they use.
         (await AssistantSeeds.EchoAsync(_client, "Echo", Ct)).EnsureSuccessStatusCode();
+        await NeuRailAppFactory.SetAgentsAsync(_client, _projectId, NeuRailAppFactory.Agent("Echo", "Echo", "echo"));
         (await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", null, "made-up-value", "example.com"), Ct)).EnsureSuccessStatusCode();
     }
 
@@ -136,8 +137,9 @@ public sealed class OneWordingTests : IAsyncLifetime
         (WidgetNode[] Widgets, Link[] Links, Frame[] Frames) made = name switch
         {
             "required" => ([http([])], [], []),
-            "range" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Echo", ["model"] = "echo", ["temperature"] = 5 })], [new("in.text", "llm.prompt")], []),
-            "unlinked" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Echo", ["model"] = "echo" })], [], []),
+            // Until M36 the range was the LLM Chat's temperature, which is its agent's now (DEC-172).
+            "range" => ([Node("rep", "flowchemy.repeat-until", new JsonObject { ["condition"] = "round >= 2", ["maxRounds"] = 99 }, version: 2)], [], []),
+            "unlinked" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["agent"] = "Echo" }, version: 2)], [], []),
             "key-in-text" => ([http(new JsonObject { ["url"] = "https://example.com", ["body"] = "$api:Key" })], [], []),
             "key-in-table" => ([http(new JsonObject { ["url"] = "https://example.com", ["headers"] = new JsonObject { ["X"] = "$api:Key" } })], [], []),
             "no-name" => ([http(new JsonObject { ["url"] = "https://example.com", ["body"] = "Hello $var:" })], [], []),
@@ -155,8 +157,10 @@ public sealed class OneWordingTests : IAsyncLifetime
                 [new("each.results", "b.input"), new("b.prompt", "a.input"), new("in.text", "each.list"), new("a.prompt", "each.result")], [Around("each", "a")]),
             "max-length" => ([Node("chart", "flowchemy.chart", new JsonObject { ["title"] = new string('t', 201) })], [], []),
             "file-type" => ([Node("audio", "flowchemy.audio-narration", new JsonObject { ["music"] = "song.ogg" })], [], []),
-            "required-when" => ([Node("extract", "flowchemy.extract", new JsonObject { ["credential"] = "Echo", ["model"] = "echo", ["rowPer"] = "entity", ["fields"] = new JsonObject { ["amount"] = "number" } })], [], []),
-            "required-unless" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Echo" })], [new("in.text", "llm.prompt")], []),
+            "required-when" => ([Node("extract", "flowchemy.extract", new JsonObject { ["agent"] = "Echo", ["rowPer"] = "entity", ["fields"] = new JsonObject { ["amount"] = "number" } }, version: 2)], [], []),
+
+            // Until M36 this was the LLM Chat's model, required unless it named an assistant.
+            "required-unless" => ([Node("loader", "flowchemy.data-source", [])], [], []),
             "one-of-first" or "one-of-second" => ([Node("table", "flowchemy.data-table", new JsonObject { ["connection"] = "Echo", ["store"] = "Data" })], [], []),
             _ => ([Node("x", "flowchemy.nope")], [], []),
         };

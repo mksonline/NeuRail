@@ -46,7 +46,7 @@ public sealed class RunControlApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Paused");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Paused");
     }
 
     /// <inheritdoc />
@@ -124,7 +124,7 @@ public sealed class RunControlApiTests : IAsyncLifetime
     public async Task ContinueWithEdits_ThatTheChecksBeforeARunRefuse_Is400AndTheRunStaysPaused()
     {
         // Security review, Iteration 3 close: an edit at a pause gets the checks the run got before it started, so it
-        // can't name a credential (or a store, tool or query) the start would have refused.
+        // can't name an agent (or a store, tool or query) the start would have refused.
         await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var hello = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
         var chat = hello.Widgets.Single(node => node.Type == "flowchemy.llm-chat");
@@ -132,7 +132,7 @@ public sealed class RunControlApiTests : IAsyncLifetime
         await using var run = await StartAsync(workflow);
         Assert.Equal(chat.Id, (await run.NextAsync<RunPaused>()).WidgetId);
         var properties = (JsonObject)chat.Properties!.DeepClone();
-        properties["credential"] = "Not there";
+        properties["agent"] = "Not there";
 
         var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(properties), Ct);
 

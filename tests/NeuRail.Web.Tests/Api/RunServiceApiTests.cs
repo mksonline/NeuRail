@@ -66,7 +66,7 @@ public sealed class RunServiceApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
+        _projectId = await NeuRailAppFactory.CreateSampleProjectAsync(_client, "Hello World");
         await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
     }
 
@@ -223,7 +223,7 @@ public sealed class RunServiceApiTests : IAsyncLifetime
         // R8.9: a run's queries are scoped to the workspace of its request. Ada's run waits on the model while Bob's
         // runs: each reads its own workspace's variable, and neither sees the other's.
         var bob = await _factory.SignedInClientAsync("bob@neurail.test");
-        var bobsProject = await NeuRailAppFactory.CreateProjectAsync(bob, "Bob's");
+        var bobsProject = await NeuRailAppFactory.CreateSampleProjectAsync(bob, "Bob's");
         await _client.PostAsJsonAsync("api/v1/variables", new VariableInputDto("Audience", VariableKind.Static, "Ada's team"), Ct);
         await _client.PostAsJsonAsync("api/v1/variables", new VariableInputDto("OnlyAda", VariableKind.Static, "private"), Ct);
         await bob.PostAsJsonAsync("api/v1/variables", new VariableInputDto("Audience", VariableKind.Static, "Bob's team"), Ct);

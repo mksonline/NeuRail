@@ -4,6 +4,16 @@
   "formatVersion": 1,
   "name": "Hello World",
   "description": "My first Flowchemy workflow",
+  "configuration": {
+    "agents": [
+      {
+        "name": "LLM Chat",
+        "assistant": "Local Ollama",
+        "model": "llama3.2",
+        "temperature": 0.7
+      }
+    ]
+  },
   "exportedAt": "2026-11-15T22:00:00Z",
   "exportedBy": "Flowchemy 0.1.0",
   "workflows": [
@@ -44,15 +54,13 @@
         {
           "id": "llm",
           "type": "flowchemy.llm-chat",
-          "version": 1,
+          "version": 2,
           "position": {
             "x": 680,
             "y": 120
           },
           "properties": {
-            "credential": "Local Ollama",
-            "model": "llama3.2",
-            "temperature": 0.7
+            "agent": "LLM Chat"
           },
           "result": {
             "outputs": {

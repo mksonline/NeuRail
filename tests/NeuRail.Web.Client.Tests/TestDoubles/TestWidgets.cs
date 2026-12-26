@@ -87,6 +87,12 @@ public static class TestWidgets
             Property("roleDials", "Role dials", Editors.RoleDials, "dictionary"),
         ]);
 
+    /// <summary>A widget that names an agent of the project (R10.8). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Agented { get; } = Widget("test.agented", "Agented", "Think", null,
+        inputs: [Port("prompt", "Prompt", "text", required: false)],
+        outputs: [Port("response", "Response", "text")],
+        properties: [Property("agent", "Agent", Editors.Agent, "agent", required: true)]);
+
     public static WidgetDescriptor RunTool { get; } = Widget("flowchemy.run-tool", "Run Tool", "Steer", "Terminal",
         inputs: [Port("inputs", "Inputs", "text", required: false, multiple: true)],
         outputs: [Port("result", "Result", "text")],

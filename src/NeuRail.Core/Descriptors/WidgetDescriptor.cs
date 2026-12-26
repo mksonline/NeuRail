@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using NeuRail.Core.Data;
+using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
 using NeuRail.Core.Variables;
@@ -209,6 +210,30 @@ public sealed record WidgetDescriptor
         .Where(named => named.Value?.GetValueKind() == JsonValueKind.String)
         .Select(named => new NamedTool(named.Value!.GetValue<string>(), named.Id, named.Path))
         .Where(named => !string.IsNullOrWhiteSpace(named.Name));
+
+    /// <summary>
+    /// Every workspace tool a node of this widget may call: the ones its own properties name and the ones of each agent
+    /// it names (DEC-172). An agent's tool is found at the property that names the agent.
+    /// </summary>
+    /// <param name="properties">The node's property values.</param>
+    /// <param name="agents">The project's agents; none when <see langword="null"/>.</param>
+    /// <returns>The tools; an agent the project doesn't have adds none.</returns>
+    public IEnumerable<NamedTool> NamedTools(JsonObject? properties, IReadOnlyList<AgentDefinition>? agents) => NamedTools(properties)
+        .Concat(NamedAgents(properties).SelectMany(named => (AgentDefinition.Find(agents, named.Name)?.Tools ?? [])
+            .Where(tool => !string.IsNullOrWhiteSpace(tool))
+            .Select(tool => new NamedTool(tool, named.PropertyId, named.PropertyId))));
+
+    /// <summary>
+    /// Every agent of the project a node of this widget names in a property (<see cref="Editors.Agent"/>). The checks
+    /// before a run and the lists of who uses an assistant or a tool ask here.
+    /// </summary>
+    /// <param name="properties">The node's property values.</param>
+    /// <returns>The agents' names with the property that names each; names that are empty are left out.</returns>
+    public IEnumerable<NamedAgent> NamedAgents(JsonObject? properties) => Properties
+        .Where(property => property.Editor == Editors.Agent)
+        .Select(property => (property.Id, Value: properties?[property.Id]))
+        .Where(named => named.Value?.GetValueKind() == JsonValueKind.String && !string.IsNullOrWhiteSpace(named.Value.GetValue<string>()))
+        .Select(named => new NamedAgent(named.Value!.GetValue<string>().Trim(), named.Id));
 
     /// <summary>Describes a widget class.</summary>
     /// <typeparam name="TWidget">The widget class.</typeparam>

@@ -24,6 +24,7 @@ public sealed class PropertyEditorRegistry
         [Editors.Store] = typeof(StorePropertyEditor),
         [Editors.Ontology] = typeof(OntologyPropertyEditor),
         [Editors.Assistant] = typeof(AssistantPropertyEditor),
+        [Editors.Agent] = typeof(AgentPropertyEditor),
         [Editors.Role] = typeof(RolePropertyEditor),
         [Editors.RoleDials] = typeof(RoleDialsPropertyEditor),
         [Editors.Versions] = typeof(VersionsPropertyEditor),

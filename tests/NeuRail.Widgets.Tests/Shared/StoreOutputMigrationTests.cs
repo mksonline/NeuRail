@@ -33,7 +33,7 @@ public sealed class StoreOutputMigrationTests
         Assert.Equal(1, Node(workflow, "save").Version); // Save to Store only gained an input
 
         var deck = Node(workflow, "deck");
-        Assert.Equal(2, deck.Version);
+        Assert.Equal(3, deck.Version); // 2 took its file out; 3 names an agent where it named an assistant (DEC-172)
         Assert.Equal(("$store:Steering", "steering-q3.pptx"), (Text(deck, "store"), Text(deck, "fileName")));
         Assert.Null(deck.Properties!["saveAs"]);
         Assert.Null(deck.Properties!["ifExists"]);

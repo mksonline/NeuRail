@@ -305,8 +305,9 @@ public sealed class ChatDataTests
     {
         var model = new RecordingChatClient();
         var harness = new WidgetTestHarness<LlmChatWidget>(
-                w => { w.Credential = new CredentialRef("Local"); w.Model = "llama3.2"; },
+                w => w.Agent = new AgentRef("Agent"),
                 services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)))
+            .WithAgent(TestAgents.On("Local", "llama3.2"))
             .WithInput(w => w.Prompt, "Summarise the invoices")
             .WithInput(w => w.Ontology, Invoices);
 
@@ -319,12 +320,8 @@ public sealed class ChatDataTests
     }
 
     private static WidgetTestHarness<ChatWidget> Harness(RecordingChatClient model, FakeTables source, IOntologies? ontologies = null) =>
-        new(
-            w =>
-            {
-                w.Credential = new CredentialRef("Local");
-                w.Model = "llama3.2";
-            },
+        new WidgetTestHarness<ChatWidget>(
+            w => w.Agent = new AgentRef("Agent"),
             services =>
             {
                 services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => model)).AddSingleton<IDataTableSource>(source);
@@ -332,7 +329,7 @@ public sealed class ChatDataTests
                 {
                     services.AddSingleton(ontologies);
                 }
-            });
+            }).WithAgent(TestAgents.On("Local", "llama3.2"));
 
     // Reads as the real source does under an ontology: the confirmed columns, Confidential ones labelled.
     private sealed class FakeTables : IDataTableSource
