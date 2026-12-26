@@ -4,6 +4,7 @@ using NeuRail.Core.Descriptors;
 using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Web.Client.Editor;
@@ -54,6 +55,7 @@ public sealed partial class EditorModel
 
         issues.AddRange(WidgetRules.Check(descriptor.Properties, descriptor.OneOf, id => descriptor.Properties.FirstOrDefault(property => property.Id == id) is { } property ? node.ValueOf(property) : null)
             .Select(issue => issue.On(node.Id, issue.Path)));
+        issues.AddRange(VariableIssues(node));
         issues.AddRange(LoopIssues(node));
         return issues;
     }
@@ -103,7 +105,15 @@ public sealed partial class EditorModel
             for (var i = 0; i < links.Count; i++)
             {
                 var link = links[i];
-                if (Find(link.From.WidgetId)?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == link.From.PortId) is { } output
+                var source = Find(link.From.WidgetId);
+                if (source is not null && LostOutputsOf(source).Contains(link.From.PortId))
+                {
+                    yield return ValidationIssue.Error(
+                        IssueCodes.UnknownPort,
+                        $"\"{input.Label}\" is linked to \"{link.From.PortId}\" of {source.DisplayName}, which isn't there any more.",
+                        "Link it to another output, or remove the link.");
+                }
+                else if (source?.Outputs.FirstOrDefault(port => port.Id == link.From.PortId) is { } output
                     && LinkRules.Types(link.From, output, link.To, input, _dataTypes, link.Name) is { } misfit)
                 {
                     yield return misfit;
@@ -118,7 +128,7 @@ public sealed partial class EditorModel
 
     private IEnumerable<ValidationIssue> MissingNames(string text) => ReferenceSyntax.All.Where(syntax => syntax.HasReferences(text)).SelectMany(syntax =>
     {
-        var known = syntax == ReferenceSyntax.Variable ? Names.Variables
+        var known = syntax == ReferenceSyntax.Variable ? Names.AllVariables
             : syntax == ReferenceSyntax.ApiKey ? Names.ApiKeys
             : syntax == ReferenceSyntax.Store ? Names.Stores
             : Names.Ontologies;
@@ -127,7 +137,7 @@ public sealed partial class EditorModel
             .Select(name => ReferenceRules.Missing(syntax, name));
     });
 
-    // The variables the workflow sets while it runs (Set Variable, Start), which count as known, as on the server.
+    // The variables the workflow sets while it runs (Set Variable, Variables), which count as known, as on the server.
     private HashSet<string> SetNames()
     {
         if (_setNames is null || _setNamesAt != Changes)
@@ -154,6 +164,7 @@ public sealed partial class EditorModel
             JsonValue value when value.GetValueKind() == JsonValueKind.String => value.GetValue<string>() is { Length: > 0 } text ? Shorten(text) : "Not set",
             JsonObject { Count: 0 } or JsonArray { Count: 0 } => "None",
             JsonArray names when property.Editor == Editors.Tools => Shorten(string.Join(", ", names)),
+            JsonArray rows when property.Editor == Editors.Variables => Shorten(string.Join(", ", VariableRow.ReadAll(rows).Select(row => row.Name))),
             JsonObject table when property.Editor == Editors.KeyValue => string.Join(", ", table.Select(pair => pair.Key)),
             var other => Shorten(other.ToJsonString()),
         };
@@ -171,6 +182,18 @@ public sealed record WorkspaceNames(IReadOnlySet<string> Variables, IReadOnlySet
 {
     /// <summary>Ontology names (<c>$onto:</c>).</summary>
     public IReadOnlySet<string> Ontologies { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The project's variables, which come before the workspace's of the same name (R9.8).</summary>
+    public IReadOnlySet<string> Project { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every name <c>$var:</c> finds without a widget that sets it: the project's and the workspace's.</summary>
+    public IReadOnlySet<string> AllVariables => Project.Count == 0 ? Variables : new HashSet<string>(Variables.Concat(Project), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>These names with a project's variables.</summary>
+    /// <param name="configuration">The project's Configuration.</param>
+    /// <returns>The names.</returns>
+    public WorkspaceNames WithProject(ProjectConfiguration? configuration) =>
+        this with { Project = new HashSet<string>((configuration?.Variables ?? []).Select(variable => variable.Name), StringComparer.OrdinalIgnoreCase) };
 
     /// <summary>Gets the names before they are loaded.</summary>
     public static WorkspaceNames Empty { get; } = new(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), Loaded: false);

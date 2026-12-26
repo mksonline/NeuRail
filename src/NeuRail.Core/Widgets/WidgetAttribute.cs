@@ -2,10 +2,10 @@ namespace NeuRail.Core.Widgets;
 
 /// <summary>Marks a class as a widget and gives the metadata the widget panel shows (<c>docs/WIDGET_GUIDE.md</c>).</summary>
 /// <param name="typeId">
-/// The stable type id stored in workflow files, for example <c>flowchemy.text-input</c>: lowercase segments separated
+/// The stable type id stored in workflow files, for example <c>flowchemy.llm-chat</c>: lowercase segments separated
 /// by dots. Never change a published type id: the built-in ids keep the <c>flowchemy.</c> prefix on purpose (DEC-061).
 /// </param>
-/// <param name="name">The display name, for example <c>Text Input</c>.</param>
+/// <param name="name">The display name, for example <c>LLM Chat</c>.</param>
 /// <param name="category">The widget panel category, for example <c>Inputs</c>; any text works.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class WidgetAttribute(string typeId, string name, string category) : Attribute
@@ -39,10 +39,17 @@ public sealed class WidgetAttribute(string typeId, string name, string category)
 
     /// <summary>
     /// The C# name of the property that holds the names of the run variables the widget sets (DEC-074), such as
-    /// <c>nameof(Name)</c>: a string property holds one name, a dictionary property holds one name per key. The server's
+    /// <c>nameof(Name)</c>: a string property holds one name, a dictionary property holds one name per key, and a list of
+    /// <see cref="Variables.VariableRow"/> one per row. The server's
     /// checks count those names as known <c>$var:</c> references. <see langword="null"/> for widgets that set none.
     /// </summary>
     public string? VariablesProperty { get; set; }
+
+    /// <summary>
+    /// Whether each variable of <see cref="VariablesProperty"/> is an output of the widget too (R9.10), named after it. The
+    /// widget sets one with <see cref="IWidgetContext.SetVariableOutput"/>.
+    /// </summary>
+    public bool VariableOutputs { get; set; }
 
     /// <summary>
     /// What the widget does less in a draft run (DEC-089), in a few words such as <c>one round</c> or <c>Markdown only</c>;
@@ -50,4 +57,10 @@ public sealed class WidgetAttribute(string typeId, string name, string category)
     /// widget, and the engine keeps its draft and final steps apart.
     /// </summary>
     public string? DraftProfile { get; set; }
+
+    /// <summary>
+    /// Whether the widget publishes a result itself (<see cref="IWidgetContext.Publish"/>), as Chart does, so its card says
+    /// that it shows one whatever is linked to it (DEC-160).
+    /// </summary>
+    public bool PublishesResult { get; set; }
 }

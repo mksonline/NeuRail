@@ -1,6 +1,7 @@
 using System.Text;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Storyboards;
@@ -20,7 +21,7 @@ namespace NeuRail.Widgets.Media;
 /// changed (R3.25); ID3 title, author and chapter markers; an optional transcript. Rules by default; an optional
 /// assistant rewrites or condenses documents, and its answers are frozen.
 /// </summary>
-[Widget(TypeId, "Audio Narration", "Media", Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, audio, narrate, chapters", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
+[Widget(TypeId, "Audio", WidgetCategories.Shape, PublishesResult = true, Icon = "RecordVoiceOver", Keywords = "mp3, voice, speech, tts, narrate, chapters, audio narration", Version = 2, DraftProfile = "22 kHz mono, local voice, no music, sampled chapters",
     Description = "Makes an MP3 with chapters from a deck package or a document: read as written, narrated, or summarized.")]
 [Requires("ffmpeg", Purpose = "Encodes the MP3.", Alternative = "Install FFmpeg (with the LAME MP3 encoder) on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -141,14 +142,14 @@ public sealed class AudioNarrationWidget : WidgetBase
         if ((deck is null) == !hasDocument)
         {
             var (message, recommendation) = deck is null
-                ? ("Audio Narration has nothing to narrate: no deck is linked and no Document is set.", "Link Presentation's Deck output, or set a Document.")
-                : ("Audio Narration got both a deck and a Document.", "Unlink the deck, or clear the Document.");
+                ? ("Audio has nothing to narrate: no deck is linked and no Document is set.", "Link Presentation's Deck output, or set a Document.")
+                : ("Audio got both a deck and a Document.", "Unlink the deck, or clear the Document.");
             context.ReportIssue(ValidationIssue.Error(IssueCodes.NarrationInputMissing, message, recommendation));
             throw new WidgetException(message, recommendation) { Code = IssueCodes.NarrationInputMissing };
         }
 
         var store = StoreField.NameOf(Store) ?? deck?.Store
-            ?? throw new WidgetException("Audio Narration doesn't know which store holds the document.", "Set the Store.");
+            ?? throw new WidgetException("Audio doesn't know which store holds the document.", "Set the Store.");
         var stores = context.Services.GetRequiredService<IDocumentStores>();
         var readsStore = deck is null || !string.IsNullOrWhiteSpace(NarrationNotes) || (context.Run.Mode == RunMode.Final && !string.IsNullOrWhiteSpace(Music));
         var sensitivity = Labels.Highest(await MediaFiles.LabelAsync(context, stores, readsStore ? store : null, cancellationToken), LabelOf(context, deck));
@@ -191,7 +192,7 @@ public sealed class AudioNarrationWidget : WidgetBase
         var status = await encoder.CheckAsync(cancellationToken);
         if (!status.Found)
         {
-            findings.Error(0, IssueCodes.FfmpegMissing, "FFmpeg isn't installed on this server, so Audio Narration can't make the MP3.", "Install FFmpeg on the server and put it on the PATH; the Environment page shows what was found.");
+            findings.Error(0, IssueCodes.FfmpegMissing, "FFmpeg isn't installed on this server, so Audio can't make the MP3.", "Install FFmpeg on the server and put it on the PATH; the Environment page shows what was found.");
         }
         else if (!status.Ready)
         {
@@ -201,7 +202,7 @@ public sealed class AudioNarrationWidget : WidgetBase
         await StopOnErrorsAsync(findings, context);
         var music = mode == RunMode.Final ? await MediaFiles.ReadMusicAsync(stores, store, Music, findings, "narration", cancellationToken) : null;
 
-        var voices = new VoiceStage(context, findings, sensitivity, "Audio Narration", deck is null ? "document" : "deck");
+        var voices = new VoiceStage(context, findings, sensitivity, "Audio", deck is null ? "document" : "deck");
         var source = VoiceSource.IsEmpty ? SpeechSource.Local : new SpeechSource(VoiceSource);
         await voices.ChooseAsync(source, Voice, language, mode == RunMode.Draft, cancellationToken);
         await StopOnErrorsAsync(findings, context);
@@ -517,7 +518,7 @@ public sealed class AudioNarrationWidget : WidgetBase
 
         if (read.Document.Kind != StoryboardKind.Narration)
         {
-            findings.Error(0, IssueCodes.StoryboardSyntax, $"This is a {read.Document.Kind.ToString().ToUpperInvariant()} storyboard; Audio Narration reads NARRATION notes.", "Start the notes with the line NARRATION.");
+            findings.Error(0, IssueCodes.StoryboardSyntax, $"This is a {read.Document.Kind.ToString().ToUpperInvariant()} storyboard; Audio reads NARRATION notes.", "Start the notes with the line NARRATION.");
         }
 
         return Narration.NarrationNotes.Read(read.Document, findings);

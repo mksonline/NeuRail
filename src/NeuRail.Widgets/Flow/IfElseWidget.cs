@@ -1,3 +1,4 @@
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Widgets.Flow;
@@ -9,7 +10,7 @@ namespace NeuRail.Widgets.Flow;
 /// not taken instead of failing the run. The linked text goes out on the chosen exit; with nothing linked, the exit
 /// carries <c>yes</c> or <c>no</c>.
 /// </summary>
-[Widget(TypeId, "If / Else", "Flow", Icon = "CallSplit", Keywords = "condition, branch, decision, switch",
+[Widget(TypeId, "If / Else", WidgetCategories.Steer, Icon = "CallSplit", Keywords = "condition, branch, decision, switch",
     Description = "Sends the run down Yes or No by a condition; the other exit is not taken.")]
 public sealed class IfElseWidget : WidgetBase
 {

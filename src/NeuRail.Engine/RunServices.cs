@@ -8,7 +8,8 @@ namespace NeuRail.Engine;
 /// <summary>
 /// The services of one run. The engine reads the host's services through <see cref="Host"/>. A widget gets only the
 /// types the host registered as widget services (<see cref="WidgetServiceType"/>, DEC-106) through <see cref="Widget"/>,
-/// plus the run's own <see cref="IRunInputs"/> from <see cref="RunOptions.Inputs"/> (DEC-074). Every other request from
+/// plus the run's own <see cref="IRunInputs"/> from <see cref="RunOptions.Inputs"/> (DEC-074) and
+/// <see cref="IVariableScopes"/> (DEC-161). Every other request from
 /// a widget gets <see langword="null"/>, the service provider itself included, and is logged once per type and run.
 /// </summary>
 /// <param name="inner">The host's services.</param>
@@ -25,6 +26,9 @@ internal sealed class RunServices(
 {
     private readonly ConcurrentDictionary<Type, bool> _refused = new();
 
+    /// <summary>What the Variables widget reads the project's and the workspace's variables through (R9.9); never an API key.</summary>
+    public IVariableScopes? Variables { get; init; }
+
     // An object of its own, so a widget that holds the run inputs holds nothing else of the run.
     private readonly RunInputs _inputs = new(Copy(inputs));
 
@@ -36,7 +40,7 @@ internal sealed class RunServices(
     /// <returns>The service, or <see langword="null"/> when the host has none.</returns>
     public object? Host(Type serviceType) => inner.GetService(serviceType);
 
-    /// <summary>A service for a widget: the run inputs, or a host service whose type is a registered widget service.</summary>
+    /// <summary>A service for a widget: the run inputs, the variables it may read, or a host service whose type is a registered widget service.</summary>
     /// <param name="serviceType">The type the widget asked for.</param>
     /// <returns>The service, or <see langword="null"/> when the type isn't a widget service or the host has none.</returns>
     public object? Widget(Type serviceType)
@@ -45,6 +49,11 @@ internal sealed class RunServices(
         if (serviceType == typeof(IRunInputs))
         {
             return _inputs;
+        }
+
+        if (serviceType == typeof(IVariableScopes))
+        {
+            return Variables is null ? null : _variables ??= new VariableScopes(Variables);
         }
 
         if (allowed.Contains(serviceType))
@@ -70,6 +79,17 @@ internal sealed class RunServices(
         }
 
         return values;
+    }
+
+    private VariableScopes? _variables;
+
+    // An object of its own too: a widget can't cast it to the run's references, which hold the secrets filled in so far.
+    private sealed class VariableScopes(IVariableScopes run) : IVariableScopes
+    {
+        public ValueTask<string?> FindAsync(Core.Variables.VariableSource source, string name, CancellationToken cancellationToken) =>
+            run.FindAsync(source, name, cancellationToken);
+
+        public ValueTask<string> FillAsync(string text, CancellationToken cancellationToken) => run.FillAsync(text, cancellationToken);
     }
 
     private sealed class RunInputs(IReadOnlyDictionary<string, string> values) : IRunInputs

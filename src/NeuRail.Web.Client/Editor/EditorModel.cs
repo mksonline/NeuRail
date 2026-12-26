@@ -80,6 +80,7 @@ public sealed partial class EditorModel
         _nodes.Clear();
         _links.Clear();
         _fixes.Clear();
+        _heldPorts.Clear();
         _loops = null;
         foreach (var widget in workflow.Widgets)
         {
@@ -93,6 +94,8 @@ public sealed partial class EditorModel
                 widget.Inputs)
             {
                 Label = widget.Label,
+                Result = widget.Result,
+                Collapsed = widget.Collapsed,
             });
             _nodes[^1].SetBreakpoints(widget.Breakpoints);
         }
@@ -264,6 +267,30 @@ public sealed partial class EditorModel
         Touch(node);
     }
 
+    /// <summary>Collapses or expands a card (R9.16).</summary>
+    /// <param name="id">The widget id.</param>
+    /// <param name="collapsed">Whether the card shows only its name, ports and state.</param>
+    public void SetCollapsed(string id, bool collapsed)
+    {
+        if (Find(id) is { } node && node.Collapsed != collapsed)
+        {
+            node.Collapsed = collapsed;
+            Touch(node);
+        }
+    }
+
+    /// <summary>Collapses or expands every card, as one change (R9.16).</summary>
+    /// <param name="collapsed">Whether the cards show only their name, ports and state.</param>
+    public void SetAllCollapsed(bool collapsed)
+    {
+        var changed = _nodes.Where(node => node.Collapsed != collapsed).ToList();
+        foreach (var node in changed)
+        {
+            node.Collapsed = collapsed;
+            Touch(node, raise: node == changed[^1]);
+        }
+    }
+
     /// <summary>Whether any widget has a breakpoint, so the editor can offer "Stop at breakpoints".</summary>
     public bool HasBreakpoints => _nodes.Any(node => node.Breakpoints.Count > 0);
 
@@ -316,7 +343,7 @@ public sealed partial class EditorModel
             return "That widget isn't on the canvas any more.";
         }
 
-        var output = source.Descriptor?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
+        var output = source.Outputs.FirstOrDefault(port => port.Id == from.PortId);
         var input = target.Descriptor?.Inputs.FirstOrDefault(port => port.Id == to.PortId);
         if (output is null || input is null)
         {
@@ -561,7 +588,7 @@ public sealed partial class EditorModel
     }
 
     private PortDescriptor? OutputOf(PortAddress from) =>
-        Find(from.WidgetId)?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
+        Find(from.WidgetId)?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
 
     /// <summary>Snaps a canvas coordinate to the grid.</summary>
     /// <param name="value">The coordinate.</param>

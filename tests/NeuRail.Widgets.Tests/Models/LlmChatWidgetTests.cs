@@ -144,7 +144,7 @@ public sealed class LlmChatWidgetTests
     {
         var descriptor = WidgetDescriptor.Create<LlmChatWidget>();
 
-        Assert.Equal(("flowchemy.llm-chat", "LLM Chat", "Models", "SmartToy"), (descriptor.TypeId, descriptor.Name, descriptor.Category, descriptor.Icon));
+        Assert.Equal(("flowchemy.llm-chat", "LLM Chat", "Think", "SmartToy"), (descriptor.TypeId, descriptor.Name, descriptor.Category, descriptor.Icon));
         Assert.Equal(("prompt", "text", true), (descriptor.Inputs[0].Id, descriptor.Inputs[0].DataType, descriptor.Inputs[0].Required));
         Assert.Equal(("response", "text"), (descriptor.Outputs[0].Id, descriptor.Outputs[0].DataType));
         Assert.Equal(

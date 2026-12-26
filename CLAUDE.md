@@ -45,6 +45,7 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 - Media help files: `dotnet run scripts/make-storyboard-template.cs` (rewrites `docs/help/storyboard-template.docx`), `dotnet run scripts/make-media-demo.cs <folder>` (the steering demo's files)
 - Ontology demo files: `dotnet run scripts/make-ontology-demo.cs <folder>` (`hr.db`, `hr-60.db`, `people.csv`, `photos/`, `hr.ontology.yaml`, `big.ontology.yaml`; `staff.db`, `staff-changed.db`, `staff-retyped.db` and `contacts.csv` for the Ontology button)
 - Claude demo files: `dotnet run scripts/make-claude-demo.cs <folder>` (`claude-demo.flowchemy.json`, `tools/find_order.ps1`, `tools/add_note.ps1`, `notes.txt`, `README.md`; no key in any file), then follow `docs/help/claude-demo.md`
+- Bonus demo files: `dotnet run scripts/make-bonus-demo.cs <folder>` (`hr.db`, `bonus.xlsx`, `hr_bonus.ontology.yaml`, `bonus-demo.flowchemy.json`, `bonus-by-department.flowchemy.json`, `README.md`; no key in any file), then follow the folder's `README.md`
 - GitHub: `gh` (pull requests, CI runs, issues). Once per machine: `gh auth login` (HTTPS), then `gh auth setup-git`, so Git and TortoiseGit sign in through `gh`
 
 Keep this section true: when a command changes, update it in the same change.

@@ -1,0 +1,24 @@
+.project-variables {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.variable {
+    display: grid;
+    grid-template-columns: 2fr 1.3fr 3fr auto;
+    gap: 8px;
+    align-items: start;
+    width: 100%;
+}
+
+.variable ::deep .mud-input-control {
+    margin: 0;
+}
+
+@media (max-width: 600px) {
+    .variable {
+        grid-template-columns: 1fr auto;
+    }
+}

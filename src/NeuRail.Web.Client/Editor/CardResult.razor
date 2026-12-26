@@ -1,0 +1,15 @@
+@* Show as result (R9.4): a switch on every widget with an output, and the name its result shows under. *@
+<div class="card-result nodrag">
+    <label class="switch" title="Shows what this widget gives in the run's results. Without a choice of yours, it shows when nothing is linked to its main output.">
+        <input type="checkbox" checked="@Shows" @onchange="Toggle" id="@($"{Node.Id}-shows-result")" />
+        Show as result
+    </label>
+    @if (Shows)
+    {
+        @foreach (var (port, label, name) in Names)
+        {
+            <input class="result-name" value="@name" placeholder="@label" maxlength="@ResultSettings.MaxNameLength" aria-label="@($"Name of the result of {Node.DisplayName}{(port is null ? string.Empty : $", {label}")}")"
+                   @onchange="args => Session.Model.SetResultName(Node.Id, port, args.Value?.ToString())" @key="@(port ?? string.Empty)" />
+        }
+    }
+</div>

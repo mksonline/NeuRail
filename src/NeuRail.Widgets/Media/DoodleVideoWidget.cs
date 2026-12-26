@@ -1,6 +1,7 @@
 using System.Text;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Rendering.Doodle;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
@@ -20,7 +21,7 @@ namespace NeuRail.Widgets.Media;
 /// storyboard adds an intro, an outro, extra scenes and SPECIAL instructions. Every choice is rule-based (no model): which
 /// part a sentence talks about is a decision the user can correct in the Decisions tab.
 /// </summary>
-[Widget(TypeId, "Doodle Video", "Media", Icon = "Movie", Keywords = "whiteboard, animation, video, captions, voice", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
+[Widget(TypeId, "Video", WidgetCategories.Shape, PublishesResult = true, Icon = "Movie", Keywords = "whiteboard, animation, captions, voice, doodle video", Version = 2, DraftProfile = "960×540 at 15 fps, simplified strokes, local voice, no music, sampled scenes",
     Description = "Makes a whiteboard video with a voice and captions from a deck package, drawing each point as it is said.")]
 [Requires("ffmpeg", Purpose = "Encodes the video.", Alternative = "Install FFmpeg on the server and put it on the PATH.")]
 [Requires("local-voice", Optional = true, Purpose = "The local voice: the system voices on Windows, Flite on Linux.", Alternative = "Choose an OpenAI-compatible speech credential as the Voice source.")]
@@ -458,7 +459,7 @@ public sealed class DoodleVideoWidget : WidgetBase
         var hasFile = !string.IsNullOrWhiteSpace(VideoStoryboard);
         if (hasFile && linked is not null)
         {
-            const string message = "Doodle Video got both a video storyboard file and video storyboard text.";
+            const string message = "Video got both a video storyboard file and video storyboard text.";
             const string recommendation = "Clear the Video storyboard file, or unlink Video storyboard text.";
             context.ReportIssue(ValidationIssue.Error(IssueCodes.StoryboardMissing, message, recommendation));
             throw new WidgetException(message, recommendation) { Code = IssueCodes.StoryboardMissing };
@@ -479,7 +480,7 @@ public sealed class DoodleVideoWidget : WidgetBase
 
         if (read.Document.Kind != StoryboardKind.Video)
         {
-            findings.Error(0, IssueCodes.StoryboardSyntax, $"This is a {read.Document.Kind.ToString().ToUpperInvariant()} storyboard; Doodle Video reads VIDEO storyboards.", "Start the storyboard with the line VIDEO, or link it to the widget it was written for.");
+            findings.Error(0, IssueCodes.StoryboardSyntax, $"This is a {read.Document.Kind.ToString().ToUpperInvariant()} storyboard; Video reads VIDEO storyboards.", "Start the storyboard with the line VIDEO, or link it to the widget it was written for.");
         }
 
         return read.Document;

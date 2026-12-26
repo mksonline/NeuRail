@@ -33,7 +33,7 @@ public sealed class SaveToStoreWidgetTests
     {
         var descriptor = WidgetDescriptor.Create(typeof(SaveToStoreWidget));
 
-        Assert.Equal(("flowchemy.save-to-store", "Outputs"), (descriptor.TypeId, descriptor.Category));
+        Assert.Equal(("flowchemy.save-to-store", "Shape"), (descriptor.TypeId, descriptor.Category));
         Assert.Equal([("text", "text", false, false), ("files", "file", false, true)], descriptor.Inputs.Select(port => (port.Id, port.DataType, port.Required, port.Multiple)));
         Assert.Equal(["savedPath"], descriptor.Outputs.Select(port => port.Id));
         Assert.Equal(

@@ -6,8 +6,12 @@ using System.Text.Json.Nodes;
 using NeuRail.Core.Descriptors;
 using NeuRail.Core.Expressions;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Model;
 using NeuRail.Core.References;
+using NeuRail.Core.Security;
+using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Widgets;
 
 namespace NeuRail.Engine;
@@ -16,20 +20,25 @@ namespace NeuRail.Engine;
 /// One run's references (DEC-031): it fills <c>$var:</c> in text and key/value properties, evaluates Expression
 /// properties (R1.49) and, for properties that send their value to a server, fills <c>$api:</c> in last, after asking
 /// <see cref="IWorkspaceReferences"/> for each key with its target host (R1.51). Runtime variables that Set Variable
-/// writes (<see cref="IWidgetContext.SetVariable"/>) hide static ones until the run ends. Key values it fills in are
+/// and Variables write hide static ones until the run ends; of those, the project's come before the workspace's (DEC-161). Key values it fills in are
 /// kept so the run can redact them from what it shows.
 /// </summary>
-internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyList<AnalyzedWidget> widgets, Dictionary<(string WidgetId, string PortId), object> outputs)
+internal sealed class RunReferences(
+    IWorkspaceReferences? workspace,
+    IReadOnlyList<AnalyzedWidget> widgets,
+    Dictionary<(string WidgetId, string PortId), object> outputs,
+    IReadOnlyDictionary<string, string> projectVariables) : IVariableScopes
 {
-    /// <summary>The longest value a runtime variable may hold, as for static variables.</summary>
-    public const int MaxVariableLength = 4000;
-
     private readonly IReadOnlyList<AnalyzedWidget> _widgets = widgets;
     private readonly Dictionary<(string WidgetId, string PortId), object> _outputs = outputs;
     private readonly Dictionary<string, string> _runtime = new(ReferenceNames.Comparer);
     private readonly HashSet<string> _secrets = new(StringComparer.Ordinal);
-    private IReadOnlyDictionary<string, string>? _static;
+    private readonly Dictionary<string, string> _project = new(projectVariables, ReferenceNames.Comparer);
+    private Dictionary<string, string>? _workspace;
     private (string Item, int Index, ReferenceSyntax? Reference)? _loop;
+
+    // What variables and the item have added to the current widget's properties so far, all of them together.
+    private long _filledLength;
 
     /// <summary>
     /// Starts one item of a frame (DEC-074): until <see cref="LeaveItem"/>, expressions read <c>item</c> and
@@ -49,7 +58,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     /// <summary>Sets a runtime variable.</summary>
     /// <exception cref="ArgumentException">The name isn't valid.</exception>
     /// <exception cref="WidgetException">The value is too long or holds a reference.</exception>
-    public void SetVariable(string name, string value)
+    public void SetVariable(string name, string value, VariableType type = VariableType.Text)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(value);
@@ -58,10 +67,11 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             throw new ArgumentException($"\"{name}\" isn't a valid variable name.", nameof(name));
         }
 
-        if (value.Length > MaxVariableLength)
+        var most = VariableTypes.MaxLengthOf(type);
+        if (value.Length > most)
         {
             throw new WidgetException(
-                $"The value for {name} has {value.Length:N0} characters; a variable holds at most {MaxVariableLength:N0}.",
+                $"The value for {name} has {value.Length:N0} characters; a variable holds at most {most:N0}.",
                 "Shorten the value, or keep the text in a step's output instead.");
         }
 
@@ -74,6 +84,55 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
 
         _runtime[name] = value;
     }
+
+    /// <inheritdoc />
+    public async ValueTask<string?> FindAsync(VariableSource source, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        switch (source)
+        {
+            case VariableSource.Project:
+                return _project.GetValueOrDefault(name);
+            case VariableSource.Workspace:
+                await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+                return _workspace!.GetValueOrDefault(name);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(source), source, "Only the project and the workspace keep variables.");
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<string> FillAsync(string text, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!ReferenceSyntax.Variable.HasReferences(text))
+        {
+            return text;
+        }
+
+        await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+        var filled = new StringBuilder();
+        foreach (var token in ReferenceSyntax.Variable.Tokenize(text))
+        {
+            // Stopped while it is built: a short text can name a long variable thousands of times.
+            if (filled.Length > VariableTypes.MaxLongLength)
+            {
+                throw new WidgetException($"With its variables filled in, the text is longer than {VariableTypes.MaxLongLength:N0} characters.", "Use fewer or shorter variables in it.");
+            }
+
+            filled.Append(token.Kind switch
+            {
+                ReferenceTokenKind.Text => text.Substring(token.Start, token.Length),
+                ReferenceTokenKind.Reference when TryGetVariable(token.Name!, out var value) => value,
+                ReferenceTokenKind.Reference => throw new WidgetException($"The variable {token.Name} has no value: it doesn't exist and nothing set it before.", MissingAdvice),
+                _ => throw new WidgetException("$var: needs a variable name right after it.", "Write $var:Name."),
+            });
+        }
+
+        return filled.ToString();
+    }
+
+    private const string MissingAdvice = "Add it to Variables, to the project's Configuration or to the Variables page, or set it with a Set Variable that runs earlier.";
 
     /// <summary>
     /// Stamps the assistants, credentials and ontologies the widget's properties name (see
@@ -106,6 +165,53 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         return stamps;
     }
 
+    /// <summary>
+    /// Fills the name a result is shown under (R9.4): <c>$var:</c> and, inside a frame's item, <c>{{item}}</c> and
+    /// <c>{{index}}</c>. A name is only shown, so what has no value stays as written and never fails the step; an API key
+    /// is never filled in.
+    /// </summary>
+    /// <param name="name">The name, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the read of the variables.</param>
+    /// <returns>The filled name, or <see langword="null"/> for none.</returns>
+    public async Task<string?> FillNameAsync(string? name, CancellationToken cancellationToken)
+    {
+        if (name is null)
+        {
+            return null;
+        }
+
+        if (ReferenceSyntax.Variable.HasReferences(name))
+        {
+            await LoadStaticAsync(cancellationToken).ConfigureAwait(false);
+            name = string.Concat(ReferenceSyntax.Variable.Tokenize(name).Select(token =>
+                token.Kind == ReferenceTokenKind.Reference && TryGetVariable(token.Name!, out var value) ? ShortName(value) : name.Substring(token.Start, token.Length)));
+        }
+
+        return ShortName(_loop is { } loop ? FillLoop(name, loop with { Item = ShortName(loop.Item) }) : name);
+    }
+
+    // A name is shown on one line and kept with every run, so what fills it is cut like a name typed in full; masked
+    // first, since half a secret no longer looks like one.
+    private string ShortName(string text)
+    {
+        if (text.Length <= ResultSettings.MaxNameLength)
+        {
+            return text;
+        }
+
+        text = SecretText.Redact(text, Secrets);
+        return text.Length <= ResultSettings.MaxNameLength ? text : StepReport.Cut(text, ResultSettings.MaxNameLength - 1);
+    }
+
+    private static string FillLoop(string text, (string Item, int Index, ReferenceSyntax? Reference) loop)
+    {
+        var number = (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return text
+            .Replace("{{index}}", number, StringComparison.Ordinal)
+            .Replace("{{round}}", number, StringComparison.Ordinal)
+            .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
+    }
+
     /// <summary>Fills a widget's properties in.</summary>
     /// <returns>
     /// The properties with variables and expressions filled in (for the cache key), the same with keys filled in too (to
@@ -119,6 +225,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             return new FillResult(source, source, false, null);
         }
 
+        _filledLength = 0;
         var filled = (JsonObject)source.DeepClone();
         var keyed = new List<PropertyDescriptor>();
         var parameters = new List<BoundParameter>();
@@ -239,6 +346,11 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                         "Put the widget inside a For Each frame, or remove the fill.");
                 }
 
+                if (Fills(widget, property, ItemLength(bound, loop.Item)) is { } tooLong)
+                {
+                    return tooLong;
+                }
+
                 bound = bound
                     .Replace("{{index}}", (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
                     .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
@@ -351,11 +463,12 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                 "Remove the reference from the item's data, or read the item through an input instead."));
         }
 
-        var number = (loop.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var filled = text
-            .Replace("{{index}}", number, StringComparison.Ordinal)
-            .Replace("{{round}}", number, StringComparison.Ordinal)
-            .Replace("{{item}}", loop.Item, StringComparison.Ordinal);
+        if (Fills(widget, property, ItemLength(text, loop.Item)) is { } tooLong)
+        {
+            return (null, tooLong);
+        }
+
+        var filled = FillLoop(text, loop);
         return (filled == text ? null : filled, null);
     }
 
@@ -397,6 +510,32 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         return null;
     }
 
+    // The longest a widget's properties may get together by what is filled in, as long as its whole output may be by default.
+    private const int MaxFilledLength = 1_000_000;
+
+    // Counted before the text is built: a short text can name a long variable, or the item, thousands of times.
+    private Failure? Fills(AnalyzedWidget widget, PropertyDescriptor property, long length)
+    {
+        _filledLength += length;
+        return _filledLength <= MaxFilledLength ? null : Fail(
+            widget,
+            property,
+            IssueCodes.InvalidPropertyValue,
+            $"\"{property.Label}\" is too long with its variables and items filled in: a widget's settings take at most {MaxFilledLength:N0} characters of them.",
+            "Use fewer or shorter variables and items in it.");
+    }
+
+    private static long ItemLength(string text, string item)
+    {
+        long times = 0;
+        for (var at = text.IndexOf("{{item}}", StringComparison.Ordinal); at >= 0; at = text.IndexOf("{{item}}", at + 8, StringComparison.Ordinal))
+        {
+            times++;
+        }
+
+        return times * item.Length;
+    }
+
     /// <summary>The text with <c>$var:</c> filled in, or <see langword="null"/> when it has no variables, or the failure.</summary>
     private async Task<(string? Value, Failure? Failure)> FillVariablesAsync(
         AnalyzedWidget widget, PropertyDescriptor property, string text, CancellationToken cancellationToken)
@@ -425,7 +564,12 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
                             property,
                             IssueCodes.VariableNotFound,
                             $"\"{property.Label}\" uses the variable {token.Name}, which has no value: it doesn't exist and no earlier step set it.",
-                            "Add it on the Variables page, or set it with a Set Variable widget that runs earlier."));
+                            MissingAdvice));
+                    }
+
+                    if (Fills(widget, property, value.Length) is { } tooLong)
+                    {
+                        return (null, tooLong);
                     }
 
                     result.Append(value);
@@ -443,9 +587,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             return true;
         }
 
-        if (_static is not null && _static.FirstOrDefault(pair => ReferenceNames.Comparer.Equals(pair.Key, name)) is { Key: not null } found)
+        if (_project.TryGetValue(name, out value!) || _workspace?.TryGetValue(name, out value!) == true)
         {
-            value = found.Value;
             return true;
         }
 
@@ -454,9 +597,8 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     }
 
     private async Task LoadStaticAsync(CancellationToken cancellationToken) =>
-        _static ??= workspace is null
-            ? new Dictionary<string, string>()
-            : await workspace.GetVariablesAsync(cancellationToken).ConfigureAwait(false);
+        _workspace ??= new Dictionary<string, string>(
+            workspace is null ? [] : await workspace.GetVariablesAsync(cancellationToken).ConfigureAwait(false), ReferenceNames.Comparer);
 
     private static string? TargetHost(JsonObject properties, PropertyDescriptor property) =>
         property.TargetHostProperty is { } target
@@ -512,7 +654,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
     private static Failure Fail(AnalyzedWidget widget, PropertyDescriptor property, string code, string message, string? recommendation) =>
         new(property.Id, code, $"{widget.Label}: {message}", recommendation);
 
-    /// <summary>The result of <see cref="FillAsync"/>.</summary>
+    /// <summary>The result of filling a widget's properties in.</summary>
     /// <param name="Filled">The properties with variables and expressions filled in; never key values.</param>
     /// <param name="Bound">The properties to bind: <paramref name="Filled"/> with keys filled in.</param>
     /// <param name="UsesKeys">Whether a key was asked for, so the step mustn't be cached.</param>
@@ -568,7 +710,7 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
             value = null;
             var widget = references._widgets.FirstOrDefault(each => string.Equals(each.Id, step, StringComparison.OrdinalIgnoreCase))
                 ?? references._widgets.FirstOrDefault(each => string.Equals(each.Label, step, StringComparison.OrdinalIgnoreCase));
-            var port = widget?.Descriptor.Outputs.FirstOrDefault(each => string.Equals(each.Id, field, StringComparison.OrdinalIgnoreCase));
+            var port = widget?.Outputs.FirstOrDefault(each => string.Equals(each.Id, field, StringComparison.OrdinalIgnoreCase));
             if (widget is null || port is null || !references._outputs.TryGetValue((widget.Id, port.Id), out var output))
             {
                 return false;

@@ -85,7 +85,7 @@ public sealed class LeadRunApiTests : IAsyncLifetime
         };
         return confidentialInto is null ? workflow : workflow with
         {
-            Widgets = [.. workflow.Widgets, Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" })],
+            Widgets = [.. workflow.Widgets, Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" })],
             Links = [.. workflow.Links, new Link("loader.documents", $"{confidentialInto}.context")],
         };
     }

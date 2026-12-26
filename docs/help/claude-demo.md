@@ -51,7 +51,7 @@ The project **Claude demo** has three workflows. **Check** on each should find n
 ## 6. Run them
 | Workflow | Do | You should see |
 |---|---|---|
-| **1 Claude in LLM Chat** | **Run** | Claude's answer in the Text Output, and the Claude step shows its tokens, in and out. |
+| **1 Claude in LLM Chat** | **Run** | "Claude's answer" under Results, and the Claude step shows its tokens, in and out. |
 | **2 An agent with tools** | **Run**. The first time, the project shows the two scripts: read them and **Confirm and run**. | The terminal shows the call to `find_order` with `1042` and what came back, with no question. Then the run waits and shows `add_note` with the exact number and note: **Allow once**. `notes.txt` has a new line, and the answer says what the agent found and did. Run again and **Refuse**: no line is written, and the agent says what is missing. |
 | **3 A lead with helpers** | **Run**, and **Allow once** when the Note writer asks. | The terminal shows each task with the helper it went to. The Order clerk uses `find_order`; the Note writer asks, on its own card, before `add_note`. The cards show tasks, calls and tokens, and the answer says who did what. |
 

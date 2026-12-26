@@ -218,7 +218,7 @@ public sealed class ToolApiTests : IAsyncLifetime
         Assert.True(python.Found);
         Assert.Contains("Run Tool", python.Widgets);
         Assert.Contains("Hello World / Main", python.Workflows);
-        Assert.Contains("Document Loader", environment.Components.Single(component => component.Id == "ocr").Widgets);
+        Assert.Contains("Data Source", environment.Components.Single(component => component.Id == "ocr").Widgets);
         Assert.DoesNotContain(environment.Components, component => component.Command is { } command && command.Contains('/', StringComparison.Ordinal));
     }
 
@@ -241,7 +241,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_UnknownToolOrStore_StopsWithFch5012AndFch5013()
     {
-        var events = await RunAsync(Workflow(RunTool("Nope"), Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Missing" })));
+        var events = await RunAsync(Workflow(RunTool("Nope"), Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Missing" })));
 
         var codes = Refusal(events).Select(issue => issue.Code).ToList();
         Assert.Contains(IssueCodes.ToolNotFound, codes);
@@ -257,7 +257,7 @@ public sealed class ToolApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, store.StatusCode);
         var tool = await CreateAsync(Input() with { AllowNetwork = true });
         await _client.PostAsJsonAsync($"api/v1/projects/{_projectId}/tool-confirmations", new ToolConfirmationDto([new(tool.Id, tool.ScriptHash)]), Ct);
-        var workflow = Workflow(Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }), RunTool("Count")) with
+        var workflow = Workflow(Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }), RunTool("Count")) with
         {
             Links = [new Link("loader.documents", "tool.inputs")],
         };
@@ -274,7 +274,7 @@ public sealed class ToolApiTests : IAsyncLifetime
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
         await CreateStoreAsync("Shared", Sensitivity.Internal);
         var workflow = Workflow(
-                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Shared", ["path"] = "copy.md" })) with
         {
             Links = [new Link("loader.documents", "save.text")],
@@ -294,7 +294,7 @@ public sealed class ToolApiTests : IAsyncLifetime
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
         await CreateStoreAsync("Vault", Sensitivity.Confidential);
         var workflow = Workflow(
-                Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+                Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
                 Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Vault", ["path"] = "copy.md" })) with
         {
             Links = [new Link("loader.documents", "save.text")],
@@ -310,7 +310,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     {
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
         var workflow = Workflow(
-            Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+            Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
             Node("keep", "flowchemy.set-variable", new JsonObject { ["name"] = "Copy", ["value"] = "steps.loader.documents" }),
             Node("send", "flowchemy.http-request", new JsonObject { ["url"] = "https://example.com/?q=$var:Copy" }));
 
@@ -325,7 +325,7 @@ public sealed class ToolApiTests : IAsyncLifetime
     {
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
         var workflow = Workflow(
-            Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" }),
+            Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" }),
             Node("keep", "flowchemy.set-variable", new JsonObject { ["name"] = "Topic", ["value"] = "'news'" }),
             Node("send", "flowchemy.http-request", new JsonObject { ["url"] = "https://example.com/?q=$var:Topic" }));
 
@@ -454,7 +454,7 @@ public sealed class ToolsWithoutIsolationApiTests : IAsyncLifetime
         {
             Widgets =
             [
-                new WidgetNode { Id = "loader", Type = "flowchemy.document-loader", Version = 1, Position = new Position(0, 0), Properties = new JsonObject { ["store"] = "$store:Secret" } },
+                new WidgetNode { Id = "loader", Type = "flowchemy.data-source", Version = 1, Position = new Position(0, 0), Properties = new JsonObject { ["store"] = "$store:Secret" } },
                 new WidgetNode { Id = "tool", Type = "flowchemy.run-tool", Version = 1, Position = new Position(0, 0), Properties = new JsonObject { ["tool"] = "Count" } },
             ],
             Links = [new Link("loader.documents", "tool.inputs")],

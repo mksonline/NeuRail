@@ -40,6 +40,9 @@ public sealed class EditorSession
     /// <summary>Gets the project id.</summary>
     public Guid ProjectId { get; }
 
+    /// <summary>The widget panel's open groups; empty when a project loads, so every group is collapsed (R9.15).</summary>
+    public ISet<string> OpenGroups { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Starts "Run to here" on a widget (DEC-091): the page that shows this session sets it, and a card's button calls it
     /// with its widget id. <see langword="null"/> while no page runs this session's workflow.
@@ -395,6 +398,14 @@ public sealed class EditorSession
     {
         Credentials = credentials;
         Files = files;
+        Model.Names = names;
+        Raise();
+    }
+
+    /// <summary>Sets the names widgets can refer to, as after the project's variables changed.</summary>
+    /// <param name="names">The names.</param>
+    public void SetNames(WorkspaceNames names)
+    {
         Model.Names = names;
         Raise();
     }

@@ -156,6 +156,7 @@ internal sealed class TableFileReader(StoreFileReader files)
         {
             Hints = [ColumnType.Text, ColumnType.Text, ColumnType.Text],
             Truncated = isCut || items.Count > maxRows,
+            TotalRows = isCut ? null : items.Count,
         };
 
         object?[] Row(StoreItem item)
@@ -172,9 +173,13 @@ internal sealed class TableFileReader(StoreFileReader files)
 
         // The header, the rows kept and one more, to know whether the file had more.
         var rows = CsvDocumentParser.Parse(raw, separator, ParserLimits.MaxCharacters, maxRows + 2);
+        var isCut = rows.Count - 1 > maxRows;
         return rows.Count == 0 ? null : new TableFile(path, path, rows[0], [.. rows.Skip(1).Take(maxRows).Select(row => row.Cast<object?>().ToArray())])
         {
-            Truncated = rows.Count - 1 > maxRows,
+            Truncated = isCut,
+
+            // The text is in memory whole, so the rows past the cap are counted, not kept (R9.3).
+            TotalRows = isCut ? CsvDocumentParser.CountRows(raw, separator) - 1 : null,
         };
     }
 }

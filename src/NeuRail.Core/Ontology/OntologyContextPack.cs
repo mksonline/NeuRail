@@ -119,12 +119,25 @@ public static class OntologyContextPackBuilder
     /// <param name="question">The question.</param>
     /// <param name="budgetTokens">The budget, in tokens; at least 100.</param>
     /// <returns>The pack.</returns>
-    public static OntologyContextPack Build(OntologyDocument document, string question, int budgetTokens = DefaultBudgetTokens)
+    public static OntologyContextPack Build(OntologyDocument document, string question, int budgetTokens = DefaultBudgetTokens) =>
+        Build(document, Touched(document ?? throw new ArgumentNullException(nameof(document)), question), budgetTokens);
+
+    /// <summary>
+    /// The context pack of the things a model may know about (R9.2): for a widget that reads data, the things it can
+    /// read, so the model is told of nothing else. A link is in the pack only when both its ends are.
+    /// </summary>
+    /// <param name="document">The ontology.</param>
+    /// <param name="things">The things to tell of; those that aren't confirmed things of the ontology are left out.</param>
+    /// <param name="budgetTokens">The budget, in tokens; at least 100.</param>
+    /// <returns>The pack, with its things in the ontology's order.</returns>
+    public static OntologyContextPack Build(OntologyDocument document, IReadOnlyCollection<string> things, int budgetTokens = DefaultBudgetTokens)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(things);
         ArgumentOutOfRangeException.ThrowIfLessThan(budgetTokens, 100);
-        var things = Touched(document, question);
-        var links = Links(document, things);
+        var told = things.ToHashSet(StringComparer.Ordinal);
+        things = [.. document.Classes.Where(pair => pair.Value.IsConfirmed && told.Contains(pair.Key)).Select(pair => pair.Key)];
+        var links = Links(document, [.. things]);
         var budget = budgetTokens * CharactersPerToken;
         var text = new StringBuilder("Data the question may need (confirmed by people; anything else is unknown):");
         if (document.Name is { Length: > 0 } name)
@@ -156,20 +169,29 @@ public static class OntologyContextPackBuilder
             text.Append("\n(More was left out to fit.)");
         }
 
-        return new OntologyContextPack(text.ToString(), things, links, truncated);
+        return new OntologyContextPack(text.ToString(), [.. things], links, truncated);
     }
 
     /// <summary>
-    /// The reads for the things a pack names (spec §5.6): one per thing that says where it lives, through the sources
-    /// linked to the widget when <paramref name="sources"/> is given, each read under the ontology so only confirmed
-    /// details come back.
+    /// The reads for the things a question touches (spec §5.6): one per thing that says where it lives, each read under
+    /// the ontology so only confirmed details come back.
+    /// <para>
+    /// With <paramref name="sources"/>, a thing is read only when its own table, file or sheet is linked (R9.1): one of
+    /// them names it, as <see cref="OntologyQueryRule.ReadOf"/> takes a table for a thing's (two schemas must agree, and a
+    /// name that fits two tables fits none). A link to another table of the same source opens nothing, and neither does
+    /// one that reads a query (<see cref="TableSource.Query"/>). The read is then of the linked table as its link writes
+    /// it, so no table is asked for that wasn't linked.
+    /// </para>
     /// </summary>
     /// <param name="document">The ontology.</param>
-    /// <param name="things">The things, such as a pack's.</param>
-    /// <param name="sources">The sources linked to the widget, or <see langword="null"/> to allow every source the ontology names.</param>
+    /// <param name="things">The things, such as those a question touches.</param>
+    /// <param name="sources">The tables linked to the widget, or <see langword="null"/> to allow every table the ontology names.</param>
     /// <param name="ontology">The ontology's workspace name, which the read checks against; <see langword="null"/> for the sources' own.</param>
     /// <param name="maxRows">The most rows per read.</param>
-    /// <returns>The reads, and the things that can't be read with the reason.</returns>
+    /// <returns>
+    /// The reads, and one reason per thing that can't be read, in the order of <paramref name="things"/>: the thing, then
+    /// why. A reason is one line, whatever the ontology's names hold, since it is shown and may reach a model.
+    /// </returns>
     public static (IReadOnlyList<OntologyPlannedRead> Reads, IReadOnlyList<string> Skipped) Reads(
         OntologyDocument document, IEnumerable<string> things, IReadOnlyCollection<TableSource>? sources, string? ontology, int maxRows)
     {
@@ -181,41 +203,43 @@ public static class OntologyContextPackBuilder
         {
             if (document.Classes.Find(thing) is not { } definition || !definition.IsConfirmed)
             {
-                skipped.Add($"{thing}: not confirmed");
+                skipped.Add($"{Shown(thing)}: not confirmed");
                 continue;
             }
 
             if (definition.Annotation(OntologyAnnotations.Source) is not { Length: > 0 } source || definition.Annotation(OntologyAnnotations.Table) is not { Length: > 0 } table)
             {
-                skipped.Add($"{thing}: no source or table");
+                skipped.Add($"{Shown(thing)}: no source or table");
                 continue;
             }
 
-            var linked = sources?.FirstOrDefault(each => string.Equals(each.Source, source, StringComparison.OrdinalIgnoreCase));
+            var linked = sources?.FirstOrDefault(each => Opens(document, each, thing));
             if (sources is not null && linked is null)
             {
-                skipped.Add($"{thing}: its source {source} isn't linked");
+                skipped.Add($"{Shown(thing)}: its table {Shown(table)} in {Shown(source)} isn't linked{SheetHint(sources, source, table)}");
                 continue;
             }
 
             var name = linked?.Ontology ?? ontology;
             if (string.IsNullOrWhiteSpace(name))
             {
-                skipped.Add($"{thing}: no ontology to check the read against");
+                skipped.Add($"{Shown(thing)}: no ontology to check the read against");
                 continue;
             }
 
             var columns = Columns(document, thing);
             if (columns.Count == 0)
             {
-                skipped.Add($"{thing}: no confirmed details");
+                skipped.Add($"{Shown(thing)}: no confirmed details");
                 continue;
             }
 
-            var query = QueryFor(source, table, maxRows);
+            // Through the link as it is written: what was linked is what is asked for.
+            var (from, read) = linked is null ? (source, table) : (linked.Source, linked.Table!);
+            var query = QueryFor(from, read, maxRows);
             if (query is null)
             {
-                skipped.Add($"{thing}: only CSV files, Excel sheets and folders are read as tables");
+                skipped.Add($"{Shown(thing)}: only CSV files, Excel sheets and folders are read as tables");
                 continue;
             }
 
@@ -224,16 +248,39 @@ public static class OntologyContextPackBuilder
                 source,
                 query with { Ontology = name, Thing = thing, Name = thing, Floor = Floor(sources, source) },
                 document.ValuesOf(thing) is not null
-                    ? string.Create(CultureInfo.InvariantCulture, $"SELECT DISTINCT {columns[0]} FROM {table} (at most {maxRows} values)")
-                    : string.Create(CultureInfo.InvariantCulture, $"SELECT {string.Join(", ", columns)} FROM {table} (at most {maxRows} rows, confirmed details only)")));
+                    ? string.Create(CultureInfo.InvariantCulture, $"SELECT DISTINCT {columns[0]} FROM {read} (at most {maxRows} values)")
+                    : string.Create(CultureInfo.InvariantCulture, $"SELECT {string.Join(", ", columns)} FROM {read} (at most {maxRows} rows, confirmed details only)")));
         }
 
         return (reads, skipped);
     }
 
+    // A link opens a thing when a read of the linked table itself, for that thing, is one the ontology's own rule takes:
+    // the rule that checks the read where it runs, never a looser comparison (OntologyTableKey finds labels, and says
+    // itself that it doesn't say what may be read). A link that reads a query names no table, so it opens no thing.
+    // A database's table has a schema at most: a name with another database in it is no table a read takes.
+    // A source is a store's reference or a credential's name, never a text with a reference somewhere in it.
+    private static bool Opens(OntologyDocument document, TableSource linked, string thing) =>
+        linked.Query is null && linked.Table is { Length: > 0 } table
+        && (linked.IsFile || table.Split('.').Length <= 2)
+        && string.Equals(SourceOf(linked.Source), linked.Source, StringComparison.Ordinal)
+        && new OntologyQueryRule(document, linked.Source).ReadOf(table, thing) is not null;
+
+    // A source as a read names it: the one store a text refers to, or the credential's name.
+    private static string SourceOf(string source) =>
+        ReferenceSyntax.Store.ReferencedNames(source) is [var store] ? ReferenceSyntax.Store.Reference(store) : source;
+
+    // A workbook linked with no sheet named is read by its first sheet, and only the file knows which that is.
+    private static string SheetHint(IReadOnlyCollection<TableSource> sources, string source, string table) =>
+        SheetPath.Split(table) is { Sheet: not null, Path: var path }
+        && sources.Any(each => each.Query is null && string.Equals(each.Table, path, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(SourceOf(each.Source), SourceOf(source), StringComparison.OrdinalIgnoreCase))
+            ? " (a Data Table reads the workbook with no sheet named: name the sheet)"
+            : string.Empty;
+
     // Two Data Tables on one source may set different floors: the stricter one holds for every read of it.
     private static Sensitivity? Floor(IReadOnlyCollection<TableSource>? sources, string source) =>
-        sources?.Where(each => string.Equals(each.Source, source, StringComparison.OrdinalIgnoreCase)).Max(each => each.Floor);
+        sources?.Where(each => string.Equals(SourceOf(each.Source), SourceOf(source), StringComparison.OrdinalIgnoreCase)).Max(each => each.Floor);
 
     /// <summary>
     /// How a thing's table is read, as <c>neurail.source</c> and <c>neurail.table</c> name it: a database table, or a CSV
@@ -282,6 +329,9 @@ public static class OntologyContextPackBuilder
     private static string Alias(string alias) => Cut(alias, OntologyLimits.MaxNameLength);
 
     private static string Cut(string text, int length) => text.Length <= length ? text : string.Concat(text.AsSpan(0, length - 1), "…");
+
+    // A name of the ontology as a reason shows it: one line of a name's length, so it can't write lines of its own.
+    private static string Shown(string name) => OneLine(Cut(name, OntologyLimits.MaxNameLength));
 
     private static string OneLine(string text) =>
         OntologyNames.IsOneLine(text) ? text : string.Concat(text.Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c));

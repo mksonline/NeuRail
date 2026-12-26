@@ -107,6 +107,7 @@ public sealed class FolderReadTests : IAsyncLifetime
 
         Assert.Single(table.Rows);
         Assert.True(table.Truncated);
+        Assert.True(table.TotalRows > 1);
     }
 
     [Fact]

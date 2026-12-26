@@ -1,6 +1,7 @@
 using System.Text;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
 using NeuRail.Core.Validation;
@@ -16,7 +17,7 @@ namespace NeuRail.Widgets.Outputs;
 /// formula (starting with <c>=</c>, <c>+</c>, <c>-</c>, <c>@</c>, a tab or a carriage return) get a leading <c>'</c>
 /// (CSV injection). Save to Store delivers the file to a store.
 /// </summary>
-[Widget(TypeId, "Spreadsheet Writer", "Outputs", Icon = "GridOn", Keywords = "excel, xlsx, csv, workbook, sheet, export", Version = 2,
+[Widget(TypeId, "Spreadsheet", WidgetCategories.Shape, Icon = "GridOn", Keywords = "excel, xlsx, csv, workbook, sheet, export, spreadsheet writer", Version = 2,
     Description = "Makes an Excel workbook (a sheet per table) or a CSV file of tables, kept in the workspace. Link Save to Store to deliver it.")]
 public sealed class SpreadsheetWriterWidget : WidgetBase
 {
@@ -70,18 +71,18 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
         var linked = context.GetAll(Tables).Where(table => table is not null).ToList();
         if (linked.Count == 0)
         {
-            throw new WidgetException("Spreadsheet Writer got no table.", "Link a table, such as Calculate's result.");
+            throw new WidgetException("Spreadsheet got no table.", "Link a table, such as Calculate's result.");
         }
 
         if (linked.Count > MaxTables)
         {
-            throw new WidgetException($"Spreadsheet Writer saves at most {MaxTables} tables in a file; {linked.Count} are linked.", "Link fewer tables, or use two Spreadsheet Writers.");
+            throw new WidgetException($"Spreadsheet saves at most {MaxTables} tables in a file; {linked.Count} are linked.", "Link fewer tables, or use two Spreadsheets.");
         }
 
         // The text alone tells whether the file can stay under the cap, before anything is copied or built.
         if (linked.Sum(table => table.Rows.Sum(row => row.Sum(cell => (long)Table.CellText(cell).Length + 3))) > MaxFileBytes)
         {
-            throw new WidgetException($"The tables hold more than {MaxFileBytes / (1024 * 1024)} MB of text; Spreadsheet Writer saves at most that.", "Group or filter the rows with Calculate first.");
+            throw new WidgetException($"The tables hold more than {MaxFileBytes / (1024 * 1024)} MB of text; Spreadsheet saves at most that.", "Group or filter the rows with Calculate first.");
         }
 
         var tables = linked.Select(Defuse).ToList();
@@ -105,7 +106,7 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
 
         if (bytes.Length > MaxFileBytes)
         {
-            throw new WidgetException($"The file would be {bytes.Length / (1024 * 1024)} MB; Spreadsheet Writer saves at most {MaxFileBytes / (1024 * 1024)} MB.", "Group or filter the rows with Calculate first.");
+            throw new WidgetException($"The file would be {bytes.Length / (1024 * 1024)} MB; Spreadsheet saves at most {MaxFileBytes / (1024 * 1024)} MB.", "Group or filter the rows with Calculate first.");
         }
 
         if (context.Run.Mode == RunMode.PlanPreview)
@@ -152,7 +153,7 @@ public sealed class SpreadsheetWriterWidget : WidgetBase
                 table.Columns[i].Sensitivity == Sensitivity.Confidential ? (SensitivityHints.CellText(table.Columns[i], cell) is { Length: > 0 } masked ? masked : null)
                 : cell is string text ? Fit(Escape(text), TableLimits.MaxCellLength) : cell)])
             .ToList();
-        return new Table(table.Name, columns, rows) { Truncated = table.Truncated };
+        return table.With(columns, rows);
     }
 
     // RFC 4180: CRLF line ends and every field in quotes, so a ; (the list separator Excel uses in many locales) can't

@@ -111,7 +111,7 @@ public sealed class DoodleDemoApiTests : IAsyncLifetime
         Assert.Equal(12, _encoder.Segments.Count);
         // With reuse on the whole video step is reused (nothing it reads changed), so it voices and encodes nothing.
         Assert.True(Assert.Single(rerun.OfType<WidgetSucceeded>(), step => step.WidgetId == "video").FromCache);
-        TestContext.Current.SendDiagnosticMessage($"Doodle Video demo (fakes): cold {cold.TotalMilliseconds:F0} ms, warm {warm.TotalMilliseconds:F0} ms, {voiced} beats voiced");
+        TestContext.Current.SendDiagnosticMessage($"Video demo (fakes): cold {cold.TotalMilliseconds:F0} ms, warm {warm.TotalMilliseconds:F0} ms, {voiced} beats voiced");
 
         // Reuse off rebuilds what the steps keep (R4.8, DEC-107): every beat is voiced and every scene encoded again.
         var rebuilt = await RunAsync(projectId, RunMode.Final, useCache: false);

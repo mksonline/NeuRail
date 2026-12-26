@@ -77,7 +77,8 @@ internal sealed class StepExecutor(
     {
         if (state.Pinned.TryGetValue(widget.Id, out var pins))
         {
-            return Pinned(widget, state, pins);
+            var pinned = Pinned(widget, state, pins);
+            return pinned with { Outcome = await ShowAsync(widget, state, pinned.Outcome, pins, cancellationToken).ConfigureAwait(false) };
         }
 
         var (step, refused) = await PrepareAsync(widget, run, state, loopKey, cancellationToken).ConfigureAwait(false);
@@ -102,7 +103,52 @@ internal sealed class StepExecutor(
 
         // A step's time leaves out its pauses, so a breakpoint doesn't make it look slow.
         var elapsed = (long)(time.GetElapsedTime(started) - invoked.Paused).TotalMilliseconds;
-        return new StepResult(Succeeded(widget, state, step!, invoked, elapsed)) { Outputs = invoked.Outputs, Label = invoked.Label };
+        var succeeded = await ShowAsync(widget, state, Succeeded(widget, state, step!, invoked, elapsed), invoked.Outputs, cancellationToken).ConfigureAwait(false);
+        return new StepResult(succeeded) { Outputs = invoked.Outputs, Label = invoked.Label };
+    }
+
+    /// <summary>
+    /// The step's results as its node wants them shown (R9.4): nothing when it is off (a chat's answer stays, since the
+    /// conversation keeps it), what the widget published under the node's name, or the outputs of
+    /// <see cref="AnalyzedWidget.Shown"/> as text. It runs after the cache, so a reused step shows its result too and a new
+    /// name needs no new step.
+    /// </summary>
+    private async Task<WidgetOutcome> ShowAsync(
+        AnalyzedWidget widget, RunState state, WidgetOutcome outcome, IReadOnlyDictionary<string, object> outputs, CancellationToken cancellationToken)
+    {
+        var settings = widget.Node.Result;
+        if (settings?.Show == false)
+        {
+            return outcome with { Published = [.. outcome.Published.Where(result => result.DataType == BuiltInDataTypes.Answer.Id)] };
+        }
+
+        var named = settings?.Outputs is { Count: > 0 };
+        if (outcome.Published is { Count: > 0 } own && !named)
+        {
+            return await NameAsync(string.IsNullOrWhiteSpace(settings?.Name) ? null : settings.Name.Trim()).ConfigureAwait(false) is { } title
+                ? outcome with { Published = [own[0] with { Title = title }, .. own.Skip(1)] }
+                : outcome;
+        }
+
+        var results = new List<ResultPublished>(outcome.Published);
+        foreach (var shown in widget.Shown)
+        {
+            if (!outputs.TryGetValue(shown.Port.Id, out var value) || !HasText(value, shown.Port.DataType))
+            {
+                continue;
+            }
+
+            var text = SecretText.Redact(Text(value, shown.Port.DataType), state.References.Secrets);
+            if (shown.Asked || text.Length > 0)
+            {
+                results.Add(new ResultPublished(widget.Id, await NameAsync(shown.Name).ConfigureAwait(false), BuiltInDataTypes.Text.Id, text));
+            }
+        }
+
+        return outcome with { Published = results };
+
+        async Task<string?> NameAsync(string? name) =>
+            await state.References.FillNameAsync(name, cancellationToken).ConfigureAwait(false) is { } filled ? SecretText.Redact(filled, state.References.Secrets) : null;
     }
 
     private RunWidgetContext CreateContext(AnalyzedWidget widget, RunState state, RunInfo run, StepTimeout? timeout, PreparedStep? step) =>
@@ -349,7 +395,7 @@ internal sealed class StepExecutor(
         if (kept)
         {
             cache.Set(step.Key.Key, new CachedStep(
-                widget.Descriptor.Outputs
+                widget.Outputs
                     .Where(port => written.ContainsKey(port.Id))
                     .ToDictionary(port => port.Id, port => written[port.Id], StringComparer.Ordinal),
                 context.Published)
@@ -406,7 +452,7 @@ internal sealed class StepExecutor(
         var outputs = invoked.Outputs;
         var secrets = state.References.Secrets;
         var inputTexts = step.Inputs.Select(input => Text(input.Value, input.Link.ToPort.DataType)).ToList();
-        var outputTexts = widget.Descriptor.Outputs
+        var outputTexts = widget.Outputs
             .Where(port => outputs.ContainsKey(port.Id))
             .Select(port => (port.Id, port.DataType, Text: SecretText.Redact(Text(outputs[port.Id], port.DataType), secrets)))
             .ToList();
@@ -436,7 +482,7 @@ internal sealed class StepExecutor(
             [.. outputTexts.Where(output => HasText(outputs[output.Id], output.DataType)).Select(output => (output.Id, output.Text))],
             fromCache ? 0 : elapsed,
             options).ToList();
-        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Descriptor.Outputs
+        advice.AddRange(StepAdvisor.AdviseTables(widget, [.. step.Inputs.Select(input => input.Value)], [.. widget.Outputs
             .Where(port => outputs.ContainsKey(port.Id))
             .Select(port => outputs[port.Id])]));
 
@@ -456,7 +502,7 @@ internal sealed class StepExecutor(
         var secrets = state.References.Secrets;
         var succeeded = new WidgetSucceeded(
             widget.Id,
-            [.. widget.Descriptor.Outputs.Where(port => pins.ContainsKey(port.Id))
+            [.. widget.Outputs.Where(port => pins.ContainsKey(port.Id))
                 .Select(port => new OutputPreview(port.Id, port.DataType, Preview(SecretText.Redact(Text(pins[port.Id], port.DataType), secrets))) { FileId = FileIdOf(pins[port.Id]) })],
             0)
         {

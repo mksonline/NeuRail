@@ -40,7 +40,18 @@ internal static class ArtifactJson
     }
 
     /// <summary>A table as JSON: its name, columns with types and labels, rows and whether it was cut.</summary>
-    public static JsonObject Table(Table table) => new()
+    public static JsonObject Table(Table table)
+    {
+        var json = TableJson(table);
+        if (table.TotalRows is { } total)
+        {
+            json["totalRows"] = total;
+        }
+
+        return json;
+    }
+
+    private static JsonObject TableJson(Table table) => new()
     {
         ["name"] = table.Name,
         ["columns"] = new JsonArray([.. table.Columns.Select(column => (JsonNode)new JsonObject

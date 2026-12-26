@@ -90,6 +90,10 @@
                     <MudIconButton Icon="@Icons.Material.Filled.ZoomIn" OnClick="@(() => _canvas!.ZoomAsync(1.2))" aria-label="Zoom in" id="zoom-in" />
                     <MudIconButton Icon="@Icons.Material.Filled.ZoomOut" OnClick="@(() => _canvas!.ZoomAsync(1 / 1.2))" aria-label="Zoom out" id="zoom-out" />
                     <MudIconButton Icon="@Icons.Material.Filled.FitScreen" OnClick="@(() => _canvas!.FitAsync())" aria-label="Fit view" id="fit" />
+                    <MudIconButton Icon="@Icons.Material.Filled.UnfoldLess" OnClick="@(() => Session.Model.SetAllCollapsed(true))" Disabled="@(Session.Model.Nodes.All(node => node.Collapsed))"
+                                   aria-label="Collapse all cards" title="Collapse all cards" id="collapse-all" />
+                    <MudIconButton Icon="@Icons.Material.Filled.UnfoldMore" OnClick="@(() => Session.Model.SetAllCollapsed(false))" Disabled="@(!Session.Model.Nodes.Any(node => node.Collapsed))"
+                                   aria-label="Expand all cards" title="Expand all cards" id="expand-all" />
                     <MudIconButton Icon="@(_canvas?.Locked == true ? Icons.Material.Filled.Lock : Icons.Material.Filled.LockOpen)" OnClick="ToggleLockAsync"
                                    aria-label="@(_canvas?.Locked == true ? "Unlock positions" : "Lock positions")" aria-pressed="@(_canvas?.Locked == true ? "true" : "false")" id="lock" />
                     <MudIconButton Icon="@Icons.Material.Filled.Undo" OnClick="UndoFix" Disabled="@(!Session.Model.CanUndo)" aria-label="@Session.Model.UndoLabel"

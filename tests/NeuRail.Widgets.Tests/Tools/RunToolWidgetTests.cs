@@ -25,7 +25,7 @@ public sealed class RunToolWidgetTests
     {
         var descriptor = WidgetDescriptor.Create(typeof(RunToolWidget));
 
-        Assert.Equal(("flowchemy.run-tool", "Tools"), (descriptor.TypeId, descriptor.Category));
+        Assert.Equal(("flowchemy.run-tool", "Steer"), (descriptor.TypeId, descriptor.Category));
         var input = Assert.Single(descriptor.Inputs);
         Assert.True(input.Multiple);
         Assert.False(input.Required);

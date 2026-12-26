@@ -25,4 +25,28 @@ internal static class RenderedComponentExtensions
     /// <param name="act">What to do.</param>
     public static void On<TComponent>(this IRenderedComponent<TComponent> cut, Action<IRenderedComponent<TComponent>> act)
         where TComponent : IComponent => cut.InvokeAsync(() => act(cut)).GetAwaiter().GetResult();
+
+    /// <summary>Opens the widget panel's groups, which are collapsed when a project loads (R9.15), and acts on a widget.</summary>
+    /// <typeparam name="TComponent">The component.</typeparam>
+    /// <param name="cut">The rendered component.</param>
+    /// <param name="typeId">The widget's type.</param>
+    /// <param name="act">What to do with it, such as a click.</param>
+    public static void OnWidget<TComponent>(this IRenderedComponent<TComponent> cut, string typeId, Action<IElement> act)
+        where TComponent : IComponent
+    {
+        cut.OpenGroups();
+        cut.On($"[data-widget='{typeId}']", act);
+    }
+
+    /// <summary>Opens every group of the widget panel.</summary>
+    /// <typeparam name="TComponent">The component.</typeparam>
+    /// <param name="cut">The rendered component.</param>
+    public static void OpenGroups<TComponent>(this IRenderedComponent<TComponent> cut)
+        where TComponent : IComponent
+    {
+        while (cut.FindAll(".category-header[aria-expanded='false']").Count > 0)
+        {
+            cut.On(screen => screen.FindAll(".category-header[aria-expanded='false']")[0].Click());
+        }
+    }
 }

@@ -13,7 +13,7 @@ internal static partial class Identifiers
 
     /// <summary>
     /// Returns whether <paramref name="value"/> is a valid widget type id: two or more dot-separated segments of
-    /// lowercase letters, digits and <c>-</c>, such as <c>flowchemy.text-input</c>, at most 100 characters.
+    /// lowercase letters, digits and <c>-</c>, such as <c>flowchemy.llm-chat</c>, at most 100 characters.
     /// </summary>
     public static bool IsValidTypeId(string? value) => value is { Length: <= 100 } && TypeIdPattern().IsMatch(value);
 

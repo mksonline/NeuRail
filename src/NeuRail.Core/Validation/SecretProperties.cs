@@ -27,31 +27,36 @@ public static class SecretProperties
         for (var index = 0; index < workflow.Widgets.Count; index++)
         {
             var node = workflow.Widgets[index];
+            var widget = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label;
             foreach (var (name, value) in node.Properties ?? [])
             {
                 if (HoldsSecret(value))
                 {
-                    var widget = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label;
-                    issues.Add(new ValidationIssue(
-                        IssueCodes.SecretInProperty,
-                        severity,
-                        $"{widget}: the property \"{name}\" holds what looks like a secret.",
-                        Recommendation)
-                    {
-                        Path = $"widgets[{index}].properties.{name}",
-                    });
+                    issues.Add(Issue($"{widget}: the property \"{name}\" holds what looks like a secret.", $"widgets[{index}].properties.{name}"));
                 }
+            }
+
+            // The name a result is shown under was a property of Text Output and End, and is checked as one still.
+            if (node.Result is { } result && (result.Outputs?.Values ?? []).Append(result.Name ?? string.Empty).Any(SecretText.HoldsTypedSecret))
+            {
+                issues.Add(Issue($"{widget}: the name of its result holds what looks like a secret.", $"widgets[{index}].result"));
             }
         }
 
         return issues;
+
+        ValidationIssue Issue(string message, string path) => new(IssueCodes.SecretInProperty, severity, message, Recommendation) { Path = path };
     }
+
+    private static string? TextOf(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     // Any text inside the value counts, however deep: a header list, a table of parameters, a correction.
     private static bool HoldsSecret(JsonNode? value) => value switch
     {
         JsonValue text when text.TryGetValue<string>(out var content) => SecretText.HoldsTypedSecret(content),
-        JsonObject fields => fields.Any(field => HoldsSecret(field.Value)),
+        // A row of Variables is a name with a value: "Password" says what its value is (R9.9).
+        JsonObject fields => fields.Any(field => HoldsSecret(field.Value))
+            || (TextOf(fields["name"]) is { } name && TextOf(fields["value"]) is { } held && SecretText.HoldsTypedSecret($"{name}={held}")),
         JsonArray items => items.Any(HoldsSecret),
         _ => false,
     };

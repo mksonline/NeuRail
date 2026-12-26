@@ -12,7 +12,7 @@ public sealed class MigratedWorkflowTests
     [Fact]
     public void Validate_UpgradedV1Fixture_HasNoLinkIssues()
     {
-        var assembly = typeof(TextInputWidget).Assembly;
+        var assembly = typeof(VariablesWidget).Assembly;
         var migrations = new ServiceCollection().AddNeuRailWidgets(assembly).BuildServiceProvider().GetServices<IWidgetMigration>().ToList();
         var workflow = ProjectSerializer.Read(Fixtures.Read(Fixtures.StoreOutputsV1), new ProjectReadOptions { Migrations = migrations }).Project!.Workflows[0];
 

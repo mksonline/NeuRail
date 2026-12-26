@@ -51,7 +51,7 @@ internal sealed class SheetReader
     {
         ArgumentNullException.ThrowIfNull(sheet);
         var read = new Rows(maxRows);
-        var merged = false;
+        var (merged, isShared) = (false, false);
         using var reader = OpenXmlReader.Create(sheet);
 
         // Every element is one step, so a row of a million cells stops as soon as a million rows do. A row past the cap is
@@ -72,6 +72,21 @@ internal sealed class SheetReader
             {
                 Add(read, (Cell)reader.LoadCurrentElement()!);
             }
+            else if (reader.ElementType == typeof(Cell))
+            {
+                // Past the cap a cell isn't kept: only whether it holds something is looked at, so that the rows left
+                // out can be counted (R9.3). Its value comes by as the next element.
+                isShared = reader.Attributes.FirstOrDefault(attribute => attribute.LocalName == "t").Value == "s";
+            }
+            else if (read.Truncated && (reader.ElementType == typeof(CellValue) || reader.ElementType == typeof(InlineString)))
+            {
+                var text = reader.LoadCurrentElement()!.InnerText;
+                text = !isShared ? text : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < _strings.Count ? _strings[index] : string.Empty;
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    read.Pass();
+                }
+            }
             else if (reader.ElementType == typeof(MergeCell))
             {
                 merged |= CellArea.TryParse(((MergeCell)reader.LoadCurrentElement()!).Reference?.Value, out var area) && area.Top == 0;
@@ -89,6 +104,9 @@ internal sealed class SheetReader
             {
                 Hints = [.. kept.Select(column => rows.Codes[column] ? ColumnType.Text : (ColumnType?)null)],
                 Truncated = rows.Truncated,
+
+                // Counted only by a read that went to the sheet's end.
+                TotalRows = check && rows.Truncated ? rows.Kept.Count + rows.Passed : null,
                 Problem = check ? Problem(path, TableFileReader.Shown(name), rows.HeaderRow, merged, kept.Where(column => header[column] is null).Select(column => CellArea.Reference(0, column)[..^1]).FirstOrDefault()) : null,
                 Unread = rows.Unread,
                 UnreadCount = rows.UnreadCount,
@@ -142,6 +160,7 @@ internal sealed class SheetReader
         private string?[]? _names;
         private long _characters;
         private int _at = -1;
+        private bool _isPassed;
 
         public string?[]? Header { get; private set; }
 
@@ -160,7 +179,12 @@ internal sealed class SheetReader
 
         public bool Truncated { get; private set; }
 
+        // The rows that hold a value and weren't kept: past the row cap or the character limit.
+        public long Passed { get; private set; }
+
         public int Next { get; set; }
+
+        public void Pass() => _isPassed = true;
 
         public void Start(string? reference)
         {
@@ -187,6 +211,8 @@ internal sealed class SheetReader
 
         public void End()
         {
+            Passed += _isPassed ? 1 : 0;
+            _isPassed = false;
             if (_values is not { } values)
             {
                 return;
@@ -200,6 +226,7 @@ internal sealed class SheetReader
             else if (Kept.Count == max)
             {
                 Truncated = true;
+                Passed++;
             }
             else
             {

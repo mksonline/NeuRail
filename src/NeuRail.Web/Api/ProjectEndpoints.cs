@@ -36,14 +36,15 @@ internal static class ProjectEndpoints
     /// <param name="workflows">Its workflows, to list the widgets it uses.</param>
     /// <param name="catalog">The widget catalog.</param>
     /// <param name="names">The workspace's user names by user id, for who last updated it (R4.11); without them it is unknown.</param>
+    /// <param name="reading">The migrations a stored workflow opens with, so a widget that became another shows its successor.</param>
     /// <returns>The project for the browser.</returns>
-    public static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, IReadOnlyDictionary<string, string>? names = null) => new(
+    public static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, IReadOnlyDictionary<string, string>? names = null, WorkflowReading? reading = null) => new(
         project.Id,
         project.Name,
         project.Description,
         ApiEndpoints.Utc(project.CreatedAt),
         ApiEndpoints.Utc(project.UpdatedAt),
-        ProjectWidgets.Of(workflows, catalog),
+        ProjectWidgets.Of(workflows, catalog, reading),
         project.Category,
         ProjectConfigurations.Read(project.Configuration))
     {
@@ -56,9 +57,10 @@ internal static class ProjectEndpoints
     /// <param name="catalog">The widget catalog.</param>
     /// <param name="db">The workspace-scoped database.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
+    /// <param name="reading">The migrations a stored workflow opens with.</param>
     /// <returns>The project for the browser.</returns>
-    public static async Task<ProjectDto> ToDtoAsync(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, NeuRailDbContext db, CancellationToken cancellationToken) =>
-        ToDto(project, workflows, catalog, await UserNames.OfAsync(db, [project.UpdatedBy], cancellationToken));
+    public static async Task<ProjectDto> ToDtoAsync(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog, NeuRailDbContext db, CancellationToken cancellationToken, WorkflowReading? reading = null) =>
+        ToDto(project, workflows, catalog, await UserNames.OfAsync(db, [project.UpdatedBy], cancellationToken), reading);
 
     // The categories already in use, for the project dialog's suggestions (R1.13).
     private static async Task<Ok<IReadOnlyList<string>>> CategoriesAsync(NeuRailDbContext db, CancellationToken cancellationToken)
@@ -68,7 +70,7 @@ internal static class ProjectEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> ConfigureAsync(
-        Guid id, ProjectConfiguration input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, Engine.EngineOptions engine, AuditLog audit,
+        Guid id, ProjectConfiguration input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, WorkflowReading reading, Engine.EngineOptions engine, AuditLog audit,
         TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
@@ -88,12 +90,12 @@ internal static class ProjectEndpoints
 
         // The event is saved with the change it describes (R4.10).
         await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectUpdated, context, db, project.Id.ToString(), new() { ["change"] = "configuration" }), cancellationToken);
-        return TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
+        return TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken, reading));
     }
 
     // Only the served page's workflows are loaded, to list the widgets each project uses.
     private static async Task<Results<ValidationProblem, Ok<ProjectPageDto>>> ListAsync(
-        string? search, int? page, int? pageSize, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
+        string? search, int? page, int? pageSize, NeuRailDbContext db, IWidgetCatalog catalog, WorkflowReading reading, CancellationToken cancellationToken)
     {
         if (ListPaging.Validate(page, pageSize, "projects") is { } problem)
         {
@@ -112,12 +114,16 @@ internal static class ProjectEndpoints
         var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
             .ToLookup(workflow => workflow.ProjectId);
         var names = await UserNames.OfAsync(db, items.Select(project => project.UpdatedBy), cancellationToken);
-        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog, names))], total, served, size));
+        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => WithoutVariables(ToDto(project, workflows[project.Id], catalog, names, reading)))], total, served, size));
     }
 
-    private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken) =>
+    // A project's variables can be a megabyte, and no list shows them: GET /projects/{id} has them.
+    private static ProjectDto WithoutVariables(ProjectDto project) =>
+        project.Configuration?.Variables is null ? project : project with { Configuration = project.Configuration with { Variables = null } };
+
+    private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, NeuRailDbContext db, IWidgetCatalog catalog, WorkflowReading reading, CancellationToken cancellationToken) =>
         await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is { } project
-            ? TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken))
+            ? TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken, reading))
             : TypedResults.NotFound();
 
     private static async Task<Results<ValidationProblem, Created<ProjectDto>>> CreateAsync(
@@ -151,7 +157,7 @@ internal static class ProjectEndpoints
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> UpdateAsync(
-        Guid id, ProjectInputDto input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, ProjectInputDto input, HttpContext context, NeuRailDbContext db, IWidgetCatalog catalog, WorkflowReading reading, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (project is null)
@@ -170,7 +176,7 @@ internal static class ProjectEndpoints
         project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         project.UpdatedBy = ApiEndpoints.Actor(context).UserId;
         await audit.WriteAsync(ApiEndpoints.Lifecycle(AuditEventTypes.ProjectUpdated, context, db, project.Id.ToString(), new() { ["change"] = "details" }), cancellationToken);
-        return TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken));
+        return TypedResults.Ok(await ToDtoAsync(project, project.Workflows, catalog, db, cancellationToken, reading));
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(

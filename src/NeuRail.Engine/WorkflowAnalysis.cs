@@ -55,6 +55,7 @@ internal sealed class WorkflowAnalysis
         analysis.AddFrames(workflow.Frames);
         analysis.CheckRunInputs();
         analysis.CheckRequiredInputs();
+        analysis.CheckPlaceholders();
         analysis.Order = analysis.SortTopologically();
         foreach (var frame in analysis._frames)
         {
@@ -68,6 +69,25 @@ internal sealed class WorkflowAnalysis
         }
 
         return analysis;
+    }
+
+    // A {name} in a widget's text that no named input fills stays as written (R9.6): only the links say which do.
+    private void CheckPlaceholders()
+    {
+        foreach (var widget in _widgets)
+        {
+            if (widget.Widget is not IPlaceholderWidget text)
+            {
+                continue;
+            }
+
+            var filled = widget.Incoming.Where(link => link.ToPort.Id == text.PlaceholderInput.Id).Select(link => link.Name).ToHashSet(StringComparer.Ordinal);
+            _issues.AddRange(text.Placeholders.Where(name => !filled.Contains(name)).Select(name => ValidationIssue.Warning(
+                    IssueCodes.PlaceholderWithoutValue,
+                    $"The placeholder {{{name}}} has no value.",
+                    $"Add an input named {name} and link it, write the value in the text, or use $var:{name} for a variable.")
+                .AtPath($"widgets[{widget.Index}].properties.{text.PlaceholderProperty}")));
+        }
     }
 
     // The rule the canvas marks loops by (R7.13): one outside the frames and one inside each, at the first link of each.
@@ -169,14 +189,14 @@ internal sealed class WorkflowAnalysis
             return null;
         }
 
-        var ports = output ? widget.Descriptor.Outputs : widget.Descriptor.Inputs;
+        var ports = output ? widget.Outputs : widget.Descriptor.Inputs;
         var port = ports.FirstOrDefault(candidate => candidate.Id == address.PortId);
         if (port is not null)
         {
             return (widget, port);
         }
 
-        var otherPorts = output ? widget.Descriptor.Inputs : widget.Descriptor.Outputs;
+        var otherPorts = output ? widget.Descriptor.Inputs : widget.Outputs;
         if (otherPorts.Any(candidate => candidate.Id == address.PortId))
         {
             var problem = output ? $"\"{end}\" is an input, so a link can't start there." : $"\"{end}\" is an output, so a link can't end there.";
@@ -186,7 +206,7 @@ internal sealed class WorkflowAnalysis
         else
         {
             var kind = output ? "outputs" : "inputs";
-            var recommendation = ports.Count == 0 ? $"It has no {kind}." : $"Its {kind}: {string.Join(", ", ports.Select(candidate => candidate.Id))}.";
+            var recommendation = ports.Count == 0 ? $"It has no {kind}." : $"Its {kind}: {string.Join(", ", ports.Take(MaxPortsNamed).Select(candidate => candidate.Id))}{(ports.Count > MaxPortsNamed ? $" and {ports.Count - MaxPortsNamed} more" : string.Empty)}.";
             _issues.Add(ValidationIssue.Error(
                     IssueCodes.UnknownPort,
                     $"Widget \"{address.WidgetId}\" ({widget.Descriptor.Name}) has no {(output ? "output" : "input")} \"{address.PortId}\".",
@@ -196,6 +216,9 @@ internal sealed class WorkflowAnalysis
 
         return null;
     }
+
+    // Each link to a port that isn't there says which ones are.
+    private const int MaxPortsNamed = 20;
 
     /// <summary>Finds each frame's owner and members (DEC-074), then checks that the links fit the frames.</summary>
     private void AddFrames(IReadOnlyList<Frame>? frames)
@@ -381,7 +404,7 @@ internal sealed class WorkflowAnalysis
         return null;
     }
 
-    // Widgets that start a flow (no inputs, set run variables: Start) mustn't ask for the same run input twice (FCH2010).
+    // Widgets that start a flow (no inputs, set run variables: Variables) mustn't set the same one twice (FCH2010).
     private void CheckRunInputs()
     {
         var seen = new Dictionary<string, AnalyzedWidget>(Core.References.ReferenceNames.Comparer);
@@ -393,8 +416,8 @@ internal sealed class WorkflowAnalysis
                 {
                     _issues.Add(ValidationIssue.Error(
                             IssueCodes.DuplicateRunInput,
-                            $"\"{seen[name].Id}\" and \"{widget.Id}\" both ask for the run input \"{name}\".",
-                            "Rename one of them, or keep the input in one Start.")
+                            $"\"{seen[name].Id}\" and \"{widget.Id}\" both set the variable \"{name}\" when the run starts.",
+                            "Rename one of them, or keep the variable in one Variables widget.")
                         .AtPath($"widgets[{widget.Index}].properties.{widget.Descriptor.VariablesProperty}"));
                 }
             }

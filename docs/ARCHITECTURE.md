@@ -33,7 +33,7 @@ flowchart LR
 |---|---|---|---|
 | `NeuRail.Core` | workflow model, widget SDK (base class, attributes, ports, descriptors), data types and the documents → text converter, serializer, validation, service contracts, run event records (DEC-020), the built-in `EchoChatClient` (DEC-005) and `PlainTextDocumentParser` (DEC-021) | BCL, `Microsoft.Extensions.*.Abstractions`, `Microsoft.Extensions.AI.Abstractions` | ASP.NET Core, EF Core, UI libraries, provider SDKs |
 | `NeuRail.Engine` | graph validation, ordering, execution, run events | Core | ASP.NET Core, EF Core, UI |
-| `NeuRail.Widgets` | built-in widgets, one folder per category; built with the widget analyzer | Core | Engine, Infrastructure, ASP.NET Core, EF Core |
+| `NeuRail.Widgets` | built-in widgets, one folder per kind; built with the widget analyzer | Core | Engine, Infrastructure, ASP.NET Core, EF Core |
 | `NeuRail.Analyzers` | the widget analyzer (`WidgetIsolationAnalyzer`, NR1001–NR1005, DEC-052): build-time only, `netstandard2.0`, loaded by the compiler of every widget assembly | Microsoft.CodeAnalysis.CSharp | every NeuRail project (it runs in the compiler, not the app) |
 | `NeuRail.Infrastructure` | DbContext and migrations, workspace scoping, the secret vaults (`SecretVault` with `CredentialVault`, `ApiKeyVault` and `DocumentStoreVault`, one Data Protection purpose each), document store access (roots, path rules, local, network and OneDrive providers), file store, credential kinds and the chat client provider, outbound guard, audit log, mail sender and account code store | Core, EF Core with SQLite, Identity stores, Data Protection, `Microsoft.Extensions.*`, provider SDKs | Engine, Web, UI, ASP.NET Core HTTP |
 | `NeuRail.Web` | host and composition root (`NeuRailHost`), API endpoints, Identity and the static account pages, security middleware | all of the above | n/a |
@@ -132,10 +132,6 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. The design of all of it: `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md`.
 | What | Decision | To be built in |
 |---|---|---|
-| Chat reads a thing only when its table is linked, not its connection | design §5 | M67 |
-| Every widget can show its own result; Text Output and End go. Migrations can remove or retype a node | DEC-160 | M32 |
-| Variables from the run, the workflow, the project and the workspace, closest first; output ports that follow a property | DEC-161 | M33 |
-| Four widget groups; a card's collapsed state is view, outside the content hash | DEC-159 | M34 |
 | Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M35, M46 |
 | An Agent defines a worker of the project; the Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class | DEC-163 | M36–M39, M41 |
 | The model is chosen by rules from a quality level | DEC-164 | M40 |

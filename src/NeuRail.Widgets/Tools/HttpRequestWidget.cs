@@ -1,3 +1,4 @@
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +10,7 @@ namespace NeuRail.Widgets.Tools;
 /// (<see cref="IWidgetHttp"/>). Authorization may hold an API key as <c>$api:Name</c>: the engine fills it in only
 /// when the URL's host is one the key is bound to.
 /// </summary>
-[Widget("flowchemy.http-request", "HTTP Request", "Tools", Icon = "Http", Keywords = "api, rest, web, url, fetch, call",
+[Widget("flowchemy.http-request", "HTTP Request", WidgetCategories.Steer, Icon = "Http", Keywords = "api, rest, web, url, fetch, call",
     Description = "Calls a web address, optionally with an API key, and returns the response as text.")]
 public sealed class HttpRequestWidget : WidgetBase
 {

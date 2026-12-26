@@ -27,7 +27,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         var (parts, matches, notes) = (new Dictionary<JoinLink, Part>(ReferenceEqualityComparer.Instance), new List<JoinMatch>(), new List<string>());
         if (root.Read.Table.Truncated)
         {
-            notes.Add(string.Create(CultureInfo.InvariantCulture, $"{plan.Root} has more rows than the {root.Rows.Length:N0} that were read, so the rest are missing."));
+            notes.Add($"Only {root.Read.Table.Cut} of {plan.Root} were read, so the rest are missing.");
         }
 
         foreach (var link in plan.Links)
@@ -43,7 +43,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         }
 
         notes.AddRange(plan.Links.Select(link => link.To).Distinct().Where(to => to.Name != plan.Root && reads[to.Name].Table.Truncated)
-            .Select(to => string.Create(CultureInfo.InvariantCulture, $"{to.Name} has more rows than the {reads[to.Name].Table.Rows.Count:N0} that were read, so a match may be missing.")));
+            .Select(to => $"Only {reads[to.Name].Table.Cut} of {to.Name} were read, so a match may be missing."));
         notes.AddRange(reads.Values.SelectMany(read => read.Gone.Select(column => $"{read.Thing.Name} no longer has the column {column}, so nothing of it is here.")));
         Raise(plan, root, parts);
         return new JoinedRows(Build(plan, root, parts, notes), matches, notes);
@@ -121,7 +121,7 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
             rows[r] = [.. cells.Select(cell => cell.Part.Rows[r] < 0 ? null : cell.Part.Read.Table.Rows[cell.Part.Rows[r]][cell.Column])];
         }
 
-        return new Table(Table.NameFrom(plan.Root), columns, rows) { Truncated = root.Read.Table.Truncated };
+        return new Table(Table.NameFrom(plan.Root), columns, rows) { Truncated = root.Read.Table.Truncated, TotalRows = root.Read.Table.TotalRows };
     }
 
     // A file is one column, its link, called as the link that finds it: photo.

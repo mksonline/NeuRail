@@ -96,7 +96,7 @@ internal sealed class WidgetMetadata
             ?? throw Invalid(widgetType, "has no [Widget] attribute");
         if (!Identifiers.IsValidTypeId(widget.Id))
         {
-            throw Invalid(widgetType, $"has the type id \"{widget.Id}\"; use dot-separated lowercase segments, e.g. \"flowchemy.text-input\"");
+            throw Invalid(widgetType, $"has the type id \"{widget.Id}\"; use dot-separated lowercase segments, e.g. \"flowchemy.llm-chat\"");
         }
 
         if (widget.Version < 1)
@@ -148,9 +148,14 @@ internal sealed class WidgetMetadata
         }
 
         if (widget.VariablesProperty is { } variables
-            && !properties.Any(property => property.Property.Name == variables && property.Kind is PropertyKind.String or PropertyKind.Dictionary))
+            && !properties.Any(property => property.Property.Name == variables && property.Kind is PropertyKind.String or PropertyKind.Dictionary or PropertyKind.Variables))
         {
-            throw Invalid(widgetType, $"names the VariablesProperty {variables}, which isn't a string or dictionary property of the widget");
+            throw Invalid(widgetType, $"names the VariablesProperty {variables}, which isn't a string, dictionary or variables property of the widget");
+        }
+
+        if (widget.VariableOutputs && widget.VariablesProperty is null)
+        {
+            throw Invalid(widgetType, "has VariableOutputs, which needs a VariablesProperty");
         }
 
         // Checked last, so a broken port or property is reported before a missing constructor.

@@ -30,10 +30,15 @@ internal sealed class TableToTextConverter : IDataConverter
     public static string Write(Table table)
     {
         var text = new StringBuilder();
-        text.Append(Cell(table.Name)).Append(" · ").Append(table.Rows.Count).Append(table.Rows.Count == 1 ? " row" : " rows");
-        if (table.Truncated)
+        // A cut is said with both numbers when the read counted the source's rows (R9.3), so a model can say so too.
+        text.Append(Cell(table.Name)).Append(" · ");
+        if (table is { TotalRows: not null, Cut: { } cut })
         {
-            text.Append(" (more in the source)");
+            text.Append(cut);
+        }
+        else
+        {
+            text.Append(table.Rows.Count).Append(table.Rows.Count == 1 ? " row" : " rows").Append(table.Truncated ? " (more in the source)" : string.Empty);
         }
 
         text.Append(" · ").AppendJoin(", ", table.Columns.Select(column => $"{Cell(column.Name)} ({TypeName(column.Type)})")).Append("\n\n");

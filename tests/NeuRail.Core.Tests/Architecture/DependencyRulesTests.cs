@@ -37,7 +37,7 @@ public sealed class DependencyRulesTests
             || name.StartsWith("Microsoft.AspNetCore.DataProtection", StringComparison.Ordinal)
             || name is "OllamaSharp" or "OpenAI" or "System.ClientModel" or "Anthropic" // Claude (DEC-137)
             || name is "UglyToad.PdfPig" || name.StartsWith("UglyToad.PdfPig.", StringComparison.Ordinal)
-            || name == "SkiaSharp" // Doodle Video's frames and letters (DEC-099, owner-approved in M13.4)
+            || name == "SkiaSharp" // Video's frames and letters (DEC-099, owner-approved in M13.4)
             || name.StartsWith("DocumentFormat.OpenXml", StringComparison.Ordinal) || name == "System.IO.Packaging"
             || name == "Microsoft.Win32.Primitives",
 

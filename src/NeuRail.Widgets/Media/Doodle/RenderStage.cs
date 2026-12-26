@@ -51,7 +51,7 @@ internal sealed class RenderStage(IWidgetContext context, IVideoEncoder encoder,
         var status = await encoder.CheckAsync(cancellationToken);
         if (!status.Found)
         {
-            findings.Error(0, IssueCodes.FfmpegMissing, "FFmpeg isn't installed on this server, so Doodle Video can plan but not render.", "Install FFmpeg and put it on the PATH (Environment page), or run Preview plan.");
+            findings.Error(0, IssueCodes.FfmpegMissing, "FFmpeg isn't installed on this server, so Video can plan but not render.", "Install FFmpeg and put it on the PATH (Environment page), or run Preview plan.");
             return;
         }
 

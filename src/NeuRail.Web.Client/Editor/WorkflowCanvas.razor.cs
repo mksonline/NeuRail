@@ -308,7 +308,7 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
 
     private string PickerTitle(LinkPicker picker)
     {
-        var output = Session.Model.Find(picker.From.WidgetId)?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == picker.From.PortId);
+        var output = Session.Model.Find(picker.From.WidgetId)?.Outputs.FirstOrDefault(port => port.Id == picker.From.PortId);
         return $"Add a widget that takes {output?.DataType}";
     }
 
@@ -342,12 +342,12 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         }
     }
 
-    // How a link reads in its hover chip: "Greeting · Text → Prompt Template · greeting (text)".
+    // How a link reads in its hover chip: "Greeting · Text → Brief · greeting (text)".
     private string LinkLabel(EditorLink link)
     {
         var source = Session.Model.Find(link.From.WidgetId);
         var target = Session.Model.Find(link.To.WidgetId);
-        var output = source?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == link.From.PortId);
+        var output = source?.Outputs.FirstOrDefault(port => port.Id == link.From.PortId);
         var input = target?.Descriptor?.Inputs.FirstOrDefault(port => port.Id == link.To.PortId);
         return $"{source?.DisplayName} · {output?.Label} → {target?.DisplayName} · {link.Name ?? input?.Label} ({output?.DataType})";
     }

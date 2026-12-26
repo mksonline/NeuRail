@@ -49,10 +49,10 @@ public sealed class ChatDataTests
         Assert.Contains(SensitivityHints.Mask, prompt, StringComparison.Ordinal);
         Assert.Equal(["before", ChatWidget.BeforeQuery, ChatWidget.BeforeQuery], harness.Context.Checkpoints);
         Assert.Equal(
-            [TraceKind.Info, TraceKind.Decision, TraceKind.Query, TraceKind.Output, TraceKind.Query, TraceKind.Output, TraceKind.Decision],
+            [TraceKind.Info, TraceKind.Query, TraceKind.Output, TraceKind.Query, TraceKind.Output, TraceKind.Decision, TraceKind.Decision],
             harness.Traces.Select(trace => trace.Kind));
         Assert.Contains("- Customer: One customer we bill.", harness.Traces[0].Details!["pack"], StringComparison.Ordinal);
-        Assert.Equal("SELECT id, name, email FROM customers (at most 200 rows, confirmed details only)", harness.Traces[2].Details!["query"]);
+        Assert.Equal("SELECT id, name, email FROM customers (at most 200 rows, confirmed details only)", harness.Traces[1].Details!["query"]);
         Assert.DoesNotContain(harness.Traces, trace => trace.Details?.Values.Any(value => value.Contains(Email, StringComparison.Ordinal)) == true);
         Assert.Equal("OK", harness.Output(w => w.Answer)!.Text);
     }
@@ -84,8 +84,151 @@ public sealed class ChatDataTests
         await harness.RunAsync(Token);
 
         Assert.Empty(source.Queries);
-        Assert.Contains(harness.Traces, trace => trace.Message == "Not read: Customer: its source invoices isn't linked.");
+        Assert.Contains(harness.Traces, trace => trace.Message == "Not read: Customer: its table customers in invoices isn't linked.");
     }
+
+    // R9.1, the fix: customers is linked, invoices is on the same connection and is not. Nothing of invoices is read,
+    // and the model is told nothing of it: no row, no column, no link to it.
+    [Fact]
+    public async Task Execute_OneTableOfTwoLinked_ReadsOnlyThatTable_AndSaysWhatIsMissing()
+    {
+        var model = new RecordingChatClient();
+        var source = new FakeTables();
+        var harness = Harness(model, source)
+            .WithInput(w => w.Tables, Customers)
+            .WithInput(w => w.Ontology, Invoices)
+            .WithInput(w => w.Question, "Total invoiced per customer?");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("customers", Assert.Single(source.Queries).Table);
+        var sent = string.Join('\n', model.Messages.Select(message => message.Text));
+        Assert.Contains("<data thing=\"Customer\">", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("<data thing=\"Invoice\">", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("- Invoice", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("amount", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("customer_id", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Links (join only on these)", sent, StringComparison.Ordinal);
+        Assert.Equal("- Customer: One customer we bill. Details: id (identifier, integer), name, email (confidential: values masked). In invoices, customers.", harness.Traces[0].Details!["pack"].Split('\n')[1]);
+        Assert.Contains(harness.Traces, trace => trace.Message == "Not read: Invoice: its table invoices in invoices isn't linked.");
+        Assert.DoesNotContain(harness.Traces, trace => trace.Kind == TraceKind.Query && trace.Message.Contains("Invoice", StringComparison.Ordinal));
+        Assert.Equal("OK\n\nNot everything was read:\n- Invoice: its table invoices in invoices isn't linked.", harness.Output(w => w.Answer)!.Text);
+    }
+
+    // The question names only what isn't linked: nothing is read, no model is asked, and the answer says which table to link.
+    [Fact]
+    public async Task Execute_OnlyUnlinkedThingsNamed_ReadsNothing_AndSaysWhy()
+    {
+        var model = new RecordingChatClient();
+        var source = new FakeTables();
+        var harness = Harness(model, source)
+            .WithInput(w => w.Tables, Customers)
+            .WithInput(w => w.Ontology, Invoices)
+            .WithInput(w => w.Question, "sum of the invoices");
+
+        await harness.RunAsync(Token);
+
+        Assert.Empty(source.Queries);
+        Assert.Empty(model.Messages);
+        Assert.Equal($"{ChatWidget.NoSourceAnswer}\n\nNot everything was read:\n- Invoice: its table invoices in invoices isn't linked.", harness.Output(w => w.Answer)!.Text);
+        Assert.Contains(harness.Traces, trace => trace.Message.StartsWith("The question touches nothing Chat can read", StringComparison.Ordinal));
+    }
+
+    // A question that names no thing looks at every linked one; what isn't linked is only in the trace.
+    [Fact]
+    public async Task Execute_NoThingNamed_ReadsTheLinkedTables_WithoutANote()
+    {
+        var source = new FakeTables();
+        var harness = Harness(new RecordingChatClient(), source)
+            .WithInput(w => w.Tables, Customers)
+            .WithInput(w => w.Ontology, Invoices)
+            .WithInput(w => w.Question, "what is the weather");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("customers", Assert.Single(source.Queries).Table);
+        Assert.Equal("OK", harness.Output(w => w.Answer)!.Text);
+        Assert.Contains(harness.Traces, trace => trace.Message == "Not read: Invoice: its table invoices in invoices isn't linked.");
+    }
+
+    // Q3: a Data Table with a SELECT gives that statement's result, with its values, under its own ontology and floor.
+    [Fact]
+    public async Task Execute_ALinkedSelect_ReadsItsResultAndNothingElseOfTheDatabase()
+    {
+        var model = new RecordingChatClient();
+        var source = new FakeTables();
+        var select = new TableSource("invoices") { Query = new QueryText("SELECT name FROM customers WHERE id = @p1") { Parameters = new Dictionary<string, object?> { ["p1"] = 1m } }, Floor = Sensitivity.Internal };
+        var harness = Harness(model, source)
+            .WithInput(w => w.Tables, select)
+            .WithInput(w => w.Tables, select with { Query = new QueryText("SELECT 2") })
+            .WithInput(w => w.Question, "who is customer 1?");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(["SELECT name FROM customers WHERE id = @p1", "SELECT 2"], source.Queries.Select(query => query.Sql));
+        var read = source.Queries[0];
+        Assert.Equal(("invoices", null, null, null), (read.Connection.Name, read.Table, read.Thing, read.Ontology));
+        Assert.Equal((1m, Sensitivity.Internal, ChatWidget.MaxDataRows), (read.Parameters["p1"], read.Floor, read.MaxRows));
+        var prompt = model.Messages.Last().Text;
+        Assert.Contains("<data thing=\"Query\">", prompt, StringComparison.Ordinal);
+        Assert.Contains("<data thing=\"Query 2\">", prompt, StringComparison.Ordinal);
+        Assert.Contains("Tables come in <data> tags", model.Messages.First().Text, StringComparison.Ordinal);
+        Assert.Equal(["before", ChatWidget.BeforeQuery, ChatWidget.BeforeQuery], harness.Context.Checkpoints);
+        Assert.Equal("OK", harness.Output(w => w.Answer)!.Text);
+    }
+
+    // A SELECT opens none of the things of its database, also under an ontology that has them.
+    [Fact]
+    public async Task Execute_ALinkedSelectUnderAnOntology_OpensNoThing()
+    {
+        var source = new FakeTables();
+        var harness = Harness(new RecordingChatClient(), source)
+            .WithInput(w => w.Tables, new TableSource("invoices", null, "Sales") { Query = new QueryText("SELECT name FROM customers") })
+            .WithInput(w => w.Ontology, Invoices)
+            .WithInput(w => w.Question, "list the customers");
+
+        await harness.RunAsync(Token);
+
+        var read = Assert.Single(source.Queries);
+        Assert.Equal(("SELECT name FROM customers", "Sales", null), (read.Sql, read.Ontology, read.Table));
+        Assert.EndsWith("- Customer: its table customers in invoices isn't linked.", harness.Output(w => w.Answer)!.Text, StringComparison.Ordinal);
+    }
+
+    // A Chat that has an ontology checks every read against it: a SELECT whose Data Table names none is no way around it.
+    [Fact]
+    public async Task Execute_ALinkedSelectThatNamesNoOntology_IsCheckedAgainstChats()
+    {
+        var source = new FakeTables();
+        var harness = Harness(new RecordingChatClient(), source)
+            .WithInput(w => w.Tables, new TableSource("invoices") { Query = new QueryText("SELECT name FROM customers") })
+            .WithInput(w => w.Ontology, Invoices)
+            .WithInput(w => w.Question, "list the customers");
+
+        await harness.RunAsync(Token);
+
+        var read = Assert.Single(source.Queries);
+        Assert.Equal(("SELECT name FROM customers", Invoices.Name), (read.Sql, read.Ontology));
+    }
+
+    // R9.3: a read that reached its cap says so in the answer with both numbers, and the model is told too.
+    [Fact]
+    public async Task Execute_AReadThatWasCut_SaysBothNumbersInTheAnswer()
+    {
+        var model = new RecordingChatClient();
+        var harness = Harness(model, new FakeTables { TotalRows = 5_000 })
+            .WithInput(w => w.Tables, Customers)
+            .WithInput(w => w.Ontology, Invoices)
+            .WithInput(w => w.Question, "list customers");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("OK\n\nNot everything was read:\n- Customer: only 1 of 5,000 rows were read.", harness.Output(w => w.Answer)!.Text);
+        Assert.Contains("Customer · 1 of 5,000 rows", model.Messages.Last().Text, StringComparison.Ordinal);
+        Assert.Contains(harness.Traces, trace => trace.Kind == TraceKind.Output && trace.Message == "Customer: 1 of 5,000 rows.");
+    }
+
+    [Fact]
+    public void WithNotes_NoNotes_IsTheAnswer() => Assert.Equal("A", ChatWidget.WithNotes("A", []));
 
     [Fact]
     public async Task Execute_TablesWithoutAnOntology_FailsWithAHint()
@@ -196,13 +339,17 @@ public sealed class ChatDataTests
     {
         public List<DataTableQuery> Queries { get; } = [];
 
+        // When set, every read says it was cut, with this many rows in the source.
+        public long? TotalRows { get; init; }
+
         public Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
         {
             Queries.Add(query);
-            Table table = query.Table == "customers"
+            Table table = query.Sql is not null ? new("Query", [new("name", ColumnType.Text)], [["Ana"]])
+                : query.Table == "customers"
                 ? new("Customer", [new("id", ColumnType.Number), new("name", ColumnType.Text), new TableColumn("email", ColumnType.Text) { Sensitivity = Sensitivity.Confidential }], [[1m, "Ana", Email]])
                 : new("Invoice", [new("id", ColumnType.Number), new("customer_id", ColumnType.Number), new("amount", ColumnType.Number)], [[10m, 1m, 250m]]);
-            return Task.FromResult(table);
+            return Task.FromResult(TotalRows is null ? table : new Table(table.Name, table.Columns, table.Rows) { Truncated = true, TotalRows = TotalRows });
         }
     }
 

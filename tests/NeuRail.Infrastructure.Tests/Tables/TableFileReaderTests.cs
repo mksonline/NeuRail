@@ -143,6 +143,19 @@ public sealed class TableFileReaderTests
         Assert.Equal([1m, 2m], capped.Rows.Select(row => row[0]));
         Assert.True(capped.Truncated);
         Assert.Equal((3, false), (whole.Rows.Count, whole.Truncated));
+        Assert.Equal((3L, null), (capped.TotalRows, whole.TotalRows));
+    }
+
+    // R9.3: past the cap a row is counted when it holds something, as a kept row is: blank text, alone or shared, is no row.
+    [Fact]
+    public async Task ReadAsync_RowCap_CountsTheRowsItLeaves_NotTheBlankOnes()
+    {
+        var rows = Row(1, "id") + Row(2, 1) + Row(3, 2) + Row(4, " ") + Row(5, 3) + "<row r=\"6\"><c r=\"A6\" s=\"1\"/></row>"
+            + "<row r=\"7\"><c r=\"A7\" t=\"inlineStr\"><is><t>four</t></is></c></row><row r=\"8\"><c r=\"A8\" t=\"inlineStr\"><is><t>  </t></is></c></row>";
+
+        var capped = await ReadAsync(Create(("Orders", rows)), maxRows: 1);
+
+        Assert.Equal((1, true, 4L), (capped.Rows.Count, capped.Truncated, capped.TotalRows));
     }
 
     [Fact]

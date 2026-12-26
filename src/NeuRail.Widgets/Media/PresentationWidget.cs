@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using NeuRail.Core.Descriptors;
 using NeuRail.Widgets.Media.Shared;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
@@ -21,7 +22,7 @@ namespace NeuRail.Widgets.Media;
 /// from the Storyboard text input; SOURCES and IMAGES name files in the folder. Every inference (a column guessed, a join
 /// assumed) is a warning in the Issues tab and a decision in the Decisions tab; errors stop the run.
 /// </summary>
-[Widget(TypeId, "Presentation", "Media", Icon = "Slideshow", Keywords = "powerpoint, pptx, slides, deck, storyboard", Version = 2, DraftProfile = "No handout; Redraw pictures kept as pictures",
+[Widget(TypeId, "Presentation", WidgetCategories.Shape, PublishesResult = true, Icon = "Slideshow", Keywords = "powerpoint, pptx, slides, deck, storyboard", Version = 2, DraftProfile = "No handout; Redraw pictures kept as pictures",
     Description = "Builds a PowerPoint deck with charts and speaker notes from a storyboard and the workbooks in a store folder, kept in the workspace.")]
 public sealed class PresentationWidget : WidgetBase
 {
@@ -46,7 +47,7 @@ public sealed class PresentationWidget : WidgetBase
     private const string HandoutRole = ".handout";
 
     /// <summary>Storyboard text from another widget, instead of a storyboard file.</summary>
-    [Input("Storyboard text", Required = false, Description = "The storyboard as text, such as a Text Input's; leave the Storyboard file empty then.")]
+    [Input("Storyboard text", Required = false, Description = "The storyboard as text, such as a long text of Variables; leave the Storyboard file empty then.")]
     public Input<string> StoryboardText { get; } = new();
 
     /// <summary>The deck: where it was saved and its manifest (the <c>deck</c> data type).</summary>

@@ -298,7 +298,7 @@ public sealed class ApprovalApiTests : IAsyncLifetime
         var workflow = Workflow("find_order", "send_mail");
         workflow = workflow with
         {
-            Widgets = [.. workflow.Widgets, Node("loader", "flowchemy.document-loader", new JsonObject { ["store"] = "$store:Secret" })],
+            Widgets = [.. workflow.Widgets, Node("loader", "flowchemy.data-source", new JsonObject { ["store"] = "$store:Secret" })],
             Links = [.. workflow.Links, new Link("loader.documents", "agent.context")],
         };
         await using var run = await LiveRun.StartAsync(_client, RunPath(), new RunRequestDto(workflow), Ct);

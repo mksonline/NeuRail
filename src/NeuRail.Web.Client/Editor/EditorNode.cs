@@ -38,17 +38,26 @@ public sealed class EditorNode
     /// <summary>Gets the widget's descriptor, or <see langword="null"/> when the server doesn't offer the type.</summary>
     public WidgetDescriptor? Descriptor { get; }
 
+    /// <summary>The card's outputs: its type's, and one per variable of Variables (R9.10); none for an unknown type.</summary>
+    public IReadOnlyList<PortDescriptor> Outputs => Descriptor?.OutputsOf(Properties) ?? [];
+
     /// <summary>Gets the optional display name.</summary>
     public string? Label { get; internal set; }
 
     /// <summary>Gets the name the card shows: the label, else the widget's name, else its type.</summary>
     public string DisplayName => Label ?? Descriptor?.Name ?? Type;
 
+    /// <summary>Gets whether the card is collapsed (R9.16).</summary>
+    public bool Collapsed { get; internal set; }
+
     /// <summary>Gets the left edge on the canvas.</summary>
     public double X { get; internal set; }
 
     /// <summary>Gets the top edge on the canvas.</summary>
     public double Y { get; internal set; }
+
+    /// <summary>Gets whether the widget shows its own result, and under which name (R9.4); <see langword="null"/> to decide by itself.</summary>
+    public ResultSettings? Result { get; internal set; }
 
     /// <summary>Gets a number that grows with every change to this node.</summary>
     public int Revision { get; internal set; }
@@ -115,6 +124,8 @@ public sealed class EditorNode
         Position = new Position(X, Y),
         Properties = Properties.Count == 0 ? null : (JsonObject)Properties.DeepClone(),
         Inputs = _inputs.Count == 0 ? null : new Dictionary<string, InputSettings>(_inputs, StringComparer.Ordinal),
+        Result = Result,
         Breakpoints = _breakpoints.Count == 0 ? null : [.. _breakpoints],
+        Collapsed = Collapsed,
     };
 }

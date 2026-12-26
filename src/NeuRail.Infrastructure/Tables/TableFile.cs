@@ -15,6 +15,9 @@ internal sealed record TableFile(string Key, string Name, IReadOnlyList<string?>
     /// <summary>Whether the file has more than was read.</summary>
     public bool Truncated { get; init; }
 
+    /// <summary>The rows the file or sheet holds, when the read counted them past its cap (R9.3); <see langword="null"/> when it didn't.</summary>
+    public long? TotalRows { get; init; }
+
     /// <summary>Why the first row can't name the columns; <see langword="null"/> when it can, or wasn't checked.</summary>
     public string? Problem { get; init; }
 
@@ -27,5 +30,5 @@ internal sealed record TableFile(string Key, string Name, IReadOnlyList<string?>
     /// <summary>The typed table.</summary>
     /// <param name="name">Its name; <see langword="null"/> for <see cref="Name"/>.</param>
     /// <returns>The table.</returns>
-    public Table ToTable(string? name = null) => TableBuilder.Build(name ?? Name, Header, Hints, Rows, Truncated);
+    public Table ToTable(string? name = null) => TableBuilder.Build(name ?? Name, Header, Hints, Rows, Truncated, TotalRows);
 }

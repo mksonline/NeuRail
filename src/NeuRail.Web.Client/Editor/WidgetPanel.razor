@@ -24,12 +24,18 @@
 
         @foreach (var group in Groups)
         {
-            var collapsed = _collapsed.Contains(group.Key) && string.IsNullOrWhiteSpace(_search);
+            var collapsed = !Session.OpenGroups.Contains(group.Key) && string.IsNullOrWhiteSpace(_search);
             <section class="category" @key="group.Key">
                 <button type="button" class="category-header" aria-expanded="@(collapsed ? "false" : "true")" @onclick="@(() => Toggle(group.Key))"
                         style="@($"--accent: {CategoryColors.Of(group.Key)};")">
                     <MudIcon Icon="@(collapsed ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
-                    <span>@group.Key</span>
+                    <span class="category-text">
+                        <span class="category-name">@group.Key</span>
+                        @if (WidgetCategories.HintOf(group.Key) is { } hint)
+                        {
+                            <span class="category-hint">@hint</span>
+                        }
+                    </span>
                     <span class="count">@group.Count()</span>
                 </button>
                 @if (!collapsed)

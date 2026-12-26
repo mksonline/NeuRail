@@ -51,9 +51,9 @@ public sealed class RunServiceApiTests : IAsyncLifetime
         Widgets =
         [
             Node("hello", "flowchemy.text-input", new JsonObject { ["value"] = "$var:Audience" }),
-            Node("result", "flowchemy.text-output"),
+            Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2 },
         ],
-        Links = [new Link("hello.text", "result.text")],
+        Links = [new Link("hello.text", "result.input")],
     };
 
     // World → result.

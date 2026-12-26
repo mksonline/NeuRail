@@ -10,8 +10,8 @@ namespace NeuRail.Web.Client.Api;
 /// <param name="TargetWidgetId">"Run this step": the widget to run again with what it depends on; <see langword="null"/> runs everything.</param>
 /// <param name="Chat">The Chat tab's message and the conversation before it (R2.6); <see langword="null"/> for other runs.</param>
 /// <param name="Inputs">
-/// The run inputs the run panel asked for, by name, for the workflow's Start widgets (R2.15); <see langword="null"/> when
-/// there are none. Each name must be one a Start declares; at most <see cref="RunInput.MaxInputs"/>, each value at most
+/// The run inputs the run panel asked for, by name, for the workflow's Variables widgets (R2.15); <see langword="null"/> when
+/// there are none. Each name must be one a row asks for; at most <see cref="RunInput.MaxInputs"/>, each value at most
 /// <see cref="RunInput.MaxValueLength"/> characters, with no references.
 /// </param>
 /// <param name="StopAtBreakpoints">

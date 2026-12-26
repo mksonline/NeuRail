@@ -1,3 +1,4 @@
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared.ModelCalls;
 
@@ -9,7 +10,7 @@ namespace NeuRail.Widgets.Models;
 /// can't give a helper any: each keeps its own list, limits and approvals, and a helper's answer is information, never
 /// an order.
 /// </summary>
-[Widget(TypeId, "Lead Agent", "Models", Icon = "Groups", Keywords = "ai, llm, agent, team, helpers, delegate, supervisor, multi-agent",
+[Widget(TypeId, "Lead Agent", WidgetCategories.Think, Icon = "Groups", Keywords = "ai, llm, agent, team, helpers, delegate, supervisor, multi-agent",
     Description = "Splits a task among the Agents in its frame, reads their answers and answers itself, within one budget for all.")]
 public sealed class LeadAgentWidget : ModelWidgetBase, ICallingFrameWidget
 {

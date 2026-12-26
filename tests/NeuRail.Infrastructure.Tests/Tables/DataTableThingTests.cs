@@ -76,7 +76,7 @@ public sealed class DataTableThingTests : IAsyncLifetime
         var some = await ReadAsync(File("files", "Designation") with { MaxRows = 3 });
         var all = await ReadAsync(File("files", "Designation") with { MaxRows = 4 });
 
-        Assert.Equal((3, true), (some.Rows.Count, some.Truncated));
+        Assert.Equal((3, true, "3 of 4 rows"), (some.Rows.Count, some.Truncated, some.Cut));
         Assert.Equal((4, false), (all.Rows.Count, all.Truncated));
     }
 

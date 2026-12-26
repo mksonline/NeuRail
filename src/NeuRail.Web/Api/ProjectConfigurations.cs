@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Variables;
 
 namespace NeuRail.Web.Api;
 
@@ -42,6 +43,7 @@ internal static class ProjectConfigurations
         Credentials = Names(configuration.Credentials),
         Assistants = Names(configuration.Assistants),
         Stores = Names(configuration.Stores),
+        Variables = configuration.Variables is { Count: > 0 } variables ? [.. variables.Select(variable => variable with { Name = variable.Name.Trim() })] : null,
     };
 
     /// <summary>Checks a Configuration from the browser.</summary>
@@ -70,8 +72,20 @@ internal static class ProjectConfigurations
             }
         }
 
+        if (configuration.Variables is { } variables
+            && (variables.Any(variable => variable is null)
+                ? "Each variable needs a name and a value."
+                : ProblemOf([.. variables.Select(variable => variable with { Name = variable.Name?.Trim() ?? string.Empty })])) is { } problem)
+        {
+            errors["variables"] = [problem];
+        }
+
         return errors;
     }
+
+    // The names as they are stored, so two that differ only in spaces are found.
+    private static string? ProblemOf(List<ProjectVariable> variables) =>
+        ProjectVariable.ProblemOf(variables) ?? variables.Select(variable => variable.Problem()).FirstOrDefault(problem => problem is not null);
 
     private static List<string>? Names(IReadOnlyList<string>? names) =>
         names is null ? null : [.. names.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];

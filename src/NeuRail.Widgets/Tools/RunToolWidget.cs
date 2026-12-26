@@ -1,3 +1,4 @@
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Widgets.Shared.ModelCalls;
@@ -11,7 +12,7 @@ namespace NeuRail.Widgets.Tools;
 /// named links on <see cref="Inputs"/> ("+ input", one name per declared input); a single unnamed link fills a tool
 /// with one input. <see cref="Result"/> is the output chosen in <see cref="Output"/>, or all outputs as a JSON object.
 /// </summary>
-[Widget(TypeId, "Run Tool", "Tools", Icon = "Terminal", Keywords = "script, powershell, python, command, code, execute",
+[Widget(TypeId, "Run Tool", WidgetCategories.Steer, Icon = "Terminal", Keywords = "script, powershell, python, command, code, execute",
     Description = "Runs a PowerShell or Python tool from the Tools page with the inputs linked to it, and passes on its output.")]
 public sealed class RunToolWidget : WidgetBase
 {

@@ -1,3 +1,5 @@
+using NeuRail.Core.Descriptors;
+
 namespace NeuRail.Web.Client.Editor;
 
 /// <summary>
@@ -10,17 +12,10 @@ public static class CategoryColors
 
     private static readonly Dictionary<string, string> Categories = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Inputs"] = "#1E88E5",
-        ["Loaders"] = "#00897B",
-        ["Prompts"] = "#8E24AA",
-        ["Models"] = "#F4511E",
-        ["Outputs"] = "#43A047",
-        ["Tools"] = "#6D4C41",
-        ["Logic"] = "#3949AB",
-        ["Data"] = "#00838F",
-        ["Numbers"] = "#C0CA33",
-        ["Flow"] = "#5E35B1",
-        ["Media"] = "#D81B60",
+        [WidgetCategories.Gather] = "#1E88E5",
+        [WidgetCategories.Think] = "#8E24AA",
+        [WidgetCategories.Shape] = "#43A047",
+        [WidgetCategories.Steer] = "#F4511E",
     };
 
     private static readonly Dictionary<string, string> DataTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -34,7 +29,7 @@ public static class CategoryColors
     };
 
     /// <summary>Gets a category's colour.</summary>
-    /// <param name="category">The category, such as Inputs.</param>
+    /// <param name="category">The category, such as Gather.</param>
     /// <returns>A CSS colour.</returns>
     public static string Of(string? category) => category is not null && Categories.TryGetValue(category, out var colour) ? colour : Neutral;
 

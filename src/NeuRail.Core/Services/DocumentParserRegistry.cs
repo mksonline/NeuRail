@@ -1,7 +1,7 @@
 namespace NeuRail.Core.Services;
 
 /// <summary>
-/// The document parsers an installation has, by file extension. The Document Loader finds its parser here, and uploads
+/// The document parsers an installation has, by file extension. Data Source finds its parser here, and uploads
 /// accept the same extensions. Register it once per host, after the parsers:
 /// <c>services.AddSingleton&lt;DocumentParserRegistry&gt;()</c>.
 /// </summary>

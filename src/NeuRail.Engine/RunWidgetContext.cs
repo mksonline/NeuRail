@@ -307,13 +307,14 @@ internal sealed class RunWidgetContext(
     }
 
     /// <inheritdoc />
-    /// <inheritdoc />
+    /// <remarks>An output someone asked to see as a result (R9.4) counts too: the widget must make it.</remarks>
     public bool IsLinked(Port port)
     {
         ArgumentNullException.ThrowIfNull(port);
-        return widget.Outgoing.Any(link => link.FromPort.Id == port.Id);
+        return widget.Outgoing.Any(link => link.FromPort.Id == port.Id) || widget.Shown.Any(shown => shown.Asked && shown.Port.Id == port.Id);
     }
 
+    /// <inheritdoc />
     public T? Get<T>(Input<T> port)
     {
         var values = GetAll(port);
@@ -360,15 +361,32 @@ internal sealed class RunWidgetContext(
     public void Set<T>(Output<T> port, T value)
     {
         ArgumentNullException.ThrowIfNull(port);
+        SetOutput(port.Id, value);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="WidgetException">The value is larger than the output-size quota.</exception>
+    public void SetVariableOutput(string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (widget.Descriptor.OutputIdOf(name) is { } id
+            && widget.Outputs.FirstOrDefault(port => port.Id == id) is { } port && string.Equals(port.Label, name, StringComparison.Ordinal))
+        {
+            SetOutput(id, value);
+        }
+    }
+
+    private void SetOutput<T>(string portId, T value)
+    {
         if (value is null)
         {
             if (Written is { } unset)
             {
-                unset.Remove(port.Id);
+                unset.Remove(portId);
             }
             else
             {
-                _outputs.Remove((widget.Id, port.Id));
+                _outputs.Remove((widget.Id, portId));
             }
 
             return;
@@ -377,22 +395,25 @@ internal sealed class RunWidgetContext(
         if (Size(value) is var size && size > maxOutputCharacters)
         {
             throw new WidgetException(
-                $"{widget.Label} produced {size:N0} characters on \"{port.Id}\", but a step may send at most {maxOutputCharacters:N0}.",
+                $"{widget.Label} produced {size:N0} characters on \"{portId}\", but a step may send at most {maxOutputCharacters:N0}.",
                 "Give it a smaller input, or ask an administrator to raise the limit on a widget's output.");
         }
 
         if (Written is { } written)
         {
-            written[port.Id] = value;
+            written[portId] = value;
         }
         else
         {
-            _outputs[(widget.Id, port.Id)] = value;
+            _outputs[(widget.Id, portId)] = value;
         }
     }
 
     /// <inheritdoc/>
     public void SetVariable(string name, string value) => _references.SetVariable(name, value);
+
+    /// <inheritdoc />
+    public void SetVariable(string name, string value, Core.Variables.VariableType type) => _references.SetVariable(name, value, type);
 
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException"><typeparamref name="T"/> has no registered data type.</exception>

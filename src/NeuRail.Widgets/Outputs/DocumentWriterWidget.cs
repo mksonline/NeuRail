@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Artifacts;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Rendering;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Services;
@@ -20,7 +21,7 @@ namespace NeuRail.Widgets.Outputs;
 /// HTML, images and links other than http, https and mailto are left out (FCH6009). Each file is keyed by the plan, so an
 /// unchanged report isn't written again. A draft writes Markdown only; a plan preview links no file.
 /// </summary>
-[Widget(TypeId, "Document Writer", "Outputs", Icon = "Description", Keywords = "word, docx, pdf, markdown, report, export", Version = 2, DraftProfile = "Markdown only",
+[Widget(TypeId, "Document", WidgetCategories.Shape, PublishesResult = true, Icon = "Description", Keywords = "word, docx, pdf, markdown, report, export, document writer", Version = 2, DraftProfile = "Markdown only",
     Description = "Writes text, tables, charts and answers as a Word document, a PDF and Markdown, kept in the workspace. Link Save to Store to deliver them.")]
 public sealed class DocumentWriterWidget : WidgetBase
 {
@@ -180,12 +181,12 @@ public sealed class DocumentWriterWidget : WidgetBase
 
         if (parts.Count == 0)
         {
-            throw new WidgetException("Document Writer got nothing to write.", "Link text, a table, a chart or an answer to it.");
+            throw new WidgetException("Document got nothing to write.", "Link text, a table, a chart or an answer to it.");
         }
 
         if (parts.Count > MaxParts)
         {
-            throw new WidgetException($"Document Writer holds at most {MaxParts} linked values; {parts.Count} arrived.", "Join some texts first, or write two documents.");
+            throw new WidgetException($"Document holds at most {MaxParts} linked values; {parts.Count} arrived.", "Join some texts first, or write two documents.");
         }
 
         var blocks = new List<DocumentBlock>();
@@ -267,7 +268,7 @@ public sealed class DocumentWriterWidget : WidgetBase
         if (bytes.Length > MaxFileBytes)
         {
             throw new WidgetException(
-                $"The {Extension(format)} file would be {bytes.Length / (1024 * 1024)} MB; Document Writer saves at most {MaxFileBytes / (1024 * 1024)} MB.",
+                $"The {Extension(format)} file would be {bytes.Length / (1024 * 1024)} MB; Document saves at most {MaxFileBytes / (1024 * 1024)} MB.",
                 "Link fewer or smaller tables, or group their rows with Calculate first.");
         }
 

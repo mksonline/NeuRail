@@ -317,6 +317,8 @@ public sealed class VariableApiTests : IAsyncLifetime
     [InlineData("{\"$var:Audience\":1}", false)]
     [InlineData("not json $var:Audience", true)]
     [InlineData("{\"plain\":\"text\"}", false)]
+    [InlineData("{\"rows\":[{\"name\":\"audience\",\"from\":\"workspace\"}]}", true)]
+    [InlineData("{\"rows\":[{\"name\":\"Audience\",\"from\":\"project\"}], \"note\":\"workspace\"}", false)]
     public void RefersTo_LooksAtTextValuesOnly(string document, bool expected)
     {
         Assert.Equal(expected, ReferenceUsage.RefersTo(document, ReferenceSyntax.Variable, "Audience"));

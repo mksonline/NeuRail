@@ -3,6 +3,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.References;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Variables;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
@@ -68,7 +69,7 @@ internal static class WorkflowReferences
                     IssueCodes.FileNotFound,
                     severity,
                     $"This workspace has no file \"{found.Name ?? found.Id}\".",
-                    "Upload the file, then pick it in the Document Loader.")
+                    "Upload the file, then pick it in the Data Source.")
                 .AtPath(pathPrefix + found.Path)));
         }
 
@@ -89,10 +90,12 @@ internal static class WorkflowReferences
         }
 
         var texts = Texts(workflow).ToList();
-        var variables = Named(texts, ReferenceSyntax.Variable);
+        var shared = (configuration?.Variables ?? []).Select(variable => variable.Name).ToHashSet(ReferenceNames.Comparer);
+        texts.AddRange(await CheckRowsAsync());
+        var variables = Named(texts, ReferenceSyntax.Variable).Where(found => !shared.Contains(found.Name)).ToList();
         if (variables.Count > 0)
         {
-            // A name a widget sets, as Set Variable and Start do, counts as known: it is set while the workflow runs.
+            // A name a widget sets, as Set Variable and Variables do, counts as known: it is set while the workflow runs.
             var set = SetVariables(workflow.Widgets, catalog);
             var names = variables.Select(found => found.Name).Distinct().ToList();
             var known = await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
@@ -164,6 +167,29 @@ internal static class WorkflowReferences
         }
 
         return issues;
+
+        // A row that takes its value from the project or the workspace needs a variable of that name there (R9.9).
+        async Task<IEnumerable<(string Path, string Text)>> CheckRowsAsync()
+        {
+            var rows = workflow.Widgets.SelectMany((node, i) => catalog.TryGetDescriptor(node.Type, out var descriptor)
+                ? descriptor.VariableRows(node.Properties).Take(VariableRow.MaxRows).Select(each => (Path: $"widgets[{i}].properties.{descriptor.VariablesProperty}.{each.Index}", each.Row))
+                : []).ToList();
+            foreach (var (path, row) in rows.Where(each => each.Row.From == VariableSource.Project && !shared.Contains(each.Row.Name)))
+            {
+                issues.Add(ReferenceRules.MissingShared(row, severity).AtPath(pathPrefix + path));
+            }
+
+            var wanted = rows.Where(each => each.Row.From == VariableSource.Workspace).ToList();
+            if (wanted.Count > 0)
+            {
+                var names = wanted.Select(each => each.Row.Name).Distinct().ToList();
+                var known = (await db.Variables.AsNoTracking().Where(row => names.Contains(row.Name) && !row.IsRuntime).Select(row => row.Name).ToListAsync(cancellationToken)).ToHashSet(ReferenceNames.Comparer);
+                issues.AddRange(wanted.Where(each => !known.Contains(each.Row.Name))
+                    .Select(each => ReferenceRules.MissingShared(each.Row, severity).AtPath(pathPrefix + each.Path)));
+            }
+
+            return rows.Where(each => each.Row.From is VariableSource.Here or VariableSource.Run && each.Row.Value is not null).Select(each => (each.Path, each.Row.Value!));
+        }
     }
 
     // The store each database credential the workflow names reads its file from, when its database is a file.
@@ -189,11 +215,20 @@ internal static class WorkflowReferences
             $"Allow it in the project's Configuration, or pick another {resource}.")
         .AtPath(path);
 
-    // Every text a widget's properties hold, with its path, including the values of key/value properties.
+    // Every text a widget's properties hold, with its path, including the values of key/value properties, and the names its
+    // results are shown under.
     private static IEnumerable<(string Path, string Text)> Texts(WorkflowDocument workflow)
     {
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
+            if (workflow.Widgets[i].Result is { } result)
+            {
+                foreach (var name in (result.Outputs?.Values ?? []).Append(result.Name ?? string.Empty))
+                {
+                    yield return ($"widgets[{i}].result", name);
+                }
+            }
+
             if (workflow.Widgets[i].Properties is not { } properties)
             {
                 continue;

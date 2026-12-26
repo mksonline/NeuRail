@@ -247,7 +247,7 @@ public sealed class ExtractWidgetTests
     {
         var descriptor = Core.Descriptors.WidgetDescriptor.Create(typeof(ExtractWidget));
 
-        Assert.Equal(("flowchemy.extract", "Data"), (descriptor.TypeId, descriptor.Category));
+        Assert.Equal(("flowchemy.extract", "Shape"), (descriptor.TypeId, descriptor.Category));
         Assert.Equal("documents", Assert.Single(descriptor.Inputs).DataType);
         Assert.Equal("table", Assert.Single(descriptor.Outputs).DataType);
         Assert.Contains(descriptor.Properties, property => property.Id == "fields");

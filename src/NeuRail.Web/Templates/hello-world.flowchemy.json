@@ -3,7 +3,7 @@
   "format": "flowchemy.project",
   "formatVersion": 1,
   "name": "Hello World",
-  "description": "Greets a name with a model: Text Input, Prompt Template, LLM Chat and Text Output. Runs at once on the built-in Echo model; pick your own credential or assistant for a real answer.",
+  "description": "Greets a name with a model: Variables, Brief and LLM Chat, which shows its answer as the result. Runs at once on the built-in Echo model; pick your own credential or assistant for a real answer.",
   "category": "Starters",
   "workflows": [
     {
@@ -11,28 +11,32 @@
       "name": "Main",
       "widgets": [
         {
-          "id": "name",
-          "type": "flowchemy.text-input",
-          "version": 1,
-          "label": "Name",
+          "id": "variables",
+          "type": "flowchemy.start",
+          "version": 2,
           "position": {
             "x": 80,
             "y": 120
           },
           "properties": {
-            "value": "World"
+            "rows": [
+              {
+                "name": "Name",
+                "value": "World"
+              }
+            ]
           }
         },
         {
           "id": "greeting",
-          "type": "flowchemy.prompt-template",
-          "version": 1,
+          "type": "flowchemy.brief",
+          "version": 2,
           "position": {
             "x": 380,
             "y": 120
           },
           "properties": {
-            "template": "Write a cheerful one-line hello to {input}."
+            "brief": "Write a cheerful one-line hello to {input}."
           }
         },
         {
@@ -46,33 +50,20 @@
           "properties": {
             "credential": "Echo",
             "model": "echo"
-          }
-        },
-        {
-          "id": "result",
-          "type": "flowchemy.text-output",
-          "version": 1,
-          "position": {
-            "x": 980,
-            "y": 120
           },
-          "properties": {
-            "title": "Greeting"
+          "result": {
+            "name": "Greeting"
           }
         }
       ],
       "links": [
         {
-          "from": "name.text",
+          "from": "variables.name",
           "to": "greeting.input"
         },
         {
           "from": "greeting.prompt",
           "to": "llm.prompt"
-        },
-        {
-          "from": "llm.response",
-          "to": "result.text"
         }
       ],
       "viewport": {

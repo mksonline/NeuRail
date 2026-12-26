@@ -79,7 +79,7 @@ internal static class NeuRailHost
         // Empty in every request's scope; a run worker's own scope takes its run's workspace here (R8.9).
         services.AddScoped<RunWorkspace>();
         services.AddNeuRailInfrastructure();
-        services.AddNeuRailWidgets(typeof(TextInputWidget).Assembly);
+        services.AddNeuRailWidgets(typeof(VariablesWidget).Assembly);
         services.AddSingleton<WorkflowReading>();
         services.AddNeuRailEngine(new EngineOptions
         {

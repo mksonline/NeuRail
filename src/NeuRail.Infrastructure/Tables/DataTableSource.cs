@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
@@ -43,6 +44,11 @@ internal sealed partial class DataTableSource(
 {
     // Far more columns than one ontology holds, so that a table far down a big catalog is still found.
     private const int MaxCatalogRows = 50_000;
+
+    // Past its cap a read counts the rows it leaves (R9.3), up to this many and for this long: a cut of a huge table is
+    // then said without a total, and the count never makes a read that was in time late.
+    private const long MaxCountedRows = 1_000_000;
+    private static readonly TimeSpan MaxCountTime = TimeSpan.FromSeconds(2);
 
     /// <inheritdoc />
     public async Task<Table> ReadAsync(DataTableQuery query, CancellationToken cancellationToken)
@@ -198,7 +204,8 @@ internal sealed partial class DataTableSource(
         var table = ontology is null
             ? file.ToTable(query.Name)
             : ConfirmedOnly(query, new OntologyQueryRule(ontology, ReferenceSyntax.Store.Reference(store)), file.Key, file.ToTable(query.Name));
-        table = isDistinct ? DistinctValues(table, maxRows) : table;
+        // A file cut before its values were told apart has an unknown number of them.
+        table = isDistinct ? DistinctValues(table, maxRows, null) : table;
         if (file.Problem is { } problem)
         {
             throw new WidgetException(problem, TableFileReader.HeaderAdvice);
@@ -225,24 +232,22 @@ internal sealed partial class DataTableSource(
             ? confirmed
             : throw new WidgetException($"{Named(query, key)} isn't a confirmed thing of the ontology {query.Ontology}, or has no confirmed details.", "Confirm the thing and its details on the Data Map or the Ontologies page first; drafts can't be read.");
         var kept = table.Columns.Select((column, index) => (column, index)).Where(each => columns.Contains(each.column.Name, StringComparer.OrdinalIgnoreCase)).ToList();
-        return new Table(
-            table.Name,
-            [.. kept.Select(each => each.column)],
-            [.. table.Rows.Select(row => (IReadOnlyList<object?>)[.. kept.Select(each => row[each.index])])])
-        {
-            Truncated = table.Truncated,
-        };
+        return table.With([.. kept.Select(each => each.column)], [.. table.Rows.Select(row => kept.Select(each => row[each.index]).ToArray())]);
     }
 
     private static string Named(DataTableQuery query, string table) => query.Thing is { } thing ? $"{thing} on {table}" : table;
 
     // Each non-empty value once, in the order read. Blank text is left out here, not in SQL, where <> '' also drops the
     // number 0 on some engines.
-    private static Table DistinctValues(Table table, int maxRows)
+    private static Table DistinctValues(Table table, int maxRows, long? counted)
     {
         var seen = new HashSet<object>();
         var rows = table.Rows.Where(row => row is [{ } value] && !(value is string text && string.IsNullOrWhiteSpace(text)) && seen.Add(value)).ToList();
-        return new Table(table.Name, table.Columns, rows.Count > maxRows ? [.. rows.Take(maxRows)] : rows, table.Sources) { Truncated = table.Truncated || rows.Count > maxRows };
+        return new Table(table.Name, table.Columns, rows.Count > maxRows ? [.. rows.Take(maxRows)] : rows, table.Sources)
+        {
+            Truncated = table.Truncated || rows.Count > maxRows,
+            TotalRows = table.Truncated ? counted : rows.Count > maxRows ? rows.Count : null,
+        };
     }
 
     private async Task<(TableRead Read, OpenDatabase Database)> ReadDatabaseAsync(DataTableQuery query, int maxRows, TimeSpan timeout, CancellationToken cancellationToken)
@@ -272,9 +277,9 @@ internal sealed partial class DataTableSource(
                 throw Unconfirmed(engine, unconfirmed, sql, query.Ontology!);
             }
 
-            return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken).ConfigureAwait(false);
+            return await ReadAsync(command, engine, query.Name ?? query.Table ?? "Query", maxRows, cancellationToken, count: true).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-        table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows) : table;
+        table = query.Thing is { } thing && ontology?.ValuesOf(thing) is not null ? DistinctValues(table, maxRows, table.TotalRows) : table;
         return (MapLowerings.Read(table, name, query.Table, tokens, laid), database);
     }
 
@@ -397,7 +402,7 @@ internal sealed partial class DataTableSource(
     private static WidgetException NoEngine(string name, DatabaseCredentialKind databases) =>
         new($"The credential \"{name}\" has no engine NeuRail knows.", $"Set its engine to {databases.Choices} on the Credentials page.");
 
-    private static async Task<Table> ReadAsync(DbCommand command, DatabaseEngine engine, string name, int maxRows, CancellationToken cancellationToken)
+    private static async Task<Table> ReadAsync(DbCommand command, DatabaseEngine engine, string name, int maxRows, CancellationToken cancellationToken, bool count = false)
     {
         // Sequential access lets a long value be read in part, so a huge cell never sits in memory whole.
         await using var reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SingleResult | System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
@@ -405,11 +410,13 @@ internal sealed partial class DataTableSource(
         var hints = Enumerable.Range(0, reader.FieldCount).Select(i => engine.ColumnTypeOf(reader.GetDataTypeName(i) ?? string.Empty)).ToList();
         var rows = new List<object?[]>();
         var truncated = false;
+        long? total = null;
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             if (rows.Count == maxRows)
             {
                 truncated = true;
+                total = count ? await CountRestAsync(reader, maxRows, cancellationToken).ConfigureAwait(false) : null;
                 break;
             }
 
@@ -422,7 +429,24 @@ internal sealed partial class DataTableSource(
             rows.Add(cells);
         }
 
-        return TableBuilder.Build(name, names, hints, rows, truncated);
+        return TableBuilder.Build(name, names, hints, rows, truncated, total);
+    }
+
+    // The reader stands on the first row past the cap: that row and those after it are counted and none is read, so no
+    // statement is sent that the checks didn't see. Null when the count was given up.
+    private static async Task<long?> CountRestAsync(DbDataReader reader, int read, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        long total = read + 1;
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (++total > MaxCountedRows || Stopwatch.GetElapsedTime(started) > MaxCountTime)
+            {
+                return null;
+            }
+        }
+
+        return total;
     }
 
     // A cell, with text cut one character past the cell limit (TableBuilder adds the ellipsis) and binary data named,

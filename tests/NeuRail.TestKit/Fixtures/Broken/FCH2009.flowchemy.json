@@ -10,7 +10,7 @@
       "widgets": [
         { "id": "each", "type": "flowchemy.for-each", "version": 1, "position": { "x": 0, "y": 0 } },
         { "id": "again", "type": "flowchemy.for-each", "version": 1, "position": { "x": 0, "y": 300 } },
-        { "id": "summary", "type": "flowchemy.prompt-template", "version": 1, "position": { "x": 250, "y": 40 } }
+        { "id": "summary", "type": "flowchemy.brief", "version": 2, "position": { "x": 250, "y": 40 } }
       ],
       "links": [],
       "frames": [

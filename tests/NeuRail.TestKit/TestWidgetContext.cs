@@ -125,6 +125,12 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     /// <inheritdoc />
     public void SetVariable(string name, string value) => Variables[name] = value;
 
+    /// <summary>The outputs that follow a variable (R9.10) the widget set, by the variable's name.</summary>
+    public Dictionary<string, string> VariableOutputs { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    public void SetVariableOutput(string name, string value) => VariableOutputs[name] = value;
+
     /// <summary>The trace entries the widget raised (DEC-070), in order.</summary>
     public List<TraceEntry> Traces { get; } = [];
 

@@ -28,6 +28,9 @@ public static class Fixtures
     /// </summary>
     public const string StoreOutputsV1 = "Migrations.store-outputs-v1";
 
+    /// <summary>The three sample projects as they were before Iteration 9, with the widgets that merged or went since.</summary>
+    public static IReadOnlyList<string> BeforeIteration9 { get; } = ["Migrations.hello-world-v1", "Migrations.document-summary-v1", "Migrations.flow-shapes-v1"];
+
     private const string Extension = ".flowchemy.json";
 
     /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>

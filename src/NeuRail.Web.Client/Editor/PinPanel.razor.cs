@@ -35,7 +35,7 @@ public sealed partial class PinPanel
     private ISnackbar Snackbar { get; set; } = default!;
 
     // Only text and table outputs take pins (P1).
-    private List<PortDescriptor> Ports => [.. (Node.Descriptor?.Outputs ?? []).Where(port => port.DataType == BuiltInDataTypes.Text.Id || IsTable(port))];
+    private List<PortDescriptor> Ports => [.. Node.Outputs.Where(port => port.DataType == BuiltInDataTypes.Text.Id || IsTable(port))];
 
     private static bool IsTable(PortDescriptor port) => port.DataType == BuiltInDataTypes.Table.Id;
 

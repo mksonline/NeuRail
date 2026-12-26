@@ -1,50 +1,116 @@
 using NeuRail.Core.Descriptors;
-using NeuRail.Core.Validation;
 using NeuRail.Core.Widgets;
 using NeuRail.TestKit;
 using NeuRail.Widgets.Prompts;
 
 namespace NeuRail.Widgets.Tests.Prompts;
 
-/// <summary>Brief, Prompt Template's successor (R1.52): the same placeholders, plus earlier versions of its text.</summary>
+/// <summary>Brief (R1.52, R9.6): its placeholders, its optional details, its preview, and the versions of its text.</summary>
 public sealed class BriefWidgetTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Execute_InputAndVariables_FillsThePlaceholders()
+    public async Task Execute_LinkedInput_FillsTheInputPlaceholder()
     {
-        var harness = new WidgetTestHarness<BriefWidget>(w =>
-        {
-            w.Brief = "Explain {input} to {who}.";
-            w.Variables = new() { ["who"] = "new hires" };
-        }).WithInput(w => w.Input, "expenses");
+        var harness = Brief("Write a cheerful one-line hello to {input}.").WithInput(w => w.Input, "World");
 
         await harness.RunAsync(Token);
 
-        Assert.Equal("Explain expenses to new hires.", harness.Output(w => w.Prompt));
+        Assert.Equal("Write a cheerful one-line hello to World.", harness.Output(w => w.Prompt));
+    }
+
+    [Fact]
+    public async Task Execute_SeveralLinkedInputs_JoinsThemWithABlankLine()
+    {
+        var harness = Brief("Notes:\n{input}").WithInput(w => w.Input, "One").WithInput(w => w.Input, "Two");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Notes:\nOne\n\nTwo", harness.Output(w => w.Prompt));
+    }
+
+    [Fact]
+    public async Task Execute_NamedInputs_FillTheirPlaceholders()
+    {
+        var harness = Brief("{who} writes about {topic}.").WithInput(w => w.Input, "who", "Ada").WithInput(w => w.Input, "topic", "engines");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Ada writes about engines.", harness.Output(w => w.Prompt));
+    }
+
+    [Fact]
+    public async Task Execute_DoubledBraces_GiveLiteralBracesAndOtherBracesStayAsTheyAre()
+    {
+        var harness = Brief("{{input}} is {input}; JSON: {\"a\": 1} and {{\"b\": 2}}").WithInput(w => w.Input, "World");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("{input} is World; JSON: {\"a\": 1} and {\"b\": 2}", harness.Output(w => w.Prompt));
+    }
+
+    [Fact]
+    public async Task Execute_PlaceholderWithoutValue_StaysAsItIs()
+    {
+        var harness = Brief("Hello {name}!");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Hello {name}!", harness.Output(w => w.Prompt));
     }
 
     [Fact]
     public async Task Execute_InputPlaceholderWithNothingLinked_SaysToLinkOrRemoveIt()
     {
-        var harness = new WidgetTestHarness<BriefWidget>(w => w.Brief = "Explain {input}.");
-
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => Brief("Explain {input}.").RunAsync(Token));
 
         Assert.Equal("The brief uses {input}, but nothing is linked to Input.", exception.Message);
         Assert.Equal("Link a widget to Input, or remove {input} from the brief.", exception.Recommendation);
     }
 
     [Fact]
-    public void Validate_PlaceholderWithoutValue_PointsAtTheBrief()
+    public async Task Execute_NoBrief_FailsAsRequired()
     {
-        var widget = new BriefWidget { Brief = "Hello {who}" };
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<BriefWidget>().RunAsync(Token));
 
-        var issue = Assert.Single(widget.Validate());
+        Assert.Equal("\"Brief\" is required.", exception.Message);
+    }
 
-        Assert.Equal(IssueCodes.PlaceholderWithoutValue, issue.Code);
-        Assert.Contains("remove it from the brief", issue.Recommendation, StringComparison.Ordinal);
+    [Fact]
+    public async Task Execute_Cancelled_Throws() =>
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Brief("Hi").RunAsync(new CancellationToken(canceled: true)));
+
+    [Fact]
+    public async Task Execute_Details_AddOneLineEachUnderTheText()
+    {
+        var harness = new WidgetTestHarness<BriefWidget>(w =>
+        {
+            w.Brief = "Explain expenses.";
+            w.Audience = " new hires ";
+            w.Tone = "  ";
+            w.Length = "under 200 words";
+            w.Format = "three bullets";
+        });
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Explain expenses.\n\nAudience: new hires\nLength: under 200 words\nFormat: three bullets", harness.Output(w => w.Prompt));
+    }
+
+    [Fact]
+    public void Preview_IsTheWholeTextWithPlaceholdersLeft() =>
+        Assert.Equal(
+            "Explain {input} to {who} in {braces}.\n\nTone: $var:Tone",
+            new BriefWidget { Brief = "Explain {input} to {who} in {{braces}}.", Tone = "$var:Tone" }.Preview());
+
+    [Fact]
+    public void Placeholders_NameWhatNamedInputsMustFill_OncePerName()
+    {
+        IPlaceholderWidget widget = new BriefWidget { Brief = "{who} met {topic}, {who} and {input}; {{escaped}} { spaced } {\"json\": true}" };
+
+        Assert.Equal(["who", "topic"], widget.Placeholders);
+        Assert.Equal("brief", widget.PlaceholderProperty);
     }
 
     [Fact]
@@ -52,20 +118,29 @@ public sealed class BriefWidgetTests
     {
         var descriptor = WidgetDescriptor.Create<BriefWidget>();
 
-        Assert.Equal(("flowchemy.brief", "Brief", "Prompts"), (descriptor.TypeId, descriptor.Name, descriptor.Category));
-        Assert.Collection(
-            descriptor.Properties,
-            brief => Assert.Equal(("brief", Editors.MultilineText, true), (brief.Id, brief.Editor, brief.Required)),
-            variables => Assert.Equal(("variables", Editors.KeyValue, PropertyGroup.Advanced), (variables.Id, variables.Editor, variables.Group)),
-            versions => Assert.Equal(("versions", Editors.Versions, PropertyGroup.Advanced), (versions.Id, versions.Editor, versions.Group)));
+        Assert.Equal(("flowchemy.brief", "Brief", 2), (descriptor.TypeId, descriptor.Name, descriptor.Version));
+        var input = Assert.Single(descriptor.Inputs);
+        Assert.Equal(("input", "text", false, true), (input.Id, input.DataType, input.Required, input.Multiple));
+        Assert.Equal(("prompt", "text"), (descriptor.Outputs[0].Id, descriptor.Outputs[0].DataType));
+        Assert.Equal(
+            [
+                ("brief", Editors.MultilineText, true, PropertyGroup.Basic), ("audience", Editors.Text, false, PropertyGroup.Basic), ("tone", Editors.Text, false, PropertyGroup.Basic),
+                ("length", Editors.Text, false, PropertyGroup.Basic), ("format", Editors.Text, false, PropertyGroup.Basic), ("versions", Editors.Versions, false, PropertyGroup.Advanced),
+            ],
+            descriptor.Properties.Select(property => (property.Id, property.Editor, property.Required, property.Group)));
     }
 
     [Fact]
-    public void Widget_WithBriefVariablesAndVersions_RoundTripsThroughJson() =>
+    public void Widget_WithEverySetting_RoundTripsThroughJson() =>
         WidgetAssert.RoundTrips<BriefWidget>(w =>
         {
             w.Brief = "Explain {input}.";
-            w.Variables = new() { ["tone"] = "friendly" };
+            w.Audience = "new hires";
+            w.Tone = "friendly";
+            w.Length = "short";
+            w.Format = "bullets";
             w.Versions = new() { ["1"] = "Explain it.", ["2"] = "Explain {input}." };
         });
+
+    private static WidgetTestHarness<BriefWidget> Brief(string text) => new(w => w.Brief = text);
 }

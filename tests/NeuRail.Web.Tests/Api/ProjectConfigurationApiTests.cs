@@ -6,6 +6,7 @@ using NeuRail.Core.Model;
 using NeuRail.Core.Runs;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Variables;
 using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Data;
 using NeuRail.TestKit;
@@ -53,6 +54,49 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
         Assert.Equal(("Reviewer", 30), (project!.Configuration!.DefaultAssistant, project.Configuration.WidgetTimeoutSeconds));
         Assert.Equal(["Local Ollama"], project.Configuration.Credentials!);
         Assert.Null(project.Configuration.Assistants);
+    }
+
+    [Theory]
+    [InlineData("Region", "sk-abcdefghijklmnopqrstuvwx")]
+    [InlineData("Region", "$api:Key")]
+    [InlineData("not a name", "EMEA")]
+    public async Task Configure_AVariableThatCantBeKept_Is400_AndNeverRepeatsItsValue(string name, string value)
+    {
+        var response = await ConfigureAsync(new ProjectConfiguration { Variables = [new(name, value)] });
+
+        await ProjectApiTests.AssertProblemAsync(response, "variables");
+        Assert.DoesNotContain("sk-abc", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Null((await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{_projectId}", Ct))!.Configuration);
+    }
+
+    [Fact]
+    public async Task Configure_Variables_AreKeptAndExported()
+    {
+        await ConfigureAsync(new ProjectConfiguration { Variables = [new(" Region ", "EMEA"), new("Year", "2026") { Type = VariableType.Number }] });
+
+        var exported = ProjectSerializer.Read(await _client.GetStringAsync($"api/v1/projects/{_projectId}/export", Ct)).Project!;
+
+        Assert.Equal([new("Region", "EMEA"), new("Year", "2026") { Type = VariableType.Number }], exported.Configuration!.Variables);
+    }
+
+    [Fact]
+    public async Task Configure_TwoVariablesThatDifferOnlyInSpaces_Is400()
+    {
+        // Stored trimmed, they would make a file that can't be imported.
+        var response = await ConfigureAsync(new ProjectConfiguration { Variables = [new("Region", "EMEA"), new(" Region ", "APAC")] });
+
+        await ProjectApiTests.AssertProblemAsync(response, "variables");
+    }
+
+    [Fact]
+    public async Task List_AProjectWithVariables_LeavesThemOut()
+    {
+        await ConfigureAsync(new ProjectConfiguration { WidgetTimeoutSeconds = 30, Variables = [new("Region", "EMEA")] });
+
+        var listed = Assert.Single((await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", Ct))!.Items, project => project.Id == _projectId);
+
+        Assert.Equal((30, true), (listed.Configuration!.WidgetTimeoutSeconds, listed.Configuration.Variables is null));
+        Assert.Single((await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{_projectId}", Ct))!.Configuration!.Variables!);
     }
 
     [Fact]
@@ -184,7 +228,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
         var completed = await RunAsync(HelloWorldText.Replace("\"value\": \"World\"", "\"value\": \"$var:Nobody\"", StringComparison.Ordinal));
 
         var issue = Assert.Single(completed.Issues);
-        Assert.Equal((IssueCodes.VariableNotFound, "widgets[0].properties.value"), (issue.Code, issue.Path));
+        Assert.Equal((IssueCodes.VariableNotFound, "widgets[0].properties.rows.0"), (issue.Code, issue.Path));
     }
 
     [Fact]

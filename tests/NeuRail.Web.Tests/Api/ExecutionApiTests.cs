@@ -47,7 +47,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
         var run = Assert.Single(page!.Items);
         Assert.Equal((_projectId, "Hello World", "main", RunStatus.Succeeded, (string?)null), (run.ProjectId, run.ProjectName, run.WorkflowId, run.Status, run.TargetWidgetId));
         var detail = await _client.GetFromJsonAsync<RunDetailDto>($"api/v1/runs/{run.Id}", Ct);
-        Assert.Equal(["name", "greeting", "llm", "result"], detail!.Events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm"], detail!.Events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         Assert.Equal(HelloWorld.Widgets.Count, detail.Labels.Count);
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(detail.Events[^1]).Status);
     }

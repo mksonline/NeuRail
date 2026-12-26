@@ -29,7 +29,7 @@ public sealed class OneWordingTests : IAsyncLifetime
     {
         { "required", "FCH3004", "widgets[1].properties.url", "http url" },
         { "range", "FCH3003", "widgets[1].properties.temperature", "llm temperature" },
-        { "unlinked", "FCH4006", "widgets[1]", "out :text" },
+        { "unlinked", "FCH4006", "widgets[1]", "llm :prompt" },
         { "key-in-text", "FCH3008", "widgets[1].properties.body", "http body" },
         { "key-in-table", "FCH3008", "widgets[1].properties.headers", "http headers" },
         { "no-name", "FCH3003", "widgets[1].properties.body", "http body" },
@@ -39,7 +39,7 @@ public sealed class OneWordingTests : IAsyncLifetime
         { "no-store", "FCH5013", "widgets[1].properties.store", "save store" },
         { "expression", "FCH3007", "widgets[1].properties.condition", "if condition" },
         { "types", "FCH4003", "links[0]", "calc :tables" },
-        { "too-many", "FCH4004", "links[1].to", "out :text" },
+        { "too-many", "FCH4004", "links[1].to", "if :input" },
         { "loop", "FCH4005", "links[0]", "b :input" },
         { "loop-in-frame", "FCH4005", "links[0]", "b :input" },
         { "loop-through-frame", "FCH4005", "links[0]", "b :input" },
@@ -132,12 +132,12 @@ public sealed class OneWordingTests : IAsyncLifetime
     private static WorkflowDocument Of(string name)
     {
         WidgetNode http(JsonObject properties) => Node("http", "flowchemy.http-request", properties);
-        WidgetNode text(string id) => Node(id, "flowchemy.prompt-template", new JsonObject { ["template"] = "{input}" }) with { Label = id.ToUpperInvariant() };
+        WidgetNode text(string id) => Node(id, "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2, Label = id.ToUpperInvariant() };
         (WidgetNode[] Widgets, Link[] Links, Frame[] Frames) made = name switch
         {
             "required" => ([http([])], [], []),
             "range" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Echo", ["model"] = "echo", ["temperature"] = 5 })], [new("in.text", "llm.prompt")], []),
-            "unlinked" => ([Node("out", "flowchemy.text-output")], [], []),
+            "unlinked" => ([Node("llm", "flowchemy.llm-chat", new JsonObject { ["credential"] = "Echo", ["model"] = "echo" })], [], []),
             "key-in-text" => ([http(new JsonObject { ["url"] = "https://example.com", ["body"] = "$api:Key" })], [], []),
             "key-in-table" => ([http(new JsonObject { ["url"] = "https://example.com", ["headers"] = new JsonObject { ["X"] = "$api:Key" } })], [], []),
             "no-name" => ([http(new JsonObject { ["url"] = "https://example.com", ["body"] = "Hello $var:" })], [], []),
@@ -147,7 +147,7 @@ public sealed class OneWordingTests : IAsyncLifetime
             "no-store" => ([Node("save", "flowchemy.save-to-store", new JsonObject { ["store"] = "$store:Gone" })], [new("in.text", "save.text")], []),
             "expression" => ([Node("if", "flowchemy.if-else", new JsonObject { ["condition"] = "1 +" })], [new("in.text", "if.input")], []),
             "types" => ([Node("calc", "flowchemy.calculate")], [new("in.text", "calc.tables")], []),
-            "too-many" => ([Node("out", "flowchemy.text-output"), text("a")], [new("in.text", "out.text"), new("a.prompt", "out.text")], []),
+            "too-many" => ([Node("if", "flowchemy.if-else", new JsonObject { ["condition"] = "true" }), text("a")], [new("in.text", "if.input"), new("a.prompt", "if.input")], []),
             "loop" => ([text("a"), text("b")], [new("a.prompt", "b.input"), new("b.prompt", "a.input")], []),
             "loop-in-frame" => ([text("a"), text("b"), Node("each", "flowchemy.for-each")],
                 [new("a.prompt", "b.input"), new("b.prompt", "a.input"), new("in.text", "each.list"), new("b.prompt", "each.result")], [Around("each", "a", "b")]),
@@ -164,7 +164,7 @@ public sealed class OneWordingTests : IAsyncLifetime
         {
             Id = "main",
             Name = "Main",
-            Widgets = [Node("in", "flowchemy.text-input", new JsonObject { ["value"] = "Hi" }), .. made.Widgets],
+            Widgets = [Node("in", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = "Hi" }) }) with { Version = 2 }, .. made.Widgets],
             Links = made.Links,
             Frames = made.Frames,
         };

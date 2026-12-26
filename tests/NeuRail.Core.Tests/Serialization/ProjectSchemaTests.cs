@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
+using NeuRail.Core.Variables;
 
 namespace NeuRail.Core.Tests.Serialization;
 
@@ -18,9 +19,11 @@ public sealed class ProjectSchemaTests
     {
         { "#", typeof(ProjectDocument) },
         { "configuration", typeof(ProjectConfiguration) },
+        { "projectVariable", typeof(ProjectVariable) },
         { "workflow", typeof(WorkflowDocument) },
         { "widget", typeof(WidgetNode) },
         { "inputSettings", typeof(InputSettings) },
+        { "result", typeof(ResultSettings) },
         { "link", typeof(Link) },
         { "position", typeof(Position) },
         { "viewport", typeof(Viewport) },
@@ -63,6 +66,9 @@ public sealed class ProjectSchemaTests
         Assert.Equal(ProjectConfiguration.MaxWidgetTimeoutSeconds, configuration["widgetTimeoutSeconds"]!["maximum"]!.GetValue<int>());
         Assert.Equal(ProjectConfiguration.MaxNameLength, configuration["defaultAssistant"]!["maxLength"]!.GetValue<int>());
         var names = (JsonObject)Schema["$defs"]!["names"]!;
+        Assert.Equal(ProjectVariable.MaxPerProject, configuration["variables"]!["maxItems"]!.GetValue<int>());
+        Assert.Equal(VariableTypes.MaxLongLength, Properties("projectVariable")["value"]!["maxLength"]!.GetValue<int>());
+        Assert.All(Properties("projectVariable")["type"]!["enum"]!.AsArray(), name => Assert.NotNull(VariableTypes.FromJsonName(name!.GetValue<string>())));
         Assert.Equal(ProjectConfiguration.MaxNames, names["maxItems"]!.GetValue<int>());
         Assert.Equal(ProjectConfiguration.MaxNameLength, names["items"]!["maxLength"]!.GetValue<int>());
     }

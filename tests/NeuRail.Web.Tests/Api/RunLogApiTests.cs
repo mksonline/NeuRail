@@ -46,9 +46,9 @@ public sealed class RunLogApiTests : IAsyncLifetime
         Widgets =
         [
             Node("hello", "flowchemy.text-input", new JsonObject { ["value"] = "World" }),
-            Node("result", "flowchemy.text-output") with { Breakpoints = ["before"] },
+            Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2, Breakpoints = ["before"] },
         ],
-        Links = [new Link("hello.text", "result.text")],
+        Links = [new Link("hello.text", "result.input")],
     };
 
     /// <inheritdoc />

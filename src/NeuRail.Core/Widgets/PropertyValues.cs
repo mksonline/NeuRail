@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NeuRail.Core.Artifacts;
+using NeuRail.Core.Variables;
 
 namespace NeuRail.Core.Widgets;
 
@@ -25,6 +26,7 @@ internal static class PropertyValues
         PropertyKind.File => FileToJson((FileRef)value),
         PropertyKind.Query => ((QueryText)value).IsEmpty ? null : JsonValue.Create(((QueryText)value).Text),
         PropertyKind.Overrides => ((IReadOnlyList<Override>)value) is { Count: > 0 } corrections ? new JsonArray([.. corrections.Select(correction => (JsonNode)correction.ToJson())]) : null,
+        PropertyKind.Variables => ((IReadOnlyList<VariableRow>)value) is { Count: > 0 } rows ? new JsonArray([.. rows.Select(row => (JsonNode)row.ToJson())]) : null,
         _ => new JsonObject(((IEnumerable<KeyValuePair<string, string>>)value)
             .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))),
     };
@@ -77,6 +79,9 @@ internal static class PropertyValues
             case PropertyKind.Overrides when node is JsonArray items && TryGetOverrides(items, out var corrections):
                 value = corrections;
                 return true;
+            case PropertyKind.Variables when node is JsonArray { Count: <= VariableRow.MaxRows } list && VariableRow.ReadAll(list) is var rows && rows.Count == list.Count:
+                value = rows;
+                return true;
             default:
                 return false;
         }
@@ -99,6 +104,7 @@ internal static class PropertyValues
         PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",
         PropertyKind.Query => "a query, as text",
         PropertyKind.Overrides => $"a list of at most {Override.MaxPerWidget} corrections, each with subject, kind, action (confirm, choose, edit, regenerate or reject) and basedOn",
+        PropertyKind.Variables => $"a list of at most {VariableRow.MaxRows} rows, each with a name and, if wanted, type (text, longText, number or yesNo), from (here, run, project or workspace), required and value",
         _ => "an object of text values",
     };
 

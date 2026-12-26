@@ -1,0 +1,30 @@
+<section role="group" aria-labelledby="configuration-variables-title" class="project-variables">
+    <MudText Typo="Typo.subtitle1" id="configuration-variables-title">Variables</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+        Every workflow of this project reads them as @ReferenceSyntax.Variable.Prefix<span>Name</span>, before the workspace's. They are exported with the project, so keep secrets under API Keys.
+    </MudText>
+    @for (var i = 0; i < Rows.Count; i++)
+    {
+        var index = i;
+        var row = Rows[index];
+        <div class="variable" @key="row" data-variable="@row.Name">
+            <MudTextField T="string" Value="@row.Name" ValueChanged="@(name => Set(row, () => row.Name = name ?? string.Empty))" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          MaxLength="ReferenceNames.MaxLength" id="@($"configuration-variable-name-{index}")" />
+            <MudSelect T="VariableType" Value="@row.Type" ValueChanged="@(type => Set(row, () => row.Type = type))" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                       id="@($"configuration-variable-type-{index}")">
+                @foreach (var type in VariableTypes.All)
+                {
+                    <MudSelectItem Value="@type">@VariableTypes.Label(type)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField T="string" Value="@row.Value" ValueChanged="@(value => Set(row, () => row.Value = value ?? string.Empty))" Label="Value" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Lines="@(row.Type == VariableType.LongText ? 4 : 1)" Error="@(ProblemOf(row) is not null)" ErrorText="@ProblemOf(row)" id="@($"configuration-variable-value-{index}")" />
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => RemoveAsync(row))" aria-label="@($"Remove {(row.Name.Length > 0 ? row.Name : $"variable {index + 1}")}")" />
+        </div>
+    }
+    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="Add" Disabled="@(Rows.Count >= ProjectVariable.MaxPerProject)" id="configuration-variable-add">Add variable</MudButton>
+    @if (Error is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error" role="alert" id="configuration-variables-error">@Error</MudText>
+    }
+</section>

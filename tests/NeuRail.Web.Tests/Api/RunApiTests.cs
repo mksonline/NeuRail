@@ -40,9 +40,9 @@ public sealed class RunApiTests : IAsyncLifetime
 
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.IsType<RunStarted>(events[0]);
-        Assert.Equal(["name", "greeting", "llm", "result"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm"], events.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         var result = Assert.Single(events.OfType<ResultPublished>());
-        Assert.Equal(("result", "Greeting", "ECHO: Write a cheerful one-line hello to World."), (result.WidgetId, result.Title, ((JsonElement)result.Value!).GetString()));
+        Assert.Equal(("llm", "Greeting", "ECHO: Write a cheerful one-line hello to World."), (result.WidgetId, result.Title, ((JsonElement)result.Value!).GetString()));
         Assert.Equal(IssueCodes.OutputRepeatsInput, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
         Assert.Equal(RunStatus.Succeeded, Assert.IsType<RunCompleted>(events[^1]).Status);
     }
@@ -55,7 +55,8 @@ public sealed class RunApiTests : IAsyncLifetime
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "llm"));
 
-        Assert.Equal(["name:True", "greeting:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        // Variables runs again each time, because it sets the run's variables; the steps after it are reused.
+        Assert.Equal(["name:False", "greeting:True", "llm:False"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
     }
 
     [Fact]
@@ -67,8 +68,8 @@ public sealed class RunApiTests : IAsyncLifetime
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "greeting", RunToHere: true));
 
-        Assert.Equal(["name:True", "greeting:True"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
-        Assert.All(events.OfType<WidgetSucceeded>(), step => Assert.Equal(StepWhyKind.CacheHit, step.Why!.Kind));
+        Assert.Equal(["name:False", "greeting:True"], events.OfType<WidgetSucceeded>().Select(step => $"{step.WidgetId}:{step.FromCache}"));
+        Assert.Equal(StepWhyKind.CacheHit, events.OfType<WidgetSucceeded>().Single(step => step.WidgetId == "greeting").Why!.Kind);
     }
 
     [Fact]
@@ -93,10 +94,10 @@ public sealed class RunApiTests : IAsyncLifetime
         var (_, pinned) = await RunAsync(new RunRequestDto(HelloWorld, UsePins: true));
         var (_, plain) = await RunAsync(new RunRequestDto(HelloWorld));
 
-        Assert.Equal(["llm", "result"], pinned.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["llm"], pinned.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
         Assert.Equal(StepWhyKind.Pinned, pinned.OfType<WidgetSucceeded>().First().Why!.Kind);
         Assert.Equal("Pinned hello", ((JsonElement)Assert.Single(pinned.OfType<ResultPublished>()).Value!).GetString());
-        Assert.Equal(["name", "greeting", "llm", "result"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
+        Assert.Equal(["name", "greeting", "llm"], plain.OfType<WidgetSucceeded>().Select(step => step.WidgetId));
     }
 
     [Fact]

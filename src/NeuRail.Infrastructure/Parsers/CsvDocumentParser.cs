@@ -117,6 +117,57 @@ public sealed class CsvDocumentParser : IDocumentParser
         return rows;
     }
 
+    /// <summary>
+    /// Counts the rows <see cref="Parse"/> gives for the whole text, blank ones left out, and keeps none: how many rows a
+    /// file has when a read stopped at its cap.
+    /// </summary>
+    internal static int CountRows(string raw, char separator)
+    {
+        // As Parse reads it: a quote opens a cell only at its start, and a row counts when a cell holds more than spaces.
+        var (count, quoted, isCellEmpty, isRowFilled) = (0, false, true, false);
+        for (var index = 0; index < raw.Length; index++)
+        {
+            var character = raw[index];
+            if (quoted)
+            {
+                if (character == '"' && index + 1 < raw.Length && raw[index + 1] == '"')
+                {
+                    (isCellEmpty, isRowFilled) = (false, true);
+                    index++;
+                }
+                else if (character == '"')
+                {
+                    quoted = false;
+                }
+                else
+                {
+                    isCellEmpty = false;
+                    isRowFilled |= !char.IsWhiteSpace(character);
+                }
+            }
+            else if (character == '"' && isCellEmpty)
+            {
+                quoted = true;
+            }
+            else if (character == separator)
+            {
+                isCellEmpty = true;
+            }
+            else if (character is '\r' or '\n')
+            {
+                count += isRowFilled ? 1 : 0;
+                (isCellEmpty, isRowFilled) = (true, false);
+            }
+            else
+            {
+                isCellEmpty = false;
+                isRowFilled |= !char.IsWhiteSpace(character);
+            }
+        }
+
+        return count + (isRowFilled ? 1 : 0);
+    }
+
     private static void AddRow(List<IReadOnlyList<string>> rows, List<string> row)
     {
         if (!row.All(string.IsNullOrWhiteSpace))

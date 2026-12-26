@@ -106,6 +106,11 @@ public static class WorkflowComparison
             what.Add("how its inputs combine");
         }
 
+        if (Json(old.Result) != Json(node.Result))
+        {
+            what.Add("how it shows its result");
+        }
+
         if (Json(old.Breakpoints) != Json(node.Breakpoints))
         {
             what.Add("its breakpoints");

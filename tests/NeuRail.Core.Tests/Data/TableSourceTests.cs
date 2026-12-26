@@ -1,5 +1,6 @@
 using NeuRail.Core.Data;
 using NeuRail.Core.Ontology;
+using NeuRail.Core.Widgets;
 
 namespace NeuRail.Core.Tests.Data;
 
@@ -23,6 +24,16 @@ public sealed class TableSourceTests
         Assert.False(source.IsFile);
         Assert.Equal("Sales", source.ToString());
         Assert.Null(source.Ontology);
+    }
+
+    [Fact]
+    public void Query_IsCarriedWithItsValues_AndShownWithoutThem()
+    {
+        var source = new TableSource("Sales") { Query = new QueryText("SELECT name FROM customers WHERE id = @p1") { Parameters = new Dictionary<string, object?> { ["p1"] = 7m } } };
+
+        Assert.Equal("a query on Sales", source.ToString());
+        Assert.Equal(7m, source.Query.Parameters["p1"]);
+        Assert.Null(new TableSource("Sales", "customers").Query);
     }
 
     [Fact]

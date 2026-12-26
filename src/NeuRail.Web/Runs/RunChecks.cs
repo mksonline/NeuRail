@@ -3,6 +3,7 @@ using NeuRail.Core.Catalog;
 using NeuRail.Core.Model;
 using NeuRail.Core.Serialization;
 using NeuRail.Core.Validation;
+using NeuRail.Core.Widgets;
 using NeuRail.Engine;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
@@ -41,6 +42,28 @@ internal sealed class RunChecks(
     DatabaseCredentialKind databases,
     CredentialKindRegistry kinds)
 {
+    /// <summary>The text of each widget with placeholders, as the widget after it gets it, before any input fills it (R9.6).</summary>
+    /// <param name="workflow">The workflow.</param>
+    /// <returns>The texts by widget id, each cut to <see cref="Client.Api.CheckResultDto.MaxPreviewLength"/>.</returns>
+    public Dictionary<string, string> Previews(WorkflowDocument workflow)
+    {
+        var previews = new Dictionary<string, string>(StringComparer.Ordinal);
+        var texts = workflow.Widgets.Where(node => catalog.TryGetDescriptor(node.Type, out _))
+            .Select(node => (Node: node, Widget: catalog.Create(node.Type)))
+            .Where(each => each.Widget is IPlaceholderWidget);
+        foreach (var (node, widget) in texts)
+        {
+            WidgetPropertyBinder.Bind(widget, node.Properties);
+            var preview = ((IPlaceholderWidget)widget).Preview();
+            const int Most = Client.Api.CheckResultDto.MaxPreviewLength;
+            // A pair of surrogates isn't cut in two.
+            var end = Most - (preview.Length > Most && char.IsHighSurrogate(preview[Most - 2]) ? 2 : 1);
+            previews[node.Id] = preview.Length <= Most ? preview : string.Concat(preview.AsSpan(0, end), "…");
+        }
+
+        return previews;
+    }
+
     /// <summary>The checks that stop a run before it starts; every issue is an error.</summary>
     /// <param name="workflow">The workflow to run.</param>
     /// <param name="projectId">The project that runs it.</param>

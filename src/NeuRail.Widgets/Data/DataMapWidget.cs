@@ -1,5 +1,6 @@
 using System.Globalization;
 using NeuRail.Core.Data;
+using NeuRail.Core.Descriptors;
 using NeuRail.Core.Ontology;
 using NeuRail.Core.References;
 using NeuRail.Core.Services;
@@ -15,7 +16,7 @@ namespace NeuRail.Widgets.Data;
 /// ontology (Q-O6). Link Data Tables (their Source output) and Data Sources (their Knowledge output) into it; the
 /// ontology field opens the Data Map editor, which drafts the sources' things. A run passes the ontology downstream.
 /// </summary>
-[Widget(TypeId, "Data Map", "Data", Icon = "Hub", Keywords = "ontology, schema, relationships, entities, meaning",
+[Widget(TypeId, "Data Map", WidgetCategories.Gather, Icon = "Hub", Keywords = "ontology, schema, relationships, entities, meaning",
     Description = "Describes what your linked data means and how it connects, as things and links on a map.")]
 public sealed class DataMapWidget : WidgetBase
 {
@@ -23,7 +24,7 @@ public sealed class DataMapWidget : WidgetBase
     public const string TypeId = "flowchemy.data-map";
 
     /// <summary>The tables to describe, from Data Tables' Source output.</summary>
-    [Input("Tables", Multiple = true, Required = false, Description = "Link Data Tables' Source output: their tables become things on the map.")]
+    [Input("Tables", Multiple = true, Required = false, Description = "Link Data Tables' Source output: their tables become things on the map, and the joined table reads only the tables linked.")]
     public Input<TableSource> Tables { get; } = new();
 
     /// <summary>The document stores to describe, from Data Sources' Knowledge output.</summary>
@@ -81,8 +82,12 @@ public sealed class DataMapWidget : WidgetBase
     private async Task<Table> JoinAsync(IWidgetContext context, OntologyDocument map, CancellationToken cancellationToken)
     {
         var tables = context.GetAll(Tables);
-        TableSource[] sources = [.. tables, .. context.GetAll(Documents).Select(knowledge => new TableSource(ReferenceSyntax.Store.Reference(knowledge.Store)))];
-        var plan = JoinPlan.Of(map, sources.Length == 0 ? null : sources, RowsOf);
+        var documents = context.GetAll(Documents);
+
+        // What is linked is what is read (R9.1): a Data Table opens its own table, a Data Source the files of its store
+        // or folder. With nothing linked, the map reads every source it names.
+        TableSource[] sources = [.. tables, .. documents.SelectMany(knowledge => Opened(map, knowledge))];
+        var plan = JoinPlan.Of(map, tables.Count + documents.Count == 0 ? null : sources, RowsOf);
         var others = await OthersAsync(context, map, tables, cancellationToken);
         Trace(context, TraceKind.Decision, $"One row per {plan.Root}, with {(plan.Links.Count == 0 ? "no links" : string.Join(", ", plan.Links.Select(link => $"{link.From.Name}.{link.Name} → {link.To.Name}")))}.");
 
@@ -103,6 +108,17 @@ public sealed class DataMapWidget : WidgetBase
 
         Report(context, plan, joined);
         return joined.Table;
+    }
+
+    // The map's things that live in a Data Source's store, in its folder and of its file types, each as a table of its own.
+    private static IEnumerable<TableSource> Opened(OntologyDocument map, Knowledge knowledge)
+    {
+        var store = ReferenceSyntax.Store.Reference(knowledge.Store);
+        return map.Classes.Keys.Select(thing => map.HomeOf(thing))
+            .Where(home => home is { } at && string.Equals(OntologyTableKey.SourceOf(at.Source), OntologyTableKey.SourceOf(store), StringComparison.Ordinal)
+                && knowledge.Covers(SheetPath.Split(at.Table).Path.Replace('\\', '/').Trim('/')))
+            .Select(home => new TableSource(store, home!.Value.Table))
+            .Distinct();
     }
 
     // The ontologies the linked Data Tables name themselves, by source: what they call Confidential is so here too.
@@ -136,7 +152,7 @@ public sealed class DataMapWidget : WidgetBase
             }
         }
 
-        return new Table(table.Name, columns, table.Rows, table.Sources) { Truncated = table.Truncated };
+        return table.With(columns, table.Rows, table.Sources);
     }
 
     // Rows that may be missing are a warning; a link the map has and a row can't follow is worth knowing, no more.
@@ -153,7 +169,7 @@ public sealed class DataMapWidget : WidgetBase
             return;
         }
 
-        const string Recommendation = "Check data on the map shows what each link finds. Link every source the joined table needs, or none to use them all.";
+        const string Recommendation = "Check data on the map shows what each link finds. Link every table the joined table needs, or none to use them all.";
         var message = string.Join(' ', said);
         context.ReportIssue(joined.Notes.Count > 0
             ? ValidationIssue.Warning(IssueCodes.JoinedDataIncomplete, message, Recommendation)

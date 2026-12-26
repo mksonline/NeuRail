@@ -36,10 +36,10 @@ public sealed class RunControlApiTests : IAsyncLifetime
         Name = "Main",
         Widgets =
         [
-            Node("hello", "flowchemy.text-input", new JsonObject { ["value"] = "World" }),
-            Node("result", "flowchemy.text-output") with { Breakpoints = ["before"] },
+            Node("hello", "flowchemy.start", new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = "World" }) }) with { Version = 2 },
+            Node("result", "flowchemy.brief", new JsonObject { ["brief"] = "{input}" }) with { Version = 2, Breakpoints = ["before"] },
         ],
-        Links = [new Link("hello.text", "result.text")],
+        Links = [new Link("hello.text", "result.input")],
     };
 
     /// <inheritdoc />
@@ -69,14 +69,14 @@ public sealed class RunControlApiTests : IAsyncLifetime
     [Fact]
     public async Task ContinueWithEdits_PausedBeforeAWidget_RunsItWithThem()
     {
-        // DEC-091: the paused Text Output publishes under the title given at the pause.
+        // DEC-091: the paused Brief passes on the text given at the pause.
         await using var run = await StartAsync();
         await run.NextAsync<RunPaused>();
 
-        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["title"] = "Edited" }), Ct);
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["brief"] = "Edited {input}" }), Ct);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal("Edited", (await run.NextAsync<ResultPublished>()).Title);
+        Assert.Equal("Edited World", ((JsonElement)(await run.NextAsync<ResultPublished>()).Value!).GetString());
         Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
     }
 
@@ -88,11 +88,11 @@ public sealed class RunControlApiTests : IAsyncLifetime
         await using var run = await StartAsync();
         await run.NextAsync<RunPaused>();
 
-        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["title"] = "Edited" }), Ct);
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["brief"] = "Edited {input}" }), Ct);
         await run.NextAsync<RunCompleted>();
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var edited = Paused with { Widgets = [.. Paused.Widgets.Select(node => node.Id == "result" ? node with { Properties = new JsonObject { ["title"] = "Edited" } } : node)] };
+        var edited = Paused with { Widgets = [.. Paused.Widgets.Select(node => node.Id == "result" ? node with { Properties = new JsonObject { ["brief"] = "Edited {input}" } } : node)] };
         await using var scope = _factory.Services.CreateAsyncScope();
         var rows = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().AuditEvents.IgnoreQueryFilters().AsNoTracking()
             .Where(row => row.Type == AuditEventTypes.RunEdited || row.Type == AuditEventTypes.RunStarted).ToListAsync(Ct);
@@ -111,11 +111,11 @@ public sealed class RunControlApiTests : IAsyncLifetime
         await using var run = await StartAsync();
         await run.NextAsync<RunPaused>();
 
-        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["title"] = new JsonArray(1, 2) }), Ct);
+        var response = await _client.PostAsJsonAsync($"api/v1/runs/{run.RunId}/continue-with-edits", new ContinueEditsDto(new JsonObject { ["brief"] = new JsonArray(1, 2) }), Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(Ct);
-        Assert.Contains("properties.title", problem!.Errors.Keys);
+        Assert.Contains("properties.brief", problem!.Errors.Keys);
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync($"api/v1/runs/{run.RunId}/continue", null, Ct)).StatusCode);
         Assert.Equal(RunStatus.Succeeded, (await run.NextAsync<RunCompleted>()).Status);
     }

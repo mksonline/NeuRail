@@ -18,8 +18,9 @@ internal static class TableBuilder
     /// <param name="hints">A type per column when the source declares one; <see langword="null"/> to infer it from the values.</param>
     /// <param name="rows">The raw rows: text, numbers, dates, booleans, <see cref="DBNull"/> or <see langword="null"/>.</param>
     /// <param name="truncated">Whether the source had more rows.</param>
+    /// <param name="total">How many rows the source had, when a cut read counted them; <see langword="null"/> when it didn't.</param>
     /// <returns>The table.</returns>
-    public static Table Build(string name, IReadOnlyList<string?> names, IReadOnlyList<ColumnType?> hints, IReadOnlyList<object?[]> rows, bool truncated)
+    public static Table Build(string name, IReadOnlyList<string?> names, IReadOnlyList<ColumnType?> hints, IReadOnlyList<object?[]> rows, bool truncated, long? total = null)
     {
         var count = Math.Min(names.Count, TableLimits.MaxColumns);
         var columns = new List<TableColumn>(count);
@@ -36,7 +37,7 @@ internal static class TableBuilder
             }
         }
 
-        return new Table(Table.NameFrom(name), columns, cells) { Truncated = truncated };
+        return new Table(Table.NameFrom(name), columns, cells) { Truncated = truncated, TotalRows = truncated ? total : null };
     }
 
     // The most specific type every value fits: number, then date, then yes/no, else text.

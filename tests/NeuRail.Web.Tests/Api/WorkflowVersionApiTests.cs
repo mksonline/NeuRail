@@ -48,12 +48,14 @@ public sealed class WorkflowVersionApiTests : IAsyncLifetime
         var stored = await SaveAsync(1, First);
         stored = await SaveAsync(stored, First);
         stored = await SaveAsync(stored, First with { Viewport = new Viewport(300, 400, 0.5) });
+        stored = await SaveAsync(stored, First with { Widgets = [.. First.Widgets.Select(widget => widget with { Collapsed = true })] });
+        Assert.All((await _client.GetFromJsonAsync<WorkflowDto>(Path, Ct))!.Document.Widgets, widget => Assert.True(widget.Collapsed));
 
         var afterOne = await HistoryAsync();
         await SaveAsync(stored, Second);
         var afterTwo = await HistoryAsync();
 
-        // The new project's empty workflow isn't a version; saving the same content, or only another view, makes none.
+        // The new project's empty workflow isn't a version; saving the same content, only another view or collapsed cards (R9.16), makes none.
         var only = Assert.Single(afterOne.Versions);
         Assert.Equal((1, "ada@neurail.test", true, (int?)null), (only.Number, only.CreatedBy, only.Current, only.RestoredFrom));
         Assert.Equal(DateTimeKind.Utc, only.CreatedAt.Kind);
@@ -220,10 +222,10 @@ public sealed class WorkflowVersionApiTests : IAsyncLifetime
     private static WidgetNode Text(string id, string text) => new()
     {
         Id = id,
-        Type = "flowchemy.text-input",
-        Version = 1,
+        Type = "flowchemy.start",
+        Version = 2,
         Position = new Position(100, 100),
-        Properties = new JsonObject { ["text"] = text },
+        Properties = new JsonObject { ["rows"] = new JsonArray(new JsonObject { ["name"] = "Text", ["value"] = text }) },
     };
 
     private async Task<int> SaveAsync(int version, WorkflowDocument document)

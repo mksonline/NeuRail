@@ -192,11 +192,11 @@ public sealed class RedactionScanTests : IAsyncLifetime
             { "id": "customers", "type": "flowchemy.data-table", "version": 1, "position": { "x": 0, "y": 0 }, "properties": { "connection": "Shop", "tableName": "Customers", "ontology": "$onto:Sales" } },
             { "id": "contracts", "type": "flowchemy.data-table", "version": 1, "position": { "x": 0, "y": 200 }, "properties": { "connection": "Shop", "tableName": "Contracts", "ontology": "$onto:Sales" } },
             { "id": "invoices", "type": "flowchemy.data-table", "version": 1, "position": { "x": 0, "y": 400 }, "properties": { "connection": "Shop", "tableName": "Invoices", "ontology": "$onto:Sales" } },
-            { "id": "shown", "type": "flowchemy.text-output", "version": 1, "position": { "x": 300, "y": 0 }, "properties": { "title": "Customers" } },
+            { "id": "shown", "type": "flowchemy.brief", "version": 2, "position": { "x": 300, "y": 0 }, "properties": { "brief": "{input}" }, "result": { "name": "Customers" } },
             { "id": "question", "type": "flowchemy.text-input", "version": 1, "position": { "x": 0, "y": 600 }, "properties": { "value": "Total invoiced for customers whose contract renews in March?" } },
             { "id": "chat", "type": "flowchemy.chat", "version": 1, "position": { "x": 300, "y": 300 }, "properties": { "credential": "Echo", "model": "echo" } }
           ], "links": [
-            { "from": "customers.table", "to": "shown.text" },
+            { "from": "customers.table", "to": "shown.input" },
             { "from": "customers.source", "to": "chat.tables" },
             { "from": "contracts.source", "to": "chat.tables" },
             { "from": "invoices.source", "to": "chat.tables" },

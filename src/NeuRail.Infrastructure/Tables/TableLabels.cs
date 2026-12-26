@@ -159,7 +159,7 @@ internal static class TableLabels
         ArgumentNullException.ThrowIfNull(label);
         var labels = table.Columns.Select(label).ToList();
         return labels.SequenceEqual(table.Columns.Select(column => column.Sensitivity)) ? table
-            : new Table(table.Name, [.. table.Columns.Select((column, i) => column with { Sensitivity = labels[i] })], table.Rows, table.Sources) { Truncated = table.Truncated };
+            : table.With([.. table.Columns.Select((column, i) => column with { Sensitivity = labels[i] })], table.Rows, table.Sources);
     }
 
     // The ontology's labels by column (OntologyColumnLabels), over every thing that is or may be the table read, and the

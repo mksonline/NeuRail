@@ -165,7 +165,7 @@ internal sealed class RunJob : IDisposable
 /// <param name="UsePins">Whether pinned sample data stands in for steps.</param>
 /// <param name="Mode">The run mode asked for.</param>
 /// <param name="Sample">The sample a plan preview runs on.</param>
-/// <param name="Inputs">The Start widget's run inputs.</param>
+/// <param name="Inputs">The run inputs the Variables widgets ask for.</param>
 internal sealed record RunRequest(
     bool UseCache,
     string? TargetWidgetId,

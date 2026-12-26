@@ -26,7 +26,17 @@
         "widgetTimeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
         "credentials": { "$ref": "#/$defs/names" },
         "assistants": { "$ref": "#/$defs/names" },
-        "stores": { "$ref": "#/$defs/names" }
+        "stores": { "$ref": "#/$defs/names" },
+        "variables": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/projectVariable" }, "description": "The variables the project's workflows share (DEC-161), read as $var:Name. Never a secret: this file holds them in clear." }
+      }
+    },
+    "projectVariable": {
+      "type": "object",
+      "required": ["name", "value"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+        "type": { "enum": ["text", "longText", "number", "yesNo"], "description": "Without it, text." },
+        "value": { "type": "string", "maxLength": 100000 }
       }
     },
     "names": {
@@ -61,6 +71,20 @@
         "viewport": { "$ref": "#/$defs/viewport" }
       }
     },
+    "result": {
+      "type": "object",
+      "description": "Show as result (DEC-160). Without it, a widget shows its main output when nothing is linked to it.",
+      "properties": {
+        "show": { "type": "boolean", "description": "On or off; leave it out to decide by itself." },
+        "name": { "type": "string", "maxLength": 200, "description": "The name the result is shown under; may use $var:Name." },
+        "outputs": {
+          "type": "object",
+          "maxProperties": 51,
+          "description": "The outputs to show, by port id, each with its name (empty for none).",
+          "additionalProperties": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
     "widget": {
       "type": "object",
       "required": ["id", "type", "version", "position"],
@@ -77,13 +101,15 @@
           "propertyNames": { "$ref": "#/$defs/portId" },
           "additionalProperties": { "$ref": "#/$defs/inputSettings" }
         },
+        "result": { "$ref": "#/$defs/result" },
         "breakpoints": {
           "type": "array",
           "maxItems": 20,
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
           "uniqueItems": true,
           "description": "Where a run pauses (DEC-070): \"before\" or a checkpoint's name, such as \"before-query\". Saved from M11.2; runs pause from M12."
-        }
+        },
+        "collapsed": { "type": "boolean", "default": false, "description": "Whether the card is collapsed on the canvas. Part of the view: it makes no new version." }
       }
     },
     "inputSettings": {

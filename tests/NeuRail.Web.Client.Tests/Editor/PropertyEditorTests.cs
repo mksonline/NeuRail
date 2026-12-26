@@ -108,7 +108,7 @@ public sealed class PropertyEditorTests : ClientTestContext
 
         cut.On("button[aria-label='Insert a reference into Path']", each => each.Click());
 
-        Assert.Contains("No variables yet. Add one on the Variables page.", Popovers.Markup, StringComparison.Ordinal);
+        Assert.Contains("No variables yet. Add one in the project's Configuration or on the Variables page.", Popovers.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

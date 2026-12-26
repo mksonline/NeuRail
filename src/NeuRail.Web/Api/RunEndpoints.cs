@@ -152,7 +152,10 @@ internal static class RunEndpoints
         return TypedResults.Ok(new CheckResultDto(
             [.. issues.Select(issue => issue.In(workflow!))],
             estimate,
-            upgrades));
+            upgrades)
+        {
+            Previews = checks.Previews(workflow!),
+        });
     }
 
     // The same checks as a save: what can't be saved can't run or be checked either. Older widgets are upgraded first

@@ -1,6 +1,10 @@
 <div class="@CardClass" data-node="@Node.Id" style="@Style" @onclick="Select" @onclick:stopPropagation="true"
      role="group" aria-label="@($"{Node.DisplayName} widget")">
     <header class="card-header" data-drag-handle title="Drag to move">
+        <button type="button" class="fold nodrag" @onclick="ToggleFold" @onclick:stopPropagation="true" disabled="@(Asked is not null)"
+                aria-expanded="@(Folded ? "false" : "true")" aria-label="@($"Settings of {Node.DisplayName}")" title="@(Folded ? "Expand the card" : "Collapse the card")">
+            <MudIcon Icon="@(Folded ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+        </button>
         <WidgetGlyph Icon="@Node.Descriptor?.Icon" Class="card-icon" />
         @if (_editingLabel)
         {
@@ -57,7 +61,7 @@
         <ApprovalPrompt @key="asked.Id" Request="asked" WidgetLabel="@Node.DisplayName" />
     }
 
-    @if (HiddenFixes is { Count: > 0 } fixes)
+    @if (!Folded && HiddenFixes is { Count: > 0 } fixes)
     {
         <div class="card-fixes">
             @foreach (var fix in fixes)
@@ -74,10 +78,13 @@
 
     @if (Node.Descriptor is { } descriptor)
     {
-        @if (descriptor.Inputs.Count > 0 || BasicProperties.Count > 0)
+        @if (descriptor.Inputs.Count > 0 || (!Folded && BasicProperties.Count > 0))
         {
             <section class="section">
-                <h3 class="section-title">Inputs</h3>
+                @if (!Folded)
+                {
+                    <h3 class="section-title">Inputs</h3>
+                }
                 @foreach (var port in descriptor.Inputs)
                 {
                     <div class="@InRowClass(port.Id)" @key="port.Id">
@@ -97,20 +104,34 @@
                             </MudTooltip>
                         }
                     </div>
-                    @if (port.Multiple)
+                    @if (port.Multiple && !Folded)
                     {
                         <MultiInput Node="Node" Port="port" />
                     }
                 }
 
-                @foreach (var property in BasicProperties)
+                @foreach (var property in Folded ? [] : BasicProperties)
                 {
                     <PropertyField Node="Node" Property="property" @key="property.Id" />
                 }
             </section>
         }
 
-        @if (AdvancedProperties.Count > 0)
+        @if (!Folded && Preview is { Length: > 0 } preview)
+        {
+            <section class="section">
+                <button type="button" class="additional" aria-expanded="@(_showPreview ? "true" : "false")" @onclick="TogglePreview">
+                    <MudIcon Icon="@(_showPreview ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                    Preview the text
+                </button>
+                @if (_showPreview)
+                {
+                    <pre class="preview nodrag" tabindex="0" aria-label="@($"The text {Node.DisplayName} gives")">@preview</pre>
+                }
+            </section>
+        }
+
+        @if (!Folded && AdvancedProperties.Count > 0)
         {
             <section class="section">
                 @if (Session.View == EditorView.Designer)
@@ -140,11 +161,14 @@
             </section>
         }
 
-        @if (descriptor.Outputs.Count > 0)
+        @if (Node.Outputs.Count > 0)
         {
             <section class="section outputs">
-                <h3 class="section-title">Output</h3>
-                @foreach (var port in descriptor.Outputs)
+                @if (!Folded)
+                {
+                    <h3 class="section-title">Output</h3>
+                }
+                @foreach (var port in Node.Outputs)
                 {
                     <div class="@(port.Branch ? "port-row out branch" : "port-row out")" @key="port.Id">
                         <span class="port-label" title="@(port.Branch ? "A branch: only one of these outputs carries the run on." : null)">@port.Label</span>
@@ -153,7 +177,18 @@
                               style="@PortColor(port.DataType)"></span>
                     </div>
                 }
-                @if (ReadsATable)
+                @foreach (var lost in Session.Model.LostOutputsOf(Node))
+                {
+                    <div class="port-row out lost" @key="@($"lost-{lost}")">
+                        <span class="port-label" title="This output isn't there any more. Remove its link, or link the input to another output.">@lost (removed)</span>
+                        <span class="port out" data-port-out="@lost"></span>
+                    </div>
+                }
+                @if (!Folded)
+                {
+                    <CardResult Node="Node" />
+                }
+                @if (!Folded && ReadsATable)
                 {
                     <button type="button" class="additional ontology nodrag" @onclick="ShowOntologyAsync" @onclick:stopPropagation="true"
                             aria-label="@($"Ontology of {Node.DisplayName}")" title="What NeuRail knows of this source: its columns, their kinds and which are Confidential">

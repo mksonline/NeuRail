@@ -443,6 +443,25 @@ public sealed class ProjectRunTests : ClientTestContext
     }
 
     [Fact]
+    public void Import_FileWithOlderWidgets_SaysHowManyWereUpgraded()
+    {
+        // The file is stored upgraded, so opening it has nothing left to say: the import says it (R4.17).
+        Api.ImportIssues.Add(ValidationIssue.Info(IssueCodes.WidgetMigrated, "Widget \"a\" is now flowchemy.brief, version 2.", "None needed."));
+        Api.ImportIssues.Add(ValidationIssue.Info(IssueCodes.WidgetMigrated, "Widget \"b\" isn't needed any more and was removed.", "None needed."));
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        OpenMenu(cut);
+        ClickMenuItem("Import");
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-file")));
+        dialogs.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{ }", "hello.flowchemy.json"));
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#import-name")));
+
+        dialogs.On("#import", each => each.Click());
+
+        cut.WaitForAssertion(() => Assert.Equal(["Imported as \"Imported\".", "2 widgets were upgraded to their new versions."], SnackbarMessages));
+    }
+
+    [Fact]
     public void Import_FileWithErrors_OffersNoImportAnyway()
     {
         Api.ImportIssues.Add(ValidationIssue.Error(IssueCodes.UnknownWidgetType, "Unknown widget type \"flowchemy.promt-template\".", "Did you mean flowchemy.prompt-template?"));
@@ -531,7 +550,7 @@ public sealed class ProjectRunTests : ClientTestContext
         RenderHosts();
         var cut = RenderPage();
         cut.On("#add-widget", each => each.Click());
-        cut.On("[data-widget='flowchemy.text-input']", each => each.Click());
+        cut.OnWidget("flowchemy.text-input", each => each.Click());
         OpenMenu(cut);
 
         Popovers.On("#export-menu", each => each.Click());

@@ -30,7 +30,7 @@ public sealed class SampleWorkflowTests
         Assert.Equal("ECHO: Write a cheerful one-line hello to World.", result.Value);
         Assert.Equal("Greeting", result.Title);
         Assert.Equal(new CredentialRef("Local Ollama"), Assert.Single(chatClients.Requests));
-        Assert.Equal(["name", "greeting", "llm", "result"], events.OfType<WidgetSucceeded>().Select(succeeded => succeeded.WidgetId));
+        Assert.Equal(["name", "greeting", "llm"], events.OfType<WidgetSucceeded>().Select(succeeded => succeeded.WidgetId));
 
         // Echo repeats its prompt, which the step recommendations point out (FCH6003).
         var advice = Assert.Single(events.OfType<IssueRaised>());
@@ -91,7 +91,7 @@ public sealed class SampleWorkflowTests
         Assert.True(read.Succeeded, string.Join("; ", read.Issues.Select(issue => issue.Message)));
 
         var services = new ServiceCollection()
-            .AddNeuRailWidgets(typeof(TextInputWidget).Assembly)
+            .AddNeuRailWidgets(typeof(VariablesWidget).Assembly)
             .AddNeuRailEngine()
             .AddSingleton<IChatClientProvider>(new EchoChatClientProvider())
             .AddSingleton<IFileStore>(new InMemoryFileStore())

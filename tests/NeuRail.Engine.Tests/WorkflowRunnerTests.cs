@@ -289,7 +289,7 @@ public sealed class WorkflowRunnerTests
         var harness = new EngineHarness();
         var workflow = Workflow([Node("a", "test.source"), Node("b", "test.source")]);
         await using var events = harness.Runner.RunAsync(workflow, EngineHarness.WorkspaceId, cancellation.Token).GetAsyncEnumerator(Token);
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
             Assert.True(await events.MoveNextAsync());
         }

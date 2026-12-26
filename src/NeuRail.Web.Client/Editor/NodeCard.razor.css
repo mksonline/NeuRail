@@ -103,13 +103,45 @@
     cursor: grab;
 }
 
+/* Collapse and expand (R9.16): a 24 px target. */
+.fold {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: -4px -4px -4px -6px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.fold:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
+.fold:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* A collapsed card is its header and its ports, closer together. */
+.card.folded .section {
+    padding-block: 4px;
+    border: 0;
+}
+
 .card-header ::deep .card-icon {
     --glyph-size: 24px;
 }
 
 .label {
     overflow: hidden;
-    max-width: 190px;
+    max-width: 170px;
     padding: 0;
     border: 0;
     background: none;
@@ -174,6 +206,11 @@
 }
 
 /* Branch outputs, such as If / Else's Yes and No, are labelled as branches. */
+.port-row.out.lost .port-label {
+    color: var(--mud-palette-error);
+    text-decoration: line-through;
+}
+
 .port-row.out.branch .port-label {
     font-weight: 600;
 }
@@ -546,4 +583,18 @@
 .card ::deep .field.shown {
     border-radius: 6px;
     box-shadow: 0 0 0 2px var(--mud-palette-primary);
+}
+
+/* The text a widget gives, as the next one gets it (R9.6). */
+.preview {
+    overflow: auto;
+    max-height: 200px;
+    margin: 4px 0 0;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
 }

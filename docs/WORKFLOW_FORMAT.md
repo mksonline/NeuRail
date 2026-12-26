@@ -23,21 +23,19 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
       "id": "main",
       "name": "Main",
       "widgets": [
-        { "id": "name", "type": "flowchemy.text-input", "version": 1, "label": "Name",
-          "position": { "x": 80, "y": 120 }, "properties": { "value": "World" } },
-        { "id": "greeting", "type": "flowchemy.prompt-template", "version": 1,
+        { "id": "name", "type": "flowchemy.start", "version": 2, "label": "Name",
+          "position": { "x": 80, "y": 120 }, "properties": { "rows": [ { "name": "Name", "value": "World" } ] } },
+        { "id": "greeting", "type": "flowchemy.brief", "version": 2,
           "position": { "x": 380, "y": 120 },
-          "properties": { "template": "Write a cheerful one-line hello to {input}." } },
+          "properties": { "brief": "Write a cheerful one-line hello to {input}." } },
         { "id": "llm", "type": "flowchemy.llm-chat", "version": 1,
           "position": { "x": 680, "y": 120 },
-          "properties": { "credential": "Local Ollama", "model": "llama3.2", "temperature": 0.7 } },
-        { "id": "result", "type": "flowchemy.text-output", "version": 1,
-          "position": { "x": 980, "y": 120 }, "properties": { "title": "Greeting" } }
+          "properties": { "credential": "Local Ollama", "model": "llama3.2", "temperature": 0.7 },
+          "result": { "name": "Greeting" } }
       ],
       "links": [
-        { "from": "name.text", "to": "greeting.input" },
-        { "from": "greeting.prompt", "to": "llm.prompt" },
-        { "from": "llm.response", "to": "result.text" }
+        { "from": "name.name", "to": "greeting.input" },
+        { "from": "greeting.prompt", "to": "llm.prompt" }
       ],
       "viewport": { "x": 0, "y": 0, "zoom": 1 }
     }
@@ -54,7 +52,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `name` | yes | 1–100 characters |
 | | `description` | no | |
 | | `category` | no | up to 50 characters; groups projects on the Projects page (Q16) |
-| | `configuration` | no | the project's Configuration (R1.24, DEC-058): `defaultAssistant` (up to 100 characters), `widgetTimeoutSeconds` (1–3600; a run uses the lower of it and the server's limit), and `credentials`, `assistants`, `stores` (at most 200 names each of up to 100 characters; absent = all the workspace's). Absent when nothing is set |
+| | `configuration` | no | the project's Configuration (R1.24, DEC-058): `defaultAssistant` (up to 100 characters), `widgetTimeoutSeconds` (1–3600; a run uses the lower of it and the server's limit), and `credentials`, `assistants`, `stores` (at most 200 names each of up to 100 characters; absent = all the workspace's), and `variables` (DEC-169): at most 100 of `{ "name", "type", "value" }`, read as `$var:Name` by the project's workflows before the workspace's. They are in the file in clear: a value that looks like a secret stops the import (FCH3011). Absent when nothing is set |
 | | `exportedAt`, `exportedBy` | no | informational |
 | | `workflows` | yes | at least one |
 | Workflow | `id` | yes | unique in the project; same rules as widget ids |
@@ -69,6 +67,11 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `position` | yes | `{ x, y }` |
 | | `properties` | no | only declared properties; omitted ones take their defaults |
 | | `inputs` | no | by input port id: `{ names, combine, ifSourceFails }` for an input that takes several links (R1.48) |
+| | `result` | no | what the widget shows as a result: `{ show, name, outputs }` (R9.4, DEC-168); absent when it follows the default |
+| | `collapsed` | no | `true` when the card is collapsed on the canvas (DEC-170); absent when it isn't. Part of the view, like `viewport`: it makes no new version |
+| Result | `show` | no | `true` or `false`; absent: the main output shows while nothing is linked to it, never inside a frame, nor on a Data Table linked only by Source or a Data Source linked only by Knowledge |
+| | `name` | no | up to 200 characters; may use `$var:Name`, `{{item}}`, `{{index}}` and `{{round}}`, never `$api:` |
+| | `outputs` | no | at most 51: a name (may be empty) by output port id, to show those outputs instead of the main one, such as `{ "yes": "Approved", "no": "Needs review" }` |
 | Input settings | `names` | no | the named inputs added with "+ input", in card order; each like a port id (`tone`), unique in the input |
 | | `combine` | no | `list` (default), `concatenate`, `mergeByName` or `zip` |
 | | `ifSourceFails` | no | `wait` (default), `continue` or `stop` |
@@ -86,6 +89,7 @@ Rules:
 - An input that takes several links receives their values in the order of the `links` array (DEC-045); the editor writes links in the order the card shows them. `inputs`, `names` and a link's `name` are optional additions under `formatVersion` 1 (Q22): older files simply lack them.
 - Property values are plain JSON: string, number, boolean, object or array.
 - Variables are referenced by **name** inside text: `$var:Name` (owner decision Q18, DEC-041). The name runs to the first character that isn't an ASCII letter, digit or `_`, so `"Hello $var:Audience!"` refers to `Audience`. `$var:` is reserved in any case: it always starts a reference, there is no escape, and `$var:` without a valid name after it is an error. API keys are referenced the same way, `$api:Name` (Q19, DEC-042), with the same name rule and the same reservation, and only in properties that a widget marks as sending the value to a server. Document stores are referenced as `$store:Name` (Q20, DEC-043) in a widget's store field, with the path of a file inside the store in a field of its own. The engine fills references in from M6; the file stores them as written, never a key's value or a store's server path, so `formatVersion` stays 1.
+- **Variables' rows** (DEC-169) are a list under `rows`: `{ "name": "Year", "type": "number", "from": "run", "required": true, "value": "2026" }`. `type`: `text` (default), `longText`, `number`, `yesNo`. `from`: `here` (default), `run` (asked before a run; `value` is then the default), `project`, `workspace` (both without a `value`). A link leaves a row from the output named after it, in camelCase without `_`: `start.year`, `start.hireYear` for `Hire_year`.
 - API keys are referenced as `$api:Name`, only in properties that send their value to a server (FCH3008 elsewhere). The engine fills keys in on the server after validation, only for a host the key is bound to and within its limits (FCH5006); an export keeps `$api:Name`.
 - Expression properties (R1.49) hold NeuRail's expression language: numbers, text, `true`/`false`, `+ - * / %`, comparisons, `and`/`or`/`not`, `$var:Name`, `steps.<label>.<port>` and the allow-listed functions `abs`, `avg`, `ceiling`, `coalesce`, `concat`, `contains`, `count`, `floor`, `format`, `if`, `len`, `lower`, `max`, `min`, `now`, `pow`, `round`, `sqrt`, `sum`, `today`, `trim` and `upper`. A run evaluates them in a sandbox with limits on length, depth, steps and time.
 - Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials, and so are tools (`"tool": "WordCount"`, DEC-033; a tool name is letters, digits and `_`). Run Tool's named inputs follow the tool's declared inputs and are kept in `inputs.<port>.names` like any named input. A list of tools is an array of such names (`"tools": ["find_order", "add_note"]`, DEC-140): at most 20, each once.
@@ -102,7 +106,7 @@ Rules:
 - Ontologies are referenced as `$onto:Name` (DEC-069, M11.2b) in a widget's ontology field, such as Data Table's `ontology` (Advanced group). The file stores the reference as written, never the ontology itself; the ontology lives in the workspace, in YAML or JSON, a LinkML subset with `neurail.*` annotations (`source`, `table`, `column`, `status`, `match`, `sensitivity`). With one, QueryGuard lets the query read only confirmed things, details and links (FCH7407, FCH7408), and a whole-table read selects the confirmed columns only. `formatVersion` stays 1.
 - Three keys say what one table really holds (M18.1, DEC-124). On a class, `neurail.values_of: <column>` makes the thing from a column: one per distinct, non-empty value of that column of `neurail.table`, with one detail that reads the column and is its identifier (FCH7114, FCH7209). On a slot, `title` is what a link's arrow says, 1 to 60 characters on one line (FCH7210), and `aliases` lists other words for a detail or a link. They are written after `description`; a document without them is written as before.
 - `neurail.table: photos/`, a path of a store that ends in a slash, makes a folder a thing (M21, DEC-134): one per file directly in it, with the text columns `name` (without its ending), `file` and `link` (`$store:HR/photos/101.jpg`). A document without one is read and written as before.
-- Files a widget makes have the data type `file` (DEC-099, M13.4): a link to the file kept in the project's workspace (its artifact, name and family), never its bytes. Presentation (`deckFile`, `handoutFile`), Doodle Video (`video`, `captionsFile`, `renderPlan`), Audio Narration (`audio`, `transcriptFile`), Document Writer (`wordFile`, `pdfFile`, `markdownFile`) and Spreadsheet Writer (`file`) output links and have a `fileName` property instead of Save as, If the file exists and an output-only Store. Save to Store's optional `files` input (many) saves linked files to a store by family, under one free name per family. A `file → text` converter gives the name and size. Version 1 of those widgets is upgraded on read (§6). `formatVersion` stays 1.
+- Files a widget makes have the data type `file` (DEC-099, M13.4): a link to the file kept in the project's workspace (its artifact, name and family), never its bytes. Presentation (`deckFile`, `handoutFile`), Video (`video`, `captionsFile`, `renderPlan`), Audio (`audio`, `transcriptFile`), Document (`wordFile`, `pdfFile`, `markdownFile`) and Spreadsheet (`file`) output links and have a `fileName` property instead of Save as, If the file exists and an output-only Store. Save to Store's optional `files` input (many) saves linked files to a store by family, under one free name per family. A `file → text` converter gives the name and size. Version 1 of those widgets is upgraded on read (§6). `formatVersion` stays 1.
 - Presentation's `Deck` output has the data type `deck` (DEC-086, DEC-096): the deck file's link (DEC-099) and the deck manifest, with a `deck → text` converter (the title, the path, then each slide's title and spoken notes). The package itself (manifest, each chart's rows, pictures) is kept as artifacts, never in the workflow file. `formatVersion` stays 1.
 - Data Table's optional `sheet` names the sheet to read from an `.xlsx` file; empty or absent is the first one (DEC-129, M18). `formatVersion` stays 1.
 - The Data Map widget (`flowchemy.data-map`, M11.2c) stores `ontologyName` (`$onto:Name`, required) and, since M21, `rowsOf` (optional: the thing its `joined` output has a row for each of). A workflow without them runs as before. Its optional inputs take Data Tables' `Source` output (data type `table-source`: what a table reads, without its rows) and Data Sources' Knowledge; Data Source has an Advanced `ontology` field too. A Data Table linked only through `Source` reads no rows. A CSV read under an ontology returns only confirmed columns. `formatVersion` stays 1.
@@ -129,7 +133,7 @@ Report line format:
 ```
 FCH3001 · error · line 17, col 22 · workflows[0].widgets[1].type
 Unknown widget type "flowchemy.promt-template".
-→ Did you mean "flowchemy.prompt-template"? If it comes from a plugin, install the plugin first.
+→ Did you mean "flowchemy.brief"? If it comes from a plugin, install the plugin first.
 ```
 
 ## 5. Issue codes
@@ -148,13 +152,13 @@ Unknown widget type "flowchemy.promt-template".
 | FCH2007 | error | Field has the wrong JSON type or is out of bounds | e.g. "`position.x` must be a number." |
 | FCH2008 | error | A frame names a widget that isn't in the workflow (owner or member) | Check the widget ids in the frame. |
 | FCH2009 | error | Frames overlap: a widget in two frames, an owner inside a frame or of two frames, or an owner listed as its own member (frames inside frames aren't supported) | Move the widget out of one frame. |
-| FCH2010 | error | Start declares the same run input twice (names compare ignoring case) | Rename one of them. |
+| FCH2010 | error | Two Variables widgets set the same variable when the run starts (names compare ignoring case) | Rename one of them, or keep the variable in one widget. |
 | FCH3001 | error | Unknown widget type | Did you mean …? Or install the plugin that provides it. |
 | FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
 | FCH3003 | error, info | Property value has the wrong type, is out of range, is too long or isn't one of the file types, or two settings that exclude each other are both set (DEC-148), or it holds `$store:` outside a store field (in the editor, Check and a run; an import doesn't ask). As info, in Check only: a temperature someone set for Claude, which takes none (DEC-137) | e.g. "Expected a number from 0 to 2." |
 | FCH3004 | error | Required property missing or empty, also when another setting makes it required (DEC-148) | Set it in the widget or in the file. |
-| FCH3005 | info | Older widget version, migrated; the message says what changed, such as the Save to Store added beside it (DEC-099). A warning when the upgrade would pass the 500-widget limit, which leaves the widget as it was | None needed; save or export to keep the new version. |
-| FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
+| FCH3005 | info | Older widget version, migrated; the message says what changed, such as the Save to Store added beside it (DEC-099), or that the widget was removed and which one shows its result now (DEC-168). A warning when the upgrade would pass the 500-widget limit, which leaves the widget as it was | None needed; save or export to keep the new version. |
+| FCH3006 | warning | Template placeholder without a value | Add a named input with that name and link it, or remove the placeholder. |
 | FCH3007 | error | An Expression field can't be read; on a run, also an expression that fails (R1.49) | Fix the expression; the message names the position and the problem. |
 | FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH3009 | error | Replaced by FCH7401–FCH7413 in M11.2a (DEC-075); no longer reported | — |
@@ -172,9 +176,9 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4009 | error | A For Each got more items than a run allows (1,000 by default), a lead gave its helpers more tasks than that, or the run would pass the cap on widget runs (10,000) (runs only) | Split the list, or raise `Flowchemy:Limits:MaxItemsPerFrame` / `MaxWidgetRunsPerRun`. |
 | FCH4010 | error | A frame doesn't fit: its owner isn't a frame widget, or a link crosses the frame other than through the owner's item output, result input or other outputs. In a Lead Agent's frame also: no helper or more than 20, a widget that can't be a helper, a helper without its link in or out, or a link between two helpers; a helper that doesn't say what it is for is a warning (DEC-145) | Link widgets inside the frame through the owner. In a lead's frame, use Agents, each with its two links. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
-| FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
+| FCH5002 | warning | File not found in this workspace | Upload the file in the Data Source. |
 | FCH5003 | warning | Assistant not found in this workspace | Create the assistant on the Assistants page, or pick another one. |
-| FCH5004 | warning | `$var:` names a variable that doesn't exist and that no Set Variable widget sets | Add the variable on the Variables page, or set it earlier in the workflow. |
+| FCH5004 | warning | `$var:` names a variable that neither the project nor the workspace has and no widget sets, or a row of Variables takes one from where it isn't | Add it in the project's Configuration or on the Variables page, or set it earlier in the workflow. |
 | FCH5005 | warning | `$api:` names an API key that doesn't exist in this workspace | Add the key on the API Keys page. |
 | FCH5006 | error | An API key was refused for a step: its target host isn't bound to the key, or the key reached a usage limit (runs only, R1.51) | Add the host to the key, use another key, or wait for the limit to reset. |
 | FCH5007 | warning | The project's Configuration doesn't allow a credential, assistant or store the workflow uses | Allow it in Configuration, or pick an allowed one. |
@@ -201,7 +205,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH6012 | error | A widget failed without a code of its own; its message says what happened (runs only, DEC-118). Also what a failure reads as in a run stored before failures carried codes | Follow the message's advice. |
 | FCH6013 | error | A widget didn't finish within the time limit of a step (runs only, DEC-118) | Try again, or allow more time per widget in the project's Configuration. |
 | FCH6014 | warning | Cells of an Excel sheet were read as empty: they hold an error, or a formula with no saved value; the message names the cells (runs only, DEC-129) | Open the workbook in Excel, fix the cells that show an error, and save it. |
-| FCH6009 | warning | Document Writer left something out of the document: raw HTML, images, links that aren't http, https or mailto, rows past the limit, or characters the PDF's standard fonts can't show (runs only, DEC-094) | Nothing to do if the rest is right; the Word and Markdown files keep accents and other scripts. |
+| FCH6009 | warning | Document left something out of the document: raw HTML, images, links that aren't http, https or mailto, rows past the limit, or characters the PDF's standard fonts can't show (runs only, DEC-094) | Nothing to do if the rest is right; the Word and Markdown files keep accents and other scripts. |
 | FCH7001 | error | An ontology can't be read as YAML or JSON; the message gives the line and column (M11.2b, DEC-069) | Fix the syntax at that place. |
 | FCH7002 | warning | An ontology key NeuRail doesn't use; it is kept and written back unchanged | Check the spelling, or leave it for other LinkML tools. |
 | FCH7003 | error | An ontology uses a YAML anchor, alias, merge key or tag, which JSON can't hold | Write the value out in full. |
@@ -289,7 +293,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH8207 | warning | A pivot over 8 rows × 6 columns shows the largest on the slide and the full table on an appendix slide (runs only) | Filter the data, or ask for fewer rows in CHART. |
 | FCH8208 | warning | A Redraw picture was kept as it is: redrawing diagrams as shapes isn't available yet (runs only) | Keep it, or redraw it yourself and use the new picture. |
 | FCH8301 | warning | The doodle video or narration misses its target length by more than 5 % even after the ±10 % speaking-rate change (runs only) | Shorten or lengthen the SAY text (for a narration, choose Summary), or change Target minutes. |
-| FCH8302 | error | FFmpeg isn't installed on the server, so Doodle Video or Audio Narration can't encode (runs only) | Install FFmpeg and put it on the PATH (Environment page). |
+| FCH8302 | error | FFmpeg isn't installed on the server, so Video or Audio can't encode (runs only) | Install FFmpeg and put it on the PATH (Environment page). |
 | FCH8303 | error | FFmpeg has no H.264 or no AAC encoder (runs only) | Install an FFmpeg build with an H.264 encoder (libx264, OpenH264 or the system's) and AAC. |
 | FCH8304 | warning or error | The voice engine can't speak the deck's or document's language, or has no voice of the chosen gender, so the nearest voice speaks; an error for a Confidential deck or document (runs only) | Choose another voice or voice source. |
 | FCH8305 | info | The voice engine gave no word timings, so captions and highlights are timed from the text (runs only) | Nothing to do. |
@@ -304,7 +308,7 @@ Unknown widget type "flowchemy.promt-template".
 | FCH8314 | warning | An unknown SPECIAL instruction was kept as a note and ignored, or a "Say it like this" line isn't "word = respelling"; the message gives its line (runs only) | Use Skip, Slow down, Pause after, Hold N seconds, No music or Say it like this. |
 | FCH8315 | error | No voice: no local voice (Flite) is installed and no voice source is chosen (runs only) | Install Flite, or choose an OpenAI-compatible speech credential. |
 | FCH8316 | info | The video storyboard's Length differs from Target minutes; the storyboard wins (runs only) | Change one of them. |
-| FCH8401 | error | Audio Narration has nothing to narrate (no deck linked and no Document), or got both (runs only) | Link Presentation's Deck output, or set a Document, not both. |
+| FCH8401 | error | Audio has nothing to narrate (no deck linked and no Document), or got both (runs only) | Link Presentation's Deck output, or set a Document, not both. |
 | FCH8402 | error | The document can't be read (no reader for its type, over 64 MB), or the narration would be over about two hours, or nothing is left to say (runs only) | Use a PDF, Word, PowerPoint, text, Markdown or web page file; narrate a part, or choose Summary. |
 | FCH8403 | warning or error | Part to narrate names slides, pages or chapters the input doesn't have (an error when it names none it has), or the unit doesn't fit the input (runs only) | Check the numbers and the unit in Part to narrate. |
 | FCH8404 | error | FFmpeg has no MP3 encoder (runs only) | Install an FFmpeg build with the LAME MP3 encoder (libmp3lame). |
@@ -320,7 +324,7 @@ On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too; FCH5009–FCH
 - **Kept Flowchemy names (DEC-061).** NeuRail was called Flowchemy until iteration 1, M8.1. The file format keeps that name on purpose, so every older export imports unchanged: the `.flowchemy.json` extension, `"format": "flowchemy.project"`, the schema file `docs/schema/flowchemy-project.schema.json`, the built-in widget type ids `flowchemy.*`, the FCH issue codes and `formatVersion` 1. Renaming any of them needs a new `formatVersion` with a migration.
 - **`$schema` after the repository rename (DEC-062).** Exports write the URL of the `mksonline/NeuRail` repository. Import doesn't check `$schema`, so files that point to the old `mksonline/Flowchemy` repository import unchanged, and GitHub redirects their link.
 - `formatVersion` describes the document structure. Version 1 is the only one so far, and the writer always writes it. A version 2 will come with a migration in the reader and a test that imports a fixture of version 1; widget upgrades inside a version are the next point.
-- Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node from the previous version (DEC-099). The server applies the migrations the widget assemblies register when it opens a stored workflow, on import and on a run or Check request, one version at a time (at most 20), with one FCH3005 per node; a node of the current version is left alone, so reading twice changes nothing. No version change is silent (DEC-120): opening a stored workflow returns the FCH3005 notes with it (`upgrades`), the editor shows them on the cards and offers Save, and the stored copy changes only when the upgraded workflow is saved. A node of a version above the server's is kept as it is, with the warning FCH3012. A migration may change the workflow around the node, as the file widgets' version 1 → 2 does: it adds a Save to Store beside the widget (320 px to the right, id `<widget>-save`) with the old store, place and If the file exists, links the file outputs to it, and moves links from the old Path output to its Path; without a store, the old Path links are dropped and the message says so. Old files are kept as fixtures (`tests/NeuRail.TestKit/Fixtures/Migrations`) with a test that reads them.
+- Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node from the previous version (DEC-099). The server applies the migrations the widget assemblies register when it opens a stored workflow, on import and on a run or Check request, one version at a time (at most 20), with one FCH3005 per node; a node of the current version is left alone, so reading twice changes nothing. No version change is silent (DEC-120): opening a stored workflow returns the FCH3005 notes with it (`upgrades`), the editor shows them on the cards and offers Save, and the stored copy changes only when the upgraded workflow is saved. A node of a version above the server's is kept as it is, with the warning FCH3012. A migration may change the workflow around the node, as the file widgets' version 1 → 2 does: it adds a Save to Store beside the widget (320 px to the right, id `<widget>-save`) with the old store, place and If the file exists, links the file outputs to it, and moves links from the old Path output to its Path; without a store, the old Path links are dropped and the message says so. A migration may also remove the node or give it another type (DEC-168): Text Output and End go, and the widget that fed one keeps its title in `result`; Prompt Template becomes Brief version 2, with its variables written into the text; Document Loader becomes Data Source. Old files are kept as fixtures (`tests/NeuRail.TestKit/Fixtures/Migrations`) with a test that reads them.
 - A file newer than the app is rejected with FCH1003; nothing is guessed.
 
 ## 7. JSON Schema

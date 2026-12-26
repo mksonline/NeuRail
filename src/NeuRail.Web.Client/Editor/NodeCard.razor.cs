@@ -23,6 +23,7 @@ public sealed partial class NodeCard
     private string _labelDraft = string.Empty;
     private bool _focusLabel;
     private bool _showAdvanced;
+    private bool _showPreview;
     private (int Node, int Session, bool Selected, int Local, string? Loop) _rendered = (-1, -1, false, 0, null);
     private int _local;
 
@@ -49,7 +50,10 @@ public sealed partial class NodeCard
     [CascadingParameter]
     public EditorSession Session { get; set; } = default!;
 
-    private string CardClass => (Selected ? "card selected" : "card") + Step?.Status switch
+    // A collapsed card keeps its name, ports, run status and problems (R9.16). It opens by itself only to ask something.
+    private bool Folded => Node.Collapsed && Asked is null;
+
+    private string CardClass => (Selected ? "card selected" : "card") + (Folded ? " folded" : string.Empty) + Step?.Status switch
     {
         StepStatus.Running => " run-running",
         StepStatus.Succeeded => " run-succeeded",
@@ -178,8 +182,11 @@ public sealed partial class NodeCard
         }
     }
 
+    // The text a widget with placeholders gives, from the last Check: only the server knows the widget (R9.6).
+    private string? Preview => Session.Check?.Previews.GetValueOrDefault(Node.Id);
+
     // A widget that says what table it reads can show what is known of it (R6.6), whatever its type.
-    private bool ReadsATable => Node.Descriptor?.Outputs.Any(port => port.DataType == BuiltInDataTypes.TableSource.Id) == true;
+    private bool ReadsATable => Node.Outputs.Any(port => port.DataType == BuiltInDataTypes.TableSource.Id);
 
     private Task ShowOntologyAsync() => SourceOntologyDialog.ShowAsync(Dialogs, Node.DisplayName, WidgetSources.Read(Node, Session));
 
@@ -222,9 +229,17 @@ public sealed partial class NodeCard
     // "Run to here" (DEC-091): the page that shows the session runs the workflow up to this widget.
     private Task RunToHereAsync() => Session.RunToHere?.Invoke(Node.Id) ?? Task.CompletedTask;
 
+    private void ToggleFold() => Session.Model.SetCollapsed(Node.Id, !Folded);
+
     private void ToggleAdvanced()
     {
         _showAdvanced = !_showAdvanced;
+        _local++;
+    }
+
+    private void TogglePreview()
+    {
+        _showPreview = !_showPreview;
         _local++;
     }
 
