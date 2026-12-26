@@ -308,14 +308,15 @@ internal static class RunGuards
                     issues.Add(Outside(node, descriptor, named, $"the agent \"{agent.Name}\", whose assistant \"{agent.Assistant?.Trim()}\" isn't local"));
                 }
 
-                foreach (var name in (agent.Tools ?? []).Select(tool => tool.Trim()))
+                var open = (agent.Tools ?? [])
+                    .Select(tool => tool.Trim())
+                    .Select(name => (Name: name, Tool: tools.FirstOrDefault(tool => string.Equals(tool.Name, name, StringComparison.OrdinalIgnoreCase))))
+                    .Where(each => each.Tool is not null && (each.Tool.AllowNetwork || !isolated));
+                foreach (var (name, tool) in open)
                 {
-                    if (tools.FirstOrDefault(tool => string.Equals(tool.Name, name, StringComparison.OrdinalIgnoreCase)) is { } tool && (tool.AllowNetwork || !isolated))
-                    {
-                        issues.Add(Outside(node, descriptor, named, tool.AllowNetwork
-                            ? $"the tool \"{name}\" of the agent \"{agent.Name}\", which may use the network"
-                            : $"the tool \"{name}\" of the agent \"{agent.Name}\", which this server can't keep off the network"));
-                    }
+                    issues.Add(Outside(node, descriptor, named, tool!.AllowNetwork
+                        ? $"the tool \"{name}\" of the agent \"{agent.Name}\", which may use the network"
+                        : $"the tool \"{name}\" of the agent \"{agent.Name}\", which this server can't keep off the network"));
                 }
             }
 

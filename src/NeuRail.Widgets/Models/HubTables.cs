@@ -214,12 +214,12 @@ internal sealed class HubTotals : IModelCallable
     {
         _things.UnionWith(joined.Things);
         var cut = joined.Table.Cut;
-        foreach (var note in joined.Notes.Where(note => cut is null || !note.Contains(cut, StringComparison.Ordinal)).Prepend(cut is null ? null : $"The totals are of {cut} only.").OfType<string>())
+        var notes = joined.Notes.Where(note => cut is null || !note.Contains(cut, StringComparison.Ordinal)).Prepend(cut is null ? null : $"The totals are of {cut} only.").OfType<string>();
+
+        // The filter looks at the list as it grows, so a note that comes twice is kept once.
+        foreach (var note in notes.Where(note => !_notes.Contains(note)))
         {
-            if (!_notes.Contains(note))
-            {
-                _notes.Add(note);
-            }
+            _notes.Add(note);
         }
     }
 

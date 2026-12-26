@@ -55,7 +55,7 @@ internal static class TableText
 
         var kept = rows.Take(TableLimits.MaxRows).ToList();
         var types = names.Select(column => TypeOf(kept.Select(row => row.GetValueOrDefault(column)))).ToList();
-        var cells = kept.Select(row => (IReadOnlyList<object?>)[.. names.Select((column, index) => Cell(row.GetValueOrDefault(column), types[index]))]).ToList();
+        var cells = kept.Select(IReadOnlyList<object?> (row) => [.. names.Select((column, index) => Cell(row.GetValueOrDefault(column), types[index]))]).ToList();
         return new Table(name, [.. names.Select((column, index) => new TableColumn(column, types[index]))], cells);
     }
 
@@ -142,14 +142,10 @@ internal static class TableText
             return null;
         }
 
-        var rows = new List<Dictionary<string, object?>>();
-        foreach (var line in lines.Skip(rule + 1).TakeWhile(line => line.Contains('|', StringComparison.Ordinal)))
-        {
-            var cells = Split(line);
-            rows.Add(Row(names.Select((column, index) => (column, index < cells.Count ? Read(cells[index]) : null))));
-        }
-
-        return rows;
+        return [.. lines.Skip(rule + 1)
+            .TakeWhile(line => line.Contains('|', StringComparison.Ordinal))
+            .Select(Split)
+            .Select(cells => Row(names.Select((column, index) => (column, index < cells.Count ? Read(cells[index]) : null))))];
     }
 
     private static List<string> Split(string line)

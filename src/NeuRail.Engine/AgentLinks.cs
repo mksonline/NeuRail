@@ -35,18 +35,7 @@ public static class AgentLinks
         }
 
         // The links that carry an agent on: from an output of type agent or hub.
-        var carries = new List<(string From, string To)>();
-        foreach (var link in workflow.Links)
-        {
-            if (PortAddress.TryParse(link.From, out var from) && PortAddress.TryParse(link.To, out var to)
-                && nodes.TryGetValue(from.WidgetId, out var source) && nodes.ContainsKey(to.WidgetId)
-                && catalog.TryGetDescriptor(source.Type, out var descriptor)
-                && descriptor.OutputsOf(source.Properties).FirstOrDefault(port => port.Id == from.PortId) is { } port
-                && (port.DataType == BuiltInDataTypes.Agent.Id || port.DataType == BuiltInDataTypes.Hub.Id))
-            {
-                carries.Add((from.WidgetId, to.WidgetId));
-            }
-        }
+        var carries = workflow.Links.Select(link => Carried(link, nodes, catalog)).OfType<(string From, string To)>().ToList();
 
         var reached = new Dictionary<string, List<LinkedAgent>>(StringComparer.Ordinal);
         if (carries.Count == 0)
@@ -95,6 +84,16 @@ public static class AgentLinks
 
         return reached.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<LinkedAgent>)pair.Value, StringComparer.Ordinal);
     }
+
+    // The two widgets of a link that carries an agent on, or null for a link that carries something else or leads nowhere.
+    private static (string From, string To)? Carried(Link link, Dictionary<string, WidgetNode> nodes, IWidgetCatalog catalog) =>
+        PortAddress.TryParse(link.From, out var from) && PortAddress.TryParse(link.To, out var to)
+            && nodes.TryGetValue(from.WidgetId, out var source) && nodes.ContainsKey(to.WidgetId)
+            && catalog.TryGetDescriptor(source.Type, out var descriptor)
+            && descriptor.OutputsOf(source.Properties).FirstOrDefault(port => port.Id == from.PortId) is { } port
+            && (port.DataType == BuiltInDataTypes.Agent.Id || port.DataType == BuiltInDataTypes.Hub.Id)
+            ? (from.WidgetId, to.WidgetId)
+            : null;
 
     /// <summary>
     /// Whether an agent that reaches a widget by link works there, calling its model with what the widget gets: the

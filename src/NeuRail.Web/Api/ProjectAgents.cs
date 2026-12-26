@@ -73,12 +73,11 @@ internal static class ProjectAgents
     public static IReadOnlyList<AgentDefinition> Merge(IReadOnlyList<AgentDefinition>? agents, IReadOnlyList<AgentDefinition> more)
     {
         var all = new List<AgentDefinition>(agents ?? []);
-        foreach (var agent in more)
+
+        // The filter looks at the list as it grows, so a name that comes twice in the second list is added once.
+        foreach (var agent in more.Where(agent => AgentDefinition.Find(all, agent.Name) is null))
         {
-            if (AgentDefinition.Find(all, agent.Name) is null)
-            {
-                all.Add(agent);
-            }
+            all.Add(agent);
         }
 
         return all;

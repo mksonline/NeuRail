@@ -194,30 +194,20 @@ public sealed partial class VaultMove(
             return 0;
         }
 
-        foreach (var store in await db.DocumentStores.Where(store => store.IndexCredential != null).ToListAsync(cancellationToken).ConfigureAwait(false))
+        var stores = await db.DocumentStores.Where(store => store.IndexCredential != null).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var store in stores.Where(store => renamedConnections.ContainsKey(store.IndexCredential!)))
         {
-            if (renamedConnections.TryGetValue(store.IndexCredential!, out var renamed))
-            {
-                store.IndexCredential = renamed;
-            }
+            store.IndexCredential = renamedConnections[store.IndexCredential!];
         }
 
         var movedNames = rows.Where(row => db.Entry(row).State == EntityState.Deleted).Select(row => row.Name).ToList();
-        foreach (var project in await db.Projects.Where(project => project.Configuration != null).ToListAsync(cancellationToken).ConfigureAwait(false))
+        var projects = await db.Projects.Where(project => project.Configuration != null).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var changes = projects
+            .Select(project => (Project: project, Changed: Configuration(project.Configuration!, existing, movedNames, renamedConnections, renamedAssistants)))
+            .Where(each => each.Changed is not null);
+        foreach (var (project, changed) in changes)
         {
-            if (Configuration(project.Configuration!, existing, movedNames, renamedConnections, renamedAssistants) is { } changed)
-            {
-                // A list that no longer fits is never left wider than it was: the project then allows no assistant, and says so in the log.
-                if (changed.Length > Project.MaxConfigurationLength)
-                {
-                    LogNarrowed(logger, project.Id);
-                    changed = WithNoAssistants(project.Configuration!);
-                }
-
-                project.Configuration = changed.Length <= Project.MaxConfigurationLength
-                    ? changed
-                    : throw new InvalidOperationException("A project's configuration has no room for its list of assistants.");
-            }
+            project.Configuration = Fitting(project, changed!, logger);
         }
 
         db.AuditEvents.Add(new AuditEvent
@@ -230,6 +220,20 @@ public sealed partial class VaultMove(
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return moved;
+    }
+
+    // A list that no longer fits is never left wider than it was: the project then allows no assistant, and says so in the log.
+    private static string Fitting(Project project, string changed, ILogger logger)
+    {
+        if (changed.Length > Project.MaxConfigurationLength)
+        {
+            LogNarrowed(logger, project.Id);
+            changed = WithNoAssistants(project.Configuration!);
+        }
+
+        return changed.Length <= Project.MaxConfigurationLength
+            ? changed
+            : throw new InvalidOperationException("A project's configuration has no room for its list of assistants.");
     }
 
     /// <summary>

@@ -42,7 +42,8 @@ internal sealed record JoinedRows(Table Table, IReadOnlyList<JoinMatch> Matches,
         }
 
         // How many rows a cut left out is known only for the first cut of rows that were all read.
-        var (cut, uncut) = (false, (long?)null);
+        var cut = false;
+        long? uncut = null;
 
         // A link with a Confidential column on either side hides which row a row links to: which department someone is
         // in, or whose pay row this is. Everything found along it tells that (the department's name, the amount beside

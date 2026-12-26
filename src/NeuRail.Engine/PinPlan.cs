@@ -64,8 +64,12 @@ internal static class PinPlan
     }
 
     // Text is pinned on a text output, and on an answer, such as a Hub's (DEC-173): the pinned text is the answer, with no source.
-    private static bool Fits(object value, string dataType) =>
-        (value is string && (dataType == BuiltInDataTypes.Text.Id || dataType == BuiltInDataTypes.Answer.Id)) || (value is Table && dataType == BuiltInDataTypes.Table.Id);
+    private static bool Fits(object value, string dataType) => value switch
+    {
+        string => dataType == BuiltInDataTypes.Text.Id || dataType == BuiltInDataTypes.Answer.Id,
+        Table => dataType == BuiltInDataTypes.Table.Id,
+        _ => false,
+    };
 
     private static object As(object value, string dataType) =>
         value is string text && dataType == BuiltInDataTypes.Answer.Id ? new Answer(text, []) : value;

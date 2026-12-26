@@ -92,8 +92,8 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
     [MemberData(nameof(BadAgents))]
     public async Task Configure_AgentThatBreaksARule_Is400AtAgentsAndStoresNothing(string agents, string says)
     {
-        var response = await _client.PutAsync(
-            $"api/v1/projects/{_projectId}/configuration", new StringContent($$"""{ "agents": {{agents}} }""", System.Text.Encoding.UTF8, "application/json"), Ct);
+        using var body = new StringContent($$"""{ "agents": {{agents}} }""", System.Text.Encoding.UTF8, "application/json");
+        var response = await _client.PutAsync($"api/v1/projects/{_projectId}/configuration", body, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var errors = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
@@ -105,8 +105,8 @@ public sealed class ProjectAgentsApiTests : IAsyncLifetime
     public async Task Configure_AgentWithoutItsName_Is400AndStoresNothing()
     {
         // The name is a required member: the body is refused as it is read, before any rule looks at it.
-        var response = await _client.PutAsync(
-            $"api/v1/projects/{_projectId}/configuration", new StringContent("""{ "agents": [{ "assistant": "Local" }] }""", System.Text.Encoding.UTF8, "application/json"), Ct);
+        using var body = new StringContent("""{ "agents": [{ "assistant": "Local" }] }""", System.Text.Encoding.UTF8, "application/json");
+        var response = await _client.PutAsync($"api/v1/projects/{_projectId}/configuration", body, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null((await ProjectAsync()).Configuration);

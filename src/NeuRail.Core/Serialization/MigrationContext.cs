@@ -24,12 +24,9 @@ public sealed class MigrationContext
     {
         _agents = [.. (agents ?? []).Where(agent => agent is not null)];
         _setups = new Dictionary<string, AgentDefinition>(StringComparer.OrdinalIgnoreCase);
-        foreach (var setup in savedSetups ?? [])
+        foreach (var setup in (savedSetups ?? []).Where(setup => setup?.Name is { Length: > 0 }))
         {
-            if (setup?.Name is { Length: > 0 } name)
-            {
-                _setups[name] = setup;
-            }
+            _setups[setup.Name] = setup;
         }
     }
 

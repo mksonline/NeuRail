@@ -161,12 +161,9 @@ internal sealed class RunReferences(
         // An agent that reaches the widget by a link (DEC-173) counts as one it names: the link's value says what the
         // agent is, and this adds its assistant's settings, which the value doesn't hold.
         var stamps = new List<string>();
-        foreach (var name in widget.LinkedAgents())
+        foreach (var linked in widget.LinkedAgents().Select(name => AgentDefinition.Find(agents, name)).OfType<AgentDefinition>())
         {
-            if (AgentDefinition.Find(agents, name) is { } linked)
-            {
-                stamps.Add($"agent:{linked.Name}={await StampAsync(linked, cancellationToken).ConfigureAwait(false)}");
-            }
+            stamps.Add($"agent:{linked.Name}={await StampAsync(linked, cancellationToken).ConfigureAwait(false)}");
         }
 
         // A table that comes as a pointer (a Data Table's Source) is read by this step, under the ontology the pointer
@@ -177,10 +174,10 @@ internal sealed class RunReferences(
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(name => new OntologyReference(name!).ToString())
             .ToList() ?? [];
-        foreach (var name in ontologies)
+        foreach (var reference in ontologies)
         {
-            var reference = new OntologyReference(name!).ToString();
             stamps.Add($"{reference}={await workspace!.GetSettingsStampAsync(Editors.Ontology, reference, cancellationToken).ConfigureAwait(false)}");
         }
 

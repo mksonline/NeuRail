@@ -104,23 +104,40 @@ public sealed record AgentDefinition
     public string? Problem()
     {
         var name = Name?.Trim() ?? string.Empty;
-        return name.Length is 0 or > MaxNameLength || name != Name || name.Any(char.IsControl) ? $"An agent's name has 1 to {MaxNameLength} characters on one line, with no space before or after."
-            : Purpose?.Length > MaxPurposeLength || Purpose?.Any(char.IsControl) == true ? $"Keep what {name} is for to {MaxPurposeLength} characters on one line."
-            : Assistant?.Length > ProjectConfiguration.MaxNameLength || Assistant?.Any(char.IsControl) == true ? $"The assistant of {name} isn't a name an assistant can have."
-            : Model?.Length > MaxModelLength || Model?.Any(char.IsControl) == true ? $"Keep the model of {name} to {MaxModelLength} characters on one line."
-            : !string.IsNullOrWhiteSpace(Role) && RoleCatalog.Find(Role) is null ? $"\"{Role}\" isn't a role. Pick one of: {string.Join(", ", RoleCatalog.Starter.Select(role => role.Id))}."
-            : RoleDials is { Count: > 20 } || RoleDials?.Any(dial => dial.Key.Length > 50 || dial.Value is null || dial.Value.Length > 10) == true ? $"The role dials of {name} aren't dials of a role."
-            : Instructions?.Length > MaxInstructionsLength ? $"Keep the instructions of {name} to {MaxInstructionsLength:N0} characters."
-            : Instructions is not null && SecretText.HoldsTypedSecret(Instructions) ? $"The instructions of {name} look as if they hold a secret. A project's file holds its agents, so keep it under Credentials."
-            : Temperature is < 0 or > 2 || Temperature is { } temperature && !double.IsFinite(temperature) ? $"The creativity of {name} goes from 0 to 2."
-            : Tools?.Count > ToolRef.MaxPerWidget ? $"{name} lists at most {ToolRef.MaxPerWidget} tools."
-            : Tools?.Any(tool => string.IsNullOrWhiteSpace(tool) || tool.Length > ProjectConfiguration.MaxNameLength || tool.Any(char.IsControl)) == true ? $"A tool {name} lists has no name a tool can have."
-            : Tools is not null && Tools.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Tools.Count ? $"{name} lists a tool twice."
-            : MaxOutputTokens is < 1 ? $"The reply length of {name} is at least 1 token."
-            : MaxSteps is < 1 or > MostSteps ? $"{name} may take from 1 to {MostSteps} steps."
-            : MaxTokens is < FewestTokens or > MostTokens ? $"{name} may take from {FewestTokens:N0} to {MostTokens:N0} tokens."
-            : null;
+        return name.Length is 0 or > MaxNameLength || name != Name || name.Any(char.IsControl)
+            ? $"An agent's name has 1 to {MaxNameLength} characters on one line, with no space before or after."
+            : SetupProblem(name) ?? InstructionsProblem(name) ?? ToolsProblem(name) ?? LimitsProblem(name);
     }
+
+    // The four parts of Problem, in the order it says them: what the agent is, what it is told, what it may use, how far it goes.
+    private string? SetupProblem(string name) =>
+        OffOneLine(Purpose, MaxPurposeLength) ? $"Keep what {name} is for to {MaxPurposeLength} characters on one line."
+        : OffOneLine(Assistant, ProjectConfiguration.MaxNameLength) ? $"The assistant of {name} isn't a name an assistant can have."
+        : OffOneLine(Model, MaxModelLength) ? $"Keep the model of {name} to {MaxModelLength} characters on one line."
+        : !string.IsNullOrWhiteSpace(Role) && RoleCatalog.Find(Role) is null ? $"\"{Role}\" isn't a role. Pick one of: {string.Join(", ", RoleCatalog.Starter.Select(role => role.Id))}."
+        : RoleDials is { Count: > 20 } || RoleDials?.Any(dial => dial.Key.Length > 50 || dial.Value is null || dial.Value.Length > 10) == true ? $"The role dials of {name} aren't dials of a role."
+        : null;
+
+    private string? InstructionsProblem(string name) =>
+        Instructions?.Length > MaxInstructionsLength ? $"Keep the instructions of {name} to {MaxInstructionsLength:N0} characters."
+        : Instructions is not null && SecretText.HoldsTypedSecret(Instructions) ? $"The instructions of {name} look as if they hold a secret. A project's file holds its agents, so keep it under Credentials."
+        : Temperature is not (null or (>= 0 and <= 2)) ? $"The creativity of {name} goes from 0 to 2."
+        : null;
+
+    private string? ToolsProblem(string name) =>
+        Tools?.Count > ToolRef.MaxPerWidget ? $"{name} lists at most {ToolRef.MaxPerWidget} tools."
+        : Tools?.Any(tool => string.IsNullOrWhiteSpace(tool) || tool.Length > ProjectConfiguration.MaxNameLength || tool.Any(char.IsControl)) == true ? $"A tool {name} lists has no name a tool can have."
+        : Tools is not null && Tools.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Tools.Count ? $"{name} lists a tool twice."
+        : null;
+
+    private string? LimitsProblem(string name) =>
+        MaxOutputTokens is < 1 ? $"The reply length of {name} is at least 1 token."
+        : MaxSteps is < 1 or > MostSteps ? $"{name} may take from 1 to {MostSteps} steps."
+        : MaxTokens is < FewestTokens or > MostTokens ? $"{name} may take from {FewestTokens:N0} to {MostTokens:N0} tokens."
+        : null;
+
+    // A text that is longer than it may be, or that doesn't stay on one line.
+    private static bool OffOneLine(string? text, int most) => text?.Length > most || text?.Any(char.IsControl) == true;
 
     /// <summary>
     /// The agent with everything brought within what <see cref="Problem"/> allows, for an agent made from settings

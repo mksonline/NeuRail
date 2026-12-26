@@ -285,7 +285,7 @@ public sealed class RunTableReadsTests
     private static List<string?> Said(List<RunEvent> events) =>
         [.. events.OfType<WidgetSucceeded>().OrderBy(step => step.WidgetId, StringComparer.Ordinal).Select(step => step.Outputs.Single().Text)];
 
-    private static Table Rows(int count) => new("People", [new("n", ColumnType.Number)], [.. Enumerable.Range(0, count).Select(n => (IReadOnlyList<object?>)[(decimal)n])]);
+    private static Table Rows(int count) => new("People", [new("n", ColumnType.Number)], [.. Enumerable.Range(0, count).Select(IReadOnlyList<object?> (n) => [(decimal)n])]);
 
     private sealed class Counting : IDataTableSource
     {

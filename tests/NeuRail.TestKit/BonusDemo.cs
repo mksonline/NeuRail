@@ -146,7 +146,7 @@ public static class BonusDemo
                 FirstNames[i % FirstNames.Length],
                 LastNames[((i / FirstNames.Length) + (i * 7)) % LastNames.Length],
                 AllDepartments[((i * 5) + (i / 11)) % AllDepartments.Length].Id,
-                42_000 + (i * 7_919 % 400 * 150)))];
+                42_000m + (i * 7_919m % 400 * 150)))];
     }
 
     private static IEnumerable<(int Id, string Name, string Location)> Departments(int count) => count == SamplePeople ? AllDepartments.Take(3) : AllDepartments;

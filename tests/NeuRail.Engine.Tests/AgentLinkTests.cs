@@ -144,6 +144,7 @@ public sealed class AgentLinkTests
         await using var events = harness.Runner.RunAsync(workflow, EngineHarness.WorkspaceId, new RunOptions { Agents = [Analyst, Clerk] }, Token).GetAsyncEnumerator(Token);
         while (await events.MoveNextAsync() && events.Current is not WidgetStarted { WidgetId: "take" })
         {
+            // Nothing to do with the events before the step starts: read on.
         }
 
         var next = events.MoveNextAsync().AsTask();
