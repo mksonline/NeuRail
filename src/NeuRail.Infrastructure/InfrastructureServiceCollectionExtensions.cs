@@ -72,6 +72,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, DatabaseCredentialKind>(provider => provider.GetRequiredService<DatabaseCredentialKind>()));
         services.TryAddSingleton<CredentialKindRegistry>();
         services.TryAddScoped<CredentialService>();
+        services.TryAddScoped<ModelConnections>();
         services.TryAddScoped<CredentialChatClientProvider>();
         services.TryAddScoped<IChatClientProvider>(provider => provider.GetRequiredService<CredentialChatClientProvider>());
         services.TryAddScoped<CredentialEmbeddingProvider>();

@@ -1,8 +1,6 @@
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
-using NeuRail.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 
 namespace NeuRail.Infrastructure.Ontologies;
@@ -15,9 +13,8 @@ namespace NeuRail.Infrastructure.Ontologies;
 /// </summary>
 /// <param name="assistants">The workspace's assistants.</param>
 /// <param name="chats">Chat clients by credential.</param>
-/// <param name="db">The workspace-scoped database.</param>
-/// <param name="kinds">The credential kinds, to tell a local model from a cloud one.</param>
-public sealed class OntologyHelpers(IAssistantProvider assistants, IChatClientProvider chats, NeuRailDbContext db, CredentialKindRegistry kinds)
+/// <param name="connections">Tells a local model from a cloud one.</param>
+public sealed class OntologyHelpers(IAssistantProvider assistants, IChatClientProvider chats, ModelConnections connections)
 {
     /// <summary>The most lines a reply may propose.</summary>
     public const int MaxLines = 10;
@@ -57,11 +54,10 @@ public sealed class OntologyHelpers(IAssistantProvider assistants, IChatClientPr
     {
         var settings = await assistants.GetAsync(new AssistantRef(assistant), cancellationToken).ConfigureAwait(false);
         var chat = await chats.GetAsync(settings.Credential, cancellationToken).ConfigureAwait(false);
-        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(each => each.Name == settings.Credential.Name, cancellationToken).ConfigureAwait(false);
         return new OntologyHelper(
             chat,
             new ChatOptions { ModelId = settings.Model, Temperature = 0, MaxOutputTokens = settings.MaxOutputTokens ?? 400 },
-            row is not null && CredentialRows.IsLocal(row, kinds));
+            await connections.IsLocalAsync(settings.Credential.Name, cancellationToken).ConfigureAwait(false) is true);
     }
 
     /// <summary>Asks the helper to rewrite a sentence as lines of the fixed grammar.</summary>

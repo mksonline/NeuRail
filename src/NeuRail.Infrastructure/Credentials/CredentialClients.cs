@@ -1,6 +1,4 @@
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Infrastructure.Credentials;
 
@@ -10,10 +8,8 @@ namespace NeuRail.Infrastructure.Credentials;
 /// providers.
 /// </summary>
 /// <typeparam name="T">The kind of client.</typeparam>
-/// <param name="db">The workspace-scoped database.</param>
-/// <param name="kinds">The credential kinds.</param>
-/// <param name="vault">Decrypts secrets.</param>
-public abstract class CredentialClients<T>(NeuRailDbContext db, CredentialKindRegistry kinds, CredentialVault vault) : IDisposable
+/// <param name="connections">Opens a connection by name.</param>
+public abstract class CredentialClients<T>(ModelConnections connections) : IDisposable
     where T : class, IDisposable
 {
     private readonly Dictionary<string, T> _clients = new(StringComparer.Ordinal);
@@ -32,11 +28,8 @@ public abstract class CredentialClients<T>(NeuRailDbContext db, CredentialKindRe
             return cached;
         }
 
-        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(row => row.Name == name, cancellationToken).ConfigureAwait(false)
-            ?? throw new WidgetException(
-                $"This workspace has no credential named \"{name}\".", "Create it under Credentials, or pick another one in the widget.");
-        var (kind, values) = CredentialRows.Open(row, kinds, vault);
-        var client = Create(kind, values, name);
+        var connection = await connections.OpenAsync(name, "Create it under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
+        var client = Create(connection.Kind, connection.Values, name);
         _clients.Add(name, client);
         return client;
     }

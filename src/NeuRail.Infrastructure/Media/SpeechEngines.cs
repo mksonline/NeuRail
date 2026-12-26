@@ -1,9 +1,7 @@
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Credentials;
-using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Readiness;
-using Microsoft.EntityFrameworkCore;
 
 namespace NeuRail.Infrastructure.Media;
 
@@ -14,11 +12,9 @@ namespace NeuRail.Infrastructure.Media;
 /// the private network (the same rule as for chat credentials).
 /// </summary>
 /// <param name="programs">Starts Flite.</param>
-/// <param name="db">The workspace-scoped database.</param>
-/// <param name="kinds">The credential kinds.</param>
-/// <param name="vault">Decrypts secrets.</param>
+/// <param name="connections">Opens a connection by name.</param>
 /// <param name="httpClients">Creates the guarded HTTP clients.</param>
-public sealed class SpeechEngines(MediaPrograms programs, NeuRailDbContext db, CredentialKindRegistry kinds, CredentialVault vault, IHttpClientFactory httpClients) : ISpeechEngines
+public sealed class SpeechEngines(MediaPrograms programs, ModelConnections connections, IHttpClientFactory httpClients) : ISpeechEngines
 {
     /// <inheritdoc />
     public async Task<ISpeechEngine?> GetAsync(SpeechSource source, CancellationToken cancellationToken)
@@ -35,14 +31,12 @@ public sealed class SpeechEngines(MediaPrograms programs, NeuRailDbContext db, C
         }
 
         var name = source.Credential.Name ?? string.Empty;
-        var row = await db.Credentials.AsNoTracking().FirstOrDefaultAsync(row => row.Name == name, cancellationToken).ConfigureAwait(false)
-            ?? throw new WidgetException($"This workspace has no credential named \"{name}\".", "Create it under Credentials, or choose Local as the Voice source.");
-        var (kind, values) = CredentialRows.Open(row, kinds, vault);
-        if (kind.Id != OpenAICompatibleCredentialKind.KindId)
+        var connection = await connections.OpenAsync(name, "Create it under Credentials, or choose Local as the Voice source.", cancellationToken).ConfigureAwait(false);
+        if (connection.Kind.Id != OpenAICompatibleCredentialKind.KindId)
         {
             throw new WidgetException($"The credential \"{name}\" isn't an OpenAI-compatible one, so it has no speech voice.", "Choose an OpenAI-compatible credential, or Local.");
         }
 
-        return new OpenAiCompatibleSpeechEngine(httpClients, values, name, kind.IsLocal(values));
+        return new OpenAiCompatibleSpeechEngine(httpClients, connection.Values, name, connection.IsLocal);
     }
 }
