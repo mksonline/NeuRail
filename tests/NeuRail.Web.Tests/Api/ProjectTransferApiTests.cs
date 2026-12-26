@@ -37,7 +37,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     [Fact]
     public async Task Import_HelloWorldWithItsCredential_CreatesTheProjectAndAuditsIt()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var result = await ImportAsync(Fixtures.Read(Fixtures.HelloWorld));
 
@@ -310,7 +310,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     public async Task Export_WorkflowUsingACredentialWithASecret_HasOnlyTheCredentialName()
     {
         const string Secret = "sk-export-test-0123456789abcdef";
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Local Ollama", Secret), Ct);
+        await AssistantSeeds.OpenAiAsync(_client, "Local Ollama", Secret, Ct);
         var id = (await ImportAsync(Fixtures.Read(Fixtures.HelloWorld))).Project!.Id;
 
         var text = await _client.GetStringAsync($"api/v1/projects/{id}/export", Ct);
@@ -423,7 +423,7 @@ public sealed class ProjectTransferApiTests : IAsyncLifetime
     [Fact]
     public async Task Import_IntoAnotherWorkspace_DoesNotSeeTheOtherWorkspacesCredentials()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
 
         var response = await other.PostAsJsonAsync("api/v1/projects/import", new ImportDto(Fixtures.Read(Fixtures.HelloWorld)), Ct);

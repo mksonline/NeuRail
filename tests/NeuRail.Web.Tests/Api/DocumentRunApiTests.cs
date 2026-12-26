@@ -141,7 +141,7 @@ public sealed class DocumentRunApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_ModelStepInARepeatFrame_EstimatesTheDraftApart()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var hello = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
         var workflow = hello with
         {

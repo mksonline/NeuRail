@@ -28,7 +28,7 @@ public sealed class DocumentStoreIndexApiTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Join(_factory.DocumentsDirectory, "Contracts"));
         await File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Contracts", "acme.md"), "# Acme\n\nThe Acme contract ends in 2027.", Ct);
         await File.WriteAllTextAsync(Path.Join(_factory.DocumentsDirectory, "Contracts", "globex.md"), "# Globex\n\nGlobex cleans offices in Toronto.", Ct);
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Echo", Ct);
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -71,7 +71,7 @@ public sealed class DocumentStoreIndexApiTests : IAsyncLifetime
     [Fact]
     public async Task Set_ConfidentialStoreWithAnExternalModel_Is400()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-not-real"), Ct);
+        await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-not-real", Ct);
         var store = await CreateStoreAsync("Contracts", Sensitivity.Confidential);
 
         var response = await _client.PutAsJsonAsync(IndexPath(store), new SearchIndexInputDto("Hosted", "text-embedding-3-small"), Ct);
@@ -82,7 +82,7 @@ public sealed class DocumentStoreIndexApiTests : IAsyncLifetime
     [Fact]
     public async Task Update_ToConfidentialWhileTheIndexIsExternal_Is400()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-not-real"), Ct);
+        await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-not-real", Ct);
         var store = await CreateStoreAsync("Contracts");
         await _client.PutAsJsonAsync(IndexPath(store), new SearchIndexInputDto("Hosted", "text-embedding-3-small"), Ct);
 

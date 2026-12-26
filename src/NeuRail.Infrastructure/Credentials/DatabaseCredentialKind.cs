@@ -45,6 +45,10 @@ public sealed class DatabaseCredentialKind : ICredentialKind
     public string Id => KindId;
 
     /// <inheritdoc />
+    /// <remarks>A database isn't an assistant: it stays a credential, whole, until data connections come (M46).</remarks>
+    public bool IsAssistant => false;
+
+    /// <inheritdoc />
     public string Name { get; }
 
     /// <inheritdoc />

@@ -15,8 +15,8 @@ public sealed class SearchIndexDialogTests : ClientTestContext
     public SearchIndexDialogTests()
     {
         _store = Api.AddDocumentStore("Contracts");
-        Api.Credentials.Add(new CredentialDto(Api.NextId(), "Hosted", "openai-compatible", new Dictionary<string, string>(), HasSecret: true, IsLocal: false, FakeNeuRailApi.Now));
-        Api.Credentials.Add(new CredentialDto(Api.NextId(), "Local", "ollama", new Dictionary<string, string>(), HasSecret: false, IsLocal: true, FakeNeuRailApi.Now));
+        Api.AddAssistant("Hosted", "OpenAiKey", provider: "openai-compatible", isLocal: false);
+        Api.AddAssistant("Local");
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed class SearchIndexDialogTests : ClientTestContext
     }
 
     [Fact]
-    public void Open_LocalDatabaseCredential_IsNotOffered()
+    public void Open_LocalDatabaseConnection_IsNotOffered()
     {
         Api.Credentials.Insert(0, new CredentialDto(Api.NextId(), "Ledger", CredentialDto.DatabaseKind, new Dictionary<string, string>(), HasSecret: false, IsLocal: true, FakeNeuRailApi.Now));
 

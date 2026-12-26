@@ -34,6 +34,8 @@ public sealed class HostileWidgetTests(NeuRailAppFactory factory) : IClassFixtur
     [InlineData(typeof(ApiKeyVault))]
     [InlineData(typeof(DocumentStoreVault))]
     [InlineData(typeof(CredentialService))]
+    [InlineData(typeof(ModelConnections))]
+    [InlineData(typeof(VaultMove))]
     public async Task Services_VaultThatReadsAKey_GetsNothing(Type vault) => Assert.Equal(HostileWidget.Nothing, await AskAsync(vault));
 
     [Theory]

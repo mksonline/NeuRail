@@ -42,7 +42,7 @@ public sealed class AnalysisDemoApiTests : IAsyncLifetime
         await CreateStoreAsync("Contracts", "Contracts", canAdd: false, null);
         await CreateStoreAsync("Data", "Data", canAdd: false, [".db", ".csv"]);
         await CreateStoreAsync("Reports", "Reports", canAdd: true, null);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.EchoAsync(_client, "Echo", Ct)).StatusCode);
         var database = new CredentialInputDto(
             "Invoices", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "invoices.db" }, new Dictionary<string, string?>());
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);

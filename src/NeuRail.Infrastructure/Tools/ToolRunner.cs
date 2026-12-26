@@ -77,7 +77,7 @@ public sealed partial class ToolRunner(
             {
                 return key.Exists
                     ? Failed($"The tool {tool.Name} can't have its API key: {key.Message}", key.Recommendation)
-                    : Failed($"The tool {tool.Name} uses the API key {keyName}, which doesn't exist.", "Add the key on the API Keys page, or change the tool.");
+                    : Failed($"The tool {tool.Name} uses the API key {keyName}, which doesn't exist.", "Add the key on the Credentials page, or change the tool.");
             }
 
             variables[variable] = key.Value;

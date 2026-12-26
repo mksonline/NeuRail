@@ -38,8 +38,8 @@ public sealed class LeadRunApiTests : IAsyncLifetime
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Teams");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local"), Ct);
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local", Ct);
+        await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-0000", Ct);
         await AddToolAsync("find_order", onlyReads: true);
         await AddToolAsync("add_note", onlyReads: false);
     }

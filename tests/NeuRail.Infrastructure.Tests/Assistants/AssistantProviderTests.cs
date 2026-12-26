@@ -20,7 +20,8 @@ public sealed class AssistantProviderTests : IDisposable
 
         var settings = await new AssistantProvider(db).GetAsync(new AssistantRef("reviewer"), Token);
 
-        Assert.Equal((new CredentialRef("Local"), "llama3.2", "critic", "Be brief.", 0.3, 100), (settings.Credential, settings.Model, settings.Role, settings.SystemPrompt, settings.Temperature, settings.MaxOutputTokens));
+        // The assistant is its own connection since the vault (DEC-171): a widget opens it by the assistant's name.
+        Assert.Equal((new CredentialRef("Reviewer"), "llama3.2", "critic", "Be brief.", 0.3, 100), (settings.Credential, settings.Model, settings.Role, settings.SystemPrompt, settings.Temperature, settings.MaxOutputTokens));
         Assert.Equal("4", settings.RoleDials!["harshness"]);
     }
 

@@ -40,9 +40,17 @@ internal sealed class OllamaCredentialKind(IHttpClientFactory httpClients, Outbo
         new OllamaApiClient(CreateHttpClient(values));
 
     /// <inheritdoc />
+    /// <remarks>The models installed on the server.</remarks>
+    public override async Task<IReadOnlyList<string>> ListModelsAsync(CredentialValues values, CancellationToken cancellationToken)
+    {
+        using var client = new OllamaApiClient(CreateHttpClient(values, bounded: true));
+        return [.. (await client.ListLocalModelsAsync(cancellationToken).ConfigureAwait(false)).Select(model => model.Name).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <inheritdoc />
     protected override async Task<CredentialTestResult> ProbeAsync(CredentialValues values, CancellationToken cancellationToken)
     {
-        using var client = new OllamaApiClient(CreateHttpClient(values));
+        using var client = new OllamaApiClient(CreateHttpClient(values, bounded: true));
         var models = (await client.ListLocalModelsAsync(cancellationToken).ConfigureAwait(false)).Count();
         return models == 0
             ? CredentialTestResult.Passed("Connected to Ollama. No models are installed yet; install one with: ollama pull llama3.2")

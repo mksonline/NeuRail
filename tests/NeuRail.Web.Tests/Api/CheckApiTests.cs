@@ -90,7 +90,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_ReadyWorkflowBeforeAnyRun_CountsModelCallsWithoutInputTokens()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var result = await CheckAsync(HelloWorld);
 
@@ -105,7 +105,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [InlineData("echo", 0.2, 0)]
     public async Task Check_TemperatureSetForClaude_SaysOnceThatItIsntSent(string kind, double temperature, int notices)
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", kind == "claude" ? Claude("Local Ollama") : CredentialApiTests.Echo("Local Ollama"), Ct);
+        Assert.Equal(HttpStatusCode.Created, (await (kind == "claude" ? AssistantSeeds.ClaudeAsync(_client, "Local Ollama", Ct) : AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct))).StatusCode);
 
         var result = await CheckAsync(WithModel(new JsonObject { ["temperature"] = temperature }));
 
@@ -121,8 +121,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_AssistantWithATemperatureOnClaude_SaysItIsntSent()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", Claude("Hosted"), Ct);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/assistants", Assistant("Writer", "Hosted", 0.3), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, "Writer", Ct, shape: input => input with { Models = ["claude-opus-5-6"], Temperature = 0.3 })).StatusCode);
 
         var result = await CheckAsync(WithModel(new JsonObject { ["assistant"] = "Writer", ["credential"] = null, ["model"] = null }));
 
@@ -137,7 +136,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     public async Task Check_ConfidentialStoreIntoClaude_IsRefusedUnlessItsAddressIsLocal(string baseUrl, bool refused)
     {
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", Claude("Local Ollama", baseUrl), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, "Local Ollama", Ct, baseUrl)).StatusCode);
         var workflow = WithModel([]);
         workflow = workflow with
         {
@@ -153,7 +152,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     [Fact]
     public async Task Check_AfterARun_EstimatesTokensFromIt()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var run = await _client.PostAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/runs", new RunRequestDto(HelloWorld), Ct);
         await run.Content.ReadAsStringAsync(Ct);
 
@@ -195,7 +194,7 @@ public sealed class CheckApiTests : IAsyncLifetime
             new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Ledgers", ["path"] = "invoices.db" },
             new Dictionary<string, string?>());
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-0000", Ct)).StatusCode);
         var workflow = HelloWorld with
         {
             Widgets =
@@ -247,7 +246,7 @@ public sealed class CheckApiTests : IAsyncLifetime
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
         await CreateStoreAsync("Open", Sensitivity.Internal);
         await MapAsync(source, table);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-0000", Ct)).StatusCode);
 
         // Nothing is linked into the map, so what it reads is named only in the ontology.
         var result = await CheckAsync(HelloWorld with
@@ -387,7 +386,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     {
         // The chat inside the frame isn't linked to the item, but it can read {{item}}: frame membership carries the taint (DEC-074).
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-0000", Ct)).StatusCode);
         var workflow = HelloWorld with
         {
             Widgets =
@@ -410,7 +409,7 @@ public sealed class CheckApiTests : IAsyncLifetime
     public async Task Check_ConfidentialInsideAFrame_FollowsTheLoopBackToTheResults()
     {
         await CreateStoreAsync("Secret", Sensitivity.Confidential);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.OpenAi("Hosted", "sk-test-0000"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.OpenAiAsync(_client, "Hosted", "sk-test-0000", Ct)).StatusCode);
         var workflow = HelloWorld with
         {
             Widgets =
@@ -509,12 +508,6 @@ public sealed class CheckApiTests : IAsyncLifetime
                 && (issue.Code, issue.Message, issue.Recommendation) == (found.Issue.Code, found.Issue.Message, found.Issue.Recommendation)
                 && issue.Target == found.Issue.Target));
     }
-
-    private static CredentialInputDto Claude(string name, string baseUrl = "https://api.anthropic.com") => new(
-        name, "claude", new Dictionary<string, string?> { ["baseUrl"] = baseUrl }, new Dictionary<string, string?> { ["apiKey"] = "made-up-key" });
-
-    private static AssistantInputDto Assistant(string name, string credential, double temperature) =>
-        new(name, null, credential, "claude-opus-5-6", null, null, null, temperature, null);
 
     // Hello World with other settings on its LLM Chat; null takes one away.
     private static WorkflowDocument WithModel(JsonObject settings) => HelloWorld with

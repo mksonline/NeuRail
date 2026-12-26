@@ -5,6 +5,7 @@ using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
 using NeuRail.Infrastructure.Assistants;
 using NeuRail.Infrastructure.Audit;
+using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Web.Client.Api;
 using NeuRail.Web.Hosting;
@@ -15,8 +16,10 @@ using Microsoft.Extensions.AI;
 namespace NeuRail.Web.Api;
 
 /// <summary>
-/// Assistants of the current workspace: <c>/api/v1/assistants</c> (R1.36, DEC-030). An assistant names a credential and
-/// holds no secret, so every field can be shown; Test sends a short prompt through it and shows the reply.
+/// Assistants of the current workspace: <c>/api/v1/assistants</c> (R1.36, R10.2, DEC-171). An assistant is the AI: a
+/// provider, where it is, the models it offers and the name of its credential. It holds no secret, so every field can
+/// be shown. A save is refused when the credential's secret may not go to the assistant's address (R10.3); Test sends a
+/// short prompt through it and shows the reply.
 /// </summary>
 internal static class AssistantEndpoints
 {
@@ -42,14 +45,18 @@ internal static class AssistantEndpoints
         api.MapDelete("/assistants/{id:guid}", DeleteAsync);
         api.MapGet("/assistants/{id:guid}/usage", UsageAsync);
         api.MapPost("/assistants/{id:guid}/test", TestAsync).RequireRateLimiting(RateLimits.CredentialTest);
+        api.MapPost("/assistants/models", ModelsAsync).RequireRateLimiting(RateLimits.CredentialTest);
     }
 
-    private static AssistantDto ToDto(Assistant row) => new(
+    private static AssistantDto ToDto(Assistant row, CredentialKindRegistry kinds) => new(
         row.Id,
         row.Name,
         row.Description,
+        row.Provider,
+        ModelConnections.ReadSettings(row),
         row.CredentialName,
-        row.Model,
+        ModelConnections.ReadModels(row),
+        ModelConnections.IsLocal(row, kinds),
         row.Role,
         AssistantProvider.ReadDials(row.RoleDials),
         row.SystemPrompt,
@@ -59,7 +66,7 @@ internal static class AssistantEndpoints
         ApiEndpoints.Utc(row.UpdatedAt));
 
     private static async Task<Results<ValidationProblem, Ok<AssistantPageDto>>> ListAsync(
-        string? search, int? page, int? pageSize, NeuRailDbContext db, CancellationToken cancellationToken)
+        string? search, int? page, int? pageSize, NeuRailDbContext db, CredentialKindRegistry kinds, CancellationToken cancellationToken)
     {
         if (ListPaging.Validate(page, pageSize, "assistants") is { } problem)
         {
@@ -69,43 +76,45 @@ internal static class AssistantEndpoints
         var (items, total, served, size) = await ListPaging.PageAsync(
             db.Assistants,
             search,
-            row => [row.Name, row.Description, row.Model, row.CredentialName, RoleCatalog.Find(row.Role)?.Name],
+            row => [row.Name, row.Description, kinds.Find(row.Provider)?.Name, row.Models ?? row.Model, row.CredentialName, RoleCatalog.Find(row.Role)?.Name],
             rows => rows.OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ThenBy(row => row.Id),
             page,
             pageSize,
             cancellationToken);
-        return TypedResults.Ok(new AssistantPageDto([.. items.Select(ToDto)], total, served, size));
+        return TypedResults.Ok(new AssistantPageDto([.. items.Select(row => ToDto(row, kinds))], total, served, size));
     }
 
-    private static async Task<Results<NotFound, Ok<AssistantDto>>> GetAsync(Guid id, NeuRailDbContext db, CancellationToken cancellationToken) =>
+    private static async Task<Results<NotFound, Ok<AssistantDto>>> GetAsync(Guid id, NeuRailDbContext db, CredentialKindRegistry kinds, CancellationToken cancellationToken) =>
         await db.Assistants.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken) is { } row
-            ? TypedResults.Ok(ToDto(row))
+            ? TypedResults.Ok(ToDto(row, kinds))
             : TypedResults.NotFound();
 
     private static async Task<Results<ValidationProblem, Created<AssistantDto>>> CreateAsync(
-        AssistantInputDto input, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
+        AssistantInputDto input, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CredentialKindRegistry kinds,
+        ModelConnections connections, CancellationToken cancellationToken)
     {
-        var errors = await CheckAsync(input, null, db, cancellationToken);
+        var (errors, checkedRow) = await CheckAsync(input, null, db, kinds, connections, cancellationToken);
         await ApiEndpoints.CheckCapAsync(db.Assistants, MaxPerWorkspace, "assistants", errors, cancellationToken);
-        if (errors.Count > 0)
+        if (errors.Count > 0 || checkedRow is null)
         {
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var row = new Assistant { Id = Guid.NewGuid(), Name = input.Name.Trim(), CredentialName = string.Empty, Model = string.Empty, CreatedAt = now };
-        Apply(row, input, now);
+        var row = new Assistant { Id = Guid.NewGuid(), Name = input.Name.Trim(), Model = string.Empty, CreatedAt = now };
+        Apply(row, checkedRow, input, now);
         db.Assistants.Add(row);
         if (await UniqueNames.SaveAsync(() => AuditAsync(AuditEventTypes.AssistantCreated, row, context, db, audit, cancellationToken), NameInUse(row.Name), ProblemTitle) is { } lost)
         {
             return lost;
         }
 
-        return TypedResults.Created($"/api/v1/assistants/{row.Id}", ToDto(row));
+        return TypedResults.Created($"/api/v1/assistants/{row.Id}", ToDto(row, kinds));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<AssistantDto>>> UpdateAsync(
-        Guid id, AssistantInputDto input, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, AssistantInputDto input, HttpContext context, NeuRailDbContext db, AuditLog audit, TimeProvider timeProvider, CredentialKindRegistry kinds,
+        ModelConnections connections, CancellationToken cancellationToken)
     {
         var row = await db.Assistants.FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (row is null)
@@ -113,20 +122,20 @@ internal static class AssistantEndpoints
             return TypedResults.NotFound();
         }
 
-        var errors = await CheckAsync(input, id, db, cancellationToken);
-        if (errors.Count > 0)
+        var (errors, checkedRow) = await CheckAsync(input, id, db, kinds, connections, cancellationToken);
+        if (errors.Count > 0 || checkedRow is null)
         {
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
         row.Name = input.Name.Trim();
-        Apply(row, input, timeProvider.GetUtcNow().UtcDateTime);
+        Apply(row, checkedRow, input, timeProvider.GetUtcNow().UtcDateTime);
         if (await UniqueNames.SaveAsync(() => AuditAsync(AuditEventTypes.AssistantUpdated, row, context, db, audit, cancellationToken), NameInUse(row.Name), ProblemTitle) is { } lost)
         {
             return lost;
         }
 
-        return TypedResults.Ok(ToDto(row));
+        return TypedResults.Ok(ToDto(row, kinds));
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(
@@ -143,7 +152,8 @@ internal static class AssistantEndpoints
         return TypedResults.NoContent();
     }
 
-    // The projects whose workflows pick the assistant, or whose Configuration makes it the default, for the delete confirmation.
+    // The projects whose workflows pick the assistant, as a saved setup or as a widget's connection, or whose
+    // Configuration makes it the default, for the delete confirmation.
     private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(
         Guid id, NeuRailDbContext db, Core.Catalog.IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
@@ -155,7 +165,7 @@ internal static class AssistantEndpoints
 
         var properties = catalog.Descriptors.ToDictionary(
             descriptor => descriptor.TypeId,
-            descriptor => descriptor.Properties.Where(property => property.Editor == Editors.Assistant).Select(property => property.Id).ToList(),
+            descriptor => descriptor.Properties.Where(property => property.Editor is Editors.Assistant or Editors.Credential).Select(property => property.Id).ToList(),
             StringComparer.Ordinal);
         var workflows = await db.Workflows.AsNoTracking().Select(workflow => new { workflow.ProjectId, workflow.Document }).ToListAsync(cancellationToken);
         var projectIds = workflows.Where(workflow => Picks(workflow.Document, properties, row.Name)).Select(workflow => workflow.ProjectId).ToHashSet();
@@ -193,7 +203,7 @@ internal static class AssistantEndpoints
     }
 
     private static async Task<Results<NotFound, Ok<AssistantTestDto>>> TestAsync(
-        Guid id, NeuRailDbContext db, IChatClientProvider chats, CancellationToken cancellationToken)
+        Guid id, NeuRailDbContext db, IChatClientProvider chats, CredentialKindRegistry kinds, CancellationToken cancellationToken)
     {
         var row = await db.Assistants.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (row is null)
@@ -202,6 +212,11 @@ internal static class AssistantEndpoints
         }
 
         var settings = AssistantProvider.Settings(row);
+        if (settings.Model.Length == 0 && kinds.Find(row.Provider) is not { NeedsModel: false })
+        {
+            return TypedResults.Ok(new AssistantTestDto(false, $"\"{row.Name}\" lists no model to test.", "Edit the assistant and add a model.", null));
+        }
+
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -214,10 +229,10 @@ internal static class AssistantEndpoints
             }
 
             messages.Add(new ChatMessage(ChatRole.User, TestPrompt));
-            var options = new ChatOptions { ModelId = settings.Model, Temperature = (float?)settings.Temperature, MaxOutputTokens = settings.MaxOutputTokens };
+            var options = new ChatOptions { ModelId = settings.Model.Length == 0 ? null : settings.Model, Temperature = (float?)settings.Temperature, MaxOutputTokens = settings.MaxOutputTokens };
             var reply = (await chat.GetResponseAsync(messages, options, timeout.Token)).Text ?? string.Empty;
             return TypedResults.Ok(new AssistantTestDto(
-                true, $"{row.Model} answered through {row.CredentialName}.", null, reply.Length > MaxTestReply ? reply[..MaxTestReply] + "…" : reply));
+                true, settings.Model.Length == 0 ? $"\"{row.Name}\" answered." : $"{settings.Model} answered through \"{row.Name}\".", null, reply.Length > MaxTestReply ? reply[..MaxTestReply] + "…" : reply));
         }
         catch (WidgetException exception)
         {
@@ -225,15 +240,43 @@ internal static class AssistantEndpoints
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return TypedResults.Ok(new AssistantTestDto(false, $"{row.Model} didn't answer within 60 seconds.", "Try a smaller model, or check that the server is up.", null));
+            return TypedResults.Ok(new AssistantTestDto(false, $"\"{row.Name}\" didn't answer within 60 seconds.", "Try a smaller model, or check that the server is up.", null));
         }
     }
 
-    private static void Apply(Assistant row, AssistantInputDto input, DateTime now)
+    // The models a provider offers, for the form: asked through the same checks as every open, so the secret of the
+    // credential goes only to a host it is bound to. Nothing is saved.
+    private static async Task<Results<ValidationProblem, Ok<AssistantModelsDto>>> ModelsAsync(
+        AssistantModelsInputDto input, CredentialKindRegistry kinds, ModelConnections connections, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+        // The name is only said back in a message: one that couldn't be saved isn't.
+        var name = input.Name?.Trim() is { Length: > 0 and <= Assistant.MaxNameLength } given && !given.Any(char.IsControl) ? given : "new";
+        var candidate = Candidate(name, input.Provider, input.Settings, input.Credential, kinds, errors);
+        if (candidate is null)
+        {
+            return TypedResults.ValidationProblem(errors, title: ProblemTitle);
+        }
+
+        var (listed, problem) = await connections.ListModelsAsync(candidate, cancellationToken);
+
+        // The names come from someone else's server: only ones an assistant could save are passed on.
+        var models = listed.Where(model => model is { Length: > 0 and <= Assistant.MaxModelLength } && !model.Any(char.IsControl)).Take(Assistant.MaxModels).ToList();
+        return TypedResults.Ok(problem is not null
+            ? new AssistantModelsDto(false, [], problem.Message, problem.Advice)
+            : models.Count == 0
+                ? new AssistantModelsDto(true, [], $"{kinds.Find(candidate.Provider)!.Name} didn't list any models.", "Type their names.")
+                : new AssistantModelsDto(true, models, null, null));
+    }
+
+    private static void Apply(Assistant row, Assistant checkedRow, AssistantInputDto input, DateTime now)
     {
         row.Description = ApiEndpoints.Optional(input.Description);
-        row.CredentialName = input.Credential.Trim();
-        row.Model = input.Model.Trim();
+        row.Provider = checkedRow.Provider;
+        row.Settings = checkedRow.Settings;
+        row.Models = checkedRow.Models;
+        row.Model = checkedRow.Model;
+        row.CredentialName = checkedRow.CredentialName;
         var role = RoleCatalog.Find(input.Role);
         row.Role = role?.Id;
         row.RoleDials = role is null
@@ -245,7 +288,58 @@ internal static class AssistantEndpoints
         row.UpdatedAt = now;
     }
 
-    private static async Task<Dictionary<string, string[]>> CheckAsync(AssistantInputDto input, Guid? id, NeuRailDbContext db, CancellationToken cancellationToken)
+    // The provider, its settings and the credential of an assistant as a form holds them, as a row that isn't saved; or
+    // null with the errors. A secret is never among the settings: it is a credential of the vault.
+    private static Assistant? Candidate(
+        string? name, string? provider, IReadOnlyDictionary<string, string>? settings, string? credential, CredentialKindRegistry kinds, Dictionary<string, string[]> errors)
+    {
+        if (kinds.Find(provider ?? string.Empty) is not { IsAssistant: true } kind)
+        {
+            errors["provider"] = ["Pick the assistant's provider."];
+            return null;
+        }
+
+        var kept = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (id, value) in settings ?? new Dictionary<string, string>())
+        {
+            if (kind.Fields.FirstOrDefault(field => field.Id == id) is not { } field)
+            {
+                errors[id.Length > 40 ? "settings" : id] = [$"{kind.Name} has no setting of that name."];
+            }
+            else if (field.Secret)
+            {
+                errors[id] = [$"\"{field.Label}\" isn't typed here: add it under Credentials, and pick it as the assistant's credential."];
+            }
+            else if (value?.Length > CredentialService.MaxValueLength || value?.Any(char.IsControl) == true)
+            {
+                errors[id] = [$"Keep \"{field.Label}\" to {CredentialService.MaxValueLength} characters on one line."];
+            }
+            else if (!string.IsNullOrWhiteSpace(value))
+            {
+                kept[id] = value.Trim();
+            }
+        }
+
+        var named = ApiEndpoints.Optional(credential);
+        if (named is not null && !Core.References.ReferenceNames.IsValid(named))
+        {
+            errors[ModelConnections.CredentialField] = ["This workspace has no credential of that name."];
+        }
+
+        return errors.Count > 0
+            ? null
+            : new Assistant
+            {
+                Name = ApiEndpoints.Optional(name) ?? "This assistant",
+                Provider = kind.Id,
+                Settings = JsonSerializer.Serialize(kept),
+                CredentialName = named,
+                Model = string.Empty,
+            };
+    }
+
+    private static async Task<(Dictionary<string, string[]> Errors, Assistant? Row)> CheckAsync(
+        AssistantInputDto input, Guid? id, NeuRailDbContext db, CredentialKindRegistry kinds, ModelConnections connections, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
         var name = input.Name?.Trim() ?? string.Empty;
@@ -253,8 +347,9 @@ internal static class AssistantEndpoints
         {
             errors["name"] = [$"Give the assistant a name of 1 to {Assistant.MaxNameLength} characters on one line."];
         }
-        else if (await db.Assistants.AnyAsync(row => row.Name == name && row.Id != id, cancellationToken))
+        else if ((await db.Assistants.AsNoTracking().Where(row => row.Id != id).Select(row => row.Name).ToListAsync(cancellationToken)).Contains(name, StringComparer.OrdinalIgnoreCase))
         {
+            // Compared here and not by the database, which tells É from é: the checks before a run don't.
             errors["name"] = [NameInUse(name)];
         }
 
@@ -264,20 +359,14 @@ internal static class AssistantEndpoints
             errors["description"] = [$"Keep the description to {Assistant.MaxDescriptionLength} characters on one line."];
         }
 
-        var credential = input.Credential?.Trim() ?? string.Empty;
-        if (credential.Length == 0)
+        var models = (input.Models ?? []).Select(model => model?.Trim() ?? string.Empty).Where(model => model.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (models.Count > Assistant.MaxModels)
         {
-            errors["credential"] = ["Choose the credential the assistant talks through."];
+            errors[ModelConnections.ModelsField] = [$"List at most {Assistant.MaxModels} models."];
         }
-        else if (!await db.Credentials.AnyAsync(row => row.Name == credential, cancellationToken))
+        else if (models.Any(model => model.Length > Assistant.MaxModelLength || model.Any(char.IsControl)))
         {
-            errors["credential"] = [$"This workspace has no credential named \"{credential}\"."];
-        }
-
-        var model = input.Model?.Trim() ?? string.Empty;
-        if (model.Length is 0 or > Assistant.MaxModelLength || model.Any(char.IsControl))
-        {
-            errors["model"] = [$"Name the model, in at most {Assistant.MaxModelLength} characters, such as llama3.2."];
+            errors[ModelConnections.ModelsField] = [$"Keep each model's name to {Assistant.MaxModelLength} characters on one line, such as llama3.2."];
         }
 
         if (!string.IsNullOrWhiteSpace(input.Role) && RoleCatalog.Find(input.Role) is null)
@@ -305,7 +394,33 @@ internal static class AssistantEndpoints
             errors["maxOutputTokens"] = ["Choose at least 1 token, or leave it empty."];
         }
 
-        return errors;
+        // The checks of every open, made on the save too (R10.3): the provider's own rules, and that the credential's
+        // secret may go to this address.
+        var candidate = Candidate(name, input.Provider, input.Settings, input.Credential, kinds, errors);
+        if (candidate is null)
+        {
+            return (errors, null);
+        }
+
+        candidate.Models = models.Count == 0 ? null : JsonSerializer.Serialize(models);
+        candidate.Model = models.FirstOrDefault() ?? string.Empty;
+
+        // As they are stored, with letters outside ASCII written out: the database doesn't hold the column to its length.
+        if (candidate.Models?.Length > Assistant.MaxJsonLength)
+        {
+            errors[ModelConnections.ModelsField] = ["The models' names are too long together. List fewer, or shorter ones."];
+        }
+
+        if (candidate.Settings.Length > Assistant.MaxJsonLength)
+        {
+            errors["settings"] = ["The provider's settings are too long together."];
+        }
+        if (await connections.CheckAsync(candidate, cancellationToken) is { } problem)
+        {
+            errors[problem.Field] = [problem.Field == ModelConnections.CredentialField ? $"{problem.Message} {problem.Advice}" : problem.Message];
+        }
+
+        return (errors, candidate);
     }
 
     private static Task AuditAsync(string type, Assistant row, HttpContext context, NeuRailDbContext db, AuditLog audit, CancellationToken cancellationToken)

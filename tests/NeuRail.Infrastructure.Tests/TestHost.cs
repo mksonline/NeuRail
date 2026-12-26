@@ -1,5 +1,8 @@
+using System.Text.Json;
+using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Data;
 using NeuRail.Infrastructure.Storage;
+using NeuRail.Infrastructure.Vaults;
 using NeuRail.Infrastructure.Workspaces;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
@@ -47,6 +50,54 @@ internal sealed class TestHost : IAsyncDisposable
     }
 
     public AsyncServiceScope CreateScope() => Services.CreateAsyncScope();
+
+    /// <summary>
+    /// Adds an assistant as a save leaves it (DEC-171): a provider, its settings and, with a secret, a credential of
+    /// the vault that the assistant names, bound to the host of its address unless the test says otherwise.
+    /// </summary>
+    /// <param name="name">The assistant's name.</param>
+    /// <param name="provider">Its provider's kind id.</param>
+    /// <param name="settings">Its settings as JSON, such as the base URL.</param>
+    /// <param name="secret">The secret of its credential, or none.</param>
+    /// <param name="hosts">The credential's hosts; by default the host of the assistant's address.</param>
+    /// <param name="models">The models it lists.</param>
+    /// <returns>The assistant's row.</returns>
+    public async Task<Assistant> AddAssistantAsync(string name, string provider, string settings = "{}", string? secret = null, string? hosts = null, params string[] models)
+    {
+        await using var scope = CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NeuRailDbContext>();
+        var now = Time.GetUtcNow().UtcDateTime;
+        var row = new Assistant
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Provider = provider,
+            Settings = settings,
+            Models = models.Length == 0 ? null : JsonSerializer.Serialize(models),
+            Model = models.FirstOrDefault() ?? string.Empty,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        if (secret is not null)
+        {
+            var kind = scope.ServiceProvider.GetRequiredService<CredentialKindRegistry>().Find(provider);
+            row.CredentialName = VaultMove.KeyName(name);
+            db.ApiKeys.Add(new ApiKey
+            {
+                Id = Guid.NewGuid(),
+                Name = row.CredentialName,
+                ProtectedValue = scope.ServiceProvider.GetRequiredService<ApiKeyVault>().Protect(secret),
+                Hosts = hosts ?? kind?.HostOf(new CredentialValues(ModelConnections.ReadSettings(row), new Dictionary<string, string>())),
+                CreatedAt = now,
+                UpdatedAt = now,
+                ValueSetAt = now,
+            });
+        }
+
+        db.Assistants.Add(row);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return row;
+    }
 
     public async ValueTask DisposeAsync()
     {

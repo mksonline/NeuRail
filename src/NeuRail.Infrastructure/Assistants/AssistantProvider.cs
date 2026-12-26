@@ -26,7 +26,8 @@ public sealed class AssistantProvider(NeuRailDbContext db) : IAssistantProvider
         ArgumentNullException.ThrowIfNull(row);
         return new AssistantSettings
         {
-            Credential = new CredentialRef(row.CredentialName),
+            // The assistant is the connection now (DEC-171): a chat client is found by its name.
+            Credential = new CredentialRef(row.Name),
             Model = row.Model,
             Role = row.Role,
             RoleDials = ReadDials(row.RoleDials),

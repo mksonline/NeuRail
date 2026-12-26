@@ -114,7 +114,14 @@ public sealed class SourceDescriptionApiTests : IAsyncLifetime
     {
         if (source == "echo")
         {
-            await PostAsync("api/v1/credentials", new CredentialInputDto("echo", "echo", new Dictionary<string, string?>(), new Dictionary<string, string?>()));
+            // A row of another kind can only be one the move to the vault left behind (M35); the API makes no such row now.
+            await using var scope = _factory.Services.CreateAsyncScope();
+            var workspace = await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Users.Where(user => user.Email == "ada@neurail.test").Select(user => user.WorkspaceId).SingleAsync(Ct);
+            await _factory.ChangeInWorkspaceAsync(workspace, db =>
+            {
+                db.Credentials.Add(new Credential { Id = Guid.NewGuid(), Name = "echo", Kind = "echo" });
+                return Task.CompletedTask;
+            });
         }
 
         var response = await _client.PostAsJsonAsync(Url, new SourceDescriptionRequestDto(source, table, query, path), Ct);

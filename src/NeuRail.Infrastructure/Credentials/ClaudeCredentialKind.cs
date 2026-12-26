@@ -64,27 +64,36 @@ internal sealed class ClaudeCredentialKind(IHttpClientFactory httpClients, Outbo
     public override IChatClient CreateChatClient(CredentialValues values) => new ClaudeChatClient(CreateClient(values));
 
     /// <inheritdoc />
+    /// <remarks>The first page of the models the key may use.</remarks>
+    public override async Task<IReadOnlyList<string>> ListModelsAsync(CredentialValues values, CancellationToken cancellationToken)
+    {
+        using var client = CreateClient(values, maxRetries: 0, bounded: true);
+        var page = await client.Models.List(new ModelListParams { Limit = 100 }, cancellationToken).ConfigureAwait(false);
+        return [.. page.Items.Select(model => model.ID)];
+    }
+
+    /// <inheritdoc />
     /// <remarks>Lists one model: it costs nothing and is refused without a working key.</remarks>
     protected override async Task<CredentialTestResult> ProbeAsync(CredentialValues values, CancellationToken cancellationToken)
     {
         // The Test button answers for itself, so it doesn't wait for the library's retries.
-        using var client = CreateClient(values, maxRetries: 0);
+        using var client = CreateClient(values, maxRetries: 0, bounded: true);
         await client.Models.List(new ModelListParams { Limit = 1 }, cancellationToken).ConfigureAwait(false);
         return CredentialTestResult.Passed("Connected: Claude accepts the API key.");
     }
 
-    private AnthropicClient CreateClient(CredentialValues values, int? maxRetries = null)
+    private AnthropicClient CreateClient(CredentialValues values, int? maxRetries = null, bool bounded = false)
     {
         // An empty key would send the library looking for one on the server.
         var key = values.Get(ApiKeyField)?.Trim() is { Length: > 0 } own
             ? own
-            : throw new WidgetException("This Claude credential has no API key.", "Enter its API key under Credentials.");
+            : throw new WidgetException("This Claude assistant has no API key.", "Add the key under Credentials, then pick that credential on the assistant.");
         return new AnthropicClient
         {
             ApiKey = key,
             BaseUrl = BaseUrl(values).ToString().TrimEnd('/'),
-            HttpClient = CreateHttpClient(values),
-            Handlers = [new ClaudeRequestHandler(key)],
+            HttpClient = CreateHttpClient(values, bounded),
+            Handlers = [new ClaudeRequestHandler(key, bounded ? MaxListBytes : null)],
             MaxRetries = maxRetries,
             OpenTelemetry = new OpenTelemetryOptions { Traces = new() { Enabled = false } },
         };

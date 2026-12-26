@@ -31,10 +31,10 @@ public sealed class SpeechEngines(MediaPrograms programs, ModelConnections conne
         }
 
         var name = source.Credential.Name ?? string.Empty;
-        var connection = await connections.OpenAsync(name, "Create it under Credentials, or choose Local as the Voice source.", cancellationToken).ConfigureAwait(false);
+        var connection = await connections.OpenAsync(name, "Create it under Assistants, or choose Local as the Voice source.", cancellationToken).ConfigureAwait(false);
         if (connection.Kind.Id != OpenAICompatibleCredentialKind.KindId)
         {
-            throw new WidgetException($"The credential \"{name}\" isn't an OpenAI-compatible one, so it has no speech voice.", "Choose an OpenAI-compatible credential, or Local.");
+            throw new WidgetException($"The assistant \"{name}\" isn't an OpenAI-compatible one, so it has no speech voice.", "Choose an OpenAI-compatible assistant, or Local.");
         }
 
         return new OpenAiCompatibleSpeechEngine(httpClients, connection.Values, name, connection.IsLocal);

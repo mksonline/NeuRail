@@ -1,8 +1,8 @@
 // Writes the Claude demo into a folder (Iteration 7's demo steps 1 to 3 on Claude): claude-demo.flowchemy.json (one project
 // with three workflows: Claude in an LLM Chat, an Agent with two tools, a Lead Agent with two helpers), tools/find_order.ps1
 // and tools/add_note.ps1 (the two tools, for the Tools page), notes.txt (where add_note writes) and README.md (the tools'
-// fields). No file holds a key: every workflow names the credential "Claude demo", and the key goes into that credential
-// in the app. Follow docs/help/claude-demo.md.
+// fields). No file holds a key: every workflow names the assistant "Claude demo", and the key goes into its credential
+// "Claude_demo" in the app. Follow docs/help/claude-demo.md.
 // Usage: dotnet run scripts/make-claude-demo.cs <folder>
 #:project ../tests/NeuRail.TestKit/NeuRail.TestKit.csproj
 using NeuRail.TestKit;

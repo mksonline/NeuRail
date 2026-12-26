@@ -350,7 +350,7 @@ public sealed class OntologyHelperApiTests : IAsyncLifetime
 
     private async Task CreateHelperAsync()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var response = await _client.PostAsJsonAsync("api/v1/assistants", AssistantApiTests.Input("Helper"), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }

@@ -29,7 +29,8 @@ internal static class CredentialEndpoints
         kind.Id,
         kind.Name,
         [.. kind.Fields.Select(field => new CredentialFieldDto(
-            field.Id, field.Label, field.Secret, field.Required, field.Placeholder, field.DefaultValue, field.Description))]);
+            field.Id, field.Label, field.Secret, field.Required, field.Placeholder, field.DefaultValue, field.Description))],
+        kind.IsAssistant);
 
     private static CredentialDto ToDto(CredentialSummary credential) => new(
         credential.Id, credential.Name, credential.Kind, credential.Settings, credential.HasSecret, credential.IsLocal, ApiEndpoints.Utc(credential.UpdatedAt));

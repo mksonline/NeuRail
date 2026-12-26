@@ -73,6 +73,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton<CredentialKindRegistry>();
         services.TryAddScoped<CredentialService>();
         services.TryAddScoped<ModelConnections>();
+        services.TryAddScoped<VaultMove>();
         services.TryAddScoped<CredentialChatClientProvider>();
         services.TryAddScoped<IChatClientProvider>(provider => provider.GetRequiredService<CredentialChatClientProvider>());
         services.TryAddScoped<CredentialEmbeddingProvider>();
@@ -178,5 +179,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.GetRequiredService<DocumentStoreRoots>().CreateDefaultFolder();
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<NeuRailDbContext>().Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+
+        // Rows of before the vault (DEC-171): a connection to a model becomes an assistant and a credential. It needs the
+        // key ring, so it can't be part of the schema's migration; it does nothing once they have moved.
+        await scope.ServiceProvider.GetRequiredService<VaultMove>().RunAsync(cancellationToken).ConfigureAwait(false);
     }
 }

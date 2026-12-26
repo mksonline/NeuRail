@@ -2,7 +2,7 @@
 // Salaries), bonus.xlsx (the bonuses of two years, on the sheet Bonus), hr_bonus.ontology.yaml (what the tables mean: a
 // salary's amount is Confidential), bonus-demo.flowchemy.json (the project: Chat with only Employees linked),
 // bonus-by-department.flowchemy.json (use case 1: totals, a chart, a workbook and Chat) and README.md
-// (what to set up once, and the steps). No file holds a key: the project names credentials you create in the app.
+// (what to set up once, and the steps). No file holds a key: the project names an assistant and a database connection you create in the app.
 // Usage: dotnet run scripts/make-bonus-demo.cs <folder>
 #:project ../src/NeuRail.Infrastructure/NeuRail.Infrastructure.csproj
 #:project ../tests/NeuRail.TestKit/NeuRail.TestKit.csproj

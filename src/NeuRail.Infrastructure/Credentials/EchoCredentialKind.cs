@@ -13,6 +13,9 @@ internal sealed class EchoCredentialKind : ICredentialKind
     public string Id => KindId;
 
     /// <inheritdoc />
+    public bool NeedsModel => false;
+
+    /// <inheritdoc />
     public string Name => "Echo (offline)";
 
     /// <inheritdoc />

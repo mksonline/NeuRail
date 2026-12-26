@@ -139,6 +139,10 @@ public sealed partial class NeuRailApi(HttpClient http, AntiforgeryStateProvider
         SendAsync<AssistantTestDto>(HttpMethod.Post, $"assistants/{id}/test", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<AssistantModelsDto> ListAssistantModelsAsync(AssistantModelsInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<AssistantModelsDto>(HttpMethod.Post, "assistants/models", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<string>> GetProjectCategoriesAsync(CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<string>>(HttpMethod.Get, "projects/categories", null, cancellationToken);
 

@@ -59,7 +59,7 @@ public sealed class OneWordingTests : IAsyncLifetime
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "One wording");
 
         // A refused run stops at missing names first, so the cases about something else find the names they use.
-        (await _client.PostAsJsonAsync("api/v1/credentials", new CredentialInputDto("Echo", "echo", new Dictionary<string, string?>(), new Dictionary<string, string?>()), Ct)).EnsureSuccessStatusCode();
+        (await AssistantSeeds.EchoAsync(_client, "Echo", Ct)).EnsureSuccessStatusCode();
         (await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", null, "made-up-value", "example.com"), Ct)).EnsureSuccessStatusCode();
     }
 

@@ -1,14 +1,15 @@
+@page "/credentials"
 @page "/api-keys"
 @attribute [Authorize]
 @inherits PagedListPageBase<ApiKeyPageDto>
 
-<PageTitle>API Keys · NeuRail</PageTitle>
+<PageTitle>Credentials · NeuRail</PageTitle>
 
-<ListPage Title="API Keys" Subtitle="@Subtitle"
-          SearchText="@SearchText" SearchTextChanged="SearchAsync" SearchPlaceholder="Search name or description" SearchLabel="Search API keys"
+<ListPage Title="Credentials" Subtitle="@Subtitle"
+          SearchText="@SearchText" SearchTextChanged="SearchAsync" SearchPlaceholder="Search name or description" SearchLabel="Search credentials"
           View="View" ViewChanged="ChangeViewAsync" OnAdd="AddAsync" Busy="Busy" Error="@Error"
           Total="Result?.Total" Page="Result?.Page ?? 1" PageSize="Result?.PageSize ?? PageSize" ItemCount="Result?.Items.Count ?? 0" PageChanged="GoToPageAsync"
-          EmptyText="No API keys yet. Press Add New to store one." NoMatchText="No API key matches the search.">
+          EmptyText="No credentials yet. Press Add New to store a secret." NoMatchText="No credential matches the search.">
     <Tiles>
         @foreach (var key in Result!.Items)
         {
@@ -31,7 +32,7 @@
                 @if (IsUnbound(key))
                 {
                     <MudText Typo="Typo.caption" Color="Color.Warning" Class="unbound" id="@($"unbound-{key.Id}")">
-                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" /> No hosts: runs refuse this key until you add the servers it may go to.
+                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" /> No hosts: nothing sends this secret until you add the servers it may go to.
                     </MudText>
                 }
                 @if (Bounds(key) is { } bounds)
@@ -39,7 +40,7 @@
                     <MudText Typo="Typo.caption" Class="bounds mud-text-secondary">@bounds</MudText>
                 }
                 <div class="tile-foot">
-                    <code class="reference" title="Write this in a widget property that sends the key to a server">@Reference(key)</code>
+                    <code class="reference" title="An assistant picks it by name; a widget property that sends it to a server writes this">@Reference(key)</code>
                     <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Set @ListPage.Updated(key.ValueSetAt)</MudText>
                 </div>
             </article>
@@ -82,3 +83,5 @@
         }
     </ListRows>
 </ListPage>
+
+<DatabaseConnections />

@@ -20,8 +20,8 @@ namespace NeuRail.Web.Runs;
 /// </summary>
 /// <param name="db">The workspace-scoped database.</param>
 /// <param name="catalog">The widget catalog.</param>
-/// <param name="credentials">The credential service, which knows which credentials are local.</param>
-internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog, CredentialService credentials)
+/// <param name="connections">The workspace's assistants, which know whether they are local.</param>
+internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog, ModelConnections connections)
 {
     /// <summary>Characters per token, a common rule of thumb for English text.</summary>
     public const int CharactersPerToken = 4;
@@ -39,13 +39,11 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
     /// <returns>The estimate.</returns>
     public async Task<CostEstimateDto> EstimateAsync(Guid projectId, WorkflowDocument workflow, ProjectConfiguration? configuration, CancellationToken cancellationToken)
     {
-        // A model step is one with a credential or assistant field; which one it uses decides where it goes.
+        // A model step is one with a connection or assistant field; both name an assistant, which decides where it goes.
         var steps = new List<(string Id, string? Credential, long? MaxOutputTokens, int Calls)>();
         var leads = Leads(workflow, catalog);
         var rounds = Rounds(workflow, catalog);
-        var assistants = await db.Assistants.AsNoTracking()
-            .Select(assistant => new { assistant.Name, assistant.CredentialName, assistant.MaxOutputTokens })
-            .ToListAsync(cancellationToken);
+        var assistants = await connections.ListAsync(cancellationToken);
         foreach (var node in workflow.Widgets)
         {
             if (!catalog.TryGetDescriptor(node.Type, out var descriptor)
@@ -64,7 +62,7 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
             }
 
             var assistantName = chosen ?? (credential is null ? configuration?.DefaultAssistant : null);
-            var assistant = assistantName is null ? null : assistants.FirstOrDefault(row => string.Equals(row.Name, assistantName, StringComparison.OrdinalIgnoreCase));
+            var assistant = assistantName is null ? null : assistants.GetValueOrDefault(assistantName);
             var calls = Calls(node, descriptor);
             var perCall = assistant is not null ? assistant.MaxOutputTokens : Number(node.Properties?[MaxOutputTokensProperty]);
 
@@ -83,12 +81,10 @@ internal sealed class CostEstimator(NeuRailDbContext db, IWidgetCatalog catalog,
                 output = null;
             }
 
-            steps.Add((node.Id, assistant is not null ? assistant.CredentialName : credential, output, calls));
+            steps.Add((node.Id, assistant is not null ? assistant.Name : credential, output, calls));
         }
 
-        var summaries = await credentials.ListAsync(cancellationToken);
-        bool IsOutside(string? credential) => credential is { } name
-            && summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is not { IsLocal: true };
+        bool IsOutside(string? credential) => credential is { } name && assistants.GetValueOrDefault(name) is not { IsLocal: true };
 
         // Each request of a helper takes one step of its lead: a task given, or a call it made. So all helpers of a lead
         // together make at most as many requests as it has steps; they count on one that isn't local, when there is one.

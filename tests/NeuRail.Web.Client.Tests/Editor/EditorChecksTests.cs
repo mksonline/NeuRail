@@ -63,7 +63,7 @@ public sealed class EditorChecksTests
     [InlineData("path", "$store:Docs", "can't hold a document store")]
     [InlineData("path", "Hi $var:", "needs a variable name")]
     [InlineData("path", "$var:Nobody", "no variable named \"Nobody\"")]
-    [InlineData("authorization", "$api:Missing", "no API key named \"Missing\". Add it on the API Keys page")]
+    [InlineData("authorization", "$api:Missing", "no API key named \"Missing\". Add it on the Credentials page")]
     [InlineData("store", "$store:Elsewhere", "Add it on the Document Stores page")]
     public void IssuesOf_ReferenceProblem_SaysWhatToDo(string property, string value, string expected)
     {

@@ -3,7 +3,6 @@ using Anthropic;
 using NeuRail.Core.Data;
 using NeuRail.Core.Services;
 using NeuRail.Core.Widgets;
-using NeuRail.Infrastructure.Audit;
 using NeuRail.Infrastructure.Credentials;
 using NeuRail.Infrastructure.Network;
 using NeuRail.TestKit;
@@ -99,7 +98,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
 
         var exception = Assert.Throws<WidgetException>(() => Claude.CreateChatClient(Values(Address(server), key)));
 
-        Assert.Equal("This Claude credential has no API key.", exception.Message);
+        Assert.Equal("This Claude assistant has no API key.", exception.Message);
         Assert.Empty(server.Requests);
     }
 
@@ -244,7 +243,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(401, "authentication_error", "refused the credential \"Claude\"", "API key")]
+    [InlineData(401, "authentication_error", "refused the key of \"Claude\"", "under Credentials")]
     [InlineData(404, "not_found_error", "The model \"claude-x\" isn't available", "claude-opus-5-6")]
     [InlineData(402, "billing_error", "no credit left", "Add credit")]
     [InlineData(400, "invalid_request_error", "didn't accept the request: a b", "Check the model name")]
@@ -252,9 +251,7 @@ public sealed class ClaudeCredentialKindTests : IAsyncLifetime
     {
         await using var server = await FakeModelServer.StartAsync(app => app.MapPost("/v1/messages", () => FakeModelServer.Json(status, ClaudeWire.Error(type, "a\n b"))));
         await using var scope = _host.CreateScope();
-        var input = new CredentialInput(
-            "Claude", "claude", new Dictionary<string, string?> { ["baseUrl"] = Address(server) }, new Dictionary<string, string?> { ["apiKey"] = OwnKey });
-        await scope.ServiceProvider.GetRequiredService<CredentialService>().CreateAsync(input, new AuditActor("user-1"), Token);
+        await _host.AddAssistantAsync("Claude", "claude", $$"""{"baseUrl":"{{Address(server)}}"}""", OwnKey);
 
         var client = await scope.ServiceProvider.GetRequiredService<IChatClientProvider>().GetAsync(new CredentialRef("Claude"), Token);
         var exception = await Assert.ThrowsAsync<WidgetException>(() => client.GetResponseAsync("Hi", new ChatOptions { ModelId = "claude-x" }, Token));

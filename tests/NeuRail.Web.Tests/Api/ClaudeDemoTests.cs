@@ -48,9 +48,7 @@ public sealed class ClaudeDemoTests : IAsyncLifetime
             ? "Order 1042 for Mara Lindqvist: 3 oak shelves. LATE: new date 2026-12-29."
             : $"The note is added to order {request.Inputs["number"]}.");
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
-        var credential = new CredentialInputDto(
-            ClaudeDemo.CredentialName, "claude", new Dictionary<string, string?> { ["baseUrl"] = _claude.BaseUrl }, new Dictionary<string, string?> { ["apiKey"] = MadeUpKey });
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", credential, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.ClaudeAsync(_client, ClaudeDemo.AssistantName, Ct, _claude.BaseUrl, MadeUpKey)).StatusCode);
         var tools = new List<ToolDto>();
         foreach (var tool in ClaudeDemo.Tools(Folder))
         {
@@ -102,7 +100,7 @@ public sealed class ClaudeDemoTests : IAsyncLifetime
         Assert.All(files.Values, text => Assert.DoesNotContain("sk-", text, StringComparison.OrdinalIgnoreCase));
         Assert.All(files.Values, text => Assert.DoesNotContain("apiKey", text, StringComparison.OrdinalIgnoreCase));
         Assert.Contains(ClaudeDemo.KeyPlaceholder, files["README.md"], StringComparison.Ordinal);
-        Assert.Contains($"\"credential\": \"{ClaudeDemo.CredentialName}\"", files[ClaudeDemo.ProjectFile], StringComparison.Ordinal);
+        Assert.Contains($"\"credential\": \"{ClaudeDemo.AssistantName}\"", files[ClaudeDemo.ProjectFile], StringComparison.Ordinal);
     }
 
     [Theory]

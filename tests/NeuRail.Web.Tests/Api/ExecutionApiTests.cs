@@ -39,7 +39,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_Succeeded_IsStoredWithItsEventsAndLabels()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var page = await _client.GetFromJsonAsync<RunPageDto>("api/v1/runs", Ct);
@@ -81,7 +81,7 @@ public sealed class ExecutionApiTests : IAsyncLifetime
     {
         var other = await NeuRailAppFactory.CreateProjectAsync(_client, "Other");
         await RunAsync(new RunRequestDto(HelloWorld), other);
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var mine = await _client.GetFromJsonAsync<RunPageDto>($"api/v1/runs?projectId={_projectId}", Ct);

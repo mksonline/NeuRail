@@ -34,7 +34,7 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_HelloWorldWithTheEchoModel_StreamsEveryStepAndTheResult()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var (response, events) = await RunAsync(new RunRequestDto(HelloWorld));
 
@@ -50,7 +50,7 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ThisStepAfterAFullRun_ReusesTheStepsBeforeIt()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "llm"));
@@ -63,7 +63,7 @@ public sealed class RunApiTests : IAsyncLifetime
     public async Task Run_ToHereAfterAFullRun_ReusesTheTargetTooAndSaysWhy()
     {
         // DEC-091: Run to here stops after its target and, unlike Run this step, may take the target from the cache.
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, TargetWidgetId: "greeting", RunToHere: true));
@@ -75,7 +75,7 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_ModelStep_ReportsItsTokens()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld));
 
@@ -88,7 +88,7 @@ public sealed class RunApiTests : IAsyncLifetime
     public async Task Run_UsePinsWithAPinnedModel_TakesThePinAndSkipsWhatFeedsIt()
     {
         // DEC-091: LLM Chat's reply is pinned, so it and the widgets that only feed it don't run; without Use pins, they do.
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/workflows/main/pins/llm/response", new PinInputDto("text", "Pinned hello"), Ct);
 
         var (_, pinned) = await RunAsync(new RunRequestDto(HelloWorld, UsePins: true));
@@ -103,7 +103,7 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_WithoutTheCache_RunsEveryStep()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld, UseCache: false));
@@ -127,10 +127,10 @@ public sealed class RunApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_CachedStepsOfAnotherWorkspace_AreNotReused()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         await RunAsync(new RunRequestDto(HelloWorld));
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
-        await other.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(other, "Local Ollama", Ct);
         var otherProject = await NeuRailAppFactory.CreateProjectAsync(other, "Hello World");
 
         var (_, events) = await RunAsync(new RunRequestDto(HelloWorld), other, otherProject);

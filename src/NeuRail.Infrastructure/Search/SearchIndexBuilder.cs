@@ -53,7 +53,7 @@ public sealed class SearchIndexBuilder(
         ArgumentNullException.ThrowIfNull(store);
         if (await connections.IsLocalAsync(credential, cancellationToken).ConfigureAwait(false) is not { } local)
         {
-            return $"This workspace has no credential named \"{credential}\".";
+            return $"This workspace has no assistant named \"{credential}\".";
         }
 
         return (sensitivity ?? store.Sensitivity) == Sensitivity.Confidential && !local

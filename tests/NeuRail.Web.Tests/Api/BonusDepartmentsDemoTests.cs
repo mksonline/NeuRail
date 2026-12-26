@@ -46,7 +46,7 @@ public sealed class BonusDepartmentsDemoTests : IAsyncLifetime
 
         // What the folder's README asks for once.
         await CreatedAsync("document-stores", new DocumentStoreInputDto(BonusDemo.StoreName, null, DocumentStoreKind.Local, "Documents", "bonus", false, false, [".db", ".xlsx"]));
-        await CreatedAsync("credentials", CredentialApiTests.Echo(BonusDemo.ModelCredential));
+        await CreatedAsync("assistants", AssistantSeeds.Echo(BonusDemo.ModelAssistant));
         await CreatedAsync("credentials", new CredentialInputDto(
             BonusDemo.DatabaseCredential,
             "database",

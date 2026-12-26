@@ -32,7 +32,7 @@ public sealed class DataTableSourceTests : IAsyncLifetime
         _stores.Files["invoices.db"] = InvoicesDb.Create();
         _stores.Files["sales.csv"] = Encoding.UTF8.GetBytes("region,quarter,day,amount,won\nNorth,Q3,2026-07-01,1200.50,yes\nSouth,Q3,2026-08-15,900,no\nNorth,Q4,,300,yes\n");
         await AddCredentialAsync("Invoices", new() { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "invoices.db" });
-        await AddCredentialAsync("Echo", null, kind: "echo");
+        await _host.AddAssistantAsync("Echo", "echo");
     }
 
     public ValueTask DisposeAsync() => _host.DisposeAsync();
@@ -314,7 +314,7 @@ public sealed class DataTableSourceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ReadAsync_ModelCredential_IsNotADatabase()
+    public async Task ReadAsync_AnAssistantsName_IsNotADatabase()
     {
         var exception = await Assert.ThrowsAsync<WidgetException>(() => ReadAsync(new DataTableQuery { Connection = new("Echo"), Table = "t" }));
 

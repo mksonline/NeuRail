@@ -65,7 +65,7 @@ internal static partial class ProviderErrors
         "Use another address in the credential, or ask an administrator whether this server may reach private network addresses.";
 
     /// <summary>The recommendation shown when the account behind a key can't pay for the call.</summary>
-    public const string OutOfCreditRecommendation = "Add credit or raise the spending limit in the provider's console, or use another credential.";
+    public const string OutOfCreditRecommendation = "Add credit or raise the spending limit in the provider's console, or use another assistant.";
 
     /// <summary>A model that can call tools and runs on an ordinary computer, for the message that a model can't.</summary>
     public const string ModelWithTools = "qwen3:4b";
@@ -73,9 +73,9 @@ internal static partial class ProviderErrors
     // The most characters of a provider's own message that are shown.
     private const int MaxDetail = 300;
 
-    /// <summary>Turns a classified failure of a credential's model server into the message a widget shows.</summary>
+    /// <summary>Turns a classified failure of an assistant's model server into the message a widget shows.</summary>
     /// <param name="failure">The failure.</param>
-    /// <param name="credentialName">The credential's name.</param>
+    /// <param name="credentialName">The assistant's name.</param>
     /// <param name="model">The model asked for, if any.</param>
     /// <returns>The exception to throw.</returns>
     public static WidgetException Describe(ProviderFailure failure, string credentialName, string? model) => failure.Kind switch
@@ -83,11 +83,11 @@ internal static partial class ProviderErrors
         ProviderFailureKind.Blocked => new WidgetException(failure.Detail!, ProviderErrors.BlockedRecommendation),
         ProviderFailureKind.Unreachable => new WidgetException(
             $"Couldn't reach the model server of \"{credentialName}\".",
-            "Check that the server is running and that the credential's base URL is right, then press Test under Credentials."),
+            "Check that the server is running and that the assistant's address is right, then press Test under Assistants."),
         ProviderFailureKind.TimedOut => new WidgetException(
             $"The model server of \"{credentialName}\" didn't answer in time.", "Try again, or choose a smaller model."),
         ProviderFailureKind.Refused => new WidgetException(
-            $"The model server refused the credential \"{credentialName}\".", "Check its API key under Credentials."),
+            $"The model server refused the key of \"{credentialName}\".", "Check the secret of its credential under Credentials."),
         ProviderFailureKind.NotFound => new WidgetException(
             $"The model \"{model}\" isn't available on the server of \"{credentialName}\".",
             failure.Advice ?? $"Check the model name in the widget. For Ollama, install it with: ollama pull {model}"),

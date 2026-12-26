@@ -125,7 +125,7 @@ public sealed class RunControlApiTests : IAsyncLifetime
     {
         // Security review, Iteration 3 close: an edit at a pause gets the checks the run got before it started, so it
         // can't name a credential (or a store, tool or query) the start would have refused.
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
         var hello = ProjectSerializer.Read(Fixtures.Read(Fixtures.HelloWorld)).Project!.Workflows[0];
         var chat = hello.Widgets.Single(node => node.Type == "flowchemy.llm-chat");
         var workflow = hello with { Id = "main", Widgets = [.. hello.Widgets.Select(node => node == chat ? node with { Breakpoints = ["before"] } : node)] };

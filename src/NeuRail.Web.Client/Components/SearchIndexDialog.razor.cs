@@ -20,7 +20,7 @@ public sealed partial class SearchIndexDialog : Pages.ApiPageBase
     [CascadingParameter]
     private IMudDialogInstance Dialog { get; set; } = default!;
 
-    private IReadOnlyList<CredentialDto> Credentials { get; set; } = [];
+    private IReadOnlyList<AssistantDto> Credentials { get; set; } = [];
 
     private SearchIndexDto? Index { get; set; }
 
@@ -62,7 +62,7 @@ public sealed partial class SearchIndexDialog : Pages.ApiPageBase
     /// <inheritdoc />
     protected override async Task LoadAsync()
     {
-        Credentials = [.. (await Api.GetCredentialsAsync(PageToken)).Where(credential => !credential.IsDatabase)];
+        Credentials = (await Api.GetAssistantsAsync(null, 1, 100, PageToken)).Items;
         Index = await Api.GetSearchIndexAsync(Store.Id, PageToken);
         Credential = Index.Credential ?? Credentials.FirstOrDefault(credential => credential.IsLocal)?.Name;
         Model = Index.Model;

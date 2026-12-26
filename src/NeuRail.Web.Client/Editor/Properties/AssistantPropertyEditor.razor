@@ -17,5 +17,5 @@
     // A name typed in an imported file stays listed, so the field shows it even when no assistant has it.
     private IEnumerable<string> Names => Text.Length > 0 && !Session.Assistants.Contains(Text, StringComparer.OrdinalIgnoreCase) ? [.. Session.Assistants, Text] : Session.Assistants;
 
-    private string? Helper => Session.Assistants.Count == 0 ? "No assistants yet: add one on the Assistants page." : "Or leave it empty and set a credential and model.";
+    private string? Helper => Session.Assistants.Count == 0 ? "No assistants yet: add one on the Assistants page." : "Or leave it empty and set a connection and model.";
 }

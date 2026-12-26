@@ -11,7 +11,7 @@ namespace NeuRail.TestKit;
 /// The files of the bonus demo (Iteration 9's demo script): a database with Employees, Departments and Salaries, a workbook
 /// with the bonuses, the ontology that says what they mean (a salary's amount is Confidential) and a project whose first
 /// workflow asks Chat about salaries with only Employees linked (Salaries is added and linked by hand in step 1). <c>scripts/make-bonus-demo.cs</c> writes them into a
-/// folder. No file holds a key: the workflow names a credential the owner creates.
+/// folder. No file holds a key: the workflow names an assistant the owner creates.
 /// </summary>
 public static class BonusDemo
 {
@@ -39,8 +39,8 @@ public static class BonusDemo
     /// <summary>The name of the database credential for <see cref="DatabaseFile"/>.</summary>
     public const string DatabaseCredential = "hr-db";
 
-    /// <summary>The name of the model credential Chat uses, for example a local Ollama.</summary>
-    public const string ModelCredential = "Local model";
+    /// <summary>The name of the assistant Chat uses, for example a local Ollama.</summary>
+    public const string ModelAssistant = "Local model";
 
     /// <summary>The model Chat names. Change it on the widget to one you have.</summary>
     public const string Model = "llama3.2";
@@ -135,7 +135,7 @@ public static class BonusDemo
     public static ProjectDocument Project() => new()
     {
         Name = "Bonus demo",
-        Description = $"Employees, departments and salaries in a database, bonuses in Excel. Chat uses the credential \"{ModelCredential}\" and reads only the tables linked to it.",
+        Description = $"Employees, departments and salaries in a database, bonuses in Excel. Chat uses the assistant \"{ModelAssistant}\" and reads only the tables linked to it.",
         Category = "Demos",
         Workflows = [Linked()],
     };
@@ -145,7 +145,7 @@ public static class BonusDemo
     public static ProjectDocument DepartmentsProject() => new()
     {
         Name = "Bonus by department",
-        Description = $"The total bonus by department: people and departments from a database, bonuses from Excel, the sums by Calculate. Chat uses the credential \"{ModelCredential}\".",
+        Description = $"The total bonus by department: people and departments from a database, bonuses from Excel, the sums by Calculate. Chat uses the assistant \"{ModelAssistant}\".",
         Category = "Demos",
         Workflows = [ByDepartment()],
     };
@@ -173,8 +173,8 @@ public static class BonusDemo
 
         ## Once, in NeuRail
         1. Stores: add a store named **{StoreName}** that points at this folder, and offer `.db` and `.xlsx` in it.
-        2. Credentials: add a SQLite database credential named **{DatabaseCredential}** with the store `$store:{StoreName}` and the file `{DatabaseFile}`.
-        3. Credentials: add a model credential named **{ModelCredential}**, for example a local Ollama. The Chat widget names the model `{Model}`: change it to one you have.
+        2. Credentials: under Database connections, add a SQLite connection named **{DatabaseCredential}** with the store `$store:{StoreName}` and the file `{DatabaseFile}`.
+        3. Assistants: add an assistant named **{ModelAssistant}**, for example a local Ollama, and list its models. The Chat widget names the model `{Model}`: change it to one you have.
         4. Ontologies: import `{OntologyFile}`. It is named **{OntologyName}**.
         5. Projects: import `{ProjectFile}` and `{DepartmentsProjectFile}`.
 
@@ -212,7 +212,7 @@ public static class BonusDemo
         [
             Node("employees", "flowchemy.data-table", "Employees", 60, 40, OnTheDatabase("Employees")),
             Variables("question", 480, 40, "Question", Question),
-            Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }) with { Result = new ResultSettings { Name = "Chat's answer" } },
+            Node("chat", "flowchemy.chat", "Chat", 480, 360, new JsonObject { ["credential"] = ModelAssistant, ["model"] = Model }) with { Result = new ResultSettings { Name = "Chat's answer" } },
         ],
         Links = [new Link("employees.source", "chat.tables"), new Link("question.question", "chat.question")],
     };
@@ -242,7 +242,7 @@ public static class BonusDemo
             Variables("question", 480, 700, "Question", DepartmentsQuestion),
             Node("chart", "flowchemy.chart", "Chart", 900, 40, new JsonObject { ["kind"] = "bar", ["title"] = "Total bonus by department" }),
             Node("workbook", "flowchemy.spreadsheet-writer", "Workbook", 900, 560, new JsonObject { ["fileName"] = "bonus-by-department" }) with { Version = 2 },
-            Node("chat", "flowchemy.chat", "Chat", 900, 1080, new JsonObject { ["credential"] = ModelCredential, ["model"] = Model }),
+            Node("chat", "flowchemy.chat", "Chat", 900, 1080, new JsonObject { ["credential"] = ModelAssistant, ["model"] = Model }),
         ],
         Links =
         [

@@ -9,7 +9,7 @@ using ApiKeysPage = NeuRail.Web.Client.Pages.ApiKeys;
 namespace NeuRail.Web.Client.Tests.Pages;
 
 /// <summary>
-/// The API Keys page (R1.39, Q19): laid out like Projects (tiles or a list, pages of six, search, Add New); the key
+/// The Credentials page, the vault (R1.39, Q19, R10.1): laid out like Projects (tiles or a list, pages of six, search, Add New); the key
 /// dialog creates a key, edits its description or replaces its value, and never shows a stored value; the delete
 /// confirmation names the projects using a key.
 /// </summary>
@@ -20,8 +20,8 @@ public sealed class ApiKeysTests : ClientTestContext
     {
         var cut = RenderKeys();
 
-        Assert.Equal("No API keys yet. Press Add New to store one.", cut.Find("#empty").TextContent);
-        Assert.Equal("Search API keys", cut.Find("#search").GetAttribute("aria-label"));
+        Assert.Equal("No credentials yet. Press Add New to store a secret.", cut.Find("#empty").TextContent);
+        Assert.Equal("Search credentials", cut.Find("#search").GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class ApiKeysTests : ClientTestContext
 
         var cut = RenderKeys();
 
-        Assert.Contains("runs refuse this key", cut.Find($"#unbound-{key.Id}").TextContent, StringComparison.Ordinal);
+        Assert.Contains("nothing sends this secret until you add the servers it may go to", cut.Find($"#unbound-{key.Id}").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class ApiKeysTests : ClientTestContext
 
         cut.On(_ => cut.FindComponents<MudTextField<string>>()[0].Instance.ValueChanged.InvokeAsync("zzz"));
 
-        cut.WaitForAssertion(() => Assert.Equal("No API key matches the search.", cut.Find("#empty").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("No credential matches the search.", cut.Find("#empty").TextContent));
     }
 
     [Fact]
@@ -277,12 +277,25 @@ public sealed class ApiKeysTests : ClientTestContext
         var cut = Render<ApiKeysPage>();
         cut.On($"#delete-{key.Id}", each => each.Click());
 
-        Assert.Contains("Delete API key", dialogs.Markup, StringComparison.Ordinal);
+        Assert.Contains("Delete credential", dialogs.Markup, StringComparison.Ordinal);
         Assert.Contains("These projects still use $api:OpenAIKey, which will stop working: Hello World.", dialogs.Markup, StringComparison.Ordinal);
         ClickButton(dialogs, "Delete");
 
-        cut.WaitForAssertion(() => Assert.Equal("No API keys yet. Press Add New to store one.", cut.Find("#empty").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("No credentials yet. Press Add New to store a secret.", cut.Find("#empty").TextContent));
         Assert.Contains($"DeleteApiKey {key.Id}", Api.Calls);
+    }
+
+    [Fact]
+    public void Delete_UsedByAssistants_NamesThem()
+    {
+        var key = Api.AddApiKey("OpenAIKey");
+        Api.ApiKeyAssistants[key.Id] = ["Analyst", "Writer"];
+        var dialogs = RenderHosts();
+        var cut = Render<ApiKeysPage>();
+
+        cut.On($"#delete-{key.Id}", each => each.Click());
+
+        Assert.Contains("The assistants Analyst, Writer use it and will stop working.", dialogs.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -311,7 +324,7 @@ public sealed class ApiKeysTests : ClientTestContext
         cut.On($"#delete-{key.Id}", each => each.Click());
 
         Assert.Equal("NeuRail can't reach the server.", cut.Find("#error").TextContent.Trim());
-        Assert.DoesNotContain("Delete API key", dialogs.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Delete credential", dialogs.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

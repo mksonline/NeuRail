@@ -19,7 +19,7 @@ public sealed class MainLayoutTests : ClientTestContext
 
         Assert.Contains("page body", cut.Find(".mud-main-content").TextContent, StringComparison.Ordinal);
         Assert.Equal(
-            ["projects", "executions", "assistants", "marketplace", "tools", "credentials", "variables", "api-keys", "document-stores", "ontologies"],
+            ["projects", "executions", "assistants", "marketplace", "tools", "credentials", "variables", "document-stores", "ontologies"],
             cut.FindAll(".mud-nav-link").Select(link => link.GetAttribute("href")));
         Assert.Equal("Main", cut.Find("nav.mud-navmenu").GetAttribute("aria-label"));
         Assert.Single(cut.FindAll("nav"));

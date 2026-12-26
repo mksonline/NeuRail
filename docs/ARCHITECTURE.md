@@ -54,7 +54,8 @@ Each project is created in the milestone that first gives it code: Iteration 1 �
 | Data type, converter | Named payload type; a converter makes two types linkable (documents → text, answer → text). `knowledge` names a store folder to search; `answer` is a reply with numbered citations. |
 | Search index | A store's passages with their embeddings, built on demand; Chat searches it (R2.1). |
 | Property | User-configurable value with an editor hint; stored in the workflow JSON. |
-| Credential | Named connection settings plus an encrypted secret; widgets reference it by name. |
+| Credential | A secret of the vault: a name, an encrypted value, the hosts it may go to and its limits (DEC-162, DEC-171). A database connection is still a row of its own until M46. |
+| Assistant | The AI: a provider, its address, its models and the name of its credential; widgets reference it by name. |
 | Run | One execution of a workflow; streams run events to the browser. |
 
 ## 4. Widget SDK
@@ -132,7 +133,7 @@ Detail: [architecture/client.md](architecture/client.md). Code: `src/NeuRail.Web
 What the owner has approved and no code has yet. The milestone that builds a line moves it into the sections above and removes it here. The design of all of it: `docs/superpowers/specs/2026-12-25-widgets-and-hub-design.md`.
 | What | Decision | To be built in |
 |---|---|---|
-| Credentials are the vault, with API Keys; an assistant is the AI; a data connection says where a database is | DEC-162 | M35, M46 |
+| A data connection says where a database is, with a credential, a typed login or none | DEC-162 | M46 |
 | An Agent defines a worker of the project; the Hub (`hub` data type) provides knowledge and does the joins and totals; outputs run the agent's loop from one base class | DEC-163 | M36–M39, M41 |
 | The model is chosen by rules from a quality level | DEC-164 | M40 |
 | An ontology holds no source; the match lives with the table's description | DEC-165 | M42, M43 |

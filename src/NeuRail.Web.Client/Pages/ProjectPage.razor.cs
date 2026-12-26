@@ -319,7 +319,7 @@ public sealed partial class ProjectPage : IDisposable
         };
     }
 
-    // The pickers' names: credentials, files, variables, API keys, stores and ontologies. The editor works without them, so a
+    // The pickers' names: database connections, assistants, files, variables, API keys, stores and ontologies. The editor works without them, so a
     // failure only leaves the pickers empty.
     private async Task LoadResourcesAsync(EditorSession session)
     {

@@ -95,7 +95,7 @@ public static class ReferenceRules
     {
         ArgumentNullException.ThrowIfNull(syntax);
         var (code, advice) = syntax == ReferenceSyntax.Variable ? (IssueCodes.VariableNotFound, "Add it on the Variables page, set it with a Set Variable widget, or fix the name.")
-            : syntax == ReferenceSyntax.ApiKey ? (IssueCodes.ApiKeyNotFound, "Add it on the API Keys page, or pick another key.")
+            : syntax == ReferenceSyntax.ApiKey ? (IssueCodes.ApiKeyNotFound, "Add it on the Credentials page, or pick another key.")
             : syntax == ReferenceSyntax.Store ? (IssueCodes.StoreNotFound, "Add it on the Document Stores page, or pick another store.")
             : (IssueCodes.OntologyNotFound, "Add it on the Ontologies page, or pick another ontology.");
         return new ValidationIssue(code, severity, $"This workspace has no {syntax.Resource} named \"{name}\".", advice);

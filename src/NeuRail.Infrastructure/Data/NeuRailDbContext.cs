@@ -203,6 +203,9 @@ public sealed class NeuRailDbContext : IdentityDbContext<NeuRailUser>
             assistant.Property(row => row.Name).HasMaxLength(Assistant.MaxNameLength).UseCollation("NOCASE");
             assistant.Property(row => row.Description).HasMaxLength(Assistant.MaxDescriptionLength);
             assistant.Property(row => row.CredentialName).HasMaxLength(Credential.MaxNameLength);
+            assistant.Property(row => row.Provider).HasMaxLength(50);
+            assistant.Property(row => row.Settings).HasMaxLength(Assistant.MaxJsonLength);
+            assistant.Property(row => row.Models).HasMaxLength(Assistant.MaxJsonLength);
             assistant.Property(row => row.Model).HasMaxLength(Assistant.MaxModelLength);
             assistant.Property(row => row.Role).HasMaxLength(64);
             assistant.Property(row => row.RoleDials).HasMaxLength(Assistant.MaxRoleDialsLength);

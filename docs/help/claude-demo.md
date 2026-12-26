@@ -2,7 +2,7 @@
 
 Three ready-made workflows on Claude, for the Claude steps of Iteration 7's demo: Claude in an **LLM Chat**, an **Agent** with two tools, and a **Lead Agent** with two helpers. Everything is prepared; the one thing missing is your key.
 
-**The key has one place:** the credential named `Claude demo`. Every workflow of the demo uses it by that name. NeuRail keeps a key only in its vault, so no file of the demo holds one, and none should: where this page shows `PASTE-YOUR-CLAUDE-KEY-HERE`, you paste your own.
+**The key has one place:** the credential named `Claude_demo`, in the vault. The assistant `Claude demo` uses it, and every workflow of the demo uses that assistant by name. NeuRail keeps a key only in its vault, so no file of the demo holds one, and none should: where this page shows `PASTE-YOUR-CLAUDE-KEY-HERE`, you paste your own.
 
 You need: a Claude API key (from the Claude Console; the runs are short, and Anthropic bills them to the key's account), PowerShell 7 (`pwsh`) for the two tools, and an administrator's sign-in.
 
@@ -21,13 +21,12 @@ Open https://localhost:7080 and sign in as the administrator. The second setting
 **For your own computer only.** While NeuRail runs like this, every tool on its Tools page can run, as your account, and on Windows with the network even where a tool says "no network". Start it the usual way again after the demo.
 
 ## 3. Put your key in its place
-1. **Credentials** → **Add Claude (Anthropic)**.
-2. **Name:** `Claude demo`, exactly so.
-3. **Base URL:** leave it as it is.
-4. **API key:** `PASTE-YOUR-CLAUDE-KEY-HERE` ← replace this with your key.
-5. **Save**, then **Test**. It says *Connected: Claude accepts the API key.* A refused key says so and what to do.
+1. **Credentials** → **Add New**. **Name:** `Claude_demo`. **Value:** `PASTE-YOUR-CLAUDE-KEY-HERE` ← replace this with your key. **Hosts:** `api.anthropic.com`. **Save**. The key goes nowhere but that host.
+2. **Assistants** → **Add New**. **Name:** `Claude demo`, exactly so. **Provider:** Claude (Anthropic). **Base URL:** leave it as it is. **Credential:** `Claude_demo`.
+3. **Models:** `claude-sonnet-5-6`, or press **List the provider's models** and keep the ones you want.
+4. **Save**. Open it again with **Edit** and press **Test saved setup**: it shows the model's answer. A refused key says so and what to do.
 
-To change the key later: **Credentials** → `Claude demo` → **Edit**. The questions, what the tools return and the answers go to Anthropic, under the terms of the key's account. When you are done, delete the credential, or revoke the key in the Claude Console.
+To change the key later: **Credentials** → `Claude_demo` → **Edit**. The questions, what the tools return and the answers go to Anthropic, under the terms of the key's account. When you are done, delete the assistant and the credential, or revoke the key in the Claude Console.
 
 ## 4. Add the two tools
 **Tools** → **Add tool**, twice, with the fields from the folder's `README.md`:
@@ -44,7 +43,7 @@ To change the key later: **Credentials** → `Claude demo` → **Edit**. The que
 `find_order` knows three orders (1042 is late). `add_note` writes one line to `notes.txt` in the demo folder, so it changes something, and an agent asks you before each use.
 
 ## 5. Import the project
-Open any project, then its menu → **Import** → `claude-demo.flowchemy.json`. With the credential and the tools in place it imports with nothing to say. If you import first, it names what is missing (FCH5001, FCH5012) and waits: add them, or choose **Import anyway** and add them after.
+Open any project, then its menu → **Import** → `claude-demo.flowchemy.json`. With the assistant and the tools in place it imports with nothing to say. If you import first, it names what is missing (FCH5001, FCH5012) and waits: add them, or choose **Import anyway** and add them after.
 
 The project **Claude demo** has three workflows. **Check** on each should find no error and no warning.
 
@@ -60,7 +59,7 @@ Every model widget names the model `claude-sonnet-5-6`. To try another, change *
 ## If something goes wrong
 | You see | Do this |
 |---|---|
-| Test or a run says the key was refused | Paste the key again under **Credentials** → `Claude demo` → **Edit**. |
+| Test or a run says the key was refused | Paste the key again under **Credentials** → `Claude_demo` → **Edit**. |
 | The model isn't known | Set **Model** on the widget to one your account has. |
 | FCH5011, tools are turned off | Start NeuRail as in step 2. |
 | A tool without network permission is refused | On Windows, start with `AllowWithoutNetworkIsolation` as in step 2. |
@@ -70,4 +69,4 @@ Every model widget names the model `claude-sonnet-5-6`. To try another, change *
 More on agents: [agents.md](agents.md).
 
 ## What was tried without a key
-The script, the two tool scripts under PowerShell, and `ClaudeDemoTests`: the project imports with nothing to say, each workflow passes Check, and each runs to its end through the real Claude credential against a server on the test's own computer that speaks Claude's format, with the question before `add_note`. **The run against Claude itself, with a real key, is yours:** nobody but you has entered a key.
+The script, the two tool scripts under PowerShell, and `ClaudeDemoTests`: the project imports with nothing to say, each workflow passes Check, and each runs to its end through the real Claude provider against a server on the test's own computer that speaks Claude's format, with the question before `add_note`. **The run against Claude itself, with a real key, is yours:** nobody but you has entered a key.

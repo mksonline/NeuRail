@@ -36,7 +36,7 @@ public sealed class ApiKeyUsage(NeuRailDbContext db, ApiKeyVault vault, AuditLog
             await RefuseAsync(key, use, host, "no-hosts", cancellationToken).ConfigureAwait(false);
             return ApiKeyUseResult.Refused(
                 $"the key {key.Name} isn't bound to any host, so NeuRail doesn't know where it may go.",
-                $"Add the hosts the key may go to{(host is null ? string.Empty : $", such as {host},")} on the API Keys page.");
+                $"Add the hosts the key may go to{(host is null ? string.Empty : $", such as {host},")} on the Credentials page.");
         }
 
         if (!ApiKeyHosts.Allows(hosts, host))
@@ -48,7 +48,7 @@ public sealed class ApiKeyUsage(NeuRailDbContext db, ApiKeyVault vault, AuditLog
                     "Use the key in a property that names its host, such as HTTP Request's Authorization.")
                 : ApiKeyUseResult.Refused(
                     $"the key {key.Name} may only go to {string.Join(", ", hosts)}, not to {host}.",
-                    $"Use a key bound to {host}, or add {host} to the key's hosts on the API Keys page.");
+                    $"Use a key bound to {host}, or add {host} to the key's hosts on the Credentials page.");
         }
 
         return await CountAsync(key, use, host, cancellationToken).ConfigureAwait(false);
@@ -78,7 +78,7 @@ public sealed class ApiKeyUsage(NeuRailDbContext db, ApiKeyVault vault, AuditLog
             await RefuseAsync(key, use, null, "no-hosts", cancellationToken).ConfigureAwait(false);
             return ApiKeyUseResult.Refused(
                 $"the key {key.Name} isn't bound to any host, so NeuRail doesn't know where it may go.",
-                "Add the hosts the key may go to on the API Keys page.");
+                "Add the hosts the key may go to on the Credentials page.");
         }
 
         return await CountAsync(key, use, null, cancellationToken).ConfigureAwait(false);
@@ -109,10 +109,10 @@ public sealed class ApiKeyUsage(NeuRailDbContext db, ApiKeyVault vault, AuditLog
             return perMinute
                 ? ApiKeyUseResult.Refused(
                     $"the key {key.Name} reached its limit of {current.RequestsPerMinute} uses a minute.",
-                    "Wait a minute and run again, or raise the limit on the API Keys page.")
+                    "Wait a minute and run again, or raise the limit on the Credentials page.")
                 : ApiKeyUseResult.Refused(
                     $"the key {key.Name} reached its limit of {current.RequestsPerMonth} uses this month.",
-                    "Raise the limit on the API Keys page, or wait for next month.");
+                    "Raise the limit on the Credentials page, or wait for next month.");
         }
 
         return ApiKeyUseResult.Granted(vault.Unprotect(key.ProtectedValue));

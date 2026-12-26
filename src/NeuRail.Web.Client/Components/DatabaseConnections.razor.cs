@@ -1,12 +1,14 @@
 using NeuRail.Web.Client.Api;
 
-namespace NeuRail.Web.Client.Pages;
+namespace NeuRail.Web.Client.Components;
 
 /// <summary>
-/// The credentials of the workspace (R1.16): add one of each kind, edit, delete, test, and see whether data stays local.
-/// Secret fields are write-only: left empty they keep their saved value.
+/// The database connections of the workspace (R1.16), the lower part of the Credentials page: add, edit, delete, test,
+/// and see whether data stays local. Secret fields are write-only: left empty they keep their saved value. A model's
+/// connection is an assistant since the vault (DEC-171), so only kinds that aren't an assistant's provider can be added;
+/// a row the move to the vault left behind still shows, to be deleted.
 /// </summary>
-public sealed partial class Credentials
+public sealed partial class DatabaseConnections
 {
     private IReadOnlyList<CredentialKindDto> Kinds { get; set; } = [];
 
@@ -15,6 +17,8 @@ public sealed partial class Credentials
     private CredentialForm? Form { get; set; }
 
 
+    private HashSet<string> Providers { get; set; } = [];
+
     private Dictionary<Guid, CredentialTestDto> TestResults { get; } = [];
 
     private Guid? ConfirmingDeleteId { get; set; }
@@ -22,7 +26,9 @@ public sealed partial class Credentials
     /// <inheritdoc />
     protected override async Task LoadAsync()
     {
-        Kinds = await Api.GetCredentialKindsAsync(PageToken);
+        var kinds = await Api.GetCredentialKindsAsync(PageToken);
+        Kinds = [.. kinds.Where(kind => !kind.IsAssistant)];
+        Providers = [.. kinds.Where(kind => kind.IsAssistant).Select(kind => kind.Id)];
         Items = await Api.GetCredentialsAsync(PageToken);
     }
 
@@ -59,7 +65,10 @@ public sealed partial class Credentials
     {
         if (Kinds.FirstOrDefault(kind => kind.Id == credential.Kind) is not { } kind)
         {
-            Error = $"This server no longer offers the kind \"{credential.Kind}\"; delete the credential and create a new one.";
+            // A model's connection that the move to the vault left behind (its secret couldn't be read), or a kind that is gone.
+            Error = Providers.Contains(credential.Kind)
+                ? $"\"{credential.Name}\" is a model's connection from before assistants had their own page. Add it under Assistants, then delete it here."
+                : $"This server no longer offers the kind \"{credential.Kind}\"; delete the connection and create a new one.";
             return;
         }
 

@@ -6,14 +6,17 @@ namespace NeuRail.TestKit;
 
 /// <summary>
 /// The files of the Claude demo (Iteration 7's demo steps 1 to 3, prepared in Iteration 8): one project with three
-/// workflows that name a Claude credential, and the two tools its agents use. <c>scripts/make-claude-demo.cs</c> writes
+/// workflows that name a Claude assistant, and the two tools its agents use. <c>scripts/make-claude-demo.cs</c> writes
 /// them into a folder; <c>docs/help/claude-demo.md</c> is the walkthrough. No file holds a key: the key lives only in
-/// the credential the owner creates.
+/// the assistant and the credential the owner creates.
 /// </summary>
 public static class ClaudeDemo
 {
-    /// <summary>The name of the credential every workflow of the demo uses: the one place the key goes.</summary>
-    public const string CredentialName = "Claude demo";
+    /// <summary>The name of the assistant every workflow of the demo uses.</summary>
+    public const string AssistantName = "Claude demo";
+
+    /// <summary>The name of the vault credential the assistant uses: the one place the key goes.</summary>
+    public const string KeyName = "Claude_demo";
 
     /// <summary>What the walkthrough shows where the key goes. It is no key and can't be mistaken for one.</summary>
     public const string KeyPlaceholder = "PASTE-YOUR-CLAUDE-KEY-HERE";
@@ -51,12 +54,12 @@ public static class ClaudeDemo
         public string File => $"tools/{Name}.ps1";
     }
 
-    /// <summary>The project: three workflows on the credential <see cref="CredentialName"/>.</summary>
+    /// <summary>The project: three workflows on the assistant <see cref="AssistantName"/>.</summary>
     /// <returns>The project.</returns>
     public static ProjectDocument Project() => new()
     {
         Name = "Claude demo",
-        Description = $"Claude in an LLM Chat, an Agent with two tools and a Lead Agent with two helpers. Every model widget uses the credential \"{CredentialName}\": put your key there. Walkthrough: docs/help/claude-demo.md.",
+        Description = $"Claude in an LLM Chat, an Agent with two tools and a Lead Agent with two helpers. Every model widget uses the assistant \"{AssistantName}\", whose key is the credential \"{KeyName}\": put your key there. Walkthrough: docs/help/claude-demo.md.",
         Category = "Demos",
         Workflows = [Chat(), Agent(), Lead()],
     };
@@ -131,7 +134,7 @@ public static class ClaudeDemo
             string.Empty,
             "Follow the walkthrough in the repository: `docs/help/claude-demo.md`.",
             string.Empty,
-            $"- `{ProjectFile}`: the project to import. Its three workflows use the credential **{CredentialName}**.",
+            $"- `{ProjectFile}`: the project to import. Its three workflows use the assistant **{AssistantName}**, which uses the credential **{KeyName}**.",
             $"- The key goes into that credential only, in NeuRail under Credentials, where the walkthrough shows `{KeyPlaceholder}`. No file here holds a key, and none should.",
             $"- `{NotesFile}`: where the tool `add_note` writes.",
             string.Empty,
@@ -212,7 +215,7 @@ public static class ClaudeDemo
     private static JsonObject OnClaude(JsonObject? more = null)
     {
         var properties = more ?? [];
-        properties["credential"] = CredentialName;
+        properties["credential"] = AssistantName;
         properties["model"] = Model;
         return properties;
     }

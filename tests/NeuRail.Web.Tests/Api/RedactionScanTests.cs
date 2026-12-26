@@ -71,7 +71,7 @@ public sealed class RedactionScanTests : IAsyncLifetime
         CreateShopDb(Path.Join(data, "shop.db"));
         var store = await _client.PostAsJsonAsync("api/v1/document-stores", new DocumentStoreInputDto("Data", null, DocumentStoreKind.Local, "Documents", "Data", false, false, [".db"]), Ct);
         Assert.Equal(HttpStatusCode.Created, store.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssistantSeeds.EchoAsync(_client, "Echo", Ct)).StatusCode);
         var database = new CredentialInputDto(
             "Shop", "database", new Dictionary<string, string?> { ["engine"] = "sqlite", ["store"] = "$store:Data", ["path"] = "shop.db" }, new Dictionary<string, string?>());
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("api/v1/credentials", database, Ct)).StatusCode);

@@ -112,7 +112,7 @@ public sealed partial class ActorApiTests : IAsyncLifetime
     [Fact]
     public async Task Run_KeepsWhoStartedItAndTheHashAndAuditsItsStartAndEnd()
     {
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         await RunAsync();
 
@@ -145,7 +145,7 @@ public sealed partial class ActorApiTests : IAsyncLifetime
     public async Task Run_PrunedByTheCap_KeepsItsAuditRows()
     {
         // The audit log outlives run history: the cap deletes old runs, never who ran what.
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
 
         for (var run = 0; run < 3; run++)
         {

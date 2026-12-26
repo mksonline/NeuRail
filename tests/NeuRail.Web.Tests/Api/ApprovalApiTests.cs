@@ -54,7 +54,7 @@ public sealed class ApprovalApiTests : IAsyncLifetime
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Agents");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local", Ct);
         await AddToolAsync("find_order", onlyReads: true);
         await AddToolAsync("add_note", onlyReads: false);
     }

@@ -69,7 +69,7 @@ public sealed class RunCapsApiTests : IAsyncLifetime
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
     }
 
     /// <inheritdoc />

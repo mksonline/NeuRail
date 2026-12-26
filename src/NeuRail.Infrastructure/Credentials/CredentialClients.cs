@@ -28,7 +28,7 @@ public abstract class CredentialClients<T>(ModelConnections connections) : IDisp
             return cached;
         }
 
-        var connection = await connections.OpenAsync(name, "Create it under Credentials, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
+        var connection = await connections.OpenAsync(name, "Create it under Assistants, or pick another one in the widget.", cancellationToken).ConfigureAwait(false);
         var client = Create(connection.Kind, connection.Values, name);
         _clients.Add(name, client);
         return client;

@@ -12,8 +12,12 @@ namespace NeuRail.Infrastructure.Credentials;
 /// because a gateway may repeat it and the user reads what the error says.
 /// </summary>
 /// <param name="apiKey">The credential's key.</param>
-internal sealed class ClaudeRequestHandler(string apiKey) : DelegatingHandler
+/// <param name="maxResponseBytes">The most bytes of an answer taken into memory, for Test and a list of models; <see langword="null"/> for a call whose answer is read as it comes.</param>
+internal sealed class ClaudeRequestHandler(string apiKey, long? maxResponseBytes = null) : DelegatingHandler
 {
+    /// <summary>The most bytes of an error that are read: the user sees 300 characters of it.</summary>
+    public const int MaxErrorBytes = 100_000;
+
     /// <summary>The API version the library is written for. Check it when the package is updated.</summary>
     public const string ApiVersion = "2026-10-21";
 
@@ -27,6 +31,12 @@ internal sealed class ClaudeRequestHandler(string apiKey) : DelegatingHandler
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        // The server may be anybody's: an answer over the limit ends here, as a failed request, whatever the library would read.
+        if ((response.IsSuccessStatusCode ? maxResponseBytes : MaxErrorBytes) is { } limit)
+        {
+            await response.Content.LoadIntoBufferAsync(limit, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);

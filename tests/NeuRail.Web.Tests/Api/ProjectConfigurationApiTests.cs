@@ -34,7 +34,7 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     {
         _client = await _factory.SignedInClientAsync("ada@neurail.test");
         _projectId = await NeuRailAppFactory.CreateProjectAsync(_client, "Hello World");
-        await _client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Local Ollama"), Ct);
+        await AssistantSeeds.EchoAsync(_client, "Local Ollama", Ct);
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -180,6 +180,29 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     public async Task Run_CredentialNotAllowedByTheConfiguration_FailsWithFch5007()
     {
         await ConfigureAsync(new ProjectConfiguration { Credentials = ["Other"] });
+
+        var completed = await RunAsync(HelloWorldText);
+
+        Assert.Equal(RunStatus.Failed, completed.Status);
+        var issue = Assert.Single(completed.Issues);
+        Assert.Equal((IssueCodes.NotAllowedInProject, "widgets[2].properties.credential"), (issue.Code, issue.Path));
+    }
+
+    [Fact]
+    public async Task Run_ModelConnectionNamedInTheCredentialsListAlone_Runs()
+    {
+        // A template or a file from before assistants were the connections limits them in this list.
+        await ConfigureAsync(new ProjectConfiguration { Credentials = ["Local Ollama"] });
+
+        var completed = await RunAsync(HelloWorldText);
+
+        Assert.Equal(RunStatus.Succeeded, completed.Status);
+    }
+
+    [Fact]
+    public async Task Run_ModelConnectionNotInTheAssistantsList_FailsWithFch5007WhateverTheCredentialsListSays()
+    {
+        await ConfigureAsync(new ProjectConfiguration { Credentials = ["Local Ollama"], Assistants = ["Other"] });
 
         var completed = await RunAsync(HelloWorldText);
 

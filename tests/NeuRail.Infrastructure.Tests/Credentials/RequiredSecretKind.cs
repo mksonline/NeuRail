@@ -12,6 +12,8 @@ internal sealed class RequiredSecretKind : ICredentialKind
 
     public string Name => "Required secret";
 
+    public bool IsAssistant => false;
+
     public IReadOnlyList<CredentialField> Fields { get; } =
     [
         new("endpoint", "Endpoint") { Required = true },

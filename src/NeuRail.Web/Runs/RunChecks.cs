@@ -29,7 +29,7 @@ namespace NeuRail.Web.Runs;
 /// <param name="requirements">Checks a widget's <c>[Requires]</c> entries.</param>
 /// <param name="limits">The configured limits.</param>
 /// <param name="databases">The database credential kind, which knows each engine's query dialect and store.</param>
-/// <param name="kinds">The credential kinds, which know what their models take.</param>
+/// <param name="connections">The workspace's assistants: their providers, and whether they are local.</param>
 internal sealed class RunChecks(
     NeuRailDbContext db,
     IWidgetCatalog catalog,
@@ -40,7 +40,7 @@ internal sealed class RunChecks(
     IRequirementChecker requirements,
     NeuRailLimits limits,
     DatabaseCredentialKind databases,
-    CredentialKindRegistry kinds)
+    ModelConnections connections)
 {
     /// <summary>The text of each widget with placeholders, as the widget after it gets it, before any input fills it (R9.6).</summary>
     /// <param name="workflow">The workflow.</param>
@@ -80,7 +80,7 @@ internal sealed class RunChecks(
             : []));
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity == IssueSeverity.Error));
         issues.AddRange(await RunGuards.ToolsAsync(workflow, catalog, db, projectId, toolOptions.Value, gate, cancellationToken));
-        issues.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, databases, configuration, environment, IssueSeverity.Error, cancellationToken));
+        issues.AddRange(await RunGuards.ConfidentialAsync(workflow, catalog, db, credentials, connections, databases, configuration, environment, IssueSeverity.Error, cancellationToken));
         return [.. issues.Select(issue => issue.In(workflow))];
     }
 
@@ -118,7 +118,7 @@ internal sealed class RunChecks(
         // QueryGuard's warnings (FCH75xx) never stop a run, so only Check lists them.
         issues.AddRange((await RunGuards.QueriesAsync(workflow, catalog, db, databases, cancellationToken)).Where(issue => issue.Severity != IssueSeverity.Error));
 
-        issues.AddRange(await RunGuards.UnusedSettingsAsync(workflow, catalog, db, kinds, cancellationToken));
+        issues.AddRange(await RunGuards.UnusedSettingsAsync(workflow, catalog, connections, cancellationToken));
 
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {

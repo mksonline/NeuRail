@@ -103,22 +103,20 @@ internal static class RunGuards
     /// </summary>
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog.</param>
-    /// <param name="db">The workspace-scoped database.</param>
-    /// <param name="kinds">The credential kinds, which know what their models take.</param>
+    /// <param name="connections">The workspace's assistants, whose providers know what their models take.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>Advice only; it never stops a run.</returns>
     public static async Task<List<ValidationIssue>> UnusedSettingsAsync(
-        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialKindRegistry kinds, CancellationToken cancellationToken)
+        WorkflowDocument workflow, IWidgetCatalog catalog, ModelConnections connections, CancellationToken cancellationToken)
     {
-        var without = kinds.Kinds.Where(kind => !kind.TakesTemperature).ToDictionary(kind => kind.Id, kind => kind.Name, StringComparer.Ordinal);
-        var credentials = (await db.Credentials.AsNoTracking().Where(row => without.Keys.Contains(row.Kind)).Select(row => new { row.Name, row.Kind }).ToListAsync(cancellationToken))
-            .ToDictionary(row => row.Name, row => without[row.Kind], StringComparer.OrdinalIgnoreCase);
-        if (credentials.Count == 0)
+        var without = (await connections.ListAsync(cancellationToken)).Values
+            .Where(assistant => assistant.Provider is { TakesTemperature: false })
+            .ToDictionary(assistant => assistant.Name, StringComparer.OrdinalIgnoreCase);
+        if (without.Count == 0)
         {
             return [];
         }
 
-        var assistants = await db.Assistants.AsNoTracking().Where(row => row.Temperature != null).Select(row => new { row.Name, row.CredentialName }).ToListAsync(cancellationToken);
         var issues = new List<ValidationIssue>();
         for (var i = 0; i < workflow.Widgets.Count; i++)
         {
@@ -126,17 +124,15 @@ internal static class RunGuards
             foreach (var (property, value) in found)
             {
                 var name = Text(value)?.Trim() ?? string.Empty;
-                if (property.Editor == Editors.Credential && credentials.TryGetValue(name, out var provider)
+                if (property.Editor == Editors.Credential && without.TryGetValue(name, out var assistant)
                     && found.FirstOrDefault(each => each.Property.Id == TemperatureProperty) is { Property: { } temperature, Value: { } set }
                     && !JsonNode.DeepEquals(set, temperature.Default))
                 {
-                    issues.Add(NotSent($"{provider} takes no temperature, so the one set here isn't sent.", temperature.Id));
+                    issues.Add(NotSent($"{assistant.Provider!.Name} takes no temperature, so the one set here isn't sent.", temperature.Id));
                 }
-                else if (property.Editor == Editors.Assistant
-                    && assistants.FirstOrDefault(row => string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase)) is { } assistant
-                    && credentials.TryGetValue(assistant.CredentialName, out provider))
+                else if (property.Editor == Editors.Assistant && without.TryGetValue(name, out assistant) && assistant.Temperature is not null)
                 {
-                    issues.Add(NotSent($"{provider} takes no temperature, so the one the assistant \"{assistant.Name}\" sets isn't sent.", property.Id));
+                    issues.Add(NotSent($"{assistant.Provider!.Name} takes no temperature, so the one the assistant \"{assistant.Name}\" sets isn't sent.", property.Id));
                 }
             }
 
@@ -210,7 +206,8 @@ internal static class RunGuards
     /// <param name="workflow">The workflow.</param>
     /// <param name="catalog">The widget catalog.</param>
     /// <param name="db">The workspace-scoped database.</param>
-    /// <param name="credentials">The credential service, which knows which credentials are local.</param>
+    /// <param name="credentials">The credential service, which knows which database connections are local.</param>
+    /// <param name="connections">The workspace's assistants, which know whether they are local.</param>
     /// <param name="databases">The database credential kind, which knows which store a database's file is in.</param>
     /// <param name="configuration">The project's Configuration, for its default assistant.</param>
     /// <param name="environment">The server's components: a tool without network permission counts as one with network
@@ -219,7 +216,7 @@ internal static class RunGuards
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>One issue per property that would send confidential content outside.</returns>
     public static async Task<List<ValidationIssue>> ConfidentialAsync(
-        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialService credentials, DatabaseCredentialKind databases, ProjectConfiguration? configuration,
+        WorkflowDocument workflow, IWidgetCatalog catalog, NeuRailDbContext db, CredentialService credentials, ModelConnections connections, DatabaseCredentialKind databases, ProjectConfiguration? configuration,
         EnvironmentDetector environment, IssueSeverity severity, CancellationToken cancellationToken)
     {
         // A database that is a file in a store reads that store, so the store's label travels with it.
@@ -266,10 +263,18 @@ internal static class RunGuards
         var sources = workflow.Widgets.Where(node => StoresOfNode(node).Any(confidential.Contains)).Select(node => node.Id).ToList();
         var tainted = Tainted(workflow, catalog, sources);
 
-        var assistants = await db.Assistants.AsNoTracking().Select(assistant => new { assistant.Name, assistant.CredentialName }).ToListAsync(cancellationToken);
+        var assistants = await connections.ListAsync(cancellationToken);
         var tools = await db.Tools.AsNoTracking().Select(tool => new { tool.Name, tool.AllowNetwork }).ToListAsync(cancellationToken);
         var isolated = await environment.FindAsync(EnvironmentDetector.NetworkIsolation, cancellationToken) is { Found: true };
-        bool LocalCredential(string? name) => summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)) is { IsLocal: true };
+
+        // A connection names an assistant or a database; where one name is both, both must be local.
+        bool LocalAssistant(string? name) => name is not null && assistants.TryGetValue(name, out var assistant) && assistant.IsLocal;
+        bool LocalConnection(string name) =>
+            (summaries.FirstOrDefault(summary => string.Equals(summary.Name, name, StringComparison.OrdinalIgnoreCase)), assistants.GetValueOrDefault(name)) switch
+            {
+                (null, null) => false,
+                (var database, var assistant) => database is not { IsLocal: false } && assistant is not { IsLocal: false },
+            };
 
         var issues = new List<ValidationIssue>();
         for (var i = 0; i < workflow.Widgets.Count; i++)
@@ -297,10 +302,10 @@ internal static class RunGuards
                 var path = $"widgets[{i}].properties.{property.Id}";
                 string? outside = property.Editor switch
                 {
-                    Editors.Credential when value is { Length: > 0 } && !LocalCredential(value) => $"the credential \"{value}\", which isn't local",
+                    Editors.Credential when value is { Length: > 0 } && !LocalConnection(value) => $"the connection \"{value}\", which isn't local",
                     Editors.Assistant when (value is { Length: > 0 } ? value : configuration?.DefaultAssistant) is { Length: > 0 } assistantName
-                        && !LocalCredential(assistants.FirstOrDefault(assistant => string.Equals(assistant.Name, assistantName, StringComparison.OrdinalIgnoreCase))?.CredentialName)
-                        => $"the assistant \"{assistantName}\", whose credential isn't local",
+                        && !LocalAssistant(assistantName)
+                        => $"the assistant \"{assistantName}\", which isn't local",
                     Editors.Store when value is { Length: > 0 } && ReferenceSyntax.Store.HasReferences(value)
                         && ReferenceSyntax.Store.ReferencedNames(value).Where(name => !confidential.Contains(name) && labels.Any(store => string.Equals(store.Name, name, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } open
                         => $"the store {string.Join(", ", open)}, which isn't labelled Confidential",

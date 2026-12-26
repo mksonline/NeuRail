@@ -48,16 +48,20 @@ internal static class WorkflowReferences
             .Where(found => !string.IsNullOrEmpty(found.Id))
             .ToList();
 
+        // A connection names an assistant (a model) or a database (DEC-171).
         var issues = new List<ValidationIssue>();
+        var models = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var data = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (credentials.Count > 0)
         {
             var names = credentials.Select(found => found.Name!).Distinct().ToList();
-            var known = await db.Credentials.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken);
-            issues.AddRange(credentials.Where(found => !known.Contains(found.Name!)).Select(found => new ValidationIssue(
+            data.UnionWith(await db.Credentials.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken));
+            models.UnionWith(await db.Assistants.AsNoTracking().Where(row => names.Contains(row.Name)).Select(row => row.Name).ToListAsync(cancellationToken));
+            issues.AddRange(credentials.Where(found => !data.Contains(found.Name!) && !models.Contains(found.Name!)).Select(found => new ValidationIssue(
                     IssueCodes.CredentialNotFound,
                     severity,
-                    $"This workspace has no credential named \"{found.Name}\".",
-                    "Create a credential with that name, or pick another one in the widget.")
+                    $"This workspace has no assistant or database connection named \"{found.Name}\".",
+                    "Add it under Assistants or Credentials, or pick another one in the widget.")
                 .AtPath(pathPrefix + found.Path)));
         }
 
@@ -149,7 +153,14 @@ internal static class WorkflowReferences
             var mapped = await OntologySources.FindAsync(workflow, catalog, db, cancellationToken);
             credentials = [.. credentials, .. mapped.Where(use => use.Credential is not null).Select(use => (use.Path, use.Credential))];
             stores = [.. stores, .. mapped.Where(use => use.Store is not null).Select(use => (use.Path, use.Store!))];
-            issues.AddRange(credentials.Where(found => !ProjectConfiguration.Allows(configuration.Credentials, found.Name!))
+
+            // A connection that names an assistant is held to the assistants' list; any other, to the credentials' list.
+            // A template or a file from before assistants were the connections limits them in its credentials' list alone:
+            // with no assistants' list beside it, that list still holds them, so such a limit never opens by itself.
+            var modelsAllowed = configuration.Assistants ?? configuration.Credentials;
+            issues.AddRange(credentials.Where(found => models.Contains(found.Name!) && !ProjectConfiguration.Allows(modelsAllowed, found.Name!))
+                .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));
+            issues.AddRange(credentials.Where(found => (data.Contains(found.Name!) || !models.Contains(found.Name!)) && !ProjectConfiguration.Allows(configuration.Credentials, found.Name!))
                 .Select(found => NotAllowed(severity, "credential", found.Name!, pathPrefix + found.Path)));
             issues.AddRange(assistants.Where(found => !ProjectConfiguration.Allows(configuration.Assistants, found.Name!))
                 .Select(found => NotAllowed(severity, "assistant", found.Name!, pathPrefix + found.Path)));

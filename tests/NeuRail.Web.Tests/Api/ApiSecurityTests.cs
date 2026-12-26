@@ -60,6 +60,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "GET", "/api/v1/credential-kinds" },
         { "GET", "/api/v1/credentials" },
         { "POST", "/api/v1/credentials" },
+        { "POST", "/api/v1/assistants/models" },
         { "PUT", $"/api/v1/credentials/{Missing}" },
         { "DELETE", $"/api/v1/credentials/{Missing}" },
         { "POST", $"/api/v1/credentials/{Missing}/test" },
@@ -192,10 +193,10 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         var owner = await _factory.SignedInClientAsync("ada@neurail.test");
         var other = await _factory.SignedInClientAsync("bob@neurail.test");
         var ct = TestContext.Current.CancellationToken;
-        var created = await owner.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Ada's echo"), ct);
+        var created = await owner.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.SqlServer("Ada's database"), ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/credentials/{id}", CredentialApiTests.Echo("Stolen"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/credentials/{id}", CredentialApiTests.SqlServer("Stolen"), ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"api/v1/credentials/{id}/test", null, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/credentials/{id}", ct)).StatusCode);
         Assert.Empty((await other.GetFromJsonAsync<JsonElement[]>("api/v1/credentials", ct))!);
@@ -527,14 +528,14 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         await using var factory = new NeuRailAppFactory { SensitiveRequestsPerMinute = 3 };
         var client = await factory.SignedInClientAsync("ada@neurail.test");
         var ct = TestContext.Current.CancellationToken;
-        var created = await client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), ct);
+        var created = await AssistantSeeds.EchoAsync(client, "Echo", ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 
         // The sign-in above used one request of the sign-in policy; the credential-test policy is separate.
         var statuses = new List<HttpStatusCode>();
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            statuses.Add((await client.PostAsync($"api/v1/credentials/{id}/test", null, ct)).StatusCode);
+            statuses.Add((await client.PostAsync($"api/v1/assistants/{id}/test", null, ct)).StatusCode);
         }
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
